@@ -1,5 +1,6 @@
 import jsPDF from 'jspdf';
 import { saveMiniPautaToFirestore } from './firestoreSync';
+import { areSameCanonicalSchool, isPlaceholderSchoolName } from './schoolMatcher';
 
 export type ClassGradingScaleType = 'qualitativo' | 'escala_0_10' | 'escala_0_20';
 
@@ -428,7 +429,7 @@ export function getStoredMiniPautas(): TeacherMiniPautaRecord[] {
 export function saveTeacherMiniPauta(record: TeacherMiniPautaRecord): TeacherMiniPautaRecord[] {
   const current = getStoredMiniPautas();
   const normKey = (r: TeacherMiniPautaRecord) =>
-    `${r.classe.trim().toLowerCase()}::${r.turma.trim().toLowerCase()}::${r.disciplina.trim().toLowerCase()}`;
+    `${(r.schoolName || '').trim().toLowerCase()}::${r.classe.trim().toLowerCase()}::${r.turma.trim().toLowerCase()}::${r.disciplina.trim().toLowerCase()}`;
   const targetKey = normKey(record);
 
   const reindexedRows = record.rows.map((r, i) => {
@@ -490,11 +491,18 @@ export function consolidateTurmaPauta(
   const gradingScale = getGradingScaleForClass(classe);
   const officialDisciplinas = getDisciplinasForClass(classe);
 
-  const matching = all.filter(
-    (r) =>
-      r.classe.trim().toLowerCase() === classe.trim().toLowerCase() &&
-      r.turma.trim().toLowerCase() === turma.trim().toLowerCase()
-  );
+  const targetSchool = (schoolNameFallback || '').trim();
+  const hasRealSchoolFilter = Boolean(targetSchool && !isPlaceholderSchoolName(targetSchool));
+
+  const matching = all.filter((r) => {
+    const classMatches = r.classe.trim().toLowerCase() === classe.trim().toLowerCase();
+    const turmaMatches = r.turma.trim().toLowerCase() === turma.trim().toLowerCase();
+    if (!classMatches || !turmaMatches) return false;
+    if (!hasRealSchoolFilter) return true;
+    const recSchool = (r.schoolName || '').trim();
+    if (!recSchool || isPlaceholderSchoolName(recSchool)) return false;
+    return areSameCanonicalSchool({ name: recSchool }, { name: targetSchool });
+  });
 
   // Não gerar dados fictícios: usar apenas as mini-pautas efetivamente enviadas pelos professores para esta classe e turma
   const finalRecords: TeacherMiniPautaRecord[] = matching;

@@ -26,6 +26,7 @@ import {
 } from './firestoreSync';
 import { purgeDeletedAccountCredentials } from './authApprovalStorage';
 import { CANONICAL_TEACHERS } from '../data/canonicalNetworkSeed';
+import { doesTeacherBelongToSchool, resolveCanonicalSchool } from './schoolMatcher';
 
 export const STORAGE_KEY_TEACHERS = 'ucore_registered_teachers_v2';
 
@@ -243,9 +244,34 @@ export function getStoredTeachers(): TeacherRegistrationData[] {
 }
 
 export function saveTeacher(
-  teacher: TeacherRegistrationData,
+  rawTeacher: TeacherRegistrationData,
   authorName: string = 'Administrador'
 ): TeacherRegistrationData[] {
+  let teacher: TeacherRegistrationData = { ...rawTeacher };
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      const rawSchools = localStorage.getItem('ucore_admin_schools');
+      const schoolsList: AdminSchool[] = rawSchools ? JSON.parse(rawSchools) : [];
+      if (Array.isArray(schoolsList) && schoolsList.length > 0) {
+        const canonicalSc = resolveCanonicalSchool(schoolsList, {
+          schoolId: teacher.escolaId,
+          schoolName: teacher.nomeEscola,
+        });
+        if (canonicalSc) {
+          teacher = {
+            ...teacher,
+            escolaId: canonicalSc.id,
+            nomeEscola: canonicalSc.name,
+            codigoEscola:
+              canonicalSc.codigoSIGE ||
+              canonicalSc.registrationData?.codigoSIGE ||
+              teacher.codigoEscola,
+          };
+        }
+      }
+    } catch {}
+  }
+
   const current = getStoredTeachers();
   const existingIndex = current.findIndex((t) => t.id === teacher.id);
   const now = new Date().toISOString().replace('T', ' ').substring(0, 16);
@@ -670,10 +696,10 @@ export function deleteTeacher(
         }
       }
 
-      // Remover do Firestore e sincronizar servidor em tempo real
+      // Remover do Firestore e sincronizar servidor em tempo real pelo ID canónico
       deleteTeacherFromFirestore(id).catch(() => {});
-      if (targetName) {
-        deleteTeacherFromFirestore(targetName).catch(() => {});
+      if (removed?.id && removed.id !== id) {
+        deleteTeacherFromFirestore(removed.id).catch(() => {});
       }
       fetch('/api/network/sync', {
         method: 'POST',
@@ -773,14 +799,22 @@ export function getSchoolTeacherQuotaStatus(
     }
   });
 
-  const matchedTeachers = Array.from(unifiedMap.values()).filter((t) => {
-    const matchId = Boolean(t.escolaId && t.escolaId === school.id);
-    const tName = (t.nomeEscola || '').trim().toLowerCase();
-    const matchName = Boolean(normSchoolName && tName === normSchoolName);
-    const tCode = (t.codigoEscola || '').trim().toLowerCase();
-    const matchCode = Boolean(normCodigoSige && tCode && tCode === normCodigoSige);
-    return matchId || matchName || matchCode;
-  });
+  let allSchools: AdminSchool[] = [school];
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      const rawSc = localStorage.getItem('ucore_admin_schools');
+      if (rawSc) {
+        const parsedSc = JSON.parse(rawSc);
+        if (Array.isArray(parsedSc) && parsedSc.length > 0) {
+          allSchools = parsedSc;
+        }
+      }
+    } catch {}
+  }
+
+  const matchedTeachers = Array.from(unifiedMap.values()).filter((t) =>
+    doesTeacherBelongToSchool(t, school, allSchools)
+  );
 
   // Separar pessoal docente vs não-docente/auxiliar se necessário, ou contabilizar todos os docentes cadastrados para a escola
   const docentesCadastradosList = matchedTeachers.filter(

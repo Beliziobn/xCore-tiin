@@ -24,6 +24,7 @@ import {
   deduplicateSchoolsCanonical,
   resolveCanonicalSchool,
   doesStudentBelongToSchool,
+  doesTeacherBelongToSchool,
 } from './utils/schoolMatcher';
 import {
   syncApplicationsFromServer,
@@ -48,7 +49,7 @@ import {
   saveDirectorToFirestore,
   saveUserToFirestore,
 } from './utils/firestoreSync';
-import { saveStudent, setActiveDirectorSchoolId } from './utils/studentStorage';
+import { saveStudent, setActiveDirectorSchoolId, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
 import {
   initialStudentsData,
   initialTeacherData,
@@ -831,9 +832,28 @@ export default function App() {
     'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?q=80&w=400&auto=format&fit=crop',
   ];
 
-  // Strictly use teachers registered in the system (adminTeachers)
+  // Strictly use teachers registered in the system, scoped to the user's school when not in global Admin mode
   const schoolMembers: SchoolMember[] = useMemo(() => {
-    return adminTeachers.map((t, idx) => {
+    const isScopedRole =
+      (currentUser && currentUser.role !== 'admin') ||
+      activeRole === 'diretor' ||
+      activeRole === 'professor' ||
+      activeRole === 'aluno';
+
+    const targetSchool = isScopedRole
+      ? getActiveDirectorSchool(
+          adminSchools,
+          currentUser?.schoolName,
+          currentUser?.schoolId,
+          Boolean(currentUser && currentUser.role !== 'admin')
+        )
+      : undefined;
+
+    const visibleTeachers = targetSchool
+      ? adminTeachers.filter((t) => doesTeacherBelongToSchool(t, targetSchool, adminSchools))
+      : adminTeachers;
+
+    return visibleTeachers.map((t, idx) => {
       const emailSlug = t.name
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
@@ -861,7 +881,84 @@ export default function App() {
         bio: `Professor(a) com registro oficial ativo no sistema escolar de Quêssua (${t.schoolName}). Leciona ${t.subject} (${t.gradeClass || 'Ensino Regular'} - ${t.turma || 'Turma A'}) na ${t.room || 'Sala de Aula'} (${t.location || 'Bloco Central'}), com taxa de assiduidade pedagógica registada de ${t.presenceRate}%.`,
       };
     });
-  }, [adminTeachers]);
+  }, [adminTeachers, adminSchools, currentUser, activeRole]);
+
+  // Strictly scope teacherStudents to the logged-in teacher's / director's school so students from other schools never appear
+  const scopedTeacherStudents: StudentProfile[] = useMemo(() => {
+    const targetSchool = getActiveDirectorSchool(
+      adminSchools,
+      currentUser?.schoolName,
+      currentUser?.schoolId,
+      Boolean(currentUser && currentUser.role !== 'admin')
+    );
+    if (!targetSchool) return teacherStudents;
+
+    const detailedList = getStoredStudents();
+    const mergedMap = new Map<string, StudentProfile>();
+
+    teacherStudents.forEach((ts) => {
+      const matchingDetailed = detailedList.find(
+        (d) =>
+          d.id === ts.id ||
+          (d.nomeCompleto || d.name || '').trim().toLowerCase() === (ts.name || '').trim().toLowerCase()
+      );
+      if (matchingDetailed && doesStudentBelongToSchool(matchingDetailed, targetSchool, adminSchools)) {
+        mergedMap.set(ts.id, ts);
+      }
+    });
+
+    detailedList.forEach((d) => {
+      if (!doesStudentBelongToSchool(d, targetSchool, adminSchools)) return;
+      const sId = d.id || `std-${d.nomeCompleto || d.name}`;
+      const alreadyByName = Array.from(mergedMap.values()).some(
+        (existing) =>
+          existing.id === sId ||
+          (existing.name || '').trim().toLowerCase() === (d.nomeCompleto || d.name || '').trim().toLowerCase()
+      );
+      if (!alreadyByName) {
+        const hasDocs = d.possuiDocumento ?? (d.tipoDocumento !== 'sem Documento');
+        mergedMap.set(sId, {
+          id: sId,
+          name: d.nomeCompleto || d.name || '',
+          numeroChamada: mergedMap.size + 1,
+          sala: d.sala || 'Sala 01',
+          turma: d.turma || 'Turma A',
+          periodo: d.periodo || d.turno || 'Manhã',
+          classe: d.classeEtapaModulo || d.classe || '4ª Classe',
+          genero: d.genero === 'M' ? 'M' : 'F',
+          idade: d.idadeCalculada ?? d.idade ?? 10,
+          dataNascimento: d.dataNascimento,
+          condicaoMatricula: d.condicaoMatricula,
+          foto: d.foto,
+          tipoDocumento: d.tipoDocumento as any,
+          numeroDocumento: d.numeroDocumento,
+          anexoDocumentoNome: d.anexoDocumentoNome,
+          temDocumentos: hasDocs,
+          nomePai: d.nomePai,
+          nomeMae: d.nomeMae,
+          encarregado: d.encarregado,
+          parentescoEncarregado: d.parentescoEncarregado,
+          telefone: d.telefone,
+          telefoneAlternativo: d.telefoneAlternativo,
+          endereco: d.endereco,
+          observacoes: d.observacoes,
+          presencaPercent: d.attendanceRate ?? 100,
+          faltas: 0,
+          disciplinas: defaultDisciplinasList,
+          grades: defaultDisciplinasList.map((disc) => ({
+            subject: disc,
+            p1: 15,
+            p2: 16,
+            trabalho: 15,
+            media: 15.3,
+            status: 'Aprovado' as const,
+          })),
+        });
+      }
+    });
+
+    return Array.from(mergedMap.values());
+  }, [teacherStudents, adminStudents, adminSchools, currentUser]);
 
   // Chat System Dynamic State
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -2178,17 +2275,24 @@ export default function App() {
 
     // 1. Director Pages
     if (currentView === 'diretor-aprovacoes' || currentView === 'diretor-inscricoes') {
+      const activeDirectorSchool = getActiveDirectorSchool(
+        adminSchools,
+        currentUser?.schoolName,
+        currentUser?.schoolId,
+        currentUser?.role !== 'admin'
+      );
       return (
         <DirectorApprovalsPage
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
           directorName={currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}` : 'Fert Horlan (Diretor Geral)'}
           schoolName={
-            currentUser?.role === 'diretor'
-              ? currentUser?.schoolName || adminSchools[0]?.name || ''
-              : adminSchools[0]?.name || ''
+            activeDirectorSchool?.name ||
+            currentUser?.schoolName ||
+            adminSchools[0]?.name ||
+            ''
           }
-          schoolId={currentUser?.role === 'diretor' ? currentUser?.schoolId : adminSchools[0]?.id}
+          schoolId={activeDirectorSchool?.id || currentUser?.schoolId || adminSchools[0]?.id}
           onAddTeacherGlobal={(teacher) => {
             setAdminTeachers((prev) => [teacher, ...prev]);
             showToast(`Professor(a) "${teacher.name}" integrado(a) no quadro docente!`);
@@ -2228,9 +2332,15 @@ export default function App() {
       );
     }
     if (currentView === 'diretor-professores') {
+      const activeDirectorSchool = getActiveDirectorSchool(
+        adminSchools,
+        currentUser?.schoolName,
+        currentUser?.schoolId,
+        currentUser?.role !== 'admin'
+      );
       const directorSchoolName =
+        activeDirectorSchool?.name ||
         currentUser?.schoolName ||
-        adminSchools.find((s) => s.id === currentUser?.schoolId)?.name ||
         adminSchools[0]?.name ||
         '';
       const directorFullName = currentUser?.firstName
@@ -2292,10 +2402,17 @@ export default function App() {
       );
     }
     if (currentView === 'diretor-classes') {
+      const activeDirectorSchool = getActiveDirectorSchool(
+        adminSchools,
+        currentUser?.schoolName,
+        currentUser?.schoolId,
+        currentUser?.role !== 'admin'
+      );
       return (
         <DirectorClassesPage
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
+          schoolName={activeDirectorSchool?.name || currentUser?.schoolName || adminSchools[0]?.name || ''}
           onNavigateToPautas={(classe, turma) => {
             if (classe || turma) {
               setDirectorPautaTarget({
@@ -2310,11 +2427,17 @@ export default function App() {
       );
     }
     if (currentView === 'diretor-pautas') {
+      const activeDirectorSchool = getActiveDirectorSchool(
+        adminSchools,
+        currentUser?.schoolName,
+        currentUser?.schoolId,
+        currentUser?.role !== 'admin'
+      );
       return (
         <DirectorPautasPage
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
-          schoolName={currentUser?.schoolName || adminSchools[0]?.name || 'Complexo Escolar Nº 1024 - Quêssua'}
+          schoolName={activeDirectorSchool?.name || currentUser?.schoolName || adminSchools[0]?.name || 'Complexo Escolar Nº 1024 - Quêssua'}
           directorName={currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}` : 'Fert Horlan (Director da Escola)'}
           initialClasse={directorPautaTarget.classe}
           initialTurma={directorPautaTarget.turma}
@@ -2350,6 +2473,12 @@ export default function App() {
       );
     }
     if (currentView === 'diretor-presenca') {
+      const activeDirectorSchool = getActiveDirectorSchool(
+        adminSchools,
+        currentUser?.schoolName,
+        currentUser?.schoolId,
+        currentUser?.role !== 'admin'
+      );
       return (
         <div className="w-full">
           <Hero
@@ -2358,6 +2487,8 @@ export default function App() {
             isLoggedIn={isSessionStarted}
           />
           <DirectorAttendancePage
+            schoolName={activeDirectorSchool?.name || currentUser?.schoolName || adminSchools[0]?.name || ''}
+            directorName={currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}`.trim() : 'Director Escolar'}
             onBackToTeachers={() => {
               setCurrentView('diretor-professores');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2397,13 +2528,13 @@ export default function App() {
             }}
             onNavigateToStudent={(studentId) => {
               if (studentId) {
-                const found = teacherStudents.find((s) => s.id === studentId);
+                const found = scopedTeacherStudents.find((s) => s.id === studentId);
                 if (found) setSelectedStudent(found);
               }
               setCurrentView('aluno-perfil');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            students={teacherStudents}
+            students={scopedTeacherStudents}
           />
         </div>
       );
@@ -2504,7 +2635,7 @@ export default function App() {
               });
               showToast(`Aluno(a) ${newStudent.name} matriculado(a) com sucesso!`);
             }}
-            students={teacherStudents}
+            students={scopedTeacherStudents}
             schoolName={
               resolveCanonicalSchool(adminSchools, {
                 schoolId: currentUser?.schoolId,
@@ -2548,13 +2679,13 @@ export default function App() {
             }}
             onNavigateToStudent={(studentId) => {
               if (studentId) {
-                const found = teacherStudents.find((s) => s.id === studentId);
+                const found = scopedTeacherStudents.find((s) => s.id === studentId);
                 if (found) setSelectedStudent(found);
               }
               setCurrentView('aluno-perfil');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            students={teacherStudents}
+            students={scopedTeacherStudents}
             teacherName={teacherProfile.name}
             turmaName={teacherProfile.turma}
           />
@@ -2587,7 +2718,7 @@ export default function App() {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             teacher={teacherProfile}
-            students={teacherStudents}
+            students={scopedTeacherStudents}
             currentUser={currentUser}
             onNavigateToOwnProfile={() => {
               const own = getOwnProfileViewForUser(currentUser);

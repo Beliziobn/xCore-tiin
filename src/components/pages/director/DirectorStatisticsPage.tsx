@@ -25,6 +25,7 @@ import {
   exportOfficialSigeExcel,
 } from '../../../utils/excelExport';
 import { aggregateSigeDataset } from '../../../utils/sigeAggregation';
+import { getActiveDirectorSchool } from '../../../utils/studentStorage';
 
 interface DirectorStatisticsPageProps {
   onOpenGetStarted: () => void;
@@ -71,17 +72,32 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
     };
   }, []);
 
-  // Fonte Única da Verdade — Filtrada estritamente para a escola do Diretor (Nível Micro)
+  // Fonte Única da Verdade — Filtrada estritamente para a escola ativa do Diretor (Nível Micro)
+  const activeDirectorSchool = useMemo(() => {
+    const raw = getUnifiedSystemDataset({ schools, teachers, students });
+    return getActiveDirectorSchool(
+      raw.schools,
+      currentUser?.schoolName,
+      currentUser?.schoolId,
+      currentUser?.role !== 'admin'
+    );
+  }, [schools, teachers, students, currentUser?.schoolId, currentUser?.schoolName, currentUser?.role, syncTick]);
+
   const schoolDataset = useMemo(() => {
     const raw = getUnifiedSystemDataset({ schools, teachers, students });
-    return filterDatasetForSchoolDirector(raw, currentUser?.schoolId, currentUser?.schoolName);
-  }, [schools, teachers, students, currentUser?.schoolId, currentUser?.schoolName, syncTick]);
+    return filterDatasetForSchoolDirector(
+      raw,
+      activeDirectorSchool?.id || currentUser?.schoolId,
+      activeDirectorSchool?.name || currentUser?.schoolName
+    );
+  }, [schools, teachers, students, activeDirectorSchool, currentUser?.schoolId, currentUser?.schoolName, syncTick]);
 
   const sigeReport = useMemo(() => {
     return aggregateSigeDataset(schoolDataset);
   }, [schoolDataset]);
 
   const resolvedSchoolName =
+    activeDirectorSchool?.name ||
     currentUser?.schoolName ||
     schoolDataset.schools[0]?.name ||
     'Escola';

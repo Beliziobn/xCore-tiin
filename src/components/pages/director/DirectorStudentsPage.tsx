@@ -229,33 +229,93 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
 
   const consolidatedStudentsForMatrix = useMemo(() => {
     const map = new Map<string, StudentRegistrationData>();
-    detailedStudents.forEach((ds) => map.set(ds.id || ds.name, ds));
+    detailedStudents.forEach((ds) => {
+      if (activeDirectorSchool && !doesStudentBelongToSchool(ds, activeDirectorSchool, availableSchools)) {
+        return;
+      }
+      map.set(ds.id || ds.name, ds);
+    });
     students.forEach((st) => {
-      const reg = getRegistrationDataFromDirectorStudent(st);
+      const reg = st.registrationData || detailedStudents.find((d) => d.id === st.id || d.name === st.name);
+      if (activeDirectorSchool) {
+        if (!reg || !doesStudentBelongToSchool(reg, activeDirectorSchool, availableSchools)) {
+          return;
+        }
+      }
+      const resolvedReg = reg || getRegistrationDataFromDirectorStudent(st);
       if (!map.has(st.id) && !map.has(st.name)) {
-        map.set(st.id, reg);
+        map.set(st.id, resolvedReg);
       }
     });
     return Array.from(map.values());
-  }, [detailedStudents, students]);
+  }, [detailedStudents, students, activeDirectorSchool, availableSchools]);
 
   // Check demand status for matriculas
   const demandStatus = useMemo(() => getDemandStatus('matriculas'), []);
 
-  // Filtered list scoped to activeDirectorSchool when students have explicit school registration data
-  const filteredStudents = useMemo(() => {
-    return students.filter((s) => {
+  // Merge detailedStudents belonging to this school with director students, strictly isolated to activeDirectorSchool
+  const schoolScopedStudents = useMemo(() => {
+    const mergedMap = new Map<string, DirectorStudent>();
+
+    students.forEach((s) => {
+      const reg =
+        s.registrationData ||
+        detailedStudents.find(
+          (d) =>
+            d.id === s.id ||
+            (d.nomeCompleto || d.name || '').trim().toLowerCase() === (s.name || '').trim().toLowerCase()
+        );
+
       if (activeDirectorSchool) {
-        const reg =
-          s.registrationData ||
-          detailedStudents.find((d) => d.id === s.id);
-        if (reg && (reg.escola || reg.schoolId)) {
-          if (!doesStudentBelongToSchool(reg, activeDirectorSchool, availableSchools)) {
-            return false;
-          }
+        if (!reg || !doesStudentBelongToSchool(reg, activeDirectorSchool, availableSchools)) {
+          return;
         }
       }
+      mergedMap.set(s.id, reg ? { ...s, registrationData: reg } : s);
+    });
 
+    detailedStudents.forEach((ds) => {
+      if (activeDirectorSchool && !doesStudentBelongToSchool(ds, activeDirectorSchool, availableSchools)) {
+        return;
+      }
+      const sId = ds.id || `std-${ds.nomeCompleto || ds.name}`;
+      const alreadyByName = Array.from(mergedMap.values()).some(
+        (existing) =>
+          existing.id === sId ||
+          (existing.name || '').trim().toLowerCase() === (ds.nomeCompleto || ds.name || '').trim().toLowerCase()
+      );
+      if (!alreadyByName) {
+        const hasDocs = ds.possuiDocumento ?? (ds.tipoDocumento !== 'sem Documento');
+        mergedMap.set(sId, {
+          id: sId,
+          name: ds.nomeCompleto || ds.name || '',
+          gradeClass: ds.classeEtapaModulo || ds.classe || '4ª Classe',
+          room: ds.sala || 'Sala 01',
+          turma: ds.turma || 'Turma A',
+          teacherName: 'Corpo Docente da Escola',
+          guardianName: ds.encarregado || 'Encarregado de Educação',
+          location: ds.endereco || ds.escola || activeDirectorSchool?.name || 'Quêssua',
+          hasDocuments: hasDocs,
+          documentType: ds.documentType || ds.tipoDocumento || (hasDocs ? 'BI' : 'sem Documento'),
+          numeroDocumento: ds.numeroDocumento,
+          dataNascimento: ds.dataNascimento,
+          idade: ds.idadeCalculada ?? ds.idade,
+          condicaoMatricula: ds.condicaoMatricula,
+          foto: ds.foto,
+          anexoDocumentoNome: ds.anexoDocumentoNome,
+          performanceScore: ds.averageGrade ?? 8.5,
+          presenceRate: ds.attendanceRate ?? 97.0,
+          registrationData: ds,
+        });
+      }
+    });
+
+    return Array.from(mergedMap.values());
+  }, [students, detailedStudents, activeDirectorSchool, availableSchools]);
+
+  // Filtered list strictly scoped to activeDirectorSchool
+  const filteredStudents = useMemo(() => {
+    return schoolScopedStudents.filter((s) => {
       const matchesSearch =
         s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         s.gradeClass.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -270,10 +330,12 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
 
       return matchesSearch && matchesDoc;
     });
-  }, [students, searchQuery, docFilter, activeDirectorSchool, detailedStudents, availableSchools]);
+  }, [schoolScopedStudents, searchQuery, docFilter]);
 
   const currentStudent =
-    filteredStudents.find((s) => s.id === selectedStudentId) || filteredStudents[0] || students[0];
+    filteredStudents.find((s) => s.id === selectedStudentId) ||
+    filteredStudents[0] ||
+    null;
 
   const handleCreateSuccess = (newStudent: any) => {
     const hasDocs = newStudent.tipoDocumento 
@@ -763,10 +825,10 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                 </span>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-3xl font-black text-slate-900 tracking-tight group-hover:text-[#f75142] transition-colors">
-                    {students.filter((s) => s.hasDocuments).length}
+                    {schoolScopedStudents.filter((s) => s.hasDocuments).length}
                   </span>
                   <span className="text-xs text-slate-500 font-medium">
-                    {students.length > 0 ? `${Math.round((students.filter((s) => s.hasDocuments).length / students.length) * 100)}% da rede` : '0% da rede'}
+                    {schoolScopedStudents.length > 0 ? `${Math.round((schoolScopedStudents.filter((s) => s.hasDocuments).length / schoolScopedStudents.length) * 100)}% da escola` : '0% da escola'}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-1">Regularizados com certidão ou B.I.</p>
@@ -792,10 +854,10 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                 </span>
                 <div className="flex items-baseline gap-1.5 mt-0.5">
                   <span className="text-3xl font-black text-slate-900 tracking-tight group-hover:text-[#f75142] transition-colors">
-                    {students.filter((s) => !s.hasDocuments).length}
+                    {schoolScopedStudents.filter((s) => !s.hasDocuments).length}
                   </span>
                   <span className="text-xs text-slate-500 font-medium">
-                    {students.length > 0 ? `${Math.round((students.filter((s) => !s.hasDocuments).length / students.length) * 100)}% pendentes` : '0% pendentes'}
+                    {schoolScopedStudents.length > 0 ? `${Math.round((schoolScopedStudents.filter((s) => !s.hasDocuments).length / schoolScopedStudents.length) * 100)}% pendentes` : '0% pendentes'}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500 mt-1">Pendentes de certidão ou registo civil</p>

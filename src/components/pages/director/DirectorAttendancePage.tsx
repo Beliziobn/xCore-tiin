@@ -32,6 +32,8 @@ import {
   saveTeacherAttendanceRecord,
   saveBatchTeacherAttendance,
 } from '../../../utils/attendanceStorage';
+import { getStoredTeachers } from '../../../utils/teacherStorage';
+import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
 
 interface DirectorAttendancePageProps {
   onBackToTeachers?: () => void;
@@ -44,10 +46,63 @@ interface DirectorAttendancePageProps {
 export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
   onBackToTeachers,
   onNavigateToDashboard,
-  teachers = directorTeachersData,
+  teachers: propTeachers,
   directorName = 'Fert Horlan',
   schoolName = '',
 }) => {
+  const teachers = useMemo(() => {
+    const mergedMap = new Map<string, DirectorTeacher>();
+    const rawList: DirectorTeacher[] = Array.isArray(propTeachers) && propTeachers.length > 0
+      ? propTeachers
+      : (() => {
+          try {
+            const raw = localStorage.getItem('ucore_director_teachers_v1');
+            if (raw) {
+              const parsed = JSON.parse(raw);
+              if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+            }
+          } catch {}
+          return directorTeachersData;
+        })();
+
+    rawList.forEach((t) => {
+      if (t && t.id) mergedMap.set(t.id, t);
+    });
+    try {
+      getStoredTeachers().forEach((dt) => {
+        if (!dt || !dt.id) return;
+        if (!mergedMap.has(dt.id)) {
+          const firstAssigned = dt.assignedTurmas?.[0];
+          mergedMap.set(dt.id, {
+            id: dt.id,
+            name: dt.nomeCompleto,
+            schoolName: dt.nomeEscola,
+            gradeClass: dt.primaryGradeClass || firstAssigned?.gradeClass || dt.niveisLecciona?.[0]?.nome || 'Ensino Primário',
+            room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
+            turma: dt.primaryTurma || firstAssigned?.turma || 'Turma A',
+            directorName,
+            location: dt.municipioEscola || 'Quêssua',
+            subject: dt.disciplinas || firstAssigned?.subject || 'Ensino Geral',
+            presenceRate: 99,
+            shift: dt.primaryShift || firstAssigned?.shift || 'Manhã',
+            assignedTurmas: dt.assignedTurmas,
+            registrationData: dt,
+            schedule: [],
+          });
+        }
+      });
+    } catch {}
+
+    const allCandidates = Array.from(mergedMap.values());
+    const targetSchoolName = (schoolName || '').trim();
+    if (!targetSchoolName || isPlaceholderSchoolName(targetSchoolName)) return allCandidates;
+
+    return allCandidates.filter((t) => {
+      const tSchool = (t.schoolName || t.registrationData?.nomeEscola || '').trim();
+      if (!tSchool || isPlaceholderSchoolName(tSchool)) return false;
+      return areSameCanonicalSchool({ name: tSchool }, { name: targetSchoolName });
+    });
+  }, [propTeachers, schoolName]);
   // Default date: 2026-09-07 or today
   const [selectedDate, setSelectedDate] = useState<string>('2026-09-07');
   const [calendarOpen, setCalendarOpen] = useState(false);

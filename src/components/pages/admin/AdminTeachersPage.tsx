@@ -32,6 +32,7 @@ import { initialAdminSchools } from '../../../data/adminData';
 import { TeacherRegistrationModal } from '../../modals/TeacherRegistrationModal';
 import { TeacherDetailModal } from '../../modals/TeacherDetailModal';
 import { TeacherAnalyticalMatrixModal } from '../../modals/TeacherAnalyticalMatrixModal';
+import { areSameCanonicalSchool } from '../../../utils/schoolMatcher';
 
 interface AdminTeachersPageProps {
   onOpenGetStarted: () => void;
@@ -132,7 +133,10 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
         t.nomeEscola.toLowerCase().includes(searchTerm.toLowerCase()) ||
         t.niveisLecciona.some((n) => n.nome.toLowerCase().includes(searchTerm.toLowerCase()));
 
-      const matchesSchool = schoolFilter === 'all' || t.nomeEscola === schoolFilter;
+      const matchesSchool =
+        schoolFilter === 'all' ||
+        t.nomeEscola === schoolFilter ||
+        areSameCanonicalSchool({ name: t.nomeEscola, id: t.escolaId }, { name: schoolFilter });
       const matchesNatureza = naturezaFilter === 'all' || t.naturezaEscola === naturezaFilter;
       const matchesFormacao = formacaoFilter === 'all' || t.classificacaoPedagogica === formacaoFilter;
 

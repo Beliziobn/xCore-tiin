@@ -467,3 +467,77 @@ export function doesStudentBelongToSchool(
   return false;
 }
 
+/**
+ * Strictly determines whether a teacher record belongs to a target school.
+ * Prevents a teacher with nomeEscola="School B" and a stale/defaulted escolaId="School A"
+ * from being matched or counted in School A.
+ */
+export function doesTeacherBelongToSchool(
+  teacher: {
+    schoolId?: string;
+    escolaId?: string;
+    schoolName?: string;
+    nomeEscola?: string;
+    codigoEscola?: string;
+    registrationData?: {
+      escolaId?: string;
+      nomeEscola?: string;
+      codigoEscola?: string;
+    } | null;
+  },
+  school: AdminSchool,
+  allSchools?: AdminSchool[]
+): boolean {
+  if (!teacher || !school) return false;
+
+  const rawName = (
+    teacher.nomeEscola ||
+    teacher.schoolName ||
+    teacher.registrationData?.nomeEscola ||
+    ''
+  ).trim();
+
+  const rawId = (
+    teacher.escolaId ||
+    teacher.schoolId ||
+    teacher.registrationData?.escolaId ||
+    ''
+  ).trim();
+
+  const rawCode = normalizeSchoolText(
+    teacher.codigoEscola || teacher.registrationData?.codigoEscola
+  );
+  const schoolCodeNorm = normalizeSchoolText(
+    school.codigoSIGE || school.registrationData?.codigoSIGE
+  );
+
+  if (rawName && !isPlaceholderSchoolName(rawName)) {
+    const normRawName = normalizeSchoolText(rawName);
+    const matchesByName =
+      normRawName === normalizeSchoolText(school.name) ||
+      areSameCanonicalSchool({ name: rawName }, school) ||
+      Boolean(schoolCodeNorm && schoolCodeNorm !== 'sige 102012' && normRawName === schoolCodeNorm);
+
+    if (matchesByName) return true;
+
+    if (allSchools && allSchools.length > 0) {
+      const matchedOther = resolveCanonicalSchool(allSchools, { schoolName: rawName });
+      if (matchedOther && !areSameCanonicalSchool(matchedOther, school)) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  if (rawCode && schoolCodeNorm && schoolCodeNorm !== 'sige 102012' && rawCode === schoolCodeNorm) {
+    return true;
+  }
+
+  if (rawId) {
+    return areSameCanonicalSchool({ id: rawId }, school);
+  }
+
+  return false;
+}
+
+

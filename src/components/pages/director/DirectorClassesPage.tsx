@@ -9,18 +9,21 @@ import { StatCardItem } from '../../StatCardItem';
 import { MAX_TURMA_CAPACITY } from '../../../data/classesConfig';
 import { getDisciplinasForClass, getGradingScaleForClass } from '../../../utils/miniPautaStorage';
 import { saveClassToFirestore } from '../../../utils/firestoreSync';
-import { assignResponsibleTeacherToClassTurma, isSubdirectorOrNonTeachingRole } from '../../../utils/teacherStorage';
+import { assignResponsibleTeacherToClassTurma, getStoredTeachers, isSubdirectorOrNonTeachingRole } from '../../../utils/teacherStorage';
+import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
 
 interface DirectorClassesPageProps {
   onOpenGetStarted: () => void;
   isLoggedIn?: boolean;
   onNavigateToPautas?: (classe?: string, turma?: string) => void;
+  schoolName?: string;
 }
 
 export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
   onOpenGetStarted,
   isLoggedIn,
   onNavigateToPautas,
+  schoolName = '',
 }) => {
   const [classesList, setClassesList] = useState<DirectorClass[]>(() => {
     try {
@@ -42,7 +45,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
   const [pdfModalTurma, setPdfModalTurma] = useState<string>('');
   const [redefineToast, setRedefineToast] = useState<string | null>(null);
 
-  const [schoolTeachers, setSchoolTeachers] = useState<DirectorTeacher[]>(() => {
+  const [rawTeachers, setRawTeachers] = useState<DirectorTeacher[]>(() => {
     try {
       const raw = localStorage.getItem('ucore_director_teachers_v1');
       if (raw) {
@@ -65,7 +68,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
         if (savedTeachers) {
           const parsedTeachers = JSON.parse(savedTeachers);
           if (Array.isArray(parsedTeachers) && parsedTeachers.length > 0) {
-            setSchoolTeachers(parsedTeachers);
+            setRawTeachers(parsedTeachers);
           }
         }
       } catch {}
@@ -77,6 +80,47 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       window.removeEventListener('ucore-teachers-updated', handleSync);
     };
   }, []);
+
+  const schoolTeachers = useMemo(() => {
+    const targetSchoolName = (schoolName || '').trim();
+    const mergedMap = new Map<string, DirectorTeacher>();
+    rawTeachers.forEach((t) => {
+      if (t && t.id) mergedMap.set(t.id, t);
+    });
+    try {
+      getStoredTeachers().forEach((dt) => {
+        if (!dt || !dt.id) return;
+        if (!mergedMap.has(dt.id)) {
+          const firstAssigned = dt.assignedTurmas?.[0];
+          mergedMap.set(dt.id, {
+            id: dt.id,
+            name: dt.nomeCompleto,
+            schoolName: dt.nomeEscola,
+            gradeClass: dt.primaryGradeClass || firstAssigned?.gradeClass || dt.niveisLecciona?.[0]?.nome || 'Ensino Primário',
+            room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
+            turma: dt.primaryTurma || firstAssigned?.turma || 'Turma A',
+            directorName: 'Diretor de Escola',
+            location: dt.municipioEscola || 'Quêssua',
+            subject: dt.disciplinas || firstAssigned?.subject || 'Ensino Geral',
+            presenceRate: 99,
+            shift: dt.primaryShift || firstAssigned?.shift || 'Manhã',
+            assignedTurmas: dt.assignedTurmas,
+            registrationData: dt,
+            schedule: [],
+          });
+        }
+      });
+    } catch {}
+
+    const allCandidates = Array.from(mergedMap.values());
+    if (!targetSchoolName || isPlaceholderSchoolName(targetSchoolName)) return allCandidates;
+
+    return allCandidates.filter((t) => {
+      const tSchool = (t.schoolName || t.registrationData?.nomeEscola || '').trim();
+      if (!tSchool || isPlaceholderSchoolName(tSchool)) return false;
+      return areSameCanonicalSchool({ name: tSchool }, { name: targetSchoolName });
+    });
+  }, [rawTeachers, schoolName]);
 
   const handleAssignTeacherToTurma = (params: {
     gradeClass: string;
@@ -108,7 +152,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       authorName: 'Diretor de Escola',
     });
 
-    setSchoolTeachers(updatedTeachers);
+    setRawTeachers(updatedTeachers);
     try {
       const saved = localStorage.getItem('ucore_director_classes');
       if (saved) {
@@ -697,7 +741,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
         onClose={() => setIsPdfModalOpen(false)}
         initialClass={pdfModalClass}
         initialTurma={pdfModalTurma}
-        schoolName="Unidade Escolar Municipal de Quêssua"
+        schoolName={schoolName || 'Unidade Escolar Municipal de Quêssua'}
       />
     </div>
   );

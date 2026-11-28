@@ -42,6 +42,7 @@ import {
   OFFICIAL_DME_ADMIN_EMAIL,
 } from '../../../utils/authApprovalStorage';
 import {
+  getStoredTeachers,
   getRegistrationDataFromDirectorTeacher,
   saveTeacher,
   deleteTeacher,
@@ -52,6 +53,7 @@ import {
 import { directorClassesData as defaultDirectorClasses } from '../../../data/directorData';
 import { TeacherApplicationModal } from '../../modals/TeacherApplicationModal';
 import { StatCardItem } from '../../StatCardItem';
+import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
 
 const STORAGE_KEY_DIRECTOR_TEACHERS = 'ucore_director_teachers_v1';
 
@@ -240,9 +242,78 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
     }
   };
 
+  // Strictly isolate teachers to the active director's school (merging detailed teacher storage + director teacher storage)
+  const schoolTeachers = useMemo(() => {
+    const targetSchoolName = (schoolName || '').trim();
+    const mergedMap = new Map<string, DirectorTeacher>();
+
+    teachers.forEach((t) => {
+      if (t && t.id) mergedMap.set(t.id, t);
+    });
+
+    try {
+      const detailed = getStoredTeachers();
+      detailed.forEach((dt) => {
+        if (!dt || !dt.id) return;
+        const alreadyByName = Array.from(mergedMap.values()).some(
+          (existing) =>
+            existing.id === dt.id ||
+            (existing.name || '').trim().toLowerCase() === (dt.nomeCompleto || '').trim().toLowerCase()
+        );
+        if (!alreadyByName) {
+          const firstAssigned = dt.assignedTurmas?.[0];
+          const resolvedShift: 'Manhã' | 'Tarde' | 'Integral' =
+            dt.primaryShift ||
+            firstAssigned?.shift ||
+            (dt.turnos?.[0] === 'Tarde' ? 'Tarde' : 'Manhã');
+          mergedMap.set(dt.id, {
+            id: dt.id,
+            name: dt.nomeCompleto,
+            schoolName: dt.nomeEscola,
+            gradeClass:
+              dt.primaryGradeClass ||
+              firstAssigned?.gradeClass ||
+              dt.niveisLecciona?.[0]?.nome ||
+              'Ensino Primário',
+            room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
+            turma: dt.primaryTurma || firstAssigned?.turma || 'Turma A',
+            directorName,
+            location: dt.municipioEscola || 'Quêssua',
+            subject: dt.disciplinas || firstAssigned?.subject || 'Ensino Geral',
+            presenceRate: 99,
+            shift: resolvedShift,
+            phone: dt.telefone,
+            email: dt.email,
+            assignedTurmas: dt.assignedTurmas,
+            registrationData: dt,
+            schedule: [
+              {
+                day: 'Segunda',
+                period: resolvedShift === 'Tarde' ? '13h00 - 17h15' : '07h30 - 12h00',
+                subject: dt.disciplinas || 'Ensino Geral',
+                room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
+              },
+            ],
+          });
+        }
+      });
+    } catch {}
+
+    const allCandidates = Array.from(mergedMap.values());
+    if (!targetSchoolName || isPlaceholderSchoolName(targetSchoolName)) {
+      return allCandidates;
+    }
+
+    return allCandidates.filter((t) => {
+      const tSchool = (t.schoolName || t.registrationData?.nomeEscola || '').trim();
+      if (!tSchool || isPlaceholderSchoolName(tSchool)) return false;
+      return areSameCanonicalSchool({ name: tSchool }, { name: targetSchoolName });
+    });
+  }, [teachers, schoolName, directorName]);
+
   // Filtered teachers
   const filteredTeachers = useMemo(() => {
-    return teachers.filter((t) => {
+    return schoolTeachers.filter((t) => {
       const matchesSearch =
         t.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         t.gradeClass.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -252,11 +323,14 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       const matchesShift = filterShift === 'all' || t.shift === filterShift;
       return matchesSearch && matchesShift;
     });
-  }, [teachers, searchQuery, filterShift]);
+  }, [schoolTeachers, searchQuery, filterShift]);
 
-  // Currently inspected teacher
+  // Currently inspected teacher (strictly from this school, never falling back to another school's teacher)
   const currentTeacher =
-    teachers.find((t) => t.id === selectedTeacherId) || filteredTeachers[0] || teachers[0];
+    schoolTeachers.find((t) => t.id === selectedTeacherId) ||
+    filteredTeachers[0] ||
+    schoolTeachers[0] ||
+    null;
 
   const handleCreateSuccess = (newTeacher: any) => {
     const formatted: DirectorTeacher = {
@@ -573,13 +647,13 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                 </div>
               </div>
 
-              {/* Quadro Rápido por Professor (Turmas sob responsabilidade de cada Docente) */}
+              {/* Quadro Rápido por Professor (Turmas sob responsabilidade de cada Docente desta Escola) */}
               <div className="pt-3 border-t border-slate-100">
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-3">
-                  Resumo de Turmas Distribuídas por Professor ({teachers.length} Docentes)
+                  Resumo de Turmas Distribuídas por Professor ({schoolTeachers.length} Docentes)
                 </h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {teachers.map((t) => {
+                  {schoolTeachers.map((t) => {
                     const isSubdirector = isSubdirectorOrNonTeachingRole(t);
                     const turmasList = isSubdirector
                       ? []
@@ -724,7 +798,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                         {turmasDetails.map((td) => {
                           const norm = (s?: string) => (s || '').trim().toLowerCase();
-                          const responsibleTeacher = teachers.find((t) => {
+                          const responsibleTeacher = schoolTeachers.find((t) => {
                             if (td.responsibleTeacherId && t.id === td.responsibleTeacherId) {
                               return true;
                             }
@@ -806,7 +880,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                                   className="flex-1 p-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 focus:border-[#f75142] outline-none"
                                 >
                                   <option value="">-- Selecionar Professor da Escola --</option>
-                                  {teachers
+                                  {schoolTeachers
                                     .filter((t) => !isSubdirectorOrNonTeachingRole(t))
                                     .map((t) => (
                                       <option key={t.id} value={t.id}>

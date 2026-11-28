@@ -4,6 +4,7 @@ import { initialAdminStudents } from '../data/adminData';
 import { directorStudentsData } from '../data/directorData';
 import { ALL_SCHOOL_CLASSES, STANDARD_TURMAS } from '../data/classesConfig';
 import { resolveSchoolDirectorName } from './authApprovalStorage';
+import { areSameCanonicalSchool, isPlaceholderSchoolName } from './schoolMatcher';
 
 export interface TurmaStudentItem {
   id: string;
@@ -236,6 +237,14 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
   const normalizedClass = normalizeClasseName(options.gradeClass || '4ª Classe') || '4ª Classe';
   const normalizedTurma = normalizeTurmaName(options.turma || 'Turma A');
   let resolvedSchoolName = options.schoolName || 'Unidade Escolar Municipal de Quêssua';
+  const targetSchoolFilter = (options.schoolName || '').trim();
+  const hasExplicitSchoolFilter = Boolean(
+    targetSchoolFilter &&
+      !isPlaceholderSchoolName(targetSchoolFilter) &&
+      targetSchoolFilter !== 'Unidade Escolar Municipal' &&
+      targetSchoolFilter !== 'Unidade Escolar Municipal de Quêssua' &&
+      targetSchoolFilter !== 'Unidade Escolar da Direção'
+  );
 
   // Gather all existing and newly registered students across live storages and fixtures
   const storedDetailed = getStoredStudents();
@@ -281,6 +290,25 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
       return;
     }
 
+    const candidateEscola = String(
+      candidate.escola ||
+      candidate.nomeEscola ||
+      candidate.schoolName ||
+      reg?.escola ||
+      reg?.nomeEscola ||
+      ''
+    ).trim();
+
+    if (hasExplicitSchoolFilter) {
+      if (
+        !candidateEscola ||
+        isPlaceholderSchoolName(candidateEscola) ||
+        !areSameCanonicalSchool({ name: candidateEscola }, { name: targetSchoolFilter })
+      ) {
+        return;
+      }
+    }
+
     const dedupeKey = rawName.toLowerCase();
     const existing = collectedMap.get(dedupeKey);
 
@@ -318,7 +346,6 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
 
     const candidateTurno = candidate.turno || candidate.periodo || reg?.turno || reg?.periodo;
     const candidateSala = candidate.sala || candidate.room || reg?.sala;
-    const candidateEscola = candidate.escola || candidate.schoolName || reg?.escola;
     if (!detectedTurno && candidateTurno) detectedTurno = String(candidateTurno);
     if (!detectedSala && candidateSala) detectedSala = String(candidateSala);
     if (!detectedSchool && candidateEscola && !String(candidateEscola).toLowerCase().includes('modelo central')) {
@@ -350,16 +377,18 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
     });
   };
 
-  // Ingest static fixtures first, then override/append with live registered records (highest fidelity last)
-  teacherStudents.forEach((ts) =>
-    addStudentCandidate({
-      ...ts,
-      classe: ts.classe || '4ª Classe',
-      turma: ts.turma || 'Turma A',
-    })
-  );
-  initialAdminStudents.forEach(addStudentCandidate);
-  directorStudentsData.forEach(addStudentCandidate);
+  // Only ingest generic static fixtures when no specific school filter is active
+  if (!hasExplicitSchoolFilter) {
+    teacherStudents.forEach((ts) =>
+      addStudentCandidate({
+        ...ts,
+        classe: ts.classe || '4ª Classe',
+        turma: ts.turma || 'Turma A',
+      })
+    );
+    initialAdminStudents.forEach(addStudentCandidate);
+    directorStudentsData.forEach(addStudentCandidate);
+  }
 
   localTeacherStudents.forEach(addStudentCandidate);
   localDirectorStudents.forEach(addStudentCandidate);

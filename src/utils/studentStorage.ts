@@ -1137,7 +1137,7 @@ export function deleteStudent(id: string, studentName?: string): boolean {
         }
       }
 
-      // Recalculate school student counters in ucore_admin_schools
+      // Recalculate school student counters in ucore_admin_schools using canonical school matcher
       const rawSchools = localStorage.getItem('ucore_admin_schools');
       if (rawSchools) {
         const schoolsList: AdminSchool[] = JSON.parse(rawSchools);
@@ -1149,30 +1149,33 @@ export function deleteStudent(id: string, studentName?: string): boolean {
                 : typeof sc.registrationData?.pessoal?.totalAlunosDeclarados === 'number'
                 ? sc.registrationData.pessoal.totalAlunosDeclarados
                 : (sc.studentsWithDocs || 0) + (sc.studentsWithoutDocs || 0);
-            const belongsToSchool = nextAdminStudents.filter(
-              (st) =>
-                (st.schoolId && st.schoolId === sc.id) ||
-                st.schoolName.trim().toLowerCase() === sc.name.trim().toLowerCase() ||
-                (st.registrationData?.escola &&
-                  st.registrationData.escola.trim().toLowerCase() === sc.name.trim().toLowerCase())
+            const belongsToSchool = nextAdminStudents.filter((st) =>
+              doesStudentBelongToSchool(st, sc, schoolsList)
             );
             const withDocs = belongsToSchool.filter((st) => st.hasDocuments).length;
             const withoutDocs = belongsToSchool.length - withDocs;
-            return {
+            const updatedSc: AdminSchool = {
               ...sc,
               declaredStudentsCount: preservedDeclared,
               studentsWithDocs: withDocs,
               studentsWithoutDocs: withoutDocs,
             };
+            if (
+              removedDetailed &&
+              doesStudentBelongToSchool(removedDetailed, sc, schoolsList)
+            ) {
+              saveSchoolToFirestore(updatedSc).catch(() => {});
+            }
+            return updatedSc;
           });
           localStorage.setItem('ucore_admin_schools', JSON.stringify(updatedSchools));
         }
       }
 
-      // Delete from Firestore in real time
+      // Delete from Firestore in real time by canonical ID
       deleteStudentFromFirestore(id).catch(() => {});
-      if (targetName) {
-        deleteStudentFromFirestore(targetName).catch(() => {});
+      if (removedDetailed?.id && removedDetailed.id !== id) {
+        deleteStudentFromFirestore(removedDetailed.id).catch(() => {});
       }
 
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));

@@ -11,6 +11,12 @@ import type {
 import { getStoredTeachers } from './teacherStorage';
 import { getStoredStudents } from './studentStorage';
 import { schoolsMatch } from './authApprovalStorage';
+import {
+  areSameCanonicalSchool,
+  doesStudentBelongToSchool,
+  doesTeacherBelongToSchool,
+  resolveCanonicalSchool,
+} from './schoolMatcher';
 import { initialAdminSchools, initialAdminDirectors, initialAdminTeachers, initialAdminStudents } from '../data/adminData';
 
 /**
@@ -263,10 +269,18 @@ export function filterDatasetForSchoolDirector(
     return filterDatasetForSchoolDirector(dataset, firstSchool.id, firstSchool.name);
   }
 
-  let matchedSchools = dataset.schools.filter((sc) =>
-    schoolsMatch(sc.name, cleanName, sc.id, cleanId) ||
-    (sc.codigoSIGE && cleanId && normStr(sc.codigoSIGE) === normStr(cleanId))
-  );
+  const canonicalMatch = resolveCanonicalSchool(dataset.schools, {
+    schoolId: cleanId,
+    schoolName: cleanName,
+  });
+
+  let matchedSchools = canonicalMatch
+    ? dataset.schools.filter((sc) => areSameCanonicalSchool(sc, canonicalMatch))
+    : dataset.schools.filter(
+        (sc) =>
+          schoolsMatch(sc.name, cleanName, sc.id, cleanId) ||
+          (sc.codigoSIGE && cleanId && normStr(sc.codigoSIGE) === normStr(cleanId))
+      );
 
   if (matchedSchools.length === 0 && cleanName) {
     matchedSchools = [
@@ -295,17 +309,27 @@ export function filterDatasetForSchoolDirector(
   const targetName = targetSchool?.name || cleanName;
   const targetId = targetSchool?.id || cleanId;
 
-  const filteredTeachers = dataset.teachers.filter((t) => {
-    const tSchoolName = t.schoolName || t.registrationData?.nomeEscola || '';
-    const tSchoolId = t.registrationData?.escolaId || '';
-    return schoolsMatch(tSchoolName, targetName, tSchoolId, targetId);
-  });
+  const filteredTeachers = dataset.teachers.filter((t) =>
+    targetSchool
+      ? doesTeacherBelongToSchool(t, targetSchool, dataset.schools)
+      : schoolsMatch(
+          t.schoolName || t.registrationData?.nomeEscola || '',
+          targetName,
+          t.registrationData?.escolaId || '',
+          targetId
+        )
+  );
 
-  const filteredStudents = dataset.students.filter((s) => {
-    const sSchoolName = s.schoolName || s.registrationData?.escola || s.registrationData?.nomeEscola || '';
-    const sSchoolId = s.schoolId || s.registrationData?.schoolId || '';
-    return schoolsMatch(sSchoolName, targetName, sSchoolId, targetId);
-  });
+  const filteredStudents = dataset.students.filter((s) =>
+    targetSchool
+      ? doesStudentBelongToSchool(s, targetSchool, dataset.schools)
+      : schoolsMatch(
+          s.schoolName || s.registrationData?.escola || s.registrationData?.nomeEscola || '',
+          targetName,
+          s.schoolId || s.registrationData?.schoolId || '',
+          targetId
+        )
+  );
 
   const filteredDirectors = dataset.directors.filter((d) =>
     schoolsMatch(d.schoolName, targetName, undefined, targetId)
