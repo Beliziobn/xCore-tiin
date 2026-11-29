@@ -238,34 +238,36 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       setTipoInstituicaoOutro(initialData.tipoInstituicaoOutro || '');
 
       const levelsMap: Record<string, { selected: boolean; detalhe?: string }> = {};
-      initialData.niveisLecciona.forEach((nl) => {
-        levelsMap[nl.id] = { selected: true, detalhe: nl.detalhe };
+      (initialData.niveisLecciona || []).forEach((nl) => {
+        if (nl?.id) {
+          levelsMap[nl.id] = { selected: true, detalhe: nl.detalhe };
+        }
       });
       setSelectedLevels(levelsMap);
 
-      setFuncaoCategoria(initialData.funcaoCategoria);
+      setFuncaoCategoria(initialData.funcaoCategoria || 'Docente / Professor');
       setFuncaoCategoriaOutro(initialData.funcaoCategoriaOutro || '');
 
-      setTemFormacaoPedagogica(initialData.temFormacaoPedagogica);
-      setTemMagisterioCompleto(initialData.temMagisterioCompleto);
-      setTemImneCompleto(initialData.temImneCompleto);
-      setTemOutraFormacaoPedagogica(initialData.temOutraFormacaoPedagogica);
+      setTemFormacaoPedagogica(initialData.temFormacaoPedagogica ?? true);
+      setTemMagisterioCompleto(initialData.temMagisterioCompleto ?? true);
+      setTemImneCompleto(initialData.temImneCompleto ?? false);
+      setTemOutraFormacaoPedagogica(initialData.temOutraFormacaoPedagogica ?? false);
       setOutraFormacaoPedagogicaDesc(initialData.outraFormacaoPedagogicaDesc || '');
 
-      setNivelAcademico(initialData.nivelAcademico);
+      setNivelAcademico(initialData.nivelAcademico || 'Licenciado');
       setNivelAcademicoOutro(initialData.nivelAcademicoOutro || '');
 
-      setRegimeTrabalho(initialData.regimeTrabalho);
-      setAnosServico(initialData.anosServico);
-      setDisciplinas(initialData.disciplinas);
-      setPossuiValidacaoHabilitacoes(initialData.possuiValidacaoHabilitacoes);
+      setRegimeTrabalho(initialData.regimeTrabalho || 'Efectivo');
+      setAnosServico(initialData.anosServico ?? 5);
+      setDisciplinas(initialData.disciplinas || '');
+      setPossuiValidacaoHabilitacoes(initialData.possuiValidacaoHabilitacoes ?? true);
       setDocumentoValidacaoNome(initialData.documentoValidacaoNome || '');
       setObservacoes(initialData.observacoes || '');
       setDocumentosAnexos(initialData.documentosAnexos || []);
 
-      setNumeroTurmas(initialData.numeroTurmas);
-      setNumeroAlunosAproximado(initialData.numeroAlunosAproximado);
-      setTurnos(initialData.turnos);
+      setNumeroTurmas(initialData.numeroTurmas ?? 1);
+      setNumeroAlunosAproximado(initialData.numeroAlunosAproximado ?? 40);
+      setTurnos(Array.isArray(initialData.turnos) && initialData.turnos.length > 0 ? initialData.turnos : ['Manhã']);
       setNecessidadesFormacaoContinua(initialData.necessidadesFormacaoContinua || '');
       setDisponibilidadeOutrosNiveis(initialData.disponibilidadeOutrosNiveis || '');
     } else {

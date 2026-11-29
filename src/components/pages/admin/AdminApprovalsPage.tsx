@@ -564,17 +564,22 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
     setIsRejectModalOpen(true);
   };
 
-  // Confirm reject (awaits Cloud Firestore + Server persistence)
+  // Confirm reject / invalidate homologation (awaits Cloud Firestore + Server persistence)
   const handleConfirmReject = async () => {
     if (!appToReject || !rejectReason.trim() || isSubmitting) return;
     setIsSubmitting(true);
+    const wasApproved = appToReject.status === 'aprovado';
 
     try {
       const res = await rejectApplicationAsync(appToReject.id, rejectReason.trim(), adminName);
       if (res.success) {
         refreshLocalApplications();
         const notify = showToast || alert;
-        notify(`Inscrição de ${appToReject.fullName} indeferida e sincronizada.`);
+        notify(
+          wasApproved
+            ? `Homologação de "${appToReject.fullName}" invalidada. A conta encontra-se agora inativa (acesso suspenso mesmo com credenciais).`
+            : `Inscrição de "${appToReject.fullName}" indeferida e conta marcada como inativa.`
+        );
       }
     } finally {
       setIsSubmitting(false);
@@ -1068,7 +1073,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                           {isRejected && (
                             <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
                               <XCircle className="w-3 h-3 text-rose-600" />
-                              Indeferido
+                              Invalidado / Inativo
                             </span>
                           )}
                         </div>
@@ -1163,15 +1168,50 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                       </button>
 
                       {isApproved && (
-                        <button
-                          type="button"
-                          onClick={() => setAppToDelete(app)}
-                          className="px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-200 text-rose-700 hover:bg-rose-50 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
-                          title="Eliminar este registo homologado"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                          <span>Eliminar Homologação</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReject(app)}
+                            className="px-3.5 py-2 rounded-xl text-xs font-bold border border-amber-300 bg-amber-50/80 text-amber-900 hover:bg-amber-100 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                            title="Invalidar homologação e tornar conta inativa (mesmo com credenciais)"
+                          >
+                            <UserX className="w-3.5 h-3.5 text-amber-700" />
+                            <span>Invalidar Homologação</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setAppToDelete(app)}
+                            className="px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-200 text-rose-700 hover:bg-rose-50 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                            title="Eliminar definitivamente este registo e credenciais"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                            <span>Eliminar</span>
+                          </button>
+                        </>
+                      )}
+
+                      {isRejected && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenApprove(app)}
+                            className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                            title="Validar homologação recusada/invalidada e reativar acesso ao sistema"
+                          >
+                            <UserCheck className="w-3.5 h-3.5 text-white" />
+                            <span>Validar & Reativar Acesso</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => setAppToDelete(app)}
+                            className="px-3 py-2 rounded-xl text-xs font-bold border border-rose-200 text-rose-700 hover:bg-rose-50 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                            title="Eliminar definitivamente este registo"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                          </button>
+                        </>
                       )}
 
                       {isPending && (
@@ -1182,7 +1222,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                             className="px-3.5 py-2 rounded-xl text-xs font-bold border border-rose-200 text-rose-700 hover:bg-rose-50 transition-colors flex items-center gap-1.5 cursor-pointer"
                           >
                             <UserX className="w-3.5 h-3.5" />
-                            <span>Indeferir</span>
+                            <span>Invalidar / Recusar</span>
                           </button>
 
                           <button
@@ -1280,7 +1320,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                           {isRejected && (
                             <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
                               <XCircle className="w-2.5 h-2.5 text-rose-600" />
-                              Indeferido
+                              Inativo / Recusado
                             </span>
                           )}
                         </td>
@@ -1295,25 +1335,67 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                               <Eye className="w-3.5 h-3.5" />
                             </button>
                             {isApproved && (
-                              <button
-                                type="button"
-                                onClick={() => setAppToDelete(app)}
-                                className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
-                                title="Eliminar Homologação"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenReject(app)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                                  title="Invalidar Homologação (Tornar Inativo)"
+                                >
+                                  <UserX className="w-3 h-3 text-amber-700" />
+                                  <span>Invalidar</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setAppToDelete(app)}
+                                  className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
+                                  title="Eliminar Homologação"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
+                            )}
+                            {isRejected && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenApprove(app)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                                  title="Validar e Reativar Homologação"
+                                >
+                                  <Check className="w-3 h-3 text-white" />
+                                  <span>Validar</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setAppToDelete(app)}
+                                  className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
+                                  title="Eliminar Registo"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </>
                             )}
                             {isPending && (
-                              <button
-                                type="button"
-                                onClick={() => handleOpenApprove(app)}
-                                className="px-2.5 py-1.5 rounded-lg bg-[#002133] hover:bg-slate-900 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer"
-                                title="Homologar"
-                              >
-                                <Check className="w-3 h-3 text-emerald-400" />
-                                <span>Homologar</span>
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenReject(app)}
+                                  className="p-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 transition-colors cursor-pointer"
+                                  title="Invalidar / Indeferir"
+                                >
+                                  <UserX className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenApprove(app)}
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#002133] hover:bg-slate-900 text-white font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                                  title="Homologar"
+                                >
+                                  <Check className="w-3 h-3 text-emerald-400" />
+                                  <span>Homologar</span>
+                                </button>
+                              </>
                             )}
                           </div>
                         </td>
@@ -1773,7 +1855,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                   <UserX className="w-5 h-5" />
                 </span>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">Indeferir Homologação</h3>
+                  <h3 className="text-base font-bold text-slate-900">
+                    {appToReject.status === 'aprovado'
+                      ? 'Invalidar Homologação & Desativar Acesso'
+                      : 'Indeferir / Invalidar Homologação'}
+                  </h3>
                   <p className="text-xs text-slate-500">{appToReject.fullName}</p>
                 </div>
               </div>
@@ -1787,15 +1873,17 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             </div>
 
             <div className="mt-4 space-y-3">
-              <p className="text-xs text-slate-600">
-                Indique a fundamentação legal para a recusa de homologação deste Diretor:
+              <p className="text-xs text-slate-600 leading-relaxed">
+                {appToReject.status === 'aprovado'
+                  ? 'Ao invalidar esta homologação, o utilizador ficará imediatamente INATIVO e não poderá aceder ao sistema mesmo utilizando as suas credenciais até que a homologação volte a ser validada:'
+                  : 'Indique a fundamentação institucional para a recusa ou invalidação desta homologação (a conta ficará inativa até nova validação):'}
               </p>
 
               <textarea
                 rows={3}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="Ex.: Despacho de nomeação não verificado na Direção Municipal; vaga de direção já provida por titular; pendência disciplinar..."
+                placeholder="Ex.: Homologação suspensa para conferência documental; despacho de nomeação pendente de verificação; substituição funcional..."
                 className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-400"
               />
             </div>
@@ -1814,7 +1902,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 onClick={handleConfirmReject}
                 className="px-5 py-2 text-xs font-bold bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-xl shadow-xs cursor-pointer"
               >
-                {isSubmitting ? 'A registar...' : 'Confirmar Indeferimento'}
+                {isSubmitting
+                  ? 'A registar...'
+                  : appToReject.status === 'aprovado'
+                  ? 'Confirmar Invalidação (Tornar Inativo)'
+                  : 'Confirmar Indeferimento'}
               </button>
             </div>
           </div>
@@ -1954,9 +2046,9 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               )}
             </div>
 
-            <div className="mt-6 flex items-center justify-between gap-2 pt-2 border-t border-slate-100">
-              <div>
-                {selectedApp.status === 'pendente' && (
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <div className="flex flex-wrap items-center gap-2">
+                {(selectedApp.status === 'pendente' || selectedApp.status === 'rejeitado') && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1967,7 +2059,29 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
                   >
                     <UserCheck className="w-3.5 h-3.5" />
-                    <span>Homologar com Documentos</span>
+                    <span>
+                      {selectedApp.status === 'rejeitado'
+                        ? 'Validar & Reativar Homologação'
+                        : 'Homologar com Documentos'}
+                    </span>
+                  </button>
+                )}
+                {(selectedApp.status === 'pendente' || selectedApp.status === 'aprovado') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const app = selectedApp;
+                      setSelectedApp(null);
+                      handleOpenReject(app);
+                    }}
+                    className="px-3.5 py-2 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <UserX className="w-3.5 h-3.5" />
+                    <span>
+                      {selectedApp.status === 'aprovado'
+                        ? 'Invalidar Homologação (Inativar)'
+                        : 'Indeferir Homologação'}
+                    </span>
                   </button>
                 )}
               </div>

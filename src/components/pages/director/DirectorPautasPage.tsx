@@ -147,11 +147,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     const hasRealSchool = Boolean(targetSchool && !isPlaceholderSchoolName(targetSchool));
 
     allMiniPautas.forEach((mp) => {
-      if (hasRealSchool) {
-        const mpSchool = (mp.schoolName || '').trim();
-        if (!mpSchool || isPlaceholderSchoolName(mpSchool)) return;
-        if (!areSameCanonicalSchool({ name: mpSchool }, { name: targetSchool })) return;
-      }
+      if (!hasRealSchool) return;
+      const mpSchool = (mp.schoolName || '').trim();
+      if (!mpSchool || isPlaceholderSchoolName(mpSchool)) return;
+      if (!areSameCanonicalSchool({ name: mpSchool }, { name: targetSchool })) return;
       const key = `${mp.classe}::${mp.turma}`;
       const existing = groups.get(key);
       if (existing) {

@@ -25,6 +25,7 @@ import {
   Download
 } from 'lucide-react';
 import type { TeacherRegistrationData } from '../../types';
+import { getSubdirectorRoleProfile } from '../../utils/teacherStorage';
 
 interface TeacherDetailModalProps {
   isOpen: boolean;
@@ -253,11 +254,11 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                     <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide">Níveis / Modalidades</h4>
                   </div>
                   <div className="p-4 space-y-2 text-xs">
-                    {teacher.niveisLecciona.map((n, idx) => (
+                    {(teacher.niveisLecciona || []).map((n, idx) => (
                       <div key={idx} className="flex items-center gap-2 p-2 bg-slate-50 rounded-lg">
                         <Check className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
-                        <span className="font-bold text-slate-800">{n.nome}</span>
-                        {n.detalhe && (
+                        <span className="font-bold text-slate-800">{n?.nome || 'Ensino Primário'}</span>
+                        {n?.detalhe && (
                           <span className="text-[11px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded font-bold">
                             {n.detalhe}
                           </span>
@@ -336,16 +337,26 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                     <span className="font-bold text-slate-900">{teacher.anosServico} anos</span>
                   </div>
                   <div>
-                    <span className="text-slate-400 block text-[11px]">Nº Turmas / Alunos</span>
-                    <span className="font-bold text-slate-900">{teacher.numeroTurmas} turmas (~{teacher.numeroAlunosAproximado} alunos)</span>
+                    <span className="text-slate-400 block text-[11px]">Regência / Turmas</span>
+                    <span className="font-bold text-slate-900">
+                      {getSubdirectorRoleProfile(teacher).isNonTeaching || teacher.numeroTurmas === 0
+                        ? 'Sem Turma (Cargo Diretivo)'
+                        : `${teacher.numeroTurmas} turmas (~${teacher.numeroAlunosAproximado} alunos)`}
+                    </span>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[11px]">Turno(s)</span>
-                    <span className="font-bold text-slate-900">{teacher.turnos.join(', ')}</span>
+                    <span className="font-bold text-slate-900">{(teacher.turnos || ['Manhã']).join(', ')}</span>
                   </div>
                   <div className="sm:col-span-2">
-                    <span className="text-slate-400 block text-[11px]">Disciplinas</span>
-                    <span className="font-medium text-slate-800">{teacher.disciplinas}</span>
+                    <span className="text-slate-400 block text-[11px]">
+                      {getSubdirectorRoleProfile(teacher).isNonTeaching ? 'Funções e Área de Atuação' : 'Disciplinas'}
+                    </span>
+                    <span className="font-medium text-slate-800">
+                      {getSubdirectorRoleProfile(teacher).isNonTeaching
+                        ? `${getSubdirectorRoleProfile(teacher).areaAtuacao} (${getSubdirectorRoleProfile(teacher).gabinete})`
+                        : teacher.disciplinas}
+                    </span>
                   </div>
                   <div className="sm:col-span-2">
                     <span className="text-slate-400 block text-[11px]">Validação Oficial de Habilitações</span>

@@ -47,6 +47,7 @@ import {
 import type { UserAccount } from '../../types';
 import { submitQuickServiceRequest } from '../../utils/quickServicesStorage';
 import { subscribeToFichasAvaliacao } from '../../utils/firestoreSync';
+import { areSameCanonicalSchool } from '../../utils/schoolMatcher';
 
 export interface FichaAvaliacaoSectionProps {
   isLoggedIn?: boolean;
@@ -570,15 +571,25 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
   };
 
   const filteredRecords = useMemo(() => {
+    const isAdmin = Boolean(isLoggedIn && currentUser?.role === 'admin');
+    const userSchool = (currentUser?.schoolName || '').trim();
+    const scoped = isAdmin
+      ? records
+      : userSchool
+      ? records.filter((r) => {
+          const recSchool = (r.escola || '').trim();
+          return recSchool ? areSameCanonicalSchool({ name: recSchool }, { name: userSchool }) : false;
+        })
+      : [];
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return records;
-    return records.filter((r) =>
+    if (!q) return scoped;
+    return scoped.filter((r) =>
       [r.nome, r.agente, r.escola, r.categoria, r.municipio, r.finalQual, r.avNome]
         .join(' ')
         .toLowerCase()
         .includes(q)
     );
-  }, [records, searchQuery]);
+  }, [records, searchQuery, isLoggedIn, currentUser?.role, currentUser?.schoolName]);
 
   const pillInputClass = (hasError?: boolean) =>
     `w-full h-11 px-4 rounded-full border bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all ${

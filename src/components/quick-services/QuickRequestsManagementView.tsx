@@ -146,9 +146,9 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
     return (
       schoolName ||
       currentUser?.schoolName ||
-      'Complexo Escolar Católico n.º 166 MJE São Pedro – Quêssua'
+      (isMasterAdmin ? 'Complexo Escolar Católico n.º 166 MJE São Pedro – Quêssua' : '')
     ).trim();
-  }, [schoolName, currentUser]);
+  }, [schoolName, currentUser, isMasterAdmin]);
 
   const registeredSchools = useMemo(() => {
     return getRegisteredSchoolsFromStorage();
@@ -298,9 +298,9 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
       if (!DIRECTOR_ALLOWED_SERVICES.includes(r.serviceType)) {
         return false;
       }
-      if (!activeDirectorSchoolName) return true;
+      if (!activeDirectorSchoolName) return false;
       const targetSchool = (r.targetSchoolName || '').trim();
-      return targetSchool ? schoolsMatch(targetSchool, activeDirectorSchoolName) : true;
+      return targetSchool ? schoolsMatch(targetSchool, activeDirectorSchoolName) : false;
     });
   }, [requests, isMasterAdmin, activeDirectorSchoolName]);
 

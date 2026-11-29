@@ -1578,8 +1578,84 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
 
           const k = norm(id || name);
           const flatReg = extractFlatRegistrationData(item);
+
+          const roleCheckStr = [
+            item.role,
+            item.roleRequested,
+            item.category,
+            item.funcaoCategoria,
+            item.funcao,
+            item.subject,
+            item.gradeClass,
+            flatReg?.funcaoCategoria,
+            flatReg?.disciplinas,
+          ]
+            .filter(Boolean)
+            .map((v) =>
+              String(v)
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase()
+            )
+            .join(' | ');
+
+          const isSubdirectorOrSec =
+            roleCheckStr.includes('subdirector') ||
+            roleCheckStr.includes('subdiretor') ||
+            roleCheckStr.includes('director administrativo') ||
+            roleCheckStr.includes('diretor administrativo') ||
+            roleCheckStr.includes('secretario escolar') ||
+            roleCheckStr.includes('secretaria escolar') ||
+            roleCheckStr.includes('chefe de secretaria');
+
+          const isSubAdmin = isSubdirectorOrSec && roleCheckStr.includes('administrativo');
+          const isSec =
+            isSubdirectorOrSec &&
+            (roleCheckStr.includes('secretario') || roleCheckStr.includes('secretaria'));
+
+          const subCargoLabel = isSubAdmin
+            ? 'Subdirector Administrativo'
+            : isSec
+            ? 'Secretário Escolar'
+            : 'Subdirector Pedagógico';
+          const subAreaLabel = isSubAdmin
+            ? 'Gestão Administrativa, Patrimonial e Efetividade'
+            : isSec
+            ? 'Secretaria Geral, Expediente e Arquivo Académico'
+            : 'Coordenação e Supervisão Pedagógica';
+          const subGabinete = isSubAdmin
+            ? 'Gabinete da Subdirecção Administrativa'
+            : isSec
+            ? 'Secretaria Escolar'
+            : 'Gabinete da Subdirecção Pedagógica';
+          const subTurmaLabel = isSubAdmin
+            ? 'Sem Turma (Subdirecção Administrativa)'
+            : isSec
+            ? 'Sem Turma (Secretaria Escolar)'
+            : 'Sem Turma (Subdirecção Pedagógica)';
+
           if (flatReg && flatReg.nomeCompleto) {
-            regTMap.set(k, { ...(regTMap.get(k) || {}), ...flatReg });
+            const sanitizedFlatReg = isSubdirectorOrSec
+              ? {
+                  ...flatReg,
+                  funcaoCategoria: subCargoLabel,
+                  disciplinas: subAreaLabel,
+                  numeroTurmas: 0,
+                  numeroAlunosAproximado: 0,
+                  assignedTurmas: [],
+                  primaryGradeClass: subAreaLabel,
+                  primaryRoom: subGabinete,
+                  primaryTurma: subTurmaLabel,
+                  niveisLecciona: [
+                    {
+                      id: 'direccao',
+                      nome: subAreaLabel,
+                      detalhe: 'Cargo Diretivo (Sem Regência de Turma)',
+                    },
+                  ],
+                }
+              : flatReg;
+            regTMap.set(k, { ...(regTMap.get(k) || {}), ...sanitizedFlatReg });
           }
 
           const mergedReg = regTMap.get(k) || flatReg;
@@ -1591,18 +1667,30 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             id: id || existingAdmin?.id || `prof-${Date.now()}`,
             name,
             phone: item.phone || item.telefone || mergedReg?.telefone || existingAdmin?.phone || '+244 923 000 000',
-            gradeClass: item.gradeClass || item.primaryGradeClass || mergedReg?.primaryGradeClass || existingAdmin?.gradeClass || 'Ensino Primário',
-            room: item.room || item.primaryRoom || mergedReg?.primaryRoom || existingAdmin?.room || 'Sala 01',
-            turma: item.turma || item.primaryTurma || mergedReg?.primaryTurma || existingAdmin?.turma || 'Turma A',
-            category: item.category || item.funcaoCategoria || mergedReg?.funcaoCategoria || existingAdmin?.category || 'Docente / Professor',
+            gradeClass: isSubdirectorOrSec
+              ? subAreaLabel
+              : item.gradeClass || item.primaryGradeClass || mergedReg?.primaryGradeClass || existingAdmin?.gradeClass || 'Ensino Primário',
+            room: isSubdirectorOrSec
+              ? subGabinete
+              : item.room || item.primaryRoom || mergedReg?.primaryRoom || existingAdmin?.room || 'Sala 01',
+            turma: isSubdirectorOrSec
+              ? subTurmaLabel
+              : item.turma || item.primaryTurma || mergedReg?.primaryTurma || existingAdmin?.turma || 'Turma A',
+            category: isSubdirectorOrSec
+              ? subCargoLabel
+              : item.category || item.funcaoCategoria || mergedReg?.funcaoCategoria || existingAdmin?.category || 'Docente / Professor',
             location: item.location || existingAdmin?.location || 'Quêssua',
             schoolName,
             schoolId: item.schoolId || item.escolaId || mergedReg?.escolaId || existingAdmin?.schoolId,
             presenceRate: typeof item.presenceRate === 'number' ? item.presenceRate : (existingAdmin?.presenceRate ?? 100),
-            subject: item.subject || item.disciplinas || mergedReg?.disciplinas || existingAdmin?.subject || 'Língua Portuguesa',
+            subject: isSubdirectorOrSec
+              ? subCargoLabel
+              : item.subject || item.disciplinas || mergedReg?.disciplinas || existingAdmin?.subject || 'Língua Portuguesa',
             gender: item.gender || (item.sexo === 'Feminino' || mergedReg?.sexo === 'Feminino' ? 'F' : 'M'),
             qualification: item.qualification || item.nivelAcademico || mergedReg?.nivelAcademico || existingAdmin?.qualification,
-            assignedTurmas: item.assignedTurmas || mergedReg?.assignedTurmas || existingAdmin?.assignedTurmas,
+            assignedTurmas: isSubdirectorOrSec
+              ? []
+              : item.assignedTurmas || mergedReg?.assignedTurmas || existingAdmin?.assignedTurmas,
             registrationData: mergedReg,
           };
           adminTMap.set(k, adminEntry);
@@ -1623,9 +1711,18 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             email: item.email || mergedReg?.email,
             assignedTurmas: adminEntry.assignedTurmas,
             registrationData: mergedReg,
-            schedule: item.schedule || [
-              { day: 'Segunda', period: '07h30 - 12h00', subject: adminEntry.subject, room: adminEntry.room },
-            ],
+            schedule: isSubdirectorOrSec
+              ? [
+                  {
+                    day: 'Segunda a Sexta',
+                    period: '07h30 - 15h30',
+                    subject: subAreaLabel,
+                    room: subGabinete,
+                  },
+                ]
+              : item.schedule || [
+                  { day: 'Segunda', period: '07h30 - 12h00', subject: adminEntry.subject, room: adminEntry.room },
+                ],
           };
           dirTMap.set(k, dirEntry);
         };

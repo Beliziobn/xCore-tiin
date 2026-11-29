@@ -37,6 +37,7 @@ import {
 import type { UserAccount } from '../../types';
 import { submitQuickServiceRequest } from '../../utils/quickServicesStorage';
 import { subscribeToGuiasFerias } from '../../utils/firestoreSync';
+import { areSameCanonicalSchool } from '../../utils/schoolMatcher';
 
 export interface GuiaFeriasSectionProps {
   isLoggedIn?: boolean;
@@ -518,15 +519,28 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
   };
 
   const filteredRecords = useMemo(() => {
+    const isAdmin = Boolean(isLoggedIn && currentUser?.role === 'admin');
+    const userSchool = (currentUser?.schoolName || '').trim();
+    const scoped = isAdmin
+      ? records
+      : userSchool
+      ? records.filter((r) => {
+          const recSchool = `${r.tipoesc || ''} ${r.nesc || ''} ${r.local || ''}`.trim();
+          return recSchool
+            ? areSameCanonicalSchool({ name: recSchool }, { name: userSchool }) ||
+                areSameCanonicalSchool({ name: r.local || '' }, { name: userSchool })
+            : false;
+        })
+      : [];
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return records;
-    return records.filter((r) =>
+    if (!q) return scoped;
+    return scoped.filter((r) =>
       [r.ng, r.ang, r.nome, r.agente, r.funcao, r.tipoesc, r.nesc, r.local, r.cat]
         .join(' ')
         .toLowerCase()
         .includes(q)
     );
-  }, [records, searchQuery]);
+  }, [records, searchQuery, isLoggedIn, currentUser?.role, currentUser?.schoolName]);
 
   const pillInputClass = (hasError?: boolean) =>
     `w-full h-11 px-4 rounded-full border bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all ${

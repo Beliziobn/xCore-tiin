@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import type { DirectorTeacher, TeacherRegistrationData, TeacherTurmaAssignment } from '../../types';
 import { getDisciplinasForClass } from '../../utils/miniPautaStorage';
-import { isSubdirectorOrNonTeachingRole } from '../../utils/teacherStorage';
+import { isSubdirectorOrNonTeachingRole, getSubdirectorRoleProfile } from '../../utils/teacherStorage';
 
 interface DirectorTeacherEditModalProps {
   isOpen: boolean;
@@ -277,6 +277,31 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     if (!name.trim()) {
       setErrorMsg('O nome do professor é obrigatório.');
       setActiveTab('alocacao');
+      return;
+    }
+
+    const roleProf = getSubdirectorRoleProfile(teacher);
+
+    if (roleProf.isNonTeaching) {
+      const updatedSubdirector: DirectorTeacher = {
+        ...teacher,
+        name: name.trim(),
+        phone: phone.trim(),
+        email: email.trim(),
+        schoolName: targetSchool.trim(),
+        gradeClass: roleProf.areaAtuacao,
+        room: roleProf.gabinete,
+        turma: roleProf.turmaLabel,
+        shift,
+        subject: roleProf.cargoLabel,
+        location: location.trim(),
+        presenceRate: Number(presenceRate) || 99,
+        directorName: teacher.directorName || directorName,
+        assignedTurmas: [],
+        schedule,
+      };
+      onSave(updatedSubdirector);
+      onClose();
       return;
     }
 

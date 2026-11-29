@@ -482,10 +482,10 @@ export function saveTeacherMiniPauta(record: TeacherMiniPautaRecord): TeacherMin
   return next;
 }
 
-export function consolidateTurmaPauta(
+  export function consolidateTurmaPauta(
   classe: string,
   turma: string,
-  schoolNameFallback = 'Complexo Escolar Nº 1024 - Quêssua'
+  schoolNameFallback = ''
 ): ConsolidatedTurmaPauta {
   const all = getStoredMiniPautas();
   const gradingScale = getGradingScaleForClass(classe);
@@ -498,7 +498,7 @@ export function consolidateTurmaPauta(
     const classMatches = r.classe.trim().toLowerCase() === classe.trim().toLowerCase();
     const turmaMatches = r.turma.trim().toLowerCase() === turma.trim().toLowerCase();
     if (!classMatches || !turmaMatches) return false;
-    if (!hasRealSchoolFilter) return true;
+    if (!hasRealSchoolFilter) return false;
     const recSchool = (r.schoolName || '').trim();
     if (!recSchool || isPlaceholderSchoolName(recSchool)) return false;
     return areSameCanonicalSchool({ name: recSchool }, { name: targetSchool });

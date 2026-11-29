@@ -930,9 +930,17 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
   };
 
   const filteredRecords = useMemo(() => {
+    const isAdmin = Boolean(isLoggedIn && currentUser?.role === 'admin');
+    const scoped = isAdmin
+      ? records
+      : currentUser?.role === 'professor'
+      ? records.filter((r) => recordBelongsToProfessor(r, currentUser))
+      : currentUser?.schoolName
+      ? records.filter((r) => recordBelongsToDirectorSchool(r, currentUser))
+      : [];
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return records;
-    return records.filter((r) =>
+    if (!q) return scoped;
+    return scoped.filter((r) =>
       [
         r.id,
         r.nome,
@@ -950,7 +958,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
         .toLowerCase()
         .includes(q)
     );
-  }, [records, searchQuery]);
+  }, [records, searchQuery, isLoggedIn, currentUser]);
 
   const pillInputClass = (hasError?: boolean) =>
     `w-full h-11 px-4 rounded-full border bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all ${

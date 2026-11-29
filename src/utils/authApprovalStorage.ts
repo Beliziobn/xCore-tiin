@@ -36,14 +36,6 @@ import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailabilit
 
 export const UCORE_MUNICIPALITIES = [
   'Quêssua (Malanje)',
-  'Malanje (Sede)',
-  'Cacuso',
-  'Calandula',
-  'Cangandala',
-  'Luanda (Ingombota)',
-  'Luanda (Viana)',
-  'Luanda (Cazenga)',
-  'Luanda (Belas)',
 ];
 
 export const UCORE_DISCIPLINAS = [
@@ -79,6 +71,116 @@ export const OFFICIAL_DME_ADMIN_EMAIL = 'dmedoquessua@gmail.com';
 const STORAGE_KEY_APPLICATIONS = 'ucore_pending_applications';
 const STORAGE_KEY_USERS = 'ucore_registered_users';
 const STORAGE_KEY_DELETED_APPLICATIONS = 'sigre_deleted_application_ids_v1';
+const STORAGE_KEY_STATUS_OVERRIDES = 'sigre_application_status_overrides_v1';
+
+export interface ApplicationStatusOverride {
+  status: 'aprovado' | 'rejeitado' | 'pendente';
+  updatedAt: number;
+  approvedAt?: string;
+  approvedBy?: string;
+  rejectionReason?: string;
+}
+
+function getApplicationStatusOverrides(): Record<string, ApplicationStatusOverride> {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY_STATUS_OVERRIDES);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function buildStatusOverrideKeys(entity: {
+  id?: string | null;
+  userId?: string | null;
+  email?: string | null;
+  biNumber?: string | null;
+}): string[] {
+  const keys: string[] = [];
+  const rawId = String(entity.id || '').trim().toLowerCase();
+  const rawUid = String(entity.userId || '').trim().toLowerCase();
+  const baseId = stripAppIdPrefix(rawUid || rawId);
+  const rawEmail = String(entity.email || '').trim().toLowerCase();
+  const rawBi = normalizeBi(entity.biNumber);
+
+  if (rawId) keys.push(`id:${rawId}`);
+  if (rawUid) keys.push(`uid:${rawUid}`, `id:${rawUid}`);
+  if (baseId) keys.push(`base:${baseId}`);
+  if (rawEmail && !rawEmail.endsWith('@ucore.edu.ao') && rawEmail !== OFFICIAL_DME_ADMIN_EMAIL) {
+    keys.push(`email:${rawEmail}`);
+  }
+  if (rawBi && rawBi.length >= 5) {
+    keys.push(`bi:${rawBi}`);
+  }
+  return Array.from(new Set(keys));
+}
+
+export function saveApplicationStatusOverride(
+  entity: {
+    id?: string | null;
+    userId?: string | null;
+    email?: string | null;
+    biNumber?: string | null;
+  },
+  status: 'aprovado' | 'rejeitado' | 'pendente',
+  meta?: {
+    approvedAt?: string;
+    approvedBy?: string;
+    rejectionReason?: string;
+    updatedAt?: number;
+  }
+): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  try {
+    const keys = buildStatusOverrideKeys(entity);
+    if (keys.length === 0) return;
+    const map = getApplicationStatusOverrides();
+    const entry: ApplicationStatusOverride = {
+      status,
+      updatedAt: meta?.updatedAt || Date.now(),
+      approvedAt: status === 'rejeitado' ? '' : meta?.approvedAt,
+      approvedBy: meta?.approvedBy,
+      rejectionReason: status === 'aprovado' ? '' : meta?.rejectionReason,
+    };
+    keys.forEach((k) => {
+      map[k] = entry;
+    });
+    localStorage.setItem(STORAGE_KEY_STATUS_OVERRIDES, JSON.stringify(map));
+  } catch {}
+}
+
+export function resolveApplicationStatusOverride(entity: {
+  id?: string | null;
+  userId?: string | null;
+  email?: string | null;
+  biNumber?: string | null;
+}): ApplicationStatusOverride | null {
+  const keys = buildStatusOverrideKeys(entity);
+  if (keys.length === 0) return null;
+  const map = getApplicationStatusOverrides();
+  let latest: ApplicationStatusOverride | null = null;
+  for (const k of keys) {
+    const item = map[k];
+    if (item && (!latest || (item.updatedAt || 0) >= (latest.updatedAt || 0))) {
+      latest = item;
+    }
+  }
+  return latest;
+}
+
+function getAppTimestampMs(app?: Partial<PendingApplication> | null): number {
+  if (!app) return 0;
+  const numericTs = Number((app as any)._updatedAt);
+  if (Number.isFinite(numericTs) && numericTs > 0) return numericTs;
+  if (typeof app.updatedAt === 'string' && app.updatedAt.trim()) {
+    const parsed = Date.parse(app.updatedAt);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return 0;
+}
 
 function getDeletedApplicationIds(): Set<string> {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return new Set();
@@ -383,11 +485,18 @@ export function reconcileUsersIntoApplications(): PendingApplication[] {
         approverDirectorName: `Director Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL})`,
         subject: u.subject,
         gradeClass: u.gradeClass,
-        status: u.status === 'ativo' || Boolean(u.approvedAt) ? 'aprovado' : u.status === 'rejeitado' ? 'rejeitado' : 'pendente',
+        status: (() => {
+          const ov = resolveApplicationStatusOverride({ id: u.id, userId: u.id, email: u.email, biNumber: uBi });
+          if (ov) return ov.status;
+          if (u.status === 'rejeitado') return 'rejeitado';
+          if (u.status === 'ativo' || Boolean(u.approvedAt)) return 'aprovado';
+          return 'pendente';
+        })(),
         isPreRegistered: Boolean(u.isPreRegistered),
         createdAt: u.submittedAt || u.createdAt || new Date().toLocaleString('pt-AO'),
-        approvedAt: u.approvedAt,
+        approvedAt: u.status === 'rejeitado' ? '' : u.approvedAt,
         approvedBy: u.approvedBy,
+        rejectionReason: u.rejectionReason,
         passwordVerifier: u.passwordVerifier,
       });
     });
@@ -405,8 +514,9 @@ function sanitizeIdFallback(val: string): string {
  */
 function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[]): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined' || !Array.isArray(apps) || apps.length === 0) return;
-  const approvedApps = apps.filter((a) => a && (a.status === 'aprovado' || Boolean(a.approvedAt)));
-  if (approvedApps.length === 0) return;
+  const approvedApps = apps.filter((a) => a && a.status !== 'rejeitado' && (a.status === 'aprovado' || Boolean(a.approvedAt)));
+  const rejectedApps = apps.filter((a) => a && a.status === 'rejeitado');
+  if (approvedApps.length === 0 && rejectedApps.length === 0) return;
 
   try {
     const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
@@ -438,12 +548,25 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
           (aBi.length >= 5 && uBi === aBi)
         ) {
           matchedIdx = i;
-          if (u.status !== 'ativo') {
+          const isSchoolLeadershipStaff =
+            u.schoolRole === 'subdiretor_administrativo' ||
+            u.schoolRole === 'subdiretor_pedagogico' ||
+            u.schoolRole === 'secretario_escolar' ||
+            u.schoolRole === 'diretor_geral' ||
+            appItem.schoolRole === 'subdiretor_administrativo' ||
+            appItem.schoolRole === 'subdiretor_pedagogico' ||
+            appItem.schoolRole === 'secretario_escolar' ||
+            appItem.schoolRole === 'diretor_geral';
+          const expectedRole = isSchoolLeadershipStaff ? 'diretor' : u.role;
+          if (u.status !== 'ativo' || u.role !== expectedRole) {
             nextUsers[i] = {
               ...u,
+              role: expectedRole,
+              schoolRole: u.schoolRole || appItem.schoolRole,
               status: 'ativo',
-              approvedAt: u.approvedAt || appItem.approvedAt,
+              approvedAt: u.approvedAt || appItem.approvedAt || new Date().toLocaleString('pt-AO'),
               approvedBy: u.approvedBy || appItem.approvedBy,
+              rejectionReason: '',
             };
             usersChanged = true;
           }
@@ -484,6 +607,43 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
       }
     }
 
+    // Reconcile rejected/invalidated applications so invalidated users become inactive in local users storage
+    for (const rejApp of rejectedApps) {
+      const rUid = String(rejApp.userId || '').trim().toLowerCase();
+      const rId = String(rejApp.id || '').trim().toLowerCase();
+      const rBase = stripAppIdPrefix(rejApp.userId || rejApp.id);
+      const rEmail = String(rejApp.email || '').trim().toLowerCase();
+      const rBi = normalizeBi(rejApp.biNumber);
+      const isGeneric = isGenericSchoolEmail(rEmail);
+
+      for (let i = 0; i < nextUsers.length; i++) {
+        const u = nextUsers[i];
+        if (!u) continue;
+        const uId = String(u.id || '').trim().toLowerCase();
+        const uBase = stripAppIdPrefix(u.id);
+        const uEmail = String(u.email || '').trim().toLowerCase();
+        const uBi = normalizeBi(u.biNumber);
+        if (uEmail === OFFICIAL_DME_ADMIN_EMAIL || uEmail === 'beliziodos20@gmail.com') continue;
+        if (
+          (rUid && uId === rUid) ||
+          (rId && uId === rId) ||
+          (rBase && uBase && rBase === uBase) ||
+          (!isGeneric && rEmail && uEmail === rEmail) ||
+          (rBi.length >= 5 && uBi === rBi)
+        ) {
+          if (u.status !== 'rejeitado' || u.approvedAt) {
+            nextUsers[i] = {
+              ...u,
+              status: 'rejeitado',
+              approvedAt: '',
+              rejectionReason: rejApp.rejectionReason || u.rejectionReason || 'Homologação invalidada pela Administração Municipal.',
+            };
+            usersChanged = true;
+          }
+        }
+      }
+    }
+
     if (usersChanged) {
       const prevWinFlag = Boolean((window as any).__SIGRE_APPLYING_SERVER_STATE);
       (window as any).__SIGRE_APPLYING_SERVER_STATE = true;
@@ -494,30 +654,54 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
       }
     }
 
-    // Also promote currently logged-in active user if their application became approved
+    // Also update currently logged-in active user if their application became approved or invalidated
     const activeRaw = localStorage.getItem('ucore_active_user');
     if (activeRaw) {
       const active = JSON.parse(activeRaw);
-      if (active && active.status !== 'ativo') {
+      if (active) {
         const acId = String(active.id || '').trim().toLowerCase();
         const acEm = String(active.email || '').trim().toLowerCase();
         const acBi = normalizeBi(active.biNumber);
-        const matchedApproved = approvedApps.find((a) => {
-          const aUid = String(a.userId || '').trim().toLowerCase();
-          const aId = String(a.id || '').trim().toLowerCase();
-          const aEm = String(a.email || '').trim().toLowerCase();
-          const aBi = normalizeBi(a.biNumber);
-          return (
-            (acId && (aUid === acId || aId === acId)) ||
-            (acEm && !isGenericSchoolEmail(acEm) && aEm === acEm) ||
-            (acBi.length >= 5 && aBi === acBi)
-          );
-        });
-        if (matchedApproved) {
-          active.status = 'ativo';
-          active.approvedAt = matchedApproved.approvedAt || new Date().toLocaleString('pt-AO');
-          active.approvedBy = matchedApproved.approvedBy || `Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL})`;
-          localStorage.setItem('ucore_active_user', JSON.stringify(active));
+        const isMaster = acEm === OFFICIAL_DME_ADMIN_EMAIL || acEm === 'beliziodos20@gmail.com';
+
+        if (!isMaster) {
+          const matchedRejected = rejectedApps.find((a) => {
+            const aUid = String(a.userId || '').trim().toLowerCase();
+            const aId = String(a.id || '').trim().toLowerCase();
+            const aEm = String(a.email || '').trim().toLowerCase();
+            const aBi = normalizeBi(a.biNumber);
+            return (
+              (acId && (aUid === acId || aId === acId)) ||
+              (acEm && !isGenericSchoolEmail(acEm) && aEm === acEm) ||
+              (acBi.length >= 5 && aBi === acBi)
+            );
+          });
+          if (matchedRejected && active.status !== 'rejeitado') {
+            active.status = 'rejeitado';
+            active.approvedAt = '';
+            active.rejectionReason = matchedRejected.rejectionReason || 'Homologação invalidada pela Administração Municipal.';
+            localStorage.setItem('ucore_active_user', JSON.stringify(active));
+          }
+        }
+
+        if (active.status !== 'ativo' && active.status !== 'rejeitado') {
+          const matchedApproved = approvedApps.find((a) => {
+            const aUid = String(a.userId || '').trim().toLowerCase();
+            const aId = String(a.id || '').trim().toLowerCase();
+            const aEm = String(a.email || '').trim().toLowerCase();
+            const aBi = normalizeBi(a.biNumber);
+            return (
+              (acId && (aUid === acId || aId === acId)) ||
+              (acEm && !isGenericSchoolEmail(acEm) && aEm === acEm) ||
+              (acBi.length >= 5 && aBi === acBi)
+            );
+          });
+          if (matchedApproved) {
+            active.status = 'ativo';
+            active.approvedAt = matchedApproved.approvedAt || new Date().toLocaleString('pt-AO');
+            active.approvedBy = matchedApproved.approvedBy || `Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL})`;
+            localStorage.setItem('ucore_active_user', JSON.stringify(active));
+          }
         }
       }
     }
@@ -526,9 +710,7 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
 
 /**
  * Canonically deduplicates and unifies homologation applications across all devices.
- * Prevents duplicate pending/approved requests for the same person (matched by BI, personal email,
- * base userId/id, or normalized fullName + type + schoolName) and enforces that an already-approved
- * application ('aprovado' or having approvedAt) never reverts to 'pendente'.
+ * Respects explicit invalidations ('rejeitado') and re-validations ('aprovado') via timestamps and status overrides.
  */
 export function deduplicateApplicationsList(apps: PendingApplication[]): PendingApplication[] {
   if (!Array.isArray(apps) || apps.length === 0) return [];
@@ -545,7 +727,35 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
     const aSchool = normalizeSchoolText(rawApp.schoolName);
 
     const cleanSchoolName = rawApp.schoolName ? rawApp.schoolName.trim().replace(/\s+/g, ' ') : rawApp.schoolName;
-    const isActuallyApproved = rawApp.status === 'aprovado' || Boolean(rawApp.approvedAt);
+    const rawTs = getAppTimestampMs(rawApp);
+    const localOverride = resolveApplicationStatusOverride(rawApp);
+
+    // If rawApp from Firestore/server has an explicit newer timestamp with 'rejeitado' or 'aprovado', sync local override
+    if (
+      rawTs > 0 &&
+      (rawApp.status === 'rejeitado' || rawApp.status === 'aprovado') &&
+      (!localOverride || rawTs > (localOverride.updatedAt || 0))
+    ) {
+      saveApplicationStatusOverride(rawApp, rawApp.status, {
+        approvedAt: rawApp.status === 'rejeitado' ? '' : rawApp.approvedAt,
+        approvedBy: rawApp.approvedBy,
+        rejectionReason: rawApp.status === 'aprovado' ? '' : rawApp.rejectionReason,
+        updatedAt: rawTs,
+      });
+    }
+
+    const activeOverride = resolveApplicationStatusOverride(rawApp);
+    let resolvedStatus: 'pendente' | 'aprovado' | 'rejeitado';
+    if (activeOverride && (!rawTs || (activeOverride.updatedAt || 0) >= rawTs)) {
+      resolvedStatus = activeOverride.status;
+    } else if (rawApp.status === 'rejeitado') {
+      resolvedStatus = 'rejeitado';
+    } else if (rawApp.status === 'aprovado' || Boolean(rawApp.approvedAt)) {
+      resolvedStatus = 'aprovado';
+    } else {
+      resolvedStatus = 'pendente';
+    }
+
     const app: PendingApplication = {
       ...rawApp,
       ...(aBi ? { biNumber: aBi } : {}),
@@ -553,7 +763,23 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
       targetApproverRole: 'admin',
       targetApproverEmail: OFFICIAL_DME_ADMIN_EMAIL,
       approverDirectorName: `Director Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL})`,
-      status: isActuallyApproved ? 'aprovado' : rawApp.status === 'rejeitado' ? 'rejeitado' : 'pendente',
+      status: resolvedStatus,
+      ...(resolvedStatus === 'rejeitado'
+        ? {
+            approvedAt: '',
+            rejectionReason:
+              activeOverride?.rejectionReason ||
+              rawApp.rejectionReason ||
+              'Homologação invalidada pela Administração Municipal.',
+            ...(activeOverride?.approvedBy ? { approvedBy: activeOverride.approvedBy } : {}),
+          }
+        : resolvedStatus === 'aprovado'
+        ? {
+            approvedAt: activeOverride?.approvedAt || rawApp.approvedAt || new Date().toLocaleString('pt-AO'),
+            approvedBy: activeOverride?.approvedBy || rawApp.approvedBy,
+            rejectionReason: '',
+          }
+        : {}),
     };
 
     const existingIdx = canonical.findIndex((c) => {
@@ -579,7 +805,6 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
         return true;
       }
       if (aName && cName && aName === cName && app.type === c.type) {
-        // Never merge two different people sharing a name if they have distinct valid BIs or distinct personal emails
         if (aBi.length >= 5 && cBi.length >= 5 && aBi !== cBi) return false;
         if (!isGenericSchoolEmail(aEmail) && !isGenericSchoolEmail(cEmail) && aEmail !== cEmail) return false;
         if (!aSchool || !cSchool || aSchool === cSchool || app.type === 'membro_dme') {
@@ -591,15 +816,32 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
 
     if (existingIdx >= 0) {
       const prev = canonical[existingIdx];
-      const mergedApproved =
-        prev.status === 'aprovado' ||
-        app.status === 'aprovado' ||
-        Boolean(prev.approvedAt) ||
-        Boolean(app.approvedAt);
-      const mergedRejected =
-        !mergedApproved && (prev.status === 'rejeitado' || app.status === 'rejeitado');
+      const prevTs = getAppTimestampMs(prev);
+      const appTs = getAppTimestampMs(app);
+      const combinedOverride = resolveApplicationStatusOverride({
+        id: prev.id || app.id,
+        userId: prev.userId || app.userId,
+        email: !isGenericSchoolEmail(prev.email) ? prev.email : app.email,
+        biNumber: prev.biNumber || app.biNumber,
+      });
 
-      const preferNew = app.status === 'aprovado' && prev.status !== 'aprovado';
+      let finalStatus: 'pendente' | 'aprovado' | 'rejeitado';
+      if (combinedOverride && (combinedOverride.updatedAt || 0) >= Math.max(prevTs, appTs)) {
+        finalStatus = combinedOverride.status;
+      } else if (prevTs !== appTs && Math.max(prevTs, appTs) > 0) {
+        finalStatus = appTs > prevTs ? app.status : prev.status;
+      } else if (prev.status === 'rejeitado' || app.status === 'rejeitado') {
+        // When no newer timestamp overrides it, an explicit rejection/invalidation in prev (local/Firestore) wins over static seed 'aprovado'
+        finalStatus = prev.status === 'rejeitado' ? 'rejeitado' : app.status === 'rejeitado' && prev.status === 'pendente' ? 'rejeitado' : prev.status;
+      } else if (prev.status === 'aprovado' || app.status === 'aprovado') {
+        finalStatus = 'aprovado';
+      } else {
+        finalStatus = 'pendente';
+      }
+
+      const preferNew =
+        (appTs > prevTs && app.status === finalStatus) ||
+        (app.status === finalStatus && prev.status !== finalStatus);
       const primary = preferNew ? app : prev;
       const secondary = preferNew ? prev : app;
 
@@ -618,9 +860,19 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
         targetApproverRole: 'admin',
         targetApproverEmail: OFFICIAL_DME_ADMIN_EMAIL,
         approverDirectorName: `Director Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL})`,
-        status: mergedApproved ? 'aprovado' : mergedRejected ? 'rejeitado' : 'pendente',
-        approvedAt: primary.approvedAt || secondary.approvedAt,
-        approvedBy: primary.approvedBy || secondary.approvedBy,
+        status: finalStatus,
+        approvedAt:
+          finalStatus === 'rejeitado'
+            ? ''
+            : combinedOverride?.approvedAt || primary.approvedAt || secondary.approvedAt,
+        approvedBy: combinedOverride?.approvedBy || primary.approvedBy || secondary.approvedBy,
+        rejectionReason:
+          finalStatus === 'rejeitado'
+            ? combinedOverride?.rejectionReason ||
+              primary.rejectionReason ||
+              secondary.rejectionReason ||
+              'Homologação invalidada pela Administração Municipal.'
+            : '',
         complementaryData: primary.complementaryData || secondary.complementaryData,
       };
     } else {
@@ -708,7 +960,7 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
             ])
           : Promise.resolve(null),
         Promise.race([
-          fetchApplicationsFromFirestoreWithStatus(),
+          fetchApplicationsFromFirestoreWithStatus('todos'),
           new Promise<{ apps: PendingApplication[]; ok: boolean; quotaExhausted: boolean }>((resolve) =>
             setTimeout(() => resolve({ apps: [], ok: false, quotaExhausted: isFirestoreReadQuotaExhausted() }), 5500)
           ),
@@ -1318,13 +1570,20 @@ export function approveApplication(
     if (!target) return { success: false };
 
     const roleSyncPromises: Promise<any>[] = [];
+    const nowTs = Date.now();
+    const nowIso = new Date(nowTs).toISOString();
+    const nowLocale = new Date(nowTs).toLocaleString('pt-AO');
 
-    const updatedApp: PendingApplication = {
+    removeDeletedApplicationId(target.id, target.userId, target.email, normalizeBi(target.biNumber));
+
+    const updatedApp: PendingApplication & { _updatedAt?: number } = {
       ...target,
       status: 'aprovado',
       approvedBy: approverName,
-      approvedAt: new Date().toLocaleString('pt-AO'),
-      updatedAt: new Date().toISOString(),
+      approvedAt: nowLocale,
+      rejectionReason: '',
+      updatedAt: nowIso,
+      _updatedAt: nowTs,
       ...(complementaryData ? {
         complementaryData,
         nivelAcademico: complementaryData.nivelAcademico || target.nivelAcademico,
@@ -1339,6 +1598,13 @@ export function approveApplication(
         dataInicioFuncoes: complementaryData.dataInicioFuncoes || target.dataInicioFuncoes,
       } : {}),
     };
+
+    saveApplicationStatusOverride(updatedApp, 'aprovado', {
+      approvedAt: nowLocale,
+      approvedBy: approverName,
+      rejectionReason: '',
+      updatedAt: nowTs,
+    });
 
     const updatedList = deduplicateApplicationsList(
       applications.map((a) =>
@@ -1373,17 +1639,17 @@ export function approveApplication(
         firstName,
         lastName,
         email: (existingUser?.email || target.email || '').trim().toLowerCase(),
-        role: existingUser?.role || resolvedRole,
+        role: resolvedRole,
         scope: existingUser?.scope || resolvedScope,
         schoolRole:
           resolvedScope === 'escola'
-            ? existingUser?.schoolRole || target.schoolRole || (isTeacher ? 'professor' : 'diretor_geral')
+            ? target.schoolRole || existingUser?.schoolRole || (isTeacher ? 'professor' : 'diretor_geral')
             : undefined,
         adminRole:
           resolvedScope === 'administracao'
-            ? existingUser?.adminRole || target.adminRole || 'chefe_reparticao'
+            ? target.adminRole || existingUser?.adminRole || 'chefe_reparticao'
             : undefined,
-        cargoTitle: existingUser?.cargoTitle || target.roleRequested || (isTeacher ? 'Professor(a) / Docente' : 'Director(a) Geral'),
+        cargoTitle: target.roleRequested || existingUser?.cargoTitle || (isTeacher ? 'Professor(a) / Docente' : 'Director(a) Geral'),
         schoolName: existingUser?.schoolName || target.schoolName || (isDmeMember ? 'Direcção Municipal da Educação de Quêssua' : 'Unidade Escolar'),
         schoolId: existingUser?.schoolId || target.schoolId,
         municipalityOrDepartment: existingUser?.municipalityOrDepartment || target.municipality || 'Quêssua',
@@ -1801,25 +2067,39 @@ export async function approveApplicationAsync(
 }
 
 /**
- * Rejects a pending application with a reason
+ * Rejects or invalidates an application (pending or already approved) with a reason,
+ * setting the user's account and rosters to inactive while preserving their credentials for future re-validation.
  */
 export function rejectApplication(
   applicationId: string,
   reason: string,
   rejectorName: string = 'Responsável Sigre'
-): { success: boolean; app?: PendingApplication } {
+): { success: boolean; app?: PendingApplication; deactivatedUser?: UserAccount; roleSyncPromises?: Promise<any>[] } {
   try {
     const applications = getPendingApplications();
     const target = applications.find((a) => a.id === applicationId);
     if (!target) return { success: false };
 
-    const updatedApp: PendingApplication = {
+    const nowTs = Date.now();
+    const nowIso = new Date(nowTs).toISOString();
+    const roleSyncPromises: Promise<any>[] = [];
+
+    const updatedApp: PendingApplication & { _updatedAt?: number } = {
       ...target,
       status: 'rejeitado',
+      approvedAt: '',
       rejectionReason: reason,
       approvedBy: rejectorName,
-      updatedAt: new Date().toLocaleString('pt-AO'),
+      updatedAt: nowIso,
+      _updatedAt: nowTs,
     };
+
+    saveApplicationStatusOverride(updatedApp, 'rejeitado', {
+      approvedAt: '',
+      approvedBy: rejectorName,
+      rejectionReason: reason,
+      updatedAt: nowTs,
+    });
 
     const updatedList = deduplicateApplicationsList(
       applications.map((a) =>
@@ -1828,15 +2108,163 @@ export function rejectApplication(
     );
     writeApplicationsWithoutDirtyEcho(updatedList);
 
-    // Update active user in localStorage if matching
+    // 1. Mark user account in ucore_registered_users as 'rejeitado' (inactive) while keeping credentials intact
+    let deactivatedUser: UserAccount | undefined;
+    try {
+      const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
+      const parsedUsers = rawUsers ? JSON.parse(rawUsers) : [];
+      const nextUsers: any[] = Array.isArray(parsedUsers) ? [...parsedUsers] : [];
+      const targetBiNorm = normalizeBi(target.biNumber);
+      const targetEmailNorm = String(target.email || '').trim().toLowerCase();
+      const targetBaseId = stripAppIdPrefix(target.userId || target.id);
+      let matchedUser = false;
+
+      for (let i = 0; i < nextUsers.length; i++) {
+        const u = nextUsers[i];
+        if (!u) continue;
+        const uEmail = String(u.email || '').trim().toLowerCase();
+        if (uEmail === OFFICIAL_DME_ADMIN_EMAIL || uEmail === 'beliziodos20@gmail.com') continue;
+        const uBi = normalizeBi(u.biNumber);
+        const uBase = stripAppIdPrefix(u.id);
+        if (
+          u.id === target.userId ||
+          u.id === target.id ||
+          (targetBaseId && uBase && uBase === targetBaseId) ||
+          (targetBiNorm.length >= 5 && uBi === targetBiNorm) ||
+          (targetEmailNorm && !isGenericSchoolEmail(targetEmailNorm) && uEmail === targetEmailNorm)
+        ) {
+          const updatedU: UserAccount = {
+            ...u,
+            status: 'rejeitado',
+            approvedAt: '',
+            rejectionReason: reason,
+            approvedBy: rejectorName,
+          };
+          nextUsers[i] = updatedU;
+          deactivatedUser = updatedU;
+          matchedUser = true;
+        }
+      }
+
+      if (!matchedUser && (targetEmailNorm || target.userId || target.id)) {
+        const nameParts = (target.fullName || '').trim().split(/\s+/).filter(Boolean);
+        const isDmeMember = target.scope === 'administracao' || target.type === 'membro_dme' || Boolean(target.adminRole);
+        const isTeacher = target.type === 'professor' || target.schoolRole === 'professor';
+        deactivatedUser = {
+          id: target.userId || target.id,
+          firstName: nameParts[0] || 'Utilizador',
+          lastName: nameParts.slice(1).join(' '),
+          email: targetEmailNorm,
+          role: isDmeMember ? 'admin' : isTeacher ? 'professor' : 'diretor',
+          scope: isDmeMember ? 'administracao' : 'escola',
+          schoolRole: isDmeMember ? undefined : target.schoolRole || (isTeacher ? 'professor' : 'diretor_geral'),
+          adminRole: isDmeMember ? target.adminRole || 'chefe_reparticao' : undefined,
+          cargoTitle: target.roleRequested || (isTeacher ? 'Professor(a) / Docente' : 'Director(a) Geral'),
+          schoolName: target.schoolName || (isDmeMember ? 'Direcção Municipal da Educação de Quêssua' : 'Unidade Escolar'),
+          schoolId: target.schoolId,
+          municipalityOrDepartment: target.municipality || 'Quêssua',
+          titlePrefix: isDmeMember ? 'Quadro DME' : isTeacher ? 'Prof.' : 'Director',
+          greeting: `Olá ${nameParts[0] || 'Utilizador'}`,
+          biNumber: target.biNumber,
+          phone: target.phone,
+          subject: target.subject,
+          gradeClass: target.gradeClass,
+          passwordVerifier: target.passwordVerifier,
+          status: 'rejeitado',
+          approvedAt: '',
+          approvedBy: rejectorName,
+          rejectionReason: reason,
+        };
+        if (targetEmailNorm && !isGenericSchoolEmail(targetEmailNorm)) {
+          nextUsers.push(deactivatedUser);
+        }
+      }
+      localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(nextUsers));
+    } catch {}
+
+    if (deactivatedUser && (deactivatedUser.email || deactivatedUser.id)) {
+      roleSyncPromises.push(
+        saveUserToFirestore(deactivatedUser).catch((e) => {
+          console.warn('[authApprovalStorage] Falha ao desativar utilizador no Firestore:', e);
+        })
+      );
+    }
+
+    // 2. Mark matching entries in teacher/director/staff/DME rosters as 'Inativo'
+    const targetBiNorm = normalizeBi(target.biNumber);
+    const targetEmailNorm = String(target.email || '').trim().toLowerCase();
+    const targetBaseId = stripAppIdPrefix(target.userId || target.id);
+    const matchesEntity = (item: any): boolean => {
+      if (!item) return false;
+      const itemId = String(item.id || '').trim();
+      const itemBase = stripAppIdPrefix(itemId);
+      const itemEm = String(item.email || '').trim().toLowerCase();
+      const itemBi = normalizeBi(item.biNif || item.biNumber || item.bi);
+      if (itemId && (itemId === target.id || itemId === target.userId)) return true;
+      if (targetBaseId && itemBase && itemBase === targetBaseId) return true;
+      if (targetBiNorm.length >= 5 && itemBi === targetBiNorm) return true;
+      if (targetEmailNorm && !isGenericSchoolEmail(targetEmailNorm) && itemEm === targetEmailNorm) return true;
+      return false;
+    };
+
+    const markRosterInactive = (storageKey: string, firestoreSaver?: (entry: any) => Promise<any>) => {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) return;
+        const list = JSON.parse(raw);
+        if (!Array.isArray(list)) return;
+        let changed = false;
+        const nextList = list.map((item: any) => {
+          if (matchesEntity(item)) {
+            changed = true;
+            const updatedItem = { ...item, status: 'Inativo', rejectionReason: reason };
+            if (firestoreSaver) {
+              roleSyncPromises.push(firestoreSaver(updatedItem).catch(() => {}));
+            }
+            return updatedItem;
+          }
+          return item;
+        });
+        if (changed) {
+          localStorage.setItem(storageKey, JSON.stringify(nextList));
+        }
+      } catch {}
+    };
+
+    markRosterInactive('ucore_admin_teachers', saveTeacherToFirestore);
+    markRosterInactive('ucore_director_teachers_v1');
+    markRosterInactive('ucore_registered_teachers_v2');
+    markRosterInactive('ucore_admin_directors', saveDirectorToFirestore);
+    markRosterInactive('ucore_registered_directors_v2');
+    markRosterInactive('ucore_registered_staff_v1', saveStaffToFirestore);
+    markRosterInactive('ucore_dme_staff_list', saveDmeStaffToFirestore);
+
+    // 3. Update or terminate active user session in localStorage if matching
     const activeUserRaw = localStorage.getItem('ucore_active_user');
     if (activeUserRaw) {
       try {
         const activeUser: UserAccount = JSON.parse(activeUserRaw);
-        if (activeUser.id === target.userId || (activeUser.email && target.email && activeUser.email.toLowerCase() === target.email.toLowerCase())) {
+        const activeEmail = String(activeUser?.email || '').trim().toLowerCase();
+        const activeBi = normalizeBi(activeUser?.biNumber);
+        const isMaster = activeEmail === OFFICIAL_DME_ADMIN_EMAIL || activeEmail === 'beliziodos20@gmail.com';
+        if (
+          !isMaster &&
+          (activeUser.id === target.userId ||
+            activeUser.id === target.id ||
+            (targetBiNorm.length >= 5 && activeBi === targetBiNorm) ||
+            (activeEmail && targetEmailNorm && !isGenericSchoolEmail(activeEmail) && activeEmail === targetEmailNorm))
+        ) {
           activeUser.status = 'rejeitado';
+          activeUser.approvedAt = '';
           activeUser.rejectionReason = reason;
           localStorage.setItem('ucore_active_user', JSON.stringify(activeUser));
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('sigre-account-revoked', {
+                detail: { email: activeEmail, id: activeUser.id, reason },
+              })
+            );
+          }
         }
       } catch {}
     }
@@ -1851,14 +2279,14 @@ export function rejectApplication(
         fetch('/api/network/applications', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ application: updatedApp }),
+          body: JSON.stringify({ application: updatedApp, ...(deactivatedUser ? { user: deactivatedUser } : {}) }),
           keepalive: true,
         }).catch(() => {});
       }
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     }
 
-    return { success: true, app: updatedApp };
+    return { success: true, app: updatedApp, deactivatedUser, roleSyncPromises };
   } catch (e) {
     console.error('Erro ao rejeitar candidatura:', e);
     return { success: false };
@@ -1875,6 +2303,8 @@ export async function rejectApplicationAsync(
     return res;
   }
   const updatedApp = res.app;
+  const deactivatedUser = res.deactivatedUser;
+  const roleSyncPromises = res.roleSyncPromises || [];
   await Promise.allSettled([
     Promise.race([
       saveApplicationToFirestore(updatedApp).then((ok) => {
@@ -1884,12 +2314,23 @@ export async function rejectApplicationAsync(
       }),
       new Promise<void>((resolve) => setTimeout(resolve, 4500)),
     ]),
+    ...(deactivatedUser
+      ? [
+          Promise.race([
+            saveUserToFirestore(deactivatedUser),
+            new Promise<void>((resolve) => setTimeout(resolve, 4500)),
+          ]),
+        ]
+      : []),
+    ...roleSyncPromises.map((p) =>
+      Promise.race([p, new Promise<void>((resolve) => setTimeout(resolve, 4500))])
+    ),
     ...(isExpressApiAvailable()
       ? [
           fetch('/api/network/applications', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ application: updatedApp }),
+            body: JSON.stringify({ application: updatedApp, ...(deactivatedUser ? { user: deactivatedUser } : {}) }),
             keepalive: true,
           }).catch(() => {}),
         ]
@@ -1903,42 +2344,109 @@ export async function rejectApplicationAsync(
 
 /**
  * Checks the real-time approval status of a given user ID, email, or BI number.
- * Scans ALL matching application records and ALWAYS prioritizes 'aprovado' (or approvedAt)
- * over any stale 'pendente' duplicate so a validated user never gets trapped in waiting screen.
+ * Respects invalidated ('rejeitado') homologations so an invalidated account cannot log in until re-validated.
  */
 export function checkUserApprovalStatus(
   userId: string,
   userEmail?: string,
   biNumber?: string
 ): { status: 'ativo' | 'pendente' | 'rejeitado'; app?: PendingApplication } {
-  const applications = getPendingApplications();
   const normUid = (userId || '').trim().toLowerCase();
+  const normBase = stripAppIdPrefix(userId);
   const normEmail = (userEmail || '').trim().toLowerCase();
-  const normBi = (biNumber || '').trim().toUpperCase();
+  const normBi = normalizeBi(biNumber);
 
+  if (normEmail === OFFICIAL_DME_ADMIN_EMAIL || normEmail === 'beliziodos20@gmail.com') {
+    return { status: 'ativo' };
+  }
+
+  const applications = getPendingApplications();
   const matches = applications.filter((a) => {
     if (!a) return false;
     const aId = (a.id || '').trim().toLowerCase();
     const aUid = (a.userId || '').trim().toLowerCase();
+    const aBase = stripAppIdPrefix(a.userId || a.id);
     const aEmail = (a.email || '').trim().toLowerCase();
-    const aBi = (a.biNumber || '').trim().toUpperCase();
+    const aBi = normalizeBi(a.biNumber);
     if (normUid && (aUid === normUid || aId === normUid)) return true;
+    if (normBase && aBase && aBase === normBase) return true;
     if (normEmail && !isGenericSchoolEmail(normEmail) && aEmail === normEmail) return true;
     if (normBi && normBi.length >= 5 && aBi === normBi) return true;
     return false;
   });
 
+  const explicitOverride = resolveApplicationStatusOverride({
+    id: userId,
+    userId,
+    email: userEmail,
+    biNumber,
+  });
+
   if (matches.length > 0) {
-    const approvedMatch = matches.find((m) => m.status === 'aprovado' || Boolean(m.approvedAt));
-    if (approvedMatch) {
-      return { status: 'ativo', app: approvedMatch };
+    if (explicitOverride?.status === 'rejeitado') {
+      const rejApp = matches.find((m) => m.status === 'rejeitado') || {
+        ...matches[0],
+        status: 'rejeitado' as const,
+        rejectionReason: explicitOverride.rejectionReason || matches[0].rejectionReason,
+      };
+      return { status: 'rejeitado', app: rejApp };
     }
+    if (explicitOverride?.status === 'aprovado') {
+      const appMatch = matches.find((m) => m.status === 'aprovado') || {
+        ...matches[0],
+        status: 'aprovado' as const,
+        approvedAt: explicitOverride.approvedAt || matches[0].approvedAt,
+      };
+      return { status: 'ativo', app: appMatch };
+    }
+
     const rejectedMatch = matches.find((m) => m.status === 'rejeitado');
     if (rejectedMatch) {
       return { status: 'rejeitado', app: rejectedMatch };
     }
+    const approvedMatch = matches.find((m) => m.status === 'aprovado' || (Boolean(m.approvedAt) && m.status !== 'rejeitado'));
+    if (approvedMatch) {
+      return { status: 'ativo', app: approvedMatch };
+    }
     return { status: 'pendente', app: matches[0] };
   }
+
+  if (explicitOverride) {
+    return {
+      status:
+        explicitOverride.status === 'aprovado'
+          ? 'ativo'
+          : explicitOverride.status === 'rejeitado'
+          ? 'rejeitado'
+          : 'pendente',
+    };
+  }
+
+  try {
+    const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
+    if (rawUsers) {
+      const users = JSON.parse(rawUsers);
+      if (Array.isArray(users)) {
+        const matchedUser = users.find((u: any) => {
+          if (!u) return false;
+          const uId = String(u.id || '').trim().toLowerCase();
+          const uBase = stripAppIdPrefix(u.id);
+          const uEmail = String(u.email || '').trim().toLowerCase();
+          const uBi = normalizeBi(u.biNumber);
+          if (normUid && uId === normUid) return true;
+          if (normBase && uBase && uBase === normBase) return true;
+          if (normEmail && !isGenericSchoolEmail(normEmail) && uEmail === normEmail) return true;
+          if (normBi && normBi.length >= 5 && uBi === normBi) return true;
+          return false;
+        });
+        if (matchedUser) {
+          if (matchedUser.status === 'rejeitado') return { status: 'rejeitado' };
+          if (matchedUser.status === 'pendente') return { status: 'pendente' };
+        }
+      }
+    }
+  } catch {}
+
   return { status: 'ativo' };
 }
 

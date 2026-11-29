@@ -197,7 +197,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
 
   // Applications scoped strictly to this Director's chosen school
   const schoolScopedApps = useMemo(() => {
-    if (!schoolName && !schoolId) return applications;
+    if (!schoolName && !schoolId) return [];
     return applications.filter((app) =>
       schoolsMatch(app.schoolName, schoolName, app.schoolId, schoolId)
     );
@@ -902,7 +902,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                           {isRejected && (
                             <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
                               <XCircle className="w-3.5 h-3.5 text-rose-600" />
-                              Indeferido
+                              Inativo / Recusado
                             </span>
                           )}
                         </td>
@@ -918,6 +918,30 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
+
+                            {isApproved && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenReject(app)}
+                                className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 cursor-pointer transition-colors flex items-center gap-1"
+                                title="Invalidar Homologação (Tornar Inativo)"
+                              >
+                                <UserX className="w-3.5 h-3.5 text-amber-700" />
+                                <span>Invalidar</span>
+                              </button>
+                            )}
+
+                            {isRejected && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenApprove(app)}
+                                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-xs transition-colors flex items-center gap-1"
+                                title="Validar e Reativar Homologação"
+                              >
+                                <UserCheck className="w-3.5 h-3.5 text-white" />
+                                <span>Validar</span>
+                              </button>
+                            )}
 
                             {isPending && (
                               <>
@@ -1109,6 +1133,30 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                         <span>Ver Dossiê</span>
                       </button>
 
+                      {isApproved && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenReject(app)}
+                          className="px-3.5 py-2 rounded-xl text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
+                          title="Invalidar homologação e tornar conta inativa (mesmo com credenciais)"
+                        >
+                          <UserX className="w-3.5 h-3.5 text-amber-700" />
+                          <span>Invalidar Homologação</span>
+                        </button>
+                      )}
+
+                      {isRejected && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenApprove(app)}
+                          className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                          title="Validar homologação recusada/invalidada e reativar acesso ao sistema"
+                        >
+                          <UserCheck className="w-3.5 h-3.5 text-white" />
+                          <span>Validar & Reativar Acesso</span>
+                        </button>
+                      )}
+
                       {isPending && (
                         <>
                           <button
@@ -1117,7 +1165,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                             className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 transition-all cursor-pointer flex items-center gap-1.5"
                           >
                             <UserX className="w-3.5 h-3.5" />
-                            <span>Indeferir</span>
+                            <span>Invalidar / Recusar</span>
                           </button>
 
                           <button
@@ -1786,9 +1834,9 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
               )}
             </div>
 
-            <div className="mt-6 flex items-center justify-between gap-2">
-              <div>
-                {selectedApp.status === 'pendente' && (
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {(selectedApp.status === 'pendente' || selectedApp.status === 'rejeitado') && (
                   <button
                     type="button"
                     onClick={() => {
@@ -1796,10 +1844,32 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                       setSelectedApp(null);
                       handleOpenApprove(app);
                     }}
-                    className="px-4 py-2 bg-[#f75142] hover:bg-[#e04335] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
                   >
                     <UserCheck className="w-3.5 h-3.5" />
-                    <span>Homologar com Documentos</span>
+                    <span>
+                      {selectedApp.status === 'rejeitado'
+                        ? 'Validar & Reativar Homologação'
+                        : 'Homologar com Documentos'}
+                    </span>
+                  </button>
+                )}
+                {(selectedApp.status === 'pendente' || selectedApp.status === 'aprovado') && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const app = selectedApp;
+                      setSelectedApp(null);
+                      handleOpenReject(app);
+                    }}
+                    className="px-3.5 py-2 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <UserX className="w-3.5 h-3.5" />
+                    <span>
+                      {selectedApp.status === 'aprovado'
+                        ? 'Invalidar Homologação (Inativar)'
+                        : 'Indeferir Homologação'}
+                    </span>
                   </button>
                 )}
               </div>

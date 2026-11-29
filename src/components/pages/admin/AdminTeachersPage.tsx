@@ -124,14 +124,16 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
 
   // Filtered teachers list
   const filteredTeachers = useMemo(() => {
+    const query = searchTerm.toLowerCase();
     return detailedTeachers.filter((t) => {
+      const niveis = Array.isArray(t.niveisLecciona) ? t.niveisLecciona : [];
       const matchesSearch =
-        t.nomeCompleto.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.biNif.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.telefone.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.disciplinas.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.nomeEscola.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        t.niveisLecciona.some((n) => n.nome.toLowerCase().includes(searchTerm.toLowerCase()));
+        (t.nomeCompleto || '').toLowerCase().includes(query) ||
+        (t.biNif || '').toLowerCase().includes(query) ||
+        (t.telefone || '').toLowerCase().includes(query) ||
+        (t.disciplinas || '').toLowerCase().includes(query) ||
+        (t.nomeEscola || '').toLowerCase().includes(query) ||
+        niveis.some((n) => (n?.nome || '').toLowerCase().includes(query));
 
       const matchesSchool =
         schoolFilter === 'all' ||
@@ -495,12 +497,12 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                   Nível / Modalidade que Lecciona
                 </span>
                 <div className="flex flex-wrap gap-1">
-                  {activeTeacher.niveisLecciona.map((nl, idx) => (
+                  {(activeTeacher.niveisLecciona || []).map((nl, idx) => (
                     <span
                       key={idx}
                       className="text-[11px] font-semibold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-md border border-slate-200/80"
                     >
-                      {nl.nome} {nl.detalhe ? `[${nl.detalhe}]` : ''}
+                      {nl?.nome || 'Ensino Primário'} {nl?.detalhe ? `[${nl.detalhe}]` : ''}
                     </span>
                   ))}
                 </div>
@@ -516,7 +518,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                   {activeTeacher.telefone}
                 </span>
                 <span className="text-[11px] text-slate-500 mt-0.5">
-                  Turno(s): {activeTeacher.turnos.join(', ')}
+                  Turno(s): {(activeTeacher.turnos || ['Manhã']).join(', ')}
                 </span>
               </div>
             </div>
@@ -586,14 +588,14 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                       {/* Níveis que lecciona */}
                       <td className="p-3.5 text-slate-600">
                         <div className="flex flex-col gap-0.5">
-                          {t.niveisLecciona.slice(0, 2).map((nl, idx) => (
+                          {(t.niveisLecciona || []).slice(0, 2).map((nl, idx) => (
                             <span key={idx} className="text-[11px] font-medium text-slate-800 truncate">
-                              • {nl.nome} {nl.detalhe ? `(${nl.detalhe})` : ''}
+                              • {nl?.nome || 'Ensino Primário'} {nl?.detalhe ? `(${nl.detalhe})` : ''}
                             </span>
                           ))}
-                          {t.niveisLecciona.length > 2 && (
+                          {(t.niveisLecciona || []).length > 2 && (
                             <span className="text-[10px] text-slate-400 font-semibold">
-                              +{t.niveisLecciona.length - 2} outro(s)
+                              +{(t.niveisLecciona || []).length - 2} outro(s)
                             </span>
                           )}
                         </div>

@@ -564,6 +564,7 @@ export function getStoredStudents(): StudentRegistrationData[] {
       let didHeal = false;
       const filtered = parsed
         .filter((s: any) => {
+          if (isBannedSchoolOrEntity(s) || s?.id === 'std-1794515948755') return false;
           const esc = String(s?.escola || s?.nomeEscola || '').trim().toLowerCase();
           return !esc.includes('modelo central');
         })

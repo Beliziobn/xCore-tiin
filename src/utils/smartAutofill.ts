@@ -1,6 +1,7 @@
 import { getStoredDirectors } from './directorStorage';
 import { getStoredTeachers } from './teacherStorage';
 import { getStoredStudents } from './studentStorage';
+import { areSameCanonicalSchool } from './schoolMatcher';
 import type { UserAccount } from '../types';
 
 export interface AutofillProfile {
@@ -106,12 +107,13 @@ const PRESET_PROFILES: AutofillProfile[] = [
  */
 export function getAutofillProfiles(context: 'student' | 'teacher' | 'director' | 'school' = 'student'): AutofillProfile[] {
   const profiles: AutofillProfile[] = [];
+  let activeUser: UserAccount | null = null;
 
   // 1. Check for Active Logged-in User
   try {
     const rawActive = localStorage.getItem('ucore_active_user');
     if (rawActive) {
-      const activeUser = JSON.parse(rawActive) as UserAccount;
+      activeUser = JSON.parse(rawActive) as UserAccount;
       if (activeUser && activeUser.firstName) {
         const full = `${activeUser.firstName} ${activeUser.lastName || ''}`.trim();
         profiles.push({
@@ -143,9 +145,17 @@ export function getAutofillProfiles(context: 'student' | 'teacher' | 'director' 
     console.warn('Erro ao ler utilizador ativo para autofill:', err);
   }
 
+  const isNonAdmin = Boolean(activeUser && activeUser.role !== 'admin');
+  const activeSchoolName = (activeUser?.schoolName || '').trim();
+  const belongsToActiveSchool = (candidateSchool?: string): boolean => {
+    if (!isNonAdmin) return true;
+    if (!activeSchoolName || !candidateSchool) return false;
+    return areSameCanonicalSchool({ name: candidateSchool }, { name: activeSchoolName });
+  };
+
   // 2. Load Existing Directors
   try {
-    const directors = getStoredDirectors();
+    const directors = getStoredDirectors().filter((d) => belongsToActiveSchool(d.nomeEscola));
     if (directors && directors.length > 0) {
       directors.slice(0, 4).forEach((d) => {
         // avoid duplicate if same as active
@@ -182,7 +192,7 @@ export function getAutofillProfiles(context: 'student' | 'teacher' | 'director' 
 
   // 3. Load Existing Teachers
   try {
-    const teachers = getStoredTeachers();
+    const teachers = getStoredTeachers().filter((t) => belongsToActiveSchool(t.nomeEscola));
     if (teachers && teachers.length > 0) {
       teachers.slice(0, 4).forEach((t) => {
         if (!profiles.some((p) => p.fullName.toLowerCase() === t.nomeCompleto.toLowerCase())) {
@@ -217,7 +227,7 @@ export function getAutofillProfiles(context: 'student' | 'teacher' | 'director' 
 
   // 4. Load Existing Guardians / Student families
   try {
-    const students = getStoredStudents();
+    const students = getStoredStudents().filter((s) => belongsToActiveSchool(s.escola || s.escolaOrigem));
     if (students && students.length > 0) {
       students.slice(0, 4).forEach((s) => {
         if (s.encarregado && !profiles.some((p) => p.fullName.toLowerCase() === s.encarregado.toLowerCase())) {
@@ -251,8 +261,8 @@ export function getAutofillProfiles(context: 'student' | 'teacher' | 'director' 
     console.warn('Erro ao carregar alunos para autofill:', err);
   }
 
-  // 5. Append Verified Presets if list is small
-  PRESET_PROFILES.forEach((preset) => {
+  // 5. Append Verified Presets only if they belong to the user's school (or user is admin)
+  PRESET_PROFILES.filter((preset) => belongsToActiveSchool(preset.schoolName)).forEach((preset) => {
     if (!profiles.some((p) => p.fullName.toLowerCase() === preset.fullName.toLowerCase())) {
       profiles.push(preset);
     }

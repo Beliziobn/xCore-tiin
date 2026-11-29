@@ -87,6 +87,119 @@ export function isSubdirectorOrNonTeachingRole(entity: any): boolean {
   return false;
 }
 
+export interface SubdirectorRoleProfile {
+  isNonTeaching: boolean;
+  roleType: 'subdiretor_pedagogico' | 'subdiretor_administrativo' | 'secretario_escolar' | null;
+  cargoLabel: string;
+  areaAtuacao: string;
+  gabinete: string;
+  turmaLabel: string;
+  funcoesResumo: string;
+  atribuicoesList: string[];
+}
+
+/**
+ * Retorna o perfil funcional institucional dos Subdirectores e Secretários Escolares
+ * segundo o regulamento das escolas (MED / SIGRE), garantindo que nunca recebam turmas.
+ */
+export function getSubdirectorRoleProfile(entity: any): SubdirectorRoleProfile {
+  if (!isSubdirectorOrNonTeachingRole(entity)) {
+    return {
+      isNonTeaching: false,
+      roleType: null,
+      cargoLabel: 'Docente / Professor',
+      areaAtuacao: 'Ensino Geral',
+      gabinete: 'Sala 01',
+      turmaLabel: 'Turma A',
+      funcoesResumo: '',
+      atribuicoesList: [],
+    };
+  }
+
+  const schoolRole = String(entity?.schoolRole || entity?.registrationData?.schoolRole || '')
+    .trim()
+    .toLowerCase();
+  const combinedText = [
+    entity?.role,
+    entity?.roleRequested,
+    entity?.category,
+    entity?.funcaoCategoria,
+    entity?.cargo,
+    entity?.subject,
+    entity?.gradeClass,
+    entity?.registrationData?.funcaoCategoria,
+    entity?.registrationData?.cargo,
+    entity?.registrationData?.disciplinas,
+  ]
+    .filter(Boolean)
+    .map((v) =>
+      String(v)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+    )
+    .join(' | ');
+
+  if (
+    schoolRole === 'subdiretor_administrativo' ||
+    combinedText.includes('administrativo')
+  ) {
+    return {
+      isNonTeaching: true,
+      roleType: 'subdiretor_administrativo',
+      cargoLabel: 'Subdirector Administrativo',
+      areaAtuacao: 'Gestão Administrativa, Patrimonial e Efetividade',
+      gabinete: 'Gabinete da Subdirecção Administrativa',
+      turmaLabel: 'Sem Turma (Subdirecção Administrativa)',
+      funcoesResumo:
+        'Gestão administrativa, financeira e patrimonial da escola, controlo de assiduidade, livro de ponto e declaração de efetividade do pessoal.',
+      atribuicoesList: [
+        'Controlo de Assiduidade e Efetividade Mensal',
+        'Gestão Administrativa, Financeira e Patrimonial',
+        'Logística Escolar, Conservação e Recursos Humanos',
+      ],
+    };
+  }
+
+  if (
+    schoolRole === 'secretario_escolar' ||
+    combinedText.includes('secretario') ||
+    combinedText.includes('secretaria')
+  ) {
+    return {
+      isNonTeaching: true,
+      roleType: 'secretario_escolar',
+      cargoLabel: 'Secretário Escolar',
+      areaAtuacao: 'Secretaria Geral, Expediente e Arquivo Académico',
+      gabinete: 'Secretaria Escolar',
+      turmaLabel: 'Sem Turma (Secretaria Escolar)',
+      funcoesResumo:
+        'Gestão do expediente geral, matrículas, processos individuais de alunos e funcionários, emissão de certidões/declarações e arquivo académico.',
+      atribuicoesList: [
+        'Gestão de Matrículas e Processos Individuais',
+        'Expediente Geral e Emissão de Documentos',
+        'Arquivo Académico e Estatística Escolar',
+      ],
+    };
+  }
+
+  return {
+    isNonTeaching: true,
+    roleType: 'subdiretor_pedagogico',
+    cargoLabel: 'Subdirector Pedagógico',
+    areaAtuacao: 'Coordenação e Supervisão Pedagógica',
+    gabinete: 'Gabinete da Subdirecção Pedagógica',
+    turmaLabel: 'Sem Turma (Subdirecção Pedagógica)',
+    funcoesResumo:
+      'Coordenação pedagógica e metodológica, supervisão curricular, acompanhamento de mini-pautas, pautas gerais e avaliação do rendimento escolar.',
+    atribuicoesList: [
+      'Supervisão Curricular e Planificação Pedagógica',
+      'Coordenação de Mini-Pautas, Pautas e Avaliações',
+      'Acompanhamento Metodológico do Corpo Docente',
+    ],
+  };
+}
+
 // 1. Calculate Age and Age Bracket (Faixa Etária)
 export function calculateAge(birthDateString: string): number {
   if (!birthDateString) return 30;
@@ -205,10 +318,132 @@ export const REGIME_TRABALHO_OPTIONS: TeacherRegimeTrabalho[] = [
   'Outro',
 ];
 
+export function normalizeTeacherRegistrationRecord(raw: any): TeacherRegistrationData {
+  const base = raw?.registrationData && typeof raw.registrationData === 'object'
+    ? { ...raw, ...raw.registrationData }
+    : { ...(raw || {}) };
+  const nomeCompleto = String(base.nomeCompleto || base.name || 'Docente').trim();
+  const dataNascimento = String(base.dataNascimento || '1988-05-14').trim();
+  const temFormacaoPedagogica =
+    typeof base.temFormacaoPedagogica === 'boolean' ? base.temFormacaoPedagogica : true;
+  const temMagisterioCompleto =
+    typeof base.temMagisterioCompleto === 'boolean' ? base.temMagisterioCompleto : true;
+  const temImneCompleto =
+    typeof base.temImneCompleto === 'boolean' ? base.temImneCompleto : false;
+  const temOutraFormacaoPedagogica =
+    typeof base.temOutraFormacaoPedagogica === 'boolean' ? base.temOutraFormacaoPedagogica : false;
+
+  const roleProfile = getSubdirectorRoleProfile(base);
+
+  const niveisLecciona: TeacherTeachingLevel[] = roleProfile.isNonTeaching
+    ? [
+        {
+          id: 'direccao',
+          nome: roleProfile.areaAtuacao,
+          detalhe: 'Cargo Diretivo (Sem Regência de Turma)',
+        },
+      ]
+    : Array.isArray(base.niveisLecciona) && base.niveisLecciona.length > 0
+      ? base.niveisLecciona.map((nl: any) => ({
+          id: String(nl?.id || 'primario'),
+          nome: String(nl?.nome || base.gradeClass || 'Ensino Primário (1.ª a 6.ª classe)'),
+          ...(nl?.detalhe ? { detalhe: String(nl.detalhe) } : {}),
+        }))
+      : [
+          {
+            id: 'primario',
+            nome: String(base.gradeClass || base.primaryGradeClass || 'Ensino Primário (1.ª a 6.ª classe)'),
+          },
+        ];
+
+  const turnos: ('Manhã' | 'Tarde' | 'Noite')[] =
+    Array.isArray(base.turnos) && base.turnos.length > 0
+      ? base.turnos
+      : [base.shift === 'Tarde' || base.primaryShift === 'Tarde' ? 'Tarde' : 'Manhã'];
+
+  return {
+    ...base,
+    id: String(base.id || `prof-${nomeCompleto.toLowerCase().replace(/\s+/g, '-')}`),
+    nomeCompleto,
+    biNif: String(base.biNif || base.bi || base.biNumber || ''),
+    sexo: base.sexo === 'Feminino' || base.gender === 'F' ? 'Feminino' : base.sexo === 'Outro' ? 'Outro' : 'Masculino',
+    dataNascimento,
+    faixaEtaria: base.faixaEtaria || calculateFaixaEtaria(dataNascimento),
+    telefone: String(base.telefone || base.phone || '+244 923 000 000'),
+    email: String(base.email || ''),
+    morada: String(base.morada || 'Quêssua Sede'),
+    provinciaResidencia: String(base.provinciaResidencia || 'Malanje'),
+    municipioResidencia: String(base.municipioResidencia || 'Quêssua'),
+    escolaId: base.escolaId || base.schoolId,
+    naturezaEscola: (base.naturezaEscola || 'Pública') as TeacherNaturezaEscola,
+    nomeEscola: String(base.nomeEscola || base.schoolName || ''),
+    codigoEscola: String(base.codigoEscola || ''),
+    provinciaEscola: String(base.provinciaEscola || 'Malanje'),
+    municipioEscola: String(base.municipioEscola || 'Quêssua'),
+    tipoInstituicao: (base.tipoInstituicao || 'Escola com classe de Iniciação') as TeacherTipoInstituicao,
+    niveisLecciona,
+    funcaoCategoria: (roleProfile.isNonTeaching
+      ? roleProfile.cargoLabel
+      : base.funcaoCategoria || base.category || 'Docente / Professor') as TeacherFuncaoCategoria,
+    temFormacaoPedagogica,
+    temMagisterioCompleto,
+    temImneCompleto,
+    temOutraFormacaoPedagogica,
+    classificacaoPedagogica:
+      base.classificacaoPedagogica ||
+      computeClassificacaoPedagogica(
+        temFormacaoPedagogica,
+        temMagisterioCompleto,
+        temImneCompleto,
+        temOutraFormacaoPedagogica
+      ),
+    nivelAcademico: (base.nivelAcademico || base.qualification || 'Licenciado') as TeacherNivelAcademico,
+    regimeTrabalho: (base.regimeTrabalho || 'Efectivo') as TeacherRegimeTrabalho,
+    anosServico: typeof base.anosServico === 'number' ? base.anosServico : 5,
+    disciplinas: roleProfile.isNonTeaching
+      ? roleProfile.areaAtuacao
+      : String(base.disciplinas || base.subject || 'Ensino Geral'),
+    possuiValidacaoHabilitacoes:
+      typeof base.possuiValidacaoHabilitacoes === 'boolean' ? base.possuiValidacaoHabilitacoes : true,
+    observacoes: roleProfile.isNonTeaching
+      ? String(base.observacoes || roleProfile.funcoesResumo)
+      : String(base.observacoes || ''),
+    documentosAnexos: Array.isArray(base.documentosAnexos) ? base.documentosAnexos : [],
+    numeroTurmas: roleProfile.isNonTeaching
+      ? 0
+      : typeof base.numeroTurmas === 'number'
+        ? base.numeroTurmas
+        : 1,
+    numeroAlunosAproximado: roleProfile.isNonTeaching
+      ? 0
+      : typeof base.numeroAlunosAproximado === 'number'
+        ? base.numeroAlunosAproximado
+        : 40,
+    assignedTurmas: roleProfile.isNonTeaching
+      ? []
+      : Array.isArray(base.assignedTurmas)
+        ? base.assignedTurmas
+        : undefined,
+    primaryGradeClass: roleProfile.isNonTeaching
+      ? roleProfile.areaAtuacao
+      : base.primaryGradeClass,
+    primaryRoom: roleProfile.isNonTeaching
+      ? roleProfile.gabinete
+      : base.primaryRoom,
+    primaryTurma: roleProfile.isNonTeaching
+      ? roleProfile.turmaLabel
+      : base.primaryTurma,
+    turnos,
+    historicoAlteracoes: Array.isArray(base.historicoAlteracoes) ? base.historicoAlteracoes : [],
+    criadoEm: String(base.criadoEm || new Date().toISOString()),
+    atualizadoEm: String(base.atualizadoEm || new Date().toISOString()),
+  };
+}
+
 // Initial Seed Data with rich profiles from canonical network baseline
 export const initialTeachersList: TeacherRegistrationData[] = (CANONICAL_TEACHERS as any[])
-  .map((t: any) => t?.registrationData || t)
-  .filter((t: any) => t && t.nomeCompleto);
+  .filter((t: any) => t && (t.nomeCompleto || t.name || t.registrationData?.nomeCompleto))
+  .map((t: any) => normalizeTeacherRegistrationRecord(t));
 
 // LocalStorage Management
 export function getStoredTeachers(): TeacherRegistrationData[] {
@@ -223,14 +458,22 @@ export function getStoredTeachers(): TeacherRegistrationData[] {
     }
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed) && parsed.length > 0) {
-      const filtered = parsed.filter(
-        (t: TeacherRegistrationData) =>
-          t &&
-          !isBannedSchoolOrEntity(t) &&
-          !isEntityTombstoned('teachers', t.id)
-      );
+      const filtered = parsed
+        .filter(
+          (t: any) =>
+            t &&
+            (t.nomeCompleto || t.name || t.registrationData?.nomeCompleto) &&
+            !isBannedSchoolOrEntity(t) &&
+            !isEntityTombstoned('teachers', t.id)
+        )
+        .map((t: any) => normalizeTeacherRegistrationRecord(t));
       if (filtered.length > 0) {
-        if (filtered.length !== parsed.length) {
+        const hadStaleSubdirectorTurma = parsed.some(
+          (p: any) =>
+            isSubdirectorOrNonTeachingRole(p) &&
+            (p.numeroTurmas > 0 || p.turma === 'Turma A' || p.primaryTurma === 'Turma A' || p.room === 'Sala 01')
+        );
+        if (filtered.length !== parsed.length || hadStaleSubdirectorTurma) {
           localStorage.setItem(STORAGE_KEY_TEACHERS, JSON.stringify(filtered));
         }
         return filtered;
@@ -355,32 +598,46 @@ export function saveTeacher(
       );
       const prevDir = existingDirIdx >= 0 ? dirTeachers[existingDirIdx] : undefined;
 
-      const assignedTurmas: TeacherTurmaAssignment[] =
-        savedRecord.assignedTurmas ||
-        prevDir?.assignedTurmas ||
-        prevAdmin?.assignedTurmas ||
-        [];
+      const roleProfile = getSubdirectorRoleProfile(savedRecord);
+      if (roleProfile.isNonTeaching) {
+        savedRecord.numeroTurmas = 0;
+        savedRecord.numeroAlunosAproximado = 0;
+        savedRecord.assignedTurmas = [];
+        savedRecord.primaryGradeClass = roleProfile.areaAtuacao;
+        savedRecord.primaryRoom = roleProfile.gabinete;
+        savedRecord.primaryTurma = roleProfile.turmaLabel;
+      }
+
+      const assignedTurmas: TeacherTurmaAssignment[] = roleProfile.isNonTeaching
+        ? []
+        : savedRecord.assignedTurmas ||
+          prevDir?.assignedTurmas ||
+          prevAdmin?.assignedTurmas ||
+          [];
       const firstAssigned = assignedTurmas[0];
 
-      const resolvedGradeClass =
-        savedRecord.primaryGradeClass ||
-        firstAssigned?.gradeClass ||
-        prevDir?.gradeClass ||
-        prevAdmin?.gradeClass ||
-        savedRecord.niveisLecciona?.[0]?.nome ||
-        'Ensino Primário';
-      const resolvedRoom =
-        savedRecord.primaryRoom ||
-        firstAssigned?.room ||
-        prevDir?.room ||
-        prevAdmin?.room ||
-        'Sala 01';
-      const resolvedTurma =
-        savedRecord.primaryTurma ||
-        firstAssigned?.turma ||
-        prevDir?.turma ||
-        prevAdmin?.turma ||
-        'Turma A';
+      const resolvedGradeClass = roleProfile.isNonTeaching
+        ? roleProfile.areaAtuacao
+        : savedRecord.primaryGradeClass ||
+          firstAssigned?.gradeClass ||
+          prevDir?.gradeClass ||
+          prevAdmin?.gradeClass ||
+          savedRecord.niveisLecciona?.[0]?.nome ||
+          'Ensino Primário';
+      const resolvedRoom = roleProfile.isNonTeaching
+        ? roleProfile.gabinete
+        : savedRecord.primaryRoom ||
+          firstAssigned?.room ||
+          prevDir?.room ||
+          prevAdmin?.room ||
+          'Sala 01';
+      const resolvedTurma = roleProfile.isNonTeaching
+        ? roleProfile.turmaLabel
+        : savedRecord.primaryTurma ||
+          firstAssigned?.turma ||
+          prevDir?.turma ||
+          prevAdmin?.turma ||
+          'Turma A';
       const resolvedShift: 'Manhã' | 'Tarde' | 'Integral' =
         savedRecord.primaryShift ||
         firstAssigned?.shift ||
@@ -394,12 +651,16 @@ export function saveTeacher(
         gradeClass: resolvedGradeClass,
         room: resolvedRoom,
         turma: resolvedTurma,
-        category: savedRecord.funcaoCategoria || 'Docente / Professor',
+        category: roleProfile.isNonTeaching
+          ? roleProfile.cargoLabel
+          : savedRecord.funcaoCategoria || 'Docente / Professor',
         location: `${savedRecord.municipioEscola || 'Quêssua'} (${savedRecord.provinciaEscola || 'Malanje'})`,
         schoolName: savedRecord.nomeEscola,
         schoolId: savedRecord.escolaId,
         presenceRate: prevAdmin?.presenceRate ?? 99.0,
-        subject: savedRecord.disciplinas || firstAssigned?.subject || 'Língua Portuguesa & Matemática',
+        subject: roleProfile.isNonTeaching
+          ? roleProfile.cargoLabel
+          : savedRecord.disciplinas || firstAssigned?.subject || 'Língua Portuguesa & Matemática',
         gender: savedRecord.sexo === 'Feminino' ? 'F' : 'M',
         qualification: savedRecord.nivelAcademico,
         assignedTurmas: assignedTurmas.length > 0 ? assignedTurmas : undefined,
@@ -424,21 +685,32 @@ export function saveTeacher(
         turma: resolvedTurma,
         directorName: prevDir?.directorName || authorName,
         location: `${savedRecord.municipioEscola || 'Quêssua'}`,
-        subject: savedRecord.disciplinas || firstAssigned?.subject || 'Língua Portuguesa & Matemática',
+        subject: roleProfile.isNonTeaching
+          ? roleProfile.cargoLabel
+          : savedRecord.disciplinas || firstAssigned?.subject || 'Língua Portuguesa & Matemática',
         presenceRate: prevDir?.presenceRate ?? 100,
         shift: resolvedShift,
         phone: savedRecord.telefone,
         email: savedRecord.email,
         assignedTurmas: assignedTurmas.length > 0 ? assignedTurmas : undefined,
         registrationData: savedRecord,
-        schedule: prevDir?.schedule || [
-          {
-            day: 'Segunda',
-            period: resolvedShift === 'Tarde' ? '13h00 - 17h15' : '07h30 - 12h00',
-            subject: savedRecord.disciplinas || 'Língua Portuguesa & Matemática',
-            room: resolvedRoom,
-          },
-        ],
+        schedule: roleProfile.isNonTeaching
+          ? [
+              {
+                day: 'Segunda a Sexta',
+                period: '07h30 - 15h30',
+                subject: roleProfile.areaAtuacao,
+                room: resolvedRoom,
+              },
+            ]
+          : prevDir?.schedule || [
+              {
+                day: 'Segunda',
+                period: resolvedShift === 'Tarde' ? '13h00 - 17h15' : '07h30 - 12h00',
+                subject: savedRecord.disciplinas || 'Língua Portuguesa & Matemática',
+                room: resolvedRoom,
+              },
+            ],
       };
       if (existingDirIdx >= 0) {
         dirTeachers[existingDirIdx] = {
@@ -772,12 +1044,14 @@ export function getSchoolTeacherQuotaStatus(
     unifiedMap.set(t.id, t);
   });
   adminList.forEach((at) => {
+    if (!at || (!at.name && !(at as any).nomeCompleto)) return;
+    const atName = String(at.name || (at as any).nomeCompleto || '').trim().toLowerCase();
     const alreadyByName = Array.from(unifiedMap.values()).some(
-      (t) => t.nomeCompleto.trim().toLowerCase() === at.name.trim().toLowerCase()
+      (t) => (t.nomeCompleto || '').trim().toLowerCase() === atName
     );
     if (!unifiedMap.has(at.id) && !alreadyByName) {
       if (at.registrationData) {
-        unifiedMap.set(at.id, at.registrationData);
+        unifiedMap.set(at.id, normalizeTeacherRegistrationRecord(at.registrationData));
       } else {
         unifiedMap.set(
           at.id,
@@ -970,8 +1244,8 @@ export function generateAnalyticalMatrix(teachers: TeacherRegistrationData[]): A
   // 3. Nível de Ensino / Modalidade
   const levelCounts: Record<string, number> = {};
   teachers.forEach((t) => {
-    t.niveisLecciona.forEach((nl) => {
-      const key = nl.nome + (nl.detalhe ? ` (${nl.detalhe})` : '');
+    (t.niveisLecciona || []).forEach((nl) => {
+      const key = (nl?.nome || 'Ensino Primário') + (nl?.detalhe ? ` (${nl.detalhe})` : '');
       levelCounts[key] = (levelCounts[key] || 0) + 1;
     });
   });
@@ -1041,34 +1315,34 @@ export function generateTeachersCSV(teachers: TeacherRegistrationData[]): string
 
   const rows = teachers.map((t) => [
     t.id,
-    `"${t.nomeCompleto.replace(/"/g, '""')}"`,
-    t.biNif,
-    t.sexo,
-    t.dataNascimento,
-    t.faixaEtaria,
-    t.telefone,
-    t.email,
-    t.provinciaResidencia,
-    t.municipioResidencia,
-    `"${t.morada.replace(/"/g, '""')}"`,
-    t.naturezaEscola,
-    `"${t.nomeEscola.replace(/"/g, '""')}"`,
+    `"${(t.nomeCompleto || '').replace(/"/g, '""')}"`,
+    t.biNif || '',
+    t.sexo || '',
+    t.dataNascimento || '',
+    t.faixaEtaria || '',
+    t.telefone || '',
+    t.email || '',
+    t.provinciaResidencia || '',
+    t.municipioResidencia || '',
+    `"${(t.morada || '').replace(/"/g, '""')}"`,
+    t.naturezaEscola || '',
+    `"${(t.nomeEscola || '').replace(/"/g, '""')}"`,
     t.codigoEscola || '',
-    t.tipoInstituicao,
-    `"${t.niveisLecciona.map((n) => n.nome + (n.detalhe ? ` [${n.detalhe}]` : '')).join('; ')}"`,
-    t.funcaoCategoria,
+    t.tipoInstituicao || '',
+    `"${(t.niveisLecciona || []).map((n) => (n?.nome || '') + (n?.detalhe ? ` [${n.detalhe}]` : '')).join('; ')}"`,
+    t.funcaoCategoria || '',
     t.temFormacaoPedagogica ? 'Sim' : 'Não',
     t.temMagisterioCompleto ? 'Sim' : 'Não',
     t.temImneCompleto ? 'Sim' : 'Não',
-    `"${t.classificacaoPedagogica}"`,
-    `"${t.nivelAcademico}"`,
-    t.regimeTrabalho,
-    t.anosServico,
-    `"${t.disciplinas.replace(/"/g, '""')}"`,
+    `"${t.classificacaoPedagogica || ''}"`,
+    `"${t.nivelAcademico || ''}"`,
+    t.regimeTrabalho || '',
+    t.anosServico ?? 0,
+    `"${(t.disciplinas || '').replace(/"/g, '""')}"`,
     t.possuiValidacaoHabilitacoes ? 'Sim' : 'Não',
-    t.numeroTurmas,
-    t.numeroAlunosAproximado,
-    `"${t.turnos.join(', ')}"`,
+    t.numeroTurmas ?? 1,
+    t.numeroAlunosAproximado ?? 40,
+    `"${(t.turnos || []).join(', ')}"`,
     t.criadoEm ? t.criadoEm.substring(0, 10) : '',
   ]);
 
@@ -1099,7 +1373,7 @@ export function getRegistrationDataFromDirectorTeacher(
   defaultDirectorName: string = 'Diretor de Escola'
 ): TeacherRegistrationData {
   if (dt.registrationData) {
-    return dt.registrationData;
+    return normalizeTeacherRegistrationRecord(dt.registrationData);
   }
 
   const stored = getStoredTeachers();
@@ -1111,6 +1385,7 @@ export function getRegistrationDataFromDirectorTeacher(
   }
 
   const shiftToTurno = dt.shift === 'Integral' ? 'Manhã' : (dt.shift || 'Manhã');
+  const roleProfile = getSubdirectorRoleProfile(dt);
 
   return {
     id: dt.id,
@@ -1130,10 +1405,20 @@ export function getRegistrationDataFromDirectorTeacher(
     provinciaEscola: 'Malanje',
     municipioEscola: 'Quêssua',
     tipoInstituicao: 'Escola com classe de Iniciação',
-    niveisLecciona: [
-      { id: 'primario', nome: dt.gradeClass || 'Ensino Primário (1.ª a 6.ª classe)' },
-    ],
-    funcaoCategoria: 'Docente / Professor',
+    niveisLecciona: roleProfile.isNonTeaching
+      ? [
+          {
+            id: 'direccao',
+            nome: roleProfile.areaAtuacao,
+            detalhe: 'Cargo Diretivo (Sem Regência de Turma)',
+          },
+        ]
+      : [
+          { id: 'primario', nome: dt.gradeClass || 'Ensino Primário (1.ª a 6.ª classe)' },
+        ],
+    funcaoCategoria: (roleProfile.isNonTeaching
+      ? roleProfile.cargoLabel
+      : 'Docente / Professor') as TeacherFuncaoCategoria,
     temFormacaoPedagogica: true,
     temMagisterioCompleto: true,
     temImneCompleto: false,
@@ -1142,11 +1427,17 @@ export function getRegistrationDataFromDirectorTeacher(
     nivelAcademico: 'Licenciado',
     regimeTrabalho: 'Efectivo',
     anosServico: 8,
-    disciplinas: dt.subject || 'Língua Portuguesa',
+    disciplinas: roleProfile.isNonTeaching ? roleProfile.areaAtuacao : (dt.subject || 'Língua Portuguesa'),
     possuiValidacaoHabilitacoes: true,
-    observacoes: `Alocado(a) à ${dt.room || 'Sala 01'}, ${dt.turma || 'Turma A'}, Turno ${dt.shift || 'Manhã'}. Direção de ${dt.directorName || defaultDirectorName}.`,
-    numeroTurmas: 1,
-    numeroAlunosAproximado: 45,
+    observacoes: roleProfile.isNonTeaching
+      ? roleProfile.funcoesResumo
+      : `Alocado(a) à ${dt.room || 'Sala 01'}, ${dt.turma || 'Turma A'}, Turno ${dt.shift || 'Manhã'}. Direção de ${dt.directorName || defaultDirectorName}.`,
+    numeroTurmas: roleProfile.isNonTeaching ? 0 : 1,
+    numeroAlunosAproximado: roleProfile.isNonTeaching ? 0 : 45,
+    assignedTurmas: roleProfile.isNonTeaching ? [] : undefined,
+    primaryGradeClass: roleProfile.isNonTeaching ? roleProfile.areaAtuacao : dt.gradeClass,
+    primaryRoom: roleProfile.isNonTeaching ? roleProfile.gabinete : dt.room,
+    primaryTurma: roleProfile.isNonTeaching ? roleProfile.turmaLabel : dt.turma,
     turnos: [shiftToTurno as 'Manhã' | 'Tarde' | 'Noite'],
     historicoAlteracoes: [
       {
@@ -1179,7 +1470,8 @@ export function distributeTeacherTurmas(
   }
 
   const norm = (s?: string) => (s || '').trim().toLowerCase();
-  const isSubdirector = isSubdirectorOrNonTeachingRole(updatedTeacher);
+  const roleProfile = getSubdirectorRoleProfile(updatedTeacher);
+  const isSubdirector = roleProfile.isNonTeaching;
 
   // Subdirectores de escola não podem ter turmas atribuídas
   const normalizedAssignments: TeacherTurmaAssignment[] = isSubdirector
@@ -1202,11 +1494,11 @@ export function distributeTeacherTurmas(
   const finalTeacher: DirectorTeacher = isSubdirector
     ? {
         ...updatedTeacher,
-        gradeClass: 'Coordenação / Subdirecção',
-        turma: 'Sem Turma (Cargo Diretivo)',
-        room: updatedTeacher.room || 'Gabinete da Subdirecção',
+        gradeClass: roleProfile.areaAtuacao,
+        turma: roleProfile.turmaLabel,
+        room: roleProfile.gabinete,
         shift: updatedTeacher.shift || 'Manhã',
-        subject: updatedTeacher.subject || 'Subdirecção Escolar',
+        subject: roleProfile.cargoLabel,
         assignedTurmas: [],
       }
     : {
@@ -1260,16 +1552,20 @@ export function distributeTeacherTurmas(
       nomeEscola: finalTeacher.schoolName || baseReg.nomeEscola,
       telefone: finalTeacher.phone || baseReg.telefone,
       email: finalTeacher.email || baseReg.email,
-      disciplinas: uniqueSubjects || finalTeacher.subject || baseReg.disciplinas,
-      numeroTurmas: normalizedAssignments.length,
-      numeroAlunosAproximado: normalizedAssignments.length * 42,
+      disciplinas: isSubdirector
+        ? roleProfile.areaAtuacao
+        : uniqueSubjects || finalTeacher.subject || baseReg.disciplinas,
+      numeroTurmas: isSubdirector ? 0 : normalizedAssignments.length,
+      numeroAlunosAproximado: isSubdirector ? 0 : normalizedAssignments.length * 42,
       turnos: uniqueTurnos.length > 0 ? uniqueTurnos : ['Manhã'],
-      assignedTurmas: normalizedAssignments,
+      assignedTurmas: isSubdirector ? [] : normalizedAssignments,
       primaryGradeClass: finalTeacher.gradeClass,
       primaryTurma: finalTeacher.turma,
       primaryRoom: finalTeacher.room,
       primaryShift: finalTeacher.shift,
-      observacoes: `Turmas atribuídas pelo Diretor: ${turmasSummary}.`,
+      observacoes: isSubdirector
+        ? roleProfile.funcoesResumo
+        : `Turmas atribuídas pelo Diretor: ${turmasSummary}.`,
     };
 
     saveTeacher(updatedReg, authorName);

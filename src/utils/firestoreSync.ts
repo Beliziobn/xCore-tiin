@@ -98,6 +98,7 @@ const BANNED_ENTITY_IDS = new Set([
   'std-1793571845753',
   'std-1793575332234',
   'std-1793568820276',
+  'std-1794515948755',
   'efec-1792754014681-206',
   'efec-1792944193609-356',
   'efec-1792963605316-86',
@@ -679,12 +680,12 @@ export async function saveApplicationToFirestore(app: PendingApplication): Promi
       }
     });
 
-    const isApproved = app.status === 'aprovado' || Boolean(app.approvedAt);
-    const safeStatus: 'pendente' | 'aprovado' | 'rejeitado' = isApproved
-      ? 'aprovado'
-      : app.status === 'rejeitado'
-      ? 'rejeitado'
-      : 'pendente';
+    const safeStatus: 'pendente' | 'aprovado' | 'rejeitado' =
+      app.status === 'rejeitado'
+        ? 'rejeitado'
+        : app.status === 'aprovado' || Boolean(app.approvedAt)
+        ? 'aprovado'
+        : 'pendente';
 
     const { nowTs, nowIso } = resolveNowTimestamp();
     const rawPayload: Record<string, any> = {
@@ -695,6 +696,8 @@ export async function saveApplicationToFirestore(app: PendingApplication): Promi
       targetApproverEmail: 'dmedoquessua@gmail.com',
       approverDirectorName: 'Director Municipal da Educação (dmedoquessua@gmail.com)',
       status: safeStatus,
+      ...(safeStatus === 'rejeitado' ? { approvedAt: '' } : {}),
+      ...(safeStatus === 'aprovado' ? { rejectionReason: '' } : {}),
       updatedAt: nowIso,
       _updatedAt: nowTs,
     };
@@ -1312,16 +1315,18 @@ export async function saveUserToFirestore(user: UserAccount): Promise<void> {
       }
     });
     const safeStatus: 'ativo' | 'pendente' | 'rejeitado' =
-      user.status === 'ativo' || Boolean(user.approvedAt)
-        ? 'ativo'
-        : user.status === 'rejeitado'
+      user.status === 'rejeitado'
         ? 'rejeitado'
+        : user.status === 'ativo' || Boolean(user.approvedAt)
+        ? 'ativo'
         : 'pendente';
     const { nowTs, nowIso } = resolveNowTimestamp();
     const rawUser: Record<string, any> = {
       ...user,
       userId: user.id || docId,
       status: safeStatus,
+      ...(safeStatus === 'rejeitado' ? { approvedAt: '' } : {}),
+      ...(safeStatus === 'ativo' ? { rejectionReason: '' } : {}),
       updatedAt: nowIso,
       _updatedAt: nowTs,
       ...(normBi ? { biNumber: normBi } : {}),

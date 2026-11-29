@@ -35,6 +35,7 @@ import { Hero } from '../Hero';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import directorSignatureImg from '../../assets/images/assinatura_director_black.png';
 import type { UserAccount } from '../../types';
+import { areSameCanonicalSchool } from '../../utils/schoolMatcher';
 
 import { lazyWithChunkRetry } from '../../utils/runtimeRecovery';
 
@@ -204,6 +205,18 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
   );
   const resolveAllowedTab = (requestedTab?: ActiveTab | string): ActiveTab => {
     if (isAdmin) return (requestedTab as ActiveTab) || 'form';
+    if (isDirector) {
+      if (
+        requestedTab === 'declaracao-servico' ||
+        requestedTab === 'guia-ferias' ||
+        requestedTab === 'ficha-avaliacao' ||
+        requestedTab === 'cadastro-docente' ||
+        requestedTab === 'pedidos'
+      ) {
+        return requestedTab;
+      }
+      return 'pedidos';
+    }
     if (requestedTab === 'cadastro-docente') return 'cadastro-docente';
     return 'pedidos';
   };
@@ -755,9 +768,19 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
     }
   };
 
-  // Filtered records for database table
-  const filteredRecords = useMemo(() => {
+  // Filtered records for database table (strictly scoped to currentUser.schoolName for non-Admins)
+  const schoolScopedRecords = useMemo(() => {
+    if (isAdmin) return records;
+    const userSchool = (currentUser?.schoolName || '').trim();
+    if (!userSchool) return [];
     return records.filter((r) => {
+      const recSchool = (r.escola || '').trim();
+      return recSchool ? areSameCanonicalSchool({ name: recSchool }, { name: userSchool }) : false;
+    });
+  }, [records, isAdmin, currentUser?.schoolName]);
+
+  const filteredRecords = useMemo(() => {
+    return schoolScopedRecords.filter((r) => {
       const q = searchQuery.toLowerCase().trim();
       const matchQuery =
         !q ||
@@ -772,15 +795,15 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
       return matchQuery && matchSchool;
     });
-  }, [records, searchQuery, schoolFilter]);
+  }, [schoolScopedRecords, searchQuery, schoolFilter]);
 
   const uniqueSchools = useMemo(() => {
     const set = new Set<string>();
-    records.forEach((r) => {
+    schoolScopedRecords.forEach((r) => {
       if (r.escola) set.add(r.escola);
     });
     return Array.from(set);
-  }, [records]);
+  }, [schoolScopedRecords]);
 
   const pillInputClass = (hasError?: boolean) =>
     `w-full h-11 px-4 rounded-full border bg-white text-sm text-slate-900 placeholder:text-slate-400 outline-none transition-all ${
@@ -1419,8 +1442,8 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
       {/* ================================================================= */}
       <main className="flex-1 max-w-[1400px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
         <div className="flex flex-col lg:flex-row items-start gap-7">
-          {/* LEFT SIDEBAR SELECTOR — EXCLUSIVO PARA ADMINISTRAÇÃO MUNICIPAL (SERVIÇOS SIGRE) */}
-          {isAdmin && (
+          {/* LEFT SIDEBAR SELECTOR — ADMINISTRAÇÃO MUNICIPAL & DIRECÇÃO ADMINISTRATIVA ESCOLAR */}
+          {(isAdmin || isDirector) && (
             <aside
               id="service-left-sidebar"
               aria-label="Seleção de tipos de serviço e operações"
@@ -1429,21 +1452,23 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
               {/* Group 1: Tipos de Serviço */}
               <div>
                 <p className="text-xs font-medium text-slate-500 px-3 mb-1.5">
-                  Tipos de serviço
+                  {isAdmin ? 'Tipos de serviço' : 'Expediente & Secretaria Escolar'}
                 </p>
                 <div className="space-y-1">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('form')}
-                    className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left text-sm transition-colors cursor-pointer ${
-                      activeTab === 'form' || activeTab === 'view-ficha'
-                        ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                        : 'text-slate-700 hover:bg-slate-50 font-medium'
-                    }`}
-                  >
-                    <Building2 className="w-4 h-4 text-slate-700 shrink-0" />
-                    <span className="truncate">Declaração de Efectividade</span>
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('form')}
+                      className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left text-sm transition-colors cursor-pointer ${
+                        activeTab === 'form' || activeTab === 'view-ficha'
+                          ? 'bg-[#f2f4f7] text-slate-950 font-bold'
+                          : 'text-slate-700 hover:bg-slate-50 font-medium'
+                      }`}
+                    >
+                      <Building2 className="w-4 h-4 text-slate-700 shrink-0" />
+                      <span className="truncate">Declaração de Efectividade</span>
+                    </button>
+                  )}
 
                   <button
                     id="tab-declaracao-servico"
@@ -1473,19 +1498,21 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     <span className="truncate">Guia de Férias</span>
                   </button>
 
-                  <button
-                    id="tab-guia-colocacao"
-                    type="button"
-                    onClick={() => setActiveTab('guia-colocacao')}
-                    className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left text-sm transition-colors cursor-pointer ${
-                      activeTab === 'guia-colocacao'
-                        ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                        : 'text-slate-700 hover:bg-slate-50 font-medium'
-                    }`}
-                  >
-                    <MapPin className="w-4 h-4 text-slate-700 shrink-0" />
-                    <span className="truncate">Guia de Colocação</span>
-                  </button>
+                  {isAdmin && (
+                    <button
+                      id="tab-guia-colocacao"
+                      type="button"
+                      onClick={() => setActiveTab('guia-colocacao')}
+                      className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left text-sm transition-colors cursor-pointer ${
+                        activeTab === 'guia-colocacao'
+                          ? 'bg-[#f2f4f7] text-slate-950 font-bold'
+                          : 'text-slate-700 hover:bg-slate-50 font-medium'
+                      }`}
+                    >
+                      <MapPin className="w-4 h-4 text-slate-700 shrink-0" />
+                      <span className="truncate">Guia de Colocação</span>
+                    </button>
+                  )}
 
                   <button
                     id="tab-ficha-avaliacao"
@@ -2566,7 +2593,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 2: DECLARAÇÃO DE SERVIÇO (CONTA & SALÁRIO)             */}
             {/* ============================================================== */}
-            {isAdmin && activeTab === 'declaracao-servico' && (
+            {(isAdmin || isDirector) && activeTab === 'declaracao-servico' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <DeclaracaoServicoSection
                   isLoggedIn={isLoggedIn}
@@ -2578,7 +2605,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 3: GUIA DE FÉRIAS (CADASTRO DE PESSOAL)                */}
             {/* ============================================================== */}
-            {isAdmin && activeTab === 'guia-ferias' && (
+            {(isAdmin || isDirector) && activeTab === 'guia-ferias' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <GuiaFeriasSection
                   isLoggedIn={isLoggedIn}
@@ -2602,7 +2629,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 5: FICHA DE AVALIAÇÃO DE DESEMPENHO DOCENTE            */}
             {/* ============================================================== */}
-            {isAdmin && activeTab === 'ficha-avaliacao' && (
+            {(isAdmin || isDirector) && activeTab === 'ficha-avaliacao' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <FichaAvaliacaoSection
                   isLoggedIn={isLoggedIn}

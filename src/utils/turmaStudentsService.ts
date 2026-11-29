@@ -299,14 +299,13 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
       ''
     ).trim();
 
-    if (hasExplicitSchoolFilter) {
-      if (
-        !candidateEscola ||
-        isPlaceholderSchoolName(candidateEscola) ||
-        !areSameCanonicalSchool({ name: candidateEscola }, { name: targetSchoolFilter })
-      ) {
-        return;
-      }
+    if (
+      !hasExplicitSchoolFilter ||
+      !candidateEscola ||
+      isPlaceholderSchoolName(candidateEscola) ||
+      !areSameCanonicalSchool({ name: candidateEscola }, { name: targetSchoolFilter })
+    ) {
+      return;
     }
 
     const dedupeKey = rawName.toLowerCase();

@@ -162,6 +162,32 @@ export const SCHOOL_ROLES_CONFIG: {
   },
 ];
 
+export const inferSchoolRoleFromRecord = (record: any): SchoolStaffRole | undefined => {
+  if (!record) return undefined;
+  const direct = record.schoolRole;
+  if (
+    direct === 'diretor_geral' ||
+    direct === 'subdiretor_pedagogico' ||
+    direct === 'subdiretor_administrativo' ||
+    direct === 'secretario_escolar' ||
+    direct === 'coordenador_classe' ||
+    direct === 'coordenador_disciplina' ||
+    direct === 'coordenador_turno' ||
+    direct === 'professor_regular'
+  ) {
+    return direct;
+  }
+  const text = `${record.cargoTitle || ''} ${record.categoria || ''} ${record.category || ''} ${record.funcao || ''} ${record.prefix || ''}`
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (text.includes('administrativo')) return 'subdiretor_administrativo';
+  if (text.includes('pedagogico')) return 'subdiretor_pedagogico';
+  if (text.includes('secretari')) return 'secretario_escolar';
+  if (text.includes('diretor geral') || text.includes('director geral')) return 'diretor_geral';
+  return undefined;
+};
+
 export const ADMIN_ROLES_CONFIG: {
   id: AdminStaffRole;
   label: string;
@@ -676,17 +702,28 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       if (appNames[0]) gFirst = appNames[0];
       if (appNames.length > 1) gLast = appNames.slice(1).join(' ');
     } else if (existingFirestoreUser) {
+      const inferredSchoolRole = inferSchoolRoleFromRecord(existingFirestoreUser);
+      const isSchoolLeadership =
+        inferredSchoolRole === 'diretor_geral' ||
+        inferredSchoolRole === 'subdiretor_pedagogico' ||
+        inferredSchoolRole === 'subdiretor_administrativo' ||
+        inferredSchoolRole === 'secretario_escolar';
+      const schCfg = inferredSchoolRole ? SCHOOL_ROLES_CONFIG.find((c) => c.id === inferredSchoolRole) : undefined;
       resolvedRole =
-        existingFirestoreUser.role === 'admin' || existingFirestoreUser.role === 'professor'
-          ? existingFirestoreUser.role
+        existingFirestoreUser.role === 'admin'
+          ? 'admin'
+          : isSchoolLeadership
+          ? 'diretor'
+          : existingFirestoreUser.role === 'professor'
+          ? 'professor'
           : 'diretor';
       resolvedScope = existingFirestoreUser.scope || resolvedScope;
-      resolvedSchoolRole = existingFirestoreUser.schoolRole;
+      resolvedSchoolRole = inferredSchoolRole || existingFirestoreUser.schoolRole;
       resolvedAdminRole = existingFirestoreUser.adminRole;
-      resolvedCargo = existingFirestoreUser.cargoTitle || resolvedCargo;
+      resolvedCargo = existingFirestoreUser.cargoTitle || (existingFirestoreUser as any).roleTitle || schCfg?.label || resolvedCargo;
       resolvedSchoolName = existingFirestoreUser.schoolName;
       resolvedSchoolId = existingFirestoreUser.schoolId;
-      resolvedPrefix = existingFirestoreUser.titlePrefix || resolvedPrefix;
+      resolvedPrefix = existingFirestoreUser.titlePrefix || schCfg?.prefix || resolvedPrefix;
       if (existingFirestoreUser.firstName) gFirst = existingFirestoreUser.firstName;
       if (existingFirestoreUser.lastName) gLast = existingFirestoreUser.lastName;
     } else if (existingAccountLookup.dmeStaff) {
@@ -706,12 +743,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       if (sNames.length > 1) gLast = sNames.slice(1).join(' ');
     } else if (existingAccountLookup.teacher) {
       const t = existingAccountLookup.teacher;
-      resolvedRole = 'professor';
+      const inferredRole = inferSchoolRoleFromRecord(t) || 'professor';
+      const schCfg = SCHOOL_ROLES_CONFIG.find((c) => c.id === inferredRole);
+      resolvedRole = inferredRole === 'professor' ? 'professor' : 'diretor';
       resolvedScope = 'escola';
-      resolvedSchoolRole = 'professor';
+      resolvedSchoolRole = inferredRole;
       resolvedAdminRole = undefined;
-      resolvedCargo = 'Professor(a) / Docente';
-      resolvedPrefix = 'Prof.';
+      resolvedCargo = schCfg?.label || 'Professor(a) / Docente';
+      resolvedPrefix = schCfg?.prefix || 'Prof.';
       resolvedSchoolName = t.schoolName || (t as any).nomeEscola;
       resolvedSchoolId = (t as any).schoolId;
       if (t.name) {
@@ -765,18 +804,35 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       }
     }
 
+    if (
+      !isSuperAdmin &&
+      !isDirectorMunicipal &&
+      (approvalCheck.status === 'rejeitado' ||
+        (existingFirestoreUser?.status === 'rejeitado' && approvalCheck.status !== 'ativo'))
+    ) {
+      setIsGoogleLoading(false);
+      onAuthLoadingChange?.(false);
+      const reason =
+        approvalCheck.app?.rejectionReason ||
+        existingFirestoreUser?.rejectionReason ||
+        'Homologação invalidada pela Administração Municipal.';
+      setErrorMsg(
+        `A sua homologação encontra-se invalidada / recusada (${reason}). A sua conta está INATIVA mesmo com as suas credenciais — o acesso só será restabelecido quando a homologação voltar a ser validada.`
+      );
+      return;
+    }
+
     createGoogleUserSession(cleanEmail, `${gFirst} ${gLast}`.trim(), uid, photoURL);
 
     const isApprovedByApp = Boolean(
-      approvalCheck.app &&
-        (approvalCheck.status === 'ativo' ||
-          approvalCheck.app.status === 'aprovado' ||
-          Boolean(approvalCheck.app.approvedAt))
+      approvalCheck.status === 'ativo' &&
+        approvalCheck.app &&
+        (approvalCheck.app.status === 'aprovado' || Boolean(approvalCheck.app.approvedAt))
     );
     const resolvedAccountStatus: 'ativo' | 'pendente' =
       isSuperAdmin || isDirectorMunicipal || isApprovedByApp
         ? 'ativo'
-        : existingFirestoreUser?.status === 'pendente'
+        : existingFirestoreUser?.status === 'pendente' || approvalCheck.status === 'pendente'
         ? 'pendente'
         : 'ativo';
 
@@ -1072,13 +1128,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         const isMasterAdmin =
           cleanEmail === 'dmedoquessua@gmail.com' || cleanEmail === 'beliziodos20@gmail.com';
 
-        // 1. Check local account immediately (0ms) while syncing cloud applications in the background
+        // 1. Check local account and synchronize latest homologation status from cloud (max 1.2s)
         let accountLookup = findRegisteredAccountByEmail(cleanEmail);
         let firestoreUser: UserAccount | null = null;
-        syncApplicationsFromServer(true).catch(() => {});
 
-        // Only wait for Firestore (max 1.2s) if the account is not already present in local storage
-        if (!isMasterAdmin && !accountLookup.exists && !accountLookup.wasDeletedByAdmin) {
+        if (!isMasterAdmin && !accountLookup.wasDeletedByAdmin) {
           try {
             const [, fsUser] = await Promise.race([
               Promise.all([
@@ -1120,7 +1174,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         }
 
         // 2. Strict 100% Exact Password Verification (zero tolerance for 1-digit differences or accessing someone else's account)
-        const remoteVerifier = accountLookup.app?.passwordVerifier || firestoreUser?.passwordVerifier;
+        const remoteVerifier =
+          accountLookup.app?.passwordVerifier ||
+          accountLookup.registeredUser?.passwordVerifier ||
+          accountLookup.expectedVerifier ||
+          firestoreUser?.passwordVerifier;
         if (!verifyPassword(cleanEmail, password, remoteVerifier)) {
           setLoading(false);
           onAuthLoadingChange?.(false);
@@ -1223,31 +1281,44 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           resolvedSchoolName = staff.department || 'Direcção Municipal da Educação de Quêssua';
           resolvedUserId = staff.id || resolvedUserId;
         } else if (firestoreUser) {
+          const inferredSchoolRole = inferSchoolRoleFromRecord(firestoreUser);
+          const isSchoolLeadership =
+            inferredSchoolRole === 'diretor_geral' ||
+            inferredSchoolRole === 'subdiretor_pedagogico' ||
+            inferredSchoolRole === 'subdiretor_administrativo' ||
+            inferredSchoolRole === 'secretario_escolar';
+          const schCfg = inferredSchoolRole ? SCHOOL_ROLES_CONFIG.find((c) => c.id === inferredSchoolRole) : undefined;
           resolvedUserId = firestoreUser.id || resolvedUserId;
           resolvedFirst = firestoreUser.firstName || resolvedFirst;
           resolvedLast = firestoreUser.lastName || resolvedLast;
           matchedScope = firestoreUser.scope || (firestoreUser.role === 'admin' ? 'administracao' : 'escola');
-          matchedSchoolRole = firestoreUser.schoolRole;
+          matchedSchoolRole = inferredSchoolRole || firestoreUser.schoolRole;
           matchedAdminRole = firestoreUser.adminRole;
           resolvedRole =
-            firestoreUser.role === 'admin' || firestoreUser.role === 'diretor' || firestoreUser.role === 'professor'
-              ? firestoreUser.role
+            firestoreUser.role === 'admin'
+              ? 'admin'
+              : isSchoolLeadership
+              ? 'diretor'
+              : firestoreUser.role === 'professor'
+              ? 'professor'
               : 'diretor';
-          resolvedCargoTitle = firestoreUser.cargoTitle || 'Utilizador Institucional';
-          resolvedPrefix = firestoreUser.titlePrefix || '';
+          resolvedCargoTitle = firestoreUser.cargoTitle || (firestoreUser as any).roleTitle || schCfg?.label || 'Utilizador Institucional';
+          resolvedPrefix = firestoreUser.titlePrefix || schCfg?.prefix || '';
           resolvedSchoolName = firestoreUser.schoolName || '';
           resolvedSchoolId = firestoreUser.schoolId;
         } else if (accountLookup.teacher) {
           const t = accountLookup.teacher;
+          const inferredRole = inferSchoolRoleFromRecord(t) || 'professor';
+          const schCfg = SCHOOL_ROLES_CONFIG.find((c) => c.id === inferredRole);
           const nameParts = (t.name || '').trim().split(' ');
           if (nameParts[0]) resolvedFirst = nameParts[0];
           if (nameParts.length > 1) resolvedLast = nameParts.slice(1).join(' ');
           matchedScope = 'escola';
-          matchedSchoolRole = 'professor';
+          matchedSchoolRole = inferredRole;
           matchedAdminRole = undefined;
-          resolvedRole = 'professor';
-          resolvedCargoTitle = 'Professor(a) / Docente';
-          resolvedPrefix = 'Prof.';
+          resolvedRole = inferredRole === 'professor' ? 'professor' : 'diretor';
+          resolvedCargoTitle = schCfg?.label || 'Professor(a) / Docente';
+          resolvedPrefix = schCfg?.prefix || 'Prof.';
           resolvedSchoolName = t.schoolName || (t as any).nomeEscola || '';
           resolvedSchoolId = (t as any).schoolId;
           resolvedUserId = t.id || resolvedUserId;
@@ -1353,23 +1424,35 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
         loggedUser.greeting = `Olá ${loggedUser.titlePrefix ? loggedUser.titlePrefix + ' ' : ''}${loggedUser.firstName}`;
 
-        if (approvalCheck.status === 'pendente' && !isMasterAdmin) {
+        const isRejectedOrInvalidated =
+          !isMasterAdmin &&
+          (approvalCheck.status === 'rejeitado' ||
+            (firestoreUser?.status === 'rejeitado' && approvalCheck.status !== 'ativo') ||
+            (accountLookup.registeredUser?.status === 'rejeitado' && approvalCheck.status !== 'ativo'));
+
+        if (isRejectedOrInvalidated) {
+          const reason =
+            approvalCheck.app?.rejectionReason ||
+            firestoreUser?.rejectionReason ||
+            accountLookup.registeredUser?.rejectionReason ||
+            'Homologação invalidada pela Administração Municipal.';
+          setErrorMsg(
+            `A sua homologação encontra-se invalidada / recusada pela Administração (${reason}). A sua conta está INATIVA mesmo com as suas credenciais — aguarde nova validação pela Administração para recuperar o acesso.`
+          );
+          setLoading(false);
+          onAuthLoadingChange?.(false);
+          return;
+        } else if (approvalCheck.status === 'pendente' && !isMasterAdmin) {
           loggedUser.status = 'pendente';
           loggedUser.approverTargetRole = 'admin';
           loggedUser.approverTargetEmail = OFFICIAL_DME_ADMIN_EMAIL;
           setSuccessMsg(
             `A sua candidatura como ${loggedUser.cargoTitle} encontra-se em análise na conta central da Direção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}). Redirecionando para o acompanhamento...`
           );
-        } else if (approvalCheck.status === 'rejeitado' && !isMasterAdmin) {
-          setErrorMsg(
-            `A sua candidatura foi recusada pela administração: ${approvalCheck.app?.rejectionReason || 'Contacte a direcção'}`
-          );
-          setLoading(false);
-          onAuthLoadingChange?.(false);
-          return;
         } else {
           loggedUser.status = 'ativo';
-          if (firestoreUser?.status === 'pendente') {
+          loggedUser.rejectionReason = '';
+          if (firestoreUser?.status === 'pendente' || firestoreUser?.status === 'rejeitado') {
             saveUserToFirestore(loggedUser).catch(() => {});
           }
         }
@@ -2732,11 +2815,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             >
                               <option value="">Selecione o município</option>
                               <option value="quessua">Quêssua (Malanje)</option>
-                              {UCORE_MUNICIPALITIES.filter((m) => !m.toLowerCase().includes('quêssua')).map((mun) => (
-                                <option key={mun} value={mun}>
-                                  {mun}
-                                </option>
-                              ))}
                             </select>
                             <ChevronDown className="select-arrow" />
                           </div>

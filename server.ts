@@ -1036,10 +1036,18 @@ async function startServer() {
 
       const userStatus =
         appItem.status === "aprovado" ? "ativo" : appItem.status === "rejeitado" ? "rejeitado" : "pendente";
+      const isSubdirectorOrStaffLeadership =
+        appItem.type === "funcionario" ||
+        appItem.schoolRole === "subdiretor_pedagogico" ||
+        appItem.schoolRole === "subdiretor_administrativo" ||
+        appItem.schoolRole === "secretario_escolar";
+
       const mappedRole =
         appItem.type === "membro_dme" || appItem.scope === "administracao"
           ? "admin"
-          : appItem.type === "diretor" || appItem.schoolRole === "diretor_geral"
+          : appItem.type === "diretor" ||
+            appItem.schoolRole === "diretor_geral" ||
+            isSubdirectorOrStaffLeadership
           ? "diretor"
           : "professor";
 
@@ -1124,6 +1132,33 @@ async function startServer() {
               ? "Secretário Escolar"
               : appItem.roleRequested || "Docente / Professor";
 
+          const subGabinete =
+            appItem.schoolRole === "subdiretor_pedagogico"
+              ? "Gabinete da Subdirecção Pedagógica"
+              : appItem.schoolRole === "subdiretor_administrativo"
+              ? "Gabinete da Subdirecção Administrativa"
+              : appItem.schoolRole === "secretario_escolar"
+              ? "Secretaria Escolar"
+              : "Gabinete da Direcção";
+
+          const subTurmaLabel =
+            appItem.schoolRole === "subdiretor_pedagogico"
+              ? "Sem Turma (Subdirecção Pedagógica)"
+              : appItem.schoolRole === "subdiretor_administrativo"
+              ? "Sem Turma (Subdirecção Administrativa)"
+              : appItem.schoolRole === "secretario_escolar"
+              ? "Sem Turma (Secretaria Escolar)"
+              : "Sem Turma (Cargo Diretivo)";
+
+          const subAreaAtuacao =
+            appItem.schoolRole === "subdiretor_pedagogico"
+              ? "Coordenação e Supervisão Pedagógica"
+              : appItem.schoolRole === "subdiretor_administrativo"
+              ? "Gestão Administrativa, Financeira e Assiduidade"
+              : appItem.schoolRole === "secretario_escolar"
+              ? "Secretaria Geral, Expediente e Arquivo Académico"
+              : "Direcção / Administração";
+
           const teacherOrStaffEntry = {
             id: stripEntityIdPrefix(userId || appItem.id),
             name: fullName,
@@ -1131,10 +1166,20 @@ async function startServer() {
             schoolName: cleanSchoolNameSpaces(appItem.schoolName || "Complexo Escolar do Quêssua"),
             nomeEscola: cleanSchoolNameSpaces(appItem.schoolName || "Complexo Escolar do Quêssua"),
             schoolId: appItem.schoolId,
-            subject: appItem.subject || (appItem.type === "professor" ? "Língua Portuguesa" : roleCategory),
-            gradeClass: appItem.gradeClass || (appItem.type === "professor" ? "Ensino Primário" : "Direcção / Administração"),
+            subject: isSubdirectorOrStaffLeadership
+              ? roleCategory
+              : appItem.subject || (appItem.type === "professor" ? "Língua Portuguesa" : roleCategory),
+            gradeClass: isSubdirectorOrStaffLeadership
+              ? subAreaAtuacao
+              : appItem.gradeClass || (appItem.type === "professor" ? "Ensino Primário" : "Direcção / Administração"),
+            room: isSubdirectorOrStaffLeadership ? subGabinete : appItem.room || "Sala 01",
+            turma: isSubdirectorOrStaffLeadership ? subTurmaLabel : appItem.turma || "Turma A",
+            numeroTurmas: isSubdirectorOrStaffLeadership ? 0 : 1,
+            numeroAlunosAproximado: isSubdirectorOrStaffLeadership ? 0 : 35,
+            assignedTurmas: isSubdirectorOrStaffLeadership ? [] : undefined,
             category: roleCategory,
             funcao: roleCategory,
+            funcaoCategoria: roleCategory,
             email: appItem.email,
             phone: appItem.phone || "+244 923 000 000",
             biNif: appItem.biNumber,

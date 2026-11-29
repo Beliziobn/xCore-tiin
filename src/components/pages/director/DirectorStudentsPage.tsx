@@ -149,10 +149,18 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
 
   const activeDirectorSchool = useMemo(() => {
     if (isSchoolBoundUser) {
-      return resolveCanonicalSchool(availableSchools, {
+      const resolved = resolveCanonicalSchool(availableSchools, {
         schoolId: currentUser?.schoolId,
         schoolName: currentUser?.schoolName,
       });
+      if (resolved) return resolved;
+      if (currentUser?.schoolName || currentUser?.schoolId) {
+        return {
+          id: currentUser?.schoolId || 'scoped-school',
+          name: currentUser?.schoolName || '',
+        } as AdminSchool;
+      }
+      return undefined;
     }
     if (selectedDirectorSchoolId) {
       const found = resolveCanonicalSchool(availableSchools, {
@@ -171,19 +179,14 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
 
   const directorSchoolQuota = useMemo(() => {
     if (!activeDirectorSchool) {
-      const declared = 0;
-      const registered = detailedStudents.length;
-      const femaleCount = detailedStudents.filter((s) => s.genero === 'F').length;
-      const maleCount = Math.max(0, registered - femaleCount);
-      const pending = Math.max(0, declared - registered);
       return {
         schoolName: currentUser?.schoolName || 'Unidade Escolar da Direção',
-        declaredTotal: declared,
-        registeredCount: registered,
-        registeredFemaleCount: femaleCount,
-        registeredMaleCount: maleCount,
-        pendingCount: pending,
-        progressPercent: declared > 0 ? Math.min(100, Math.round((registered / declared) * 100)) : 0,
+        declaredTotal: 0,
+        registeredCount: 0,
+        registeredFemaleCount: 0,
+        registeredMaleCount: 0,
+        pendingCount: 0,
+        progressPercent: 0,
       };
     }
     const q = getSchoolStudentQuotaStatus(activeDirectorSchool, detailedStudents);
@@ -228,19 +231,18 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
   };
 
   const consolidatedStudentsForMatrix = useMemo(() => {
+    if (!activeDirectorSchool) return [];
     const map = new Map<string, StudentRegistrationData>();
     detailedStudents.forEach((ds) => {
-      if (activeDirectorSchool && !doesStudentBelongToSchool(ds, activeDirectorSchool, availableSchools)) {
+      if (!doesStudentBelongToSchool(ds, activeDirectorSchool, availableSchools)) {
         return;
       }
       map.set(ds.id || ds.name, ds);
     });
     students.forEach((st) => {
       const reg = st.registrationData || detailedStudents.find((d) => d.id === st.id || d.name === st.name);
-      if (activeDirectorSchool) {
-        if (!reg || !doesStudentBelongToSchool(reg, activeDirectorSchool, availableSchools)) {
-          return;
-        }
+      if (!reg || !doesStudentBelongToSchool(reg, activeDirectorSchool, availableSchools)) {
+        return;
       }
       const resolvedReg = reg || getRegistrationDataFromDirectorStudent(st);
       if (!map.has(st.id) && !map.has(st.name)) {
@@ -255,6 +257,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
 
   // Merge detailedStudents belonging to this school with director students, strictly isolated to activeDirectorSchool
   const schoolScopedStudents = useMemo(() => {
+    if (!activeDirectorSchool) return [];
     const mergedMap = new Map<string, DirectorStudent>();
 
     students.forEach((s) => {
@@ -266,16 +269,14 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
             (d.nomeCompleto || d.name || '').trim().toLowerCase() === (s.name || '').trim().toLowerCase()
         );
 
-      if (activeDirectorSchool) {
-        if (!reg || !doesStudentBelongToSchool(reg, activeDirectorSchool, availableSchools)) {
-          return;
-        }
+      if (!reg || !doesStudentBelongToSchool(reg, activeDirectorSchool, availableSchools)) {
+        return;
       }
       mergedMap.set(s.id, reg ? { ...s, registrationData: reg } : s);
     });
 
     detailedStudents.forEach((ds) => {
-      if (activeDirectorSchool && !doesStudentBelongToSchool(ds, activeDirectorSchool, availableSchools)) {
+      if (!doesStudentBelongToSchool(ds, activeDirectorSchool, availableSchools)) {
         return;
       }
       const sId = ds.id || `std-${ds.nomeCompleto || ds.name}`;
@@ -547,7 +548,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                   }}
                   className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700"
                 >
-                  Todos os Alunos ({students.length})
+                  Todos os Alunos ({schoolScopedStudents.length})
                 </button>
                 <button
                   onClick={() => {
@@ -557,7 +558,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                   className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700 flex items-center justify-between"
                 >
                   <span>Com Documentos</span>
-                  <span className="text-[10px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full font-bold">{students.filter((s) => s.hasDocuments).length}</span>
+                  <span className="text-[10px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full font-bold">{schoolScopedStudents.filter((s) => s.hasDocuments).length}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -567,7 +568,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                   className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700 flex items-center justify-between"
                 >
                   <span>Sem Documentos</span>
-                  <span className="text-[10px] text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-full font-bold">{students.filter((s) => !s.hasDocuments).length}</span>
+                  <span className="text-[10px] text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-full font-bold">{schoolScopedStudents.filter((s) => !s.hasDocuments).length}</span>
                 </button>
               </div>
             )}

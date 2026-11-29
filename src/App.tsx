@@ -46,10 +46,13 @@ import {
   resetRealtimeSyncScopeCache,
   saveTeacherToFirestore,
   saveStudentToFirestore,
+  deleteStudentFromFirestore,
   saveDirectorToFirestore,
   saveUserToFirestore,
+  isBannedSchoolOrEntity,
 } from './utils/firestoreSync';
 import { saveStudent, setActiveDirectorSchoolId, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
+import { getSubdirectorRoleProfile } from './utils/teacherStorage';
 import {
   initialStudentsData,
   initialTeacherData,
@@ -211,8 +214,23 @@ export default function App() {
       const saved = localStorage.getItem('ucore_admin_teachers');
       const parsed: AdminTeacher[] = saved ? JSON.parse(saved) : [];
       const list = Array.isArray(parsed) && parsed.length > 0 ? parsed : initialAdminTeachers;
+      const sanitizeAdminTeacherItem = (t: AdminTeacher): AdminTeacher => {
+        const roleProf = getSubdirectorRoleProfile(t);
+        if (!roleProf.isNonTeaching) return t;
+        return {
+          ...t,
+          gradeClass: roleProf.areaAtuacao,
+          room: roleProf.gabinete,
+          turma: roleProf.turmaLabel,
+          category: roleProf.cargoLabel,
+          subject: roleProf.cargoLabel,
+          assignedTurmas: [],
+        };
+      };
       if (Array.isArray(list) && list.length > 0) {
-        return list.filter((t) => t && !isModeloCentralSchool(t.schoolName));
+        return list
+          .filter((t) => t && !isModeloCentralSchool(t.schoolName))
+          .map(sanitizeAdminTeacherItem);
       }
       const savedReg = localStorage.getItem('ucore_registered_teachers_v2');
       if (savedReg) {
@@ -220,27 +238,32 @@ export default function App() {
         if (Array.isArray(regList) && regList.length > 0) {
           return regList
             .filter((r: any) => r && !isModeloCentralSchool(r.nomeEscola))
-            .map((r: any) => ({
-              id: r.id,
-              name: r.nomeCompleto,
-              phone: r.telefone || '+244 923 000 000',
-              gradeClass: r.primaryGradeClass || r.niveisLecciona?.[0]?.nome || 'Ensino Primário',
-              room: r.primaryRoom || 'Sala 01',
-              turma: r.primaryTurma || 'Turma A',
-              category: r.funcaoCategoria || 'Docente / Professor',
-              location: `${r.municipioEscola || 'Quêssua'}`,
-              schoolName: r.nomeEscola || 'Escola Municipal de Quêssua',
-              schoolId: r.escolaId,
-              presenceRate: 99,
-              subject: r.disciplinas || 'Língua Portuguesa',
-              gender: (r.sexo === 'Feminino' ? 'F' : 'M') as 'M' | 'F',
-              qualification: r.nivelAcademico,
-              assignedTurmas: r.assignedTurmas,
-              registrationData: r,
-            }));
+            .map((r: any) => {
+              const roleProf = getSubdirectorRoleProfile(r);
+              return {
+                id: r.id,
+                name: r.nomeCompleto,
+                phone: r.telefone || '+244 923 000 000',
+                gradeClass: roleProf.isNonTeaching
+                  ? roleProf.areaAtuacao
+                  : r.primaryGradeClass || r.niveisLecciona?.[0]?.nome || 'Ensino Primário',
+                room: roleProf.isNonTeaching ? roleProf.gabinete : r.primaryRoom || 'Sala 01',
+                turma: roleProf.isNonTeaching ? roleProf.turmaLabel : r.primaryTurma || 'Turma A',
+                category: roleProf.isNonTeaching ? roleProf.cargoLabel : r.funcaoCategoria || 'Docente / Professor',
+                location: `${r.municipioEscola || 'Quêssua'}`,
+                schoolName: r.nomeEscola || 'Escola Municipal de Quêssua',
+                schoolId: r.escolaId,
+                presenceRate: 99,
+                subject: roleProf.isNonTeaching ? roleProf.cargoLabel : r.disciplinas || 'Língua Portuguesa',
+                gender: (r.sexo === 'Feminino' ? 'F' : 'M') as 'M' | 'F',
+                qualification: r.nivelAcademico,
+                assignedTurmas: roleProf.isNonTeaching ? [] : r.assignedTurmas,
+                registrationData: r,
+              };
+            });
         }
       }
-      return initialAdminTeachers;
+      return initialAdminTeachers.map(sanitizeAdminTeacherItem);
     } catch {
       return initialAdminTeachers;
     }
@@ -252,14 +275,26 @@ export default function App() {
       const parsed: AdminStudent[] = saved ? JSON.parse(saved) : [];
       const list = Array.isArray(parsed) && parsed.length > 0 ? parsed : initialAdminStudents;
       if (Array.isArray(list) && list.length > 0) {
-        return list.filter((st) => st && !isModeloCentralSchool(st.schoolName));
+        return list.filter(
+          (st) =>
+            st &&
+            st.id !== 'std-1794515948755' &&
+            !isBannedSchoolOrEntity(st) &&
+            !isModeloCentralSchool(st.schoolName)
+        );
       }
       const savedReg = localStorage.getItem('ucore_registered_students_v2');
       if (savedReg) {
         const regList = JSON.parse(savedReg);
         if (Array.isArray(regList) && regList.length > 0) {
           return regList
-            .filter((s: any) => s && !isModeloCentralSchool(s.escola))
+            .filter(
+              (s: any) =>
+                s &&
+                s.id !== 'std-1794515948755' &&
+                !isBannedSchoolOrEntity(s) &&
+                !isModeloCentralSchool(s.escola)
+            )
             .map((s: any) => ({
               id: s.id,
               name: s.nomeCompleto || s.name,
@@ -564,6 +599,20 @@ export default function App() {
         sessionStorage.removeItem('ucore_session_view');
         return null;
       }
+      if (
+        parsedUser &&
+        (parsedUser.schoolRole === 'subdiretor_administrativo' ||
+          parsedUser.schoolRole === 'subdiretor_pedagogico' ||
+          parsedUser.schoolRole === 'secretario_escolar' ||
+          parsedUser.schoolRole === 'diretor_geral') &&
+        parsedUser.role !== 'diretor'
+      ) {
+        parsedUser.role = 'diretor';
+        try {
+          localStorage.setItem('ucore_active_user', JSON.stringify(parsedUser));
+          localStorage.setItem('ucore_active_role', 'diretor');
+        } catch {}
+      }
       return parsedUser;
     } catch {
       return null;
@@ -594,7 +643,35 @@ export default function App() {
     }
   }, [currentUser, adminSchools]);
 
-  // Immediately terminate active session if revoked OR auto-promote if approved on another device
+  // One-time cleanup on mount to purge banned student std-1794515948755 from all local storages and Firestore
+  useEffect(() => {
+    try {
+      [
+        'ucore_admin_students',
+        'ucore_registered_students_v2',
+        'ucore_director_students',
+        'ucore_teacher_students',
+      ].forEach((key) => {
+        const raw = localStorage.getItem(key);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const cleaned = parsed.filter(
+            (st: any) => st && st.id !== 'std-1794515948755' && !isBannedSchoolOrEntity(st)
+          );
+          if (cleaned.length !== parsed.length) {
+            localStorage.setItem(key, JSON.stringify(cleaned));
+          }
+        }
+      });
+      setAdminStudents((prev) =>
+        prev.filter((st) => st && st.id !== 'std-1794515948755' && !isBannedSchoolOrEntity(st))
+      );
+      deleteStudentFromFirestore('std-1794515948755').catch(() => {});
+    } catch {}
+  }, []);
+
+  // Immediately terminate active session if revoked/invalidated OR auto-promote if approved on another device
   useEffect(() => {
     const checkActiveAccountStatus = () => {
       const user = currentUserRef.current;
@@ -622,25 +699,50 @@ export default function App() {
         return;
       }
 
+      const approvalCheck = checkUserApprovalStatus(user.id, user.email, user.biNumber);
+
+      // If homologation was invalidated ('rejeitado'), immediately log out and deactivate session
+      if (
+        approvalCheck.status === 'rejeitado' ||
+        user.status === 'rejeitado' ||
+        (lookup.registeredUser?.status === 'rejeitado' && approvalCheck.status !== 'ativo')
+      ) {
+        const reason =
+          approvalCheck.app?.rejectionReason ||
+          lookup.registeredUser?.rejectionReason ||
+          user.rejectionReason ||
+          'Homologação invalidada pela Administração Municipal.';
+        setCurrentUser(null);
+        setCurrentPage('login');
+        setCurrentView('home');
+        try {
+          sessionStorage.removeItem('ucore_session_active');
+          sessionStorage.removeItem('ucore_session_view');
+          localStorage.removeItem('ucore_active_user');
+        } catch {}
+        showToast(
+          `A sua homologação foi invalidada (${reason}). A sua conta encontra-se agora inativa até nova validação pela Administração.`
+        );
+        return;
+      }
+
       // If this session is still marked 'pendente' but the application is now 'aprovado', promote immediately!
-      if (user.status === 'pendente') {
-        const approvalCheck = checkUserApprovalStatus(user.id, user.email, user.biNumber);
-        if (approvalCheck.status === 'ativo') {
-          const promotedUser: UserAccount = {
-            ...user,
-            status: 'ativo',
-            approvedAt: approvalCheck.app?.approvedAt || user.approvedAt || new Date().toLocaleString('pt-AO'),
-            approvedBy: approvalCheck.app?.approvedBy || user.approvedBy || 'Director Municipal da Educação (dmedoquessua@gmail.com)',
-          };
-          setCurrentUser(promotedUser);
-          try {
-            localStorage.setItem('ucore_active_user', JSON.stringify(promotedUser));
-          } catch {}
-          saveUserToFirestore(promotedUser).catch((err) =>
-            console.error('[App] Erro ao atualizar utilizador homologado no Firestore:', err)
-          );
-          showToast(`Conta homologada com sucesso! Bem-vindo(a) à plataforma Sigre, ${promotedUser.firstName}.`);
-        }
+      if (user.status === 'pendente' && approvalCheck.status === 'ativo') {
+        const promotedUser: UserAccount = {
+          ...user,
+          status: 'ativo',
+          rejectionReason: '',
+          approvedAt: approvalCheck.app?.approvedAt || user.approvedAt || new Date().toLocaleString('pt-AO'),
+          approvedBy: approvalCheck.app?.approvedBy || user.approvedBy || 'Director Municipal da Educação (dmedoquessua@gmail.com)',
+        };
+        setCurrentUser(promotedUser);
+        try {
+          localStorage.setItem('ucore_active_user', JSON.stringify(promotedUser));
+        } catch {}
+        saveUserToFirestore(promotedUser).catch((err) =>
+          console.error('[App] Erro ao atualizar utilizador homologado no Firestore:', err)
+        );
+        showToast(`Conta homologada com sucesso! Bem-vindo(a) à plataforma Sigre, ${promotedUser.firstName}.`);
       }
     };
 
@@ -863,35 +965,48 @@ export default function App() {
 
       const photo = TEACHER_PORTRAITS[idx % TEACHER_PORTRAITS.length];
 
+      const roleProf = getSubdirectorRoleProfile(t);
+
       return {
         id: t.id,
         name: t.name,
-        role: t.category || `Professor(a) de ${t.subject || 'Ensino Geral'}`,
+        role: roleProf.isNonTeaching ? roleProf.cargoLabel : t.category || `Professor(a) de ${t.subject || 'Ensino Geral'}`,
         photo,
-        department: t.schoolName || 'Corpo Docente',
+        department: roleProf.isNonTeaching ? `${roleProf.gabinete} • ${t.schoolName}` : t.schoolName || 'Corpo Docente',
         schoolName: t.schoolName,
-        subject: t.subject,
-        gradeClass: t.gradeClass,
-        turma: t.turma,
-        room: t.room,
+        subject: roleProf.isNonTeaching ? roleProf.cargoLabel : t.subject,
+        gradeClass: roleProf.isNonTeaching ? roleProf.areaAtuacao : t.gradeClass,
+        turma: roleProf.isNonTeaching ? roleProf.turmaLabel : t.turma,
+        room: roleProf.isNonTeaching ? roleProf.gabinete : t.room,
         location: t.location,
         presenceRate: t.presenceRate,
         phone: t.phone,
         email: `${emailSlug}@educacao.gov.ao`,
-        bio: `Professor(a) com registro oficial ativo no sistema escolar de Quêssua (${t.schoolName}). Leciona ${t.subject} (${t.gradeClass || 'Ensino Regular'} - ${t.turma || 'Turma A'}) na ${t.room || 'Sala de Aula'} (${t.location || 'Bloco Central'}), com taxa de assiduidade pedagógica registada de ${t.presenceRate}%.`,
+        bio: roleProf.isNonTeaching
+          ? `${roleProf.cargoLabel} com registo oficial ativo na unidade orgânica ${t.schoolName} (${roleProf.gabinete}). Responsável por ${roleProf.areaAtuacao} — ${roleProf.funcoesResumo}`
+          : `Professor(a) com registro oficial ativo no sistema escolar de Quêssua (${t.schoolName}). Leciona ${t.subject} (${t.gradeClass || 'Ensino Regular'} - ${t.turma || 'Turma A'}) na ${t.room || 'Sala de Aula'} (${t.location || 'Bloco Central'}), com taxa de assiduidade pedagógica registada de ${t.presenceRate}%.`,
       };
     });
   }, [adminTeachers, adminSchools, currentUser, activeRole]);
 
   // Strictly scope teacherStudents to the logged-in teacher's / director's school so students from other schools never appear
   const scopedTeacherStudents: StudentProfile[] = useMemo(() => {
-    const targetSchool = getActiveDirectorSchool(
+    const isNonAdmin = Boolean(currentUser && currentUser.role !== 'admin');
+    const resolvedSchool = getActiveDirectorSchool(
       adminSchools,
       currentUser?.schoolName,
       currentUser?.schoolId,
-      Boolean(currentUser && currentUser.role !== 'admin')
+      isNonAdmin
     );
-    if (!targetSchool) return teacherStudents;
+    const targetSchool: AdminSchool | undefined =
+      resolvedSchool ||
+      (isNonAdmin && (currentUser?.schoolName || currentUser?.schoolId)
+        ? ({
+            id: currentUser?.schoolId || 'scoped-school',
+            name: currentUser?.schoolName || '',
+          } as AdminSchool)
+        : undefined);
+    if (!targetSchool) return isNonAdmin ? [] : teacherStudents;
 
     const detailedList = getStoredStudents();
     const mergedMap = new Map<string, StudentProfile>();
@@ -1356,17 +1471,29 @@ export default function App() {
     setAuthLoadingAction(null);
     const approvalCheck = checkUserApprovalStatus(user.id, user.email, user.biNumber);
     const wasPromotedOnLogin = user.status === 'pendente' && approvalCheck.status === 'ativo';
+    const isLeadershipSchoolRole =
+      user.schoolRole === 'subdiretor_administrativo' ||
+      user.schoolRole === 'subdiretor_pedagogico' ||
+      user.schoolRole === 'secretario_escolar' ||
+      user.schoolRole === 'diretor_geral';
+    const enforcedRole: UserAccount['role'] =
+      isLeadershipSchoolRole && user.role !== 'admin' ? 'diretor' : user.role;
     const normalizedUser: UserAccount = wasPromotedOnLogin
       ? {
           ...user,
+          role: enforcedRole,
           status: 'ativo',
           approvedAt: approvalCheck.app?.approvedAt || user.approvedAt,
           approvedBy: approvalCheck.app?.approvedBy || user.approvedBy,
         }
-      : user;
+      : {
+          ...user,
+          role: enforcedRole,
+        };
     try {
       sessionStorage.setItem('ucore_session_active', 'true');
       localStorage.setItem('ucore_active_user', JSON.stringify(normalizedUser));
+      localStorage.setItem('ucore_active_role', normalizedUser.role);
     } catch {
       // ignore
     }
@@ -2289,10 +2416,14 @@ export default function App() {
           schoolName={
             activeDirectorSchool?.name ||
             currentUser?.schoolName ||
-            adminSchools[0]?.name ||
+            (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
             ''
           }
-          schoolId={activeDirectorSchool?.id || currentUser?.schoolId || adminSchools[0]?.id}
+          schoolId={
+            activeDirectorSchool?.id ||
+            currentUser?.schoolId ||
+            (currentUser?.role === 'admin' ? adminSchools[0]?.id : undefined)
+          }
           onAddTeacherGlobal={(teacher) => {
             setAdminTeachers((prev) => [teacher, ...prev]);
             showToast(`Professor(a) "${teacher.name}" integrado(a) no quadro docente!`);
@@ -2341,7 +2472,7 @@ export default function App() {
       const directorSchoolName =
         activeDirectorSchool?.name ||
         currentUser?.schoolName ||
-        adminSchools[0]?.name ||
+        (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
         '';
       const directorFullName = currentUser?.firstName
         ? `${currentUser.firstName} ${currentUser.lastName || ''}`.trim()
@@ -2412,7 +2543,12 @@ export default function App() {
         <DirectorClassesPage
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
-          schoolName={activeDirectorSchool?.name || currentUser?.schoolName || adminSchools[0]?.name || ''}
+          schoolName={
+            activeDirectorSchool?.name ||
+            currentUser?.schoolName ||
+            (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
+            ''
+          }
           onNavigateToPautas={(classe, turma) => {
             if (classe || turma) {
               setDirectorPautaTarget({
@@ -2437,7 +2573,12 @@ export default function App() {
         <DirectorPautasPage
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
-          schoolName={activeDirectorSchool?.name || currentUser?.schoolName || adminSchools[0]?.name || 'Complexo Escolar Nº 1024 - Quêssua'}
+          schoolName={
+            activeDirectorSchool?.name ||
+            currentUser?.schoolName ||
+            (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
+            ''
+          }
           directorName={currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}` : 'Fert Horlan (Director da Escola)'}
           initialClasse={directorPautaTarget.classe}
           initialTurma={directorPautaTarget.turma}
@@ -2487,7 +2628,12 @@ export default function App() {
             isLoggedIn={isSessionStarted}
           />
           <DirectorAttendancePage
-            schoolName={activeDirectorSchool?.name || currentUser?.schoolName || adminSchools[0]?.name || ''}
+            schoolName={
+              activeDirectorSchool?.name ||
+              currentUser?.schoolName ||
+              (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
+              ''
+            }
             directorName={currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}`.trim() : 'Director Escolar'}
             onBackToTeachers={() => {
               setCurrentView('diretor-professores');
@@ -2625,7 +2771,11 @@ export default function App() {
                 sala: newStudent.sala || 'Sala 04',
                 periodo: (newStudent.periodo as any) || 'Manhã',
                 turno: (newStudent.periodo as any) || 'Manhã',
-                escola: newStudentData.escola || currentUser?.schoolName || adminSchools[0]?.name || 'Escola Municipal de Quêssua',
+                escola:
+                  newStudentData.escola ||
+                  currentUser?.schoolName ||
+                  (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
+                  '',
                 schoolId: newStudentData.schoolId || currentUser?.schoolId,
                 condicaoMatricula: (newStudent.condicaoMatricula as any) || 'primeira_vez',
                 alunoRepetente: newStudent.condicaoMatricula === 'repetente',
@@ -2642,7 +2792,7 @@ export default function App() {
                 schoolName: currentUser?.schoolName,
               })?.name ||
               currentUser?.schoolName ||
-              adminSchools[0]?.name ||
+              (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
               ''
             }
             schoolId={
@@ -2759,7 +2909,7 @@ export default function App() {
           />
           <StudentProfilePage
             student={selectedStudent}
-            allStudents={teacherStudents}
+            allStudents={scopedTeacherStudents}
             onBack={() => {
               setCurrentView('professor-turma');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3217,6 +3367,175 @@ export default function App() {
               showToast(`Alternado para sessão: ${role.toUpperCase()}`);
             }}
           />
+
+          {/* Painel Operacional do Director Administrativo & Direcção da Escola */}
+          {isSessionStarted && activeRole === 'diretor' && (
+            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
+              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 sm:p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+                  <div>
+                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 text-[11px] font-bold uppercase tracking-wider mb-1.5">
+                      <span>
+                        {currentUser?.schoolRole === 'subdiretor_administrativo'
+                          ? 'Subdirecção Administrativa & Financeira'
+                          : 'Gestão Administrativa da Unidade Escolar'}
+                      </span>
+                    </div>
+                    <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                      Central de Operações do Director Administrativo
+                    </h2>
+                    <p className="text-xs sm:text-sm text-slate-500">
+                      Acesso rápido às atribuições de Recursos Humanos, Secretaria Escolar e Património de{' '}
+                      <strong className="text-slate-700">{currentUser?.schoolName || 'sua escola'}</strong>
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Pilar 1: Recursos Humanos e Assiduidade Local */}
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
+                    <div>
+                      <div className="text-[11px] font-black uppercase tracking-wider text-amber-700 mb-1">
+                        1. Recursos Humanos & Assiduidade
+                      </div>
+                      <h3 className="text-sm font-bold text-slate-900 mb-1">
+                        Quadro de Pessoal & Livro de Ponto
+                      </h3>
+                      <p className="text-xs text-slate-600 mb-4 leading-relaxed">
+                        Controlo diário de presenças, faltas justificadas/injustificadas, efetividade mensal e validação de inscrições da escola.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentView('diretor-presenca');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        Livro de Ponto Diário
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentView('diretor-professores');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Quadro Docente
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentView('diretor-aprovacoes');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Homologar Equipa
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Pilar 2: Secretaria Escolar, Matrículas e Processos */}
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
+                    <div>
+                      <div className="text-[11px] font-black uppercase tracking-wider text-emerald-700 mb-1">
+                        2. Secretaria Escolar & Expediente
+                      </div>
+                      <h3 className="text-sm font-bold text-slate-900 mb-1">
+                        Matrículas, Processos & Declarações
+                      </h3>
+                      <p className="text-xs text-slate-600 mb-4 leading-relaxed">
+                        Cadastramento de alunos, emissão de Declarações de Serviço, Guias de Férias, Fichas de Avaliação e requerimentos.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentView('diretor-alunos');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        Matrículas & Alunos
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentView('diretor-servicos-rapidos');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Declarações & Guias
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentView('diretor-pautas');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Pautas & Boletins
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Pilar 3: Património e Infraestrutura */}
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
+                    <div>
+                      <div className="text-[11px] font-black uppercase tracking-wider text-blue-700 mb-1">
+                        3. Património & Infraestrutura
+                      </div>
+                      <h3 className="text-sm font-bold text-slate-900 mb-1">
+                        Salas de Aula, Turnos & Estatísticas
+                      </h3>
+                      <p className="text-xs text-slate-600 mb-4 leading-relaxed">
+                        Organização da capacidade das salas físicas, turnos (Manhã, Tarde e Noite), classes e indicadores operacionais.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentView('diretor-salas');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        Património & Salas
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentView('diretor-classes');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Classes & Turnos
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCurrentView('diretor-estatisticas');
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Estatísticas
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
 
           {/* Seção Principal: Assistente Inteligente IA & Central com AIInputWithLoading (Política Visual Dieter Rams) */}
           <section className="max-w-4xl mx-auto px-4 sm:px-6 mb-12">

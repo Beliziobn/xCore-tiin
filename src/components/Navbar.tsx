@@ -527,7 +527,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                         className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
                       >
                         <LayoutDashboard className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>Painel do Diretor</span>
+                        <span>
+                          {currentUser?.schoolRole === 'subdiretor_administrativo'
+                            ? 'Painel do Director Administrativo'
+                            : currentUser?.schoolRole === 'subdiretor_pedagogico'
+                            ? 'Painel do Subdirector Pedagógico'
+                            : currentUser?.schoolRole === 'secretario_escolar'
+                            ? 'Painel da Secretaria Escolar'
+                            : 'Painel do Diretor'}
+                        </span>
                       </button>
 
                       <button
@@ -548,7 +556,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                         className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
                       >
                         <GraduationCap className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>Meus Professores</span>
+                        <span>
+                          {currentUser?.schoolRole === 'subdiretor_administrativo'
+                            ? 'RH & Quadro de Professores'
+                            : 'Meus Professores'}
+                        </span>
                       </button>
                       <button
                         onClick={() => {
@@ -571,7 +583,25 @@ export const Navbar: React.FC<NavbarProps> = ({
                         className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
                       >
                         <Users className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>Meus Alunos</span>
+                        <span>
+                          {currentUser?.schoolRole === 'subdiretor_administrativo' ||
+                          currentUser?.schoolRole === 'secretario_escolar'
+                            ? 'Secretaria & Matrículas (Alunos)'
+                            : 'Meus Alunos'}
+                        </span>
+                      </button>
+                      <button
+                        onClick={() => {
+                          onSelectPage('diretor-servicos-rapidos');
+                          setShowPagesDropdown(false);
+                        }}
+                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center justify-between"
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <FileText className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                          <span>Expediente & Declarações</span>
+                        </span>
+                        <span className="text-[9px] bg-emerald-100 text-emerald-800 font-black px-1.5 py-0.5 rounded">Docs</span>
                       </button>
                       <button
                         onClick={() => {
@@ -581,7 +611,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                         className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
                       >
                         <DoorOpen className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>Minhas Salas</span>
+                        <span>
+                          {currentUser?.schoolRole === 'subdiretor_administrativo'
+                            ? 'Património & Salas'
+                            : 'Minhas Salas'}
+                        </span>
                       </button>
                       <button
                         onClick={() => {
@@ -615,7 +649,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                         className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors border-t border-slate-100 mt-1 uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
                       >
                         <User className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>Perfil do Director</span>
+                        <span>
+                          {currentUser?.schoolRole === 'subdiretor_administrativo'
+                            ? 'Perfil do Director Administrativo'
+                            : 'Perfil do Director'}
+                        </span>
                       </button>
                     </>
                   ) : activeRole === 'professor' ? (

@@ -78,6 +78,104 @@ export {
   NIVEL_ACADEMICO_OPTIONS
 };
 
+export function normalizeDirectorRegistrationRecord(raw: any): DirectorRegistrationData {
+  const base = raw?.registrationData && typeof raw.registrationData === 'object'
+    ? { ...raw, ...raw.registrationData }
+    : { ...(raw || {}) };
+  const nomeCompleto = String(base.nomeCompleto || base.name || 'Director Escolar').trim();
+  const dataNascimento = String(base.dataNascimento || '1975-01-01').trim();
+  const temFormacaoPedagogica =
+    typeof base.temFormacaoPedagogica === 'boolean' ? base.temFormacaoPedagogica : true;
+  const temMagisterioCompleto =
+    typeof base.temMagisterioCompleto === 'boolean' ? base.temMagisterioCompleto : true;
+  const temImneCompleto =
+    typeof base.temImneCompleto === 'boolean' ? base.temImneCompleto : false;
+  const temOutraFormacaoPedagogica =
+    typeof base.temOutraFormacaoPedagogica === 'boolean' ? base.temOutraFormacaoPedagogica : false;
+
+  return {
+    ...base,
+    id: String(base.id || `dir-${nomeCompleto.toLowerCase().replace(/\s+/g, '-')}`),
+    nomeCompleto,
+    biNif: String(base.biNif || base.bi || base.biNumber || '004819234ME042'),
+    sexo: base.sexo === 'Feminino' ? 'Feminino' : base.sexo === 'Outro' ? 'Outro' : 'Masculino',
+    dataNascimento,
+    idade: typeof base.idade === 'number' ? base.idade : calculateAge(dataNascimento),
+    faixaEtaria: base.faixaEtaria || calculateFaixaEtaria(dataNascimento),
+    telefone: String(base.telefone || base.phone || '+244 923 000 000'),
+    emailPessoal: String(base.emailPessoal || base.email || ''),
+    emailInstitucional: String(base.emailInstitucional || base.email || ''),
+    morada: String(base.morada || 'Bairro Central de Quêssua'),
+    provinciaResidencia: String(base.provinciaResidencia || 'Malanje'),
+    municipioResidencia: String(base.municipioResidencia || 'Quêssua'),
+    escolaId: String(base.escolaId || base.schoolId || 'esc-quessua-01'),
+    nomeEscola: String(base.nomeEscola || base.schoolName || 'Escola Municipal de Quêssua'),
+    codigoEscola: String(base.codigoEscola || 'SIGE-2026'),
+    naturezaEscola: (base.naturezaEscola || 'Pública') as TeacherNaturezaEscola,
+    provinciaEscola: String(base.provinciaEscola || 'Malanje'),
+    municipioEscola: String(base.municipioEscola || 'Quêssua'),
+    niveisEscolaOferece: Array.isArray(base.niveisEscolaOferece)
+      ? base.niveisEscolaOferece
+      : ['Classe de Iniciação', 'Ensino Primário (1.ª a 6.ª)'],
+    cargo: (base.cargo || 'Director(a)') as DirectorCargo,
+    dataNomeacao: String(base.dataNomeacao || `${base.appointmentYear || 2025}-02-01`),
+    regime: (base.regime || 'Efectivo') as DirectorRegime,
+    dedicacao: (base.dedicacao || 'Acumula com leccionação') as DirectorDedicacao,
+    anosExperienciaDirector:
+      typeof base.anosExperienciaDirector === 'number' ? base.anosExperienciaDirector : 4,
+    anosServicoEducacao:
+      typeof base.anosServicoEducacao === 'number' ? base.anosServicoEducacao : 10,
+    situacaoMandato: base.situacaoMandato || 'Atual / Em Exercício',
+    temFormacaoPedagogica,
+    temMagisterioCompleto,
+    temImneCompleto,
+    temOutraFormacaoPedagogica,
+    classificacaoPedagogica:
+      base.classificacaoPedagogica ||
+      computeClassificacaoPedagogica(
+        temFormacaoPedagogica,
+        temMagisterioCompleto,
+        temImneCompleto,
+        temOutraFormacaoPedagogica
+      ),
+    nivelAcademico: (base.nivelAcademico || 'Licenciado') as TeacherNivelAcademico,
+    temFormacaoAdministracaoGestao:
+      typeof base.temFormacaoAdministracaoGestao === 'boolean'
+        ? base.temFormacaoAdministracaoGestao
+        : true,
+    temFormacaoLiderancaSupervisao:
+      typeof base.temFormacaoLiderancaSupervisao === 'boolean'
+        ? base.temFormacaoLiderancaSupervisao
+        : true,
+    foiDirectorOutrasEscolas: Boolean(base.foiDirectorOutrasEscolas),
+    possuiValidacaoHabilitacoesCargo:
+      typeof base.possuiValidacaoHabilitacoesCargo === 'boolean'
+        ? base.possuiValidacaoHabilitacoesCargo
+        : true,
+    documentosAnexos: Array.isArray(base.documentosAnexos) ? base.documentosAnexos : [],
+    professoresSobDirecao:
+      typeof base.professoresSobDirecao === 'number'
+        ? base.professoresSobDirecao
+        : typeof base.teachersCount === 'number'
+          ? base.teachersCount
+          : 15,
+    alunosSobDirecao:
+      typeof base.alunosSobDirecao === 'number'
+        ? base.alunosSobDirecao
+        : typeof base.studentsCount === 'number'
+          ? base.studentsCount
+          : 350,
+    desafiosGestao: Array.isArray(base.desafiosGestao) ? base.desafiosGestao : [],
+    disponibilidadeFormacaoContinua: base.disponibilidadeFormacaoContinua || 'Total',
+    directoresAnteriores: Array.isArray(base.directoresAnteriores)
+      ? base.directoresAnteriores
+      : [],
+    historicoAlteracoes: Array.isArray(base.historicoAlteracoes) ? base.historicoAlteracoes : [],
+    criadoEm: String(base.criadoEm || '2025-02-01T08:00:00Z'),
+    atualizadoEm: String(base.atualizadoEm || base.updatedAt || new Date().toISOString()),
+  };
+}
+
 /**
  * Loads stored director registration dossiers from localStorage
  */
@@ -87,7 +185,9 @@ export function getStoredDirectors(): DirectorRegistrationData[] {
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        return parsed
+          .filter((d: any) => d && (d.nomeCompleto || d.name || d.registrationData?.nomeCompleto))
+          .map((d: any) => normalizeDirectorRegistrationRecord(d));
       }
     }
     // Auto-seed all 31 municipal schools with compliant Director dossiers

@@ -113,7 +113,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
     } catch {}
 
     const allCandidates = Array.from(mergedMap.values());
-    if (!targetSchoolName || isPlaceholderSchoolName(targetSchoolName)) return allCandidates;
+    if (!targetSchoolName || isPlaceholderSchoolName(targetSchoolName)) return [];
 
     return allCandidates.filter((t) => {
       const tSchool = (t.schoolName || t.registrationData?.nomeEscola || '').trim();

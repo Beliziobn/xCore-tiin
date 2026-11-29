@@ -49,6 +49,7 @@ import {
   distributeTeacherTurmas,
   assignResponsibleTeacherToClassTurma,
   isSubdirectorOrNonTeachingRole,
+  getSubdirectorRoleProfile,
 } from '../../../utils/teacherStorage';
 import { directorClassesData as defaultDirectorClasses } from '../../../data/directorData';
 import { TeacherApplicationModal } from '../../modals/TeacherApplicationModal';
@@ -248,7 +249,29 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
     const mergedMap = new Map<string, DirectorTeacher>();
 
     teachers.forEach((t) => {
-      if (t && t.id) mergedMap.set(t.id, t);
+      if (t && t.id) {
+        const roleProf = getSubdirectorRoleProfile(t);
+        if (roleProf.isNonTeaching) {
+          mergedMap.set(t.id, {
+            ...t,
+            gradeClass: roleProf.areaAtuacao,
+            room: roleProf.gabinete,
+            turma: roleProf.turmaLabel,
+            subject: roleProf.cargoLabel,
+            assignedTurmas: [],
+            schedule: [
+              {
+                day: 'Segunda a Sexta',
+                period: '07h30 - 15h30',
+                subject: roleProf.areaAtuacao,
+                room: roleProf.gabinete,
+              },
+            ],
+          });
+        } else {
+          mergedMap.set(t.id, t);
+        }
+      }
     });
 
     try {
@@ -261,7 +284,8 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             (existing.name || '').trim().toLowerCase() === (dt.nomeCompleto || '').trim().toLowerCase()
         );
         if (!alreadyByName) {
-          const firstAssigned = dt.assignedTurmas?.[0];
+          const roleProf = getSubdirectorRoleProfile(dt);
+          const firstAssigned = roleProf.isNonTeaching ? undefined : dt.assignedTurmas?.[0];
           const resolvedShift: 'Manhã' | 'Tarde' | 'Integral' =
             dt.primaryShift ||
             firstAssigned?.shift ||
@@ -270,30 +294,40 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             id: dt.id,
             name: dt.nomeCompleto,
             schoolName: dt.nomeEscola,
-            gradeClass:
-              dt.primaryGradeClass ||
-              firstAssigned?.gradeClass ||
-              dt.niveisLecciona?.[0]?.nome ||
-              'Ensino Primário',
-            room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
-            turma: dt.primaryTurma || firstAssigned?.turma || 'Turma A',
+            gradeClass: roleProf.isNonTeaching
+              ? roleProf.areaAtuacao
+              : dt.primaryGradeClass ||
+                firstAssigned?.gradeClass ||
+                dt.niveisLecciona?.[0]?.nome ||
+                'Ensino Primário',
+            room: roleProf.isNonTeaching ? roleProf.gabinete : dt.primaryRoom || firstAssigned?.room || 'Sala 01',
+            turma: roleProf.isNonTeaching ? roleProf.turmaLabel : dt.primaryTurma || firstAssigned?.turma || 'Turma A',
             directorName,
             location: dt.municipioEscola || 'Quêssua',
-            subject: dt.disciplinas || firstAssigned?.subject || 'Ensino Geral',
+            subject: roleProf.isNonTeaching ? roleProf.cargoLabel : dt.disciplinas || firstAssigned?.subject || 'Ensino Geral',
             presenceRate: 99,
             shift: resolvedShift,
             phone: dt.telefone,
             email: dt.email,
-            assignedTurmas: dt.assignedTurmas,
+            assignedTurmas: roleProf.isNonTeaching ? [] : dt.assignedTurmas,
             registrationData: dt,
-            schedule: [
-              {
-                day: 'Segunda',
-                period: resolvedShift === 'Tarde' ? '13h00 - 17h15' : '07h30 - 12h00',
-                subject: dt.disciplinas || 'Ensino Geral',
-                room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
-              },
-            ],
+            schedule: roleProf.isNonTeaching
+              ? [
+                  {
+                    day: 'Segunda a Sexta',
+                    period: '07h30 - 15h30',
+                    subject: roleProf.areaAtuacao,
+                    room: roleProf.gabinete,
+                  },
+                ]
+              : [
+                  {
+                    day: 'Segunda',
+                    period: resolvedShift === 'Tarde' ? '13h00 - 17h15' : '07h30 - 12h00',
+                    subject: dt.disciplinas || 'Ensino Geral',
+                    room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
+                  },
+                ],
           });
         }
       });
@@ -301,7 +335,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
 
     const allCandidates = Array.from(mergedMap.values());
     if (!targetSchoolName || isPlaceholderSchoolName(targetSchoolName)) {
-      return allCandidates;
+      return [];
     }
 
     return allCandidates.filter((t) => {
@@ -799,6 +833,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                         {turmasDetails.map((td) => {
                           const norm = (s?: string) => (s || '').trim().toLowerCase();
                           const responsibleTeacher = schoolTeachers.find((t) => {
+                            if (isSubdirectorOrNonTeachingRole(t)) return false;
                             if (td.responsibleTeacherId && t.id === td.responsibleTeacherId) {
                               return true;
                             }
@@ -1143,7 +1178,9 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredTeachers.map((teacher) => (
+                  {filteredTeachers.map((teacher) => {
+                    const roleProf = getSubdirectorRoleProfile(teacher);
+                    return (
                     <tr key={teacher.id} className="hover:bg-slate-50/80 transition-colors">
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
@@ -1157,26 +1194,39 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                         </div>
                       </td>
                       <td className="py-3.5 px-4 font-semibold text-slate-800">
-                        {teacher.subject}
+                        {roleProf.isNonTeaching ? roleProf.cargoLabel : teacher.subject}
                       </td>
                       <td className="py-3.5 px-4">
-                        <span className="font-bold text-slate-900 block">{teacher.gradeClass}</span>
-                        <span className="text-[11px] text-slate-500">{teacher.turma}</span>
-                        {teacher.assignedTurmas && teacher.assignedTurmas.length > 1 && (
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {teacher.assignedTurmas.slice(1).map((asg, idx) => (
-                              <span
-                                key={asg.id || idx}
-                                className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200"
-                              >
-                                +{asg.gradeClass} ({asg.turma})
-                              </span>
-                            ))}
+                        {roleProf.isNonTeaching ? (
+                          <div>
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              Sem Turma (Cargo Diretivo)
+                            </span>
+                            <span className="text-[11px] text-slate-500 block mt-0.5">{roleProf.areaAtuacao}</span>
                           </div>
+                        ) : (
+                          <>
+                            <span className="font-bold text-slate-900 block">{teacher.gradeClass}</span>
+                            <span className="text-[11px] text-slate-500">{teacher.turma}</span>
+                            {teacher.assignedTurmas && teacher.assignedTurmas.length > 1 && (
+                              <div className="flex flex-wrap gap-1 mt-1">
+                                {teacher.assignedTurmas.slice(1).map((asg, idx) => (
+                                  <span
+                                    key={asg.id || idx}
+                                    className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200"
+                                  >
+                                    +{asg.gradeClass} ({asg.turma})
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                          </>
                         )}
                       </td>
                       <td className="py-3.5 px-4">
-                        <span className="font-semibold text-slate-800 block">{teacher.room}</span>
+                        <span className="font-semibold text-slate-800 block">
+                          {roleProf.isNonTeaching ? roleProf.gabinete : teacher.room}
+                        </span>
                         <span className="text-[11px] text-slate-400">{teacher.location}</span>
                       </td>
                       <td className="py-3.5 px-4">
@@ -1207,15 +1257,25 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                           >
                             <Eye className="w-4 h-4" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => handleOpenEditModal(teacher, 'alocacao')}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-black text-white text-[11px] font-bold transition-all cursor-pointer"
-                            title="Distribuir e Redefinir Turmas do Professor"
-                          >
-                            <Edit3 className="w-3 h-3 text-[#f75142]" />
-                            <span>Distribuir Turmas</span>
-                          </button>
+                          {roleProf.isNonTeaching ? (
+                            <span
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-black uppercase tracking-wider"
+                              title="Subdirectores e Secretários não leccionam turmas"
+                            >
+                              <ShieldCheck className="w-3 h-3" />
+                              <span>Cargo Diretivo</span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenEditModal(teacher, 'alocacao')}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-black text-white text-[11px] font-bold transition-all cursor-pointer"
+                              title="Distribuir e Redefinir Turmas do Professor"
+                            >
+                              <Edit3 className="w-3 h-3 text-[#f75142]" />
+                              <span>Distribuir Turmas</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleOpenFullDossier(teacher)}
@@ -1229,14 +1289,15 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                             type="button"
                             onClick={() => setTeacherToDelete(teacher)}
                             className="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg border border-transparent hover:border-rose-200 transition-colors cursor-pointer"
-                            title="Apagar Professor(a) do Quadro"
+                            title="Apagar do Quadro"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1273,37 +1334,57 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         </div>
 
         {/* Informações do Docente - Sem cards pesados, mantendo organização e máxima legibilidade */}
+        {(() => {
+          const currentRoleProfile = getSubdirectorRoleProfile(currentTeacher);
+          const isCurrentSubdirector = currentRoleProfile.isNonTeaching;
+          return (
         <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 mb-6 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#fef2f1] text-[#f75142] border border-[#fee4e2] flex items-center justify-center font-bold">
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold border ${
+                isCurrentSubdirector
+                  ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                  : 'bg-[#fef2f1] text-[#f75142] border-[#fee4e2]'
+              }`}>
                 <UserCheck className="w-4 h-4" />
               </div>
               <div>
                 <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                  Dados do Docente Selecionado
+                  {isCurrentSubdirector
+                    ? `Dados do ${currentRoleProfile.cargoLabel}`
+                    : 'Dados do Docente Selecionado'}
                 </h3>
                 <p className="text-[11px] text-slate-400">
-                  Informações cadastrais e alocação pedagógica
+                  {isCurrentSubdirector
+                    ? 'Cargo de Direcção e Coordenação Escolar (Sem Regência de Turma)'
+                    : 'Informações cadastrais e alocação pedagógica'}
                 </p>
               </div>
             </div>
 
-            {/* Ações da Direção para o Professor Selecionado */}
+            {/* Ações da Direção para o Professor / Subdirector Selecionado */}
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                Docente Regular
-              </span>
-              <button
-                id="btn-editar-docente-selecionado"
-                type="button"
-                onClick={() => currentTeacher && handleOpenEditModal(currentTeacher, 'alocacao')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#002133] hover:bg-black text-white text-xs font-bold transition-all cursor-pointer shadow-2xs"
-                title="Distribuir e Redefinir Turmas, Sala e Horários do Professor"
-              >
-                <Edit3 className="w-3.5 h-3.5 text-[#f75142]" />
-                <span>Distribuir / Redefinir Turmas</span>
-              </button>
+              {isCurrentSubdirector ? (
+                <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  {currentRoleProfile.cargoLabel} (Sem Turmas)
+                </span>
+              ) : (
+                <>
+                  <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    Docente Regular
+                  </span>
+                  <button
+                    id="btn-editar-docente-selecionado"
+                    type="button"
+                    onClick={() => currentTeacher && handleOpenEditModal(currentTeacher, 'alocacao')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#002133] hover:bg-black text-white text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                    title="Distribuir e Redefinir Turmas, Sala e Horários do Professor"
+                  >
+                    <Edit3 className="w-3.5 h-3.5 text-[#f75142]" />
+                    <span>Distribuir / Redefinir Turmas</span>
+                  </button>
+                </>
+              )}
               <button
                 id="btn-editar-dossie-docente-selecionado"
                 type="button"
@@ -1319,10 +1400,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                 type="button"
                 onClick={() => currentTeacher && setTeacherToDelete(currentTeacher)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all cursor-pointer shadow-2xs"
-                title="Apagar Professor do Quadro"
+                title="Apagar do Quadro"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Apagar Professor</span>
+                <span>Apagar Registo</span>
               </button>
             </div>
           </div>
@@ -1354,44 +1435,46 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
               </span>
             </div>
 
-            {/* 3. Classe */}
+            {/* 3. Classe ou Área de Atuação */}
             <div className="flex flex-col">
               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                Classe Principal
+                {isCurrentSubdirector ? 'Área de Atuação' : 'Classe Principal'}
               </span>
               <span className="text-sm font-black text-slate-900">
-                {currentTeacher.gradeClass || '---'}
+                {isCurrentSubdirector ? currentRoleProfile.areaAtuacao : currentTeacher.gradeClass || '---'}
               </span>
               <span className="text-xs text-slate-500 mt-0.5">
-                {(currentTeacher.assignedTurmas?.length || 1) > 1
+                {isCurrentSubdirector
+                  ? currentRoleProfile.cargoLabel
+                  : (currentTeacher.assignedTurmas?.length || 1) > 1
                   ? `+${(currentTeacher.assignedTurmas?.length || 1) - 1} outra(s) turma(s)`
                   : 'Regência Principal'}
               </span>
             </div>
 
-            {/* 4. Sala */}
+            {/* 4. Sala ou Gabinete */}
             <div className="flex flex-col">
               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                Sala
+                {isCurrentSubdirector ? 'Gabinete / Sector' : 'Sala'}
               </span>
               <span className="text-sm font-black text-slate-900">
-                {currentTeacher.room || '---'}
+                {isCurrentSubdirector ? currentRoleProfile.gabinete : currentTeacher.room || '---'}
               </span>
               <span className="text-xs text-slate-500 mt-0.5">
-                Capacidade 45
+                {isCurrentSubdirector ? 'Órgão Diretivo Escolar' : 'Capacidade 45'}
               </span>
             </div>
 
-            {/* 5. Turma */}
+            {/* 5. Turma ou Estatuto de Regência */}
             <div className="flex flex-col">
               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                Turma Principal
+                {isCurrentSubdirector ? 'Regência de Turma' : 'Turma Principal'}
               </span>
-              <span className="text-sm font-black text-slate-900">
-                {currentTeacher.turma || '---'}
+              <span className={`text-sm font-black ${isCurrentSubdirector ? 'text-indigo-700' : 'text-slate-900'}`}>
+                {isCurrentSubdirector ? 'Sem Turma (0 Turmas)' : currentTeacher.turma || '---'}
               </span>
               <span className="text-xs text-slate-500 mt-0.5">
-                Ano Letivo 2026
+                {isCurrentSubdirector ? 'Não lecciona turmas' : 'Ano Letivo 2026'}
               </span>
             </div>
 
@@ -1422,52 +1505,80 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             </div>
           </div>
 
-          {/* Lista de Todas as Turmas sob Responsabilidade deste Professor */}
-          <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                Turmas sob Responsabilidade:
-              </span>
-              {(currentTeacher.assignedTurmas && currentTeacher.assignedTurmas.length > 0
-                ? currentTeacher.assignedTurmas
-                : [
-                    {
-                      id: `primary-${currentTeacher.id}`,
-                      gradeClass: currentTeacher.gradeClass,
-                      turma: currentTeacher.turma,
-                      room: currentTeacher.room,
-                      shift: currentTeacher.shift,
-                      subject: currentTeacher.subject,
-                      isClassRegent: true,
-                    },
-                  ]
-              ).map((asg, idx) => (
-                <span
-                  key={asg.id || idx}
-                  className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-xl border ${
-                    idx === 0
-                      ? 'bg-[#fef2f1] text-[#f75142] border-[#fee4e2]'
-                      : 'bg-slate-50 text-slate-800 border-slate-200'
-                  }`}
-                >
-                  <span>
-                    {asg.gradeClass} • {asg.turma}
+          {/* Lista de Turmas (para Professores) OU Competências Institucionais (para Subdirectores) */}
+          {isCurrentSubdirector ? (
+            <div className="mt-5 pt-4 border-t border-slate-100">
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700">
+                    Funções e Competências Institucionais do {currentRoleProfile.cargoLabel}:
                   </span>
-                  <span className="text-[10px] font-semibold opacity-80">
-                    ({asg.room} • {asg.shift} • {asg.subject})
+                  <span className="text-[11px] font-semibold text-slate-500">
+                    {currentRoleProfile.funcoesResumo}
                   </span>
-                </span>
-              ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
+                  {currentRoleProfile.atribuicoesList.map((atrib, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-xl bg-indigo-50/80 text-indigo-900 border border-indigo-200"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <span>{atrib}</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => handleOpenEditModal(currentTeacher, 'alocacao')}
-              className="text-xs font-bold text-[#f75142] hover:underline cursor-pointer"
-            >
-              + Adicionar ou Redefinir Turmas
-            </button>
-          </div>
+          ) : (
+            <div className="mt-5 pt-4 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                  Turmas sob Responsabilidade:
+                </span>
+                {(currentTeacher.assignedTurmas && currentTeacher.assignedTurmas.length > 0
+                  ? currentTeacher.assignedTurmas
+                  : [
+                      {
+                        id: `primary-${currentTeacher.id}`,
+                        gradeClass: currentTeacher.gradeClass,
+                        turma: currentTeacher.turma,
+                        room: currentTeacher.room,
+                        shift: currentTeacher.shift,
+                        subject: currentTeacher.subject,
+                        isClassRegent: true,
+                      },
+                    ]
+                ).map((asg, idx) => (
+                  <span
+                    key={asg.id || idx}
+                    className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-xl border ${
+                      idx === 0
+                        ? 'bg-[#fef2f1] text-[#f75142] border-[#fee4e2]'
+                        : 'bg-slate-50 text-slate-800 border-slate-200'
+                    }`}
+                  >
+                    <span>
+                      {asg.gradeClass} • {asg.turma}
+                    </span>
+                    <span className="text-[10px] font-semibold opacity-80">
+                      ({asg.room} • {asg.shift} • {asg.subject})
+                    </span>
+                  </span>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => handleOpenEditModal(currentTeacher, 'alocacao')}
+                className="text-xs font-bold text-[#f75142] hover:underline cursor-pointer"
+              >
+                + Adicionar ou Redefinir Turmas
+              </button>
+            </div>
+          )}
         </div>
+          );
+        })()}
 
         {/* Second Row: [Presença dos Professores] & [Horário das Aulas] */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">

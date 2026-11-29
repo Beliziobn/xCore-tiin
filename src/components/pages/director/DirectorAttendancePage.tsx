@@ -95,7 +95,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
     const allCandidates = Array.from(mergedMap.values());
     const targetSchoolName = (schoolName || '').trim();
-    if (!targetSchoolName || isPlaceholderSchoolName(targetSchoolName)) return allCandidates;
+    if (!targetSchoolName || isPlaceholderSchoolName(targetSchoolName)) return [];
 
     return allCandidates.filter((t) => {
       const tSchool = (t.schoolName || t.registrationData?.nomeEscola || '').trim();
