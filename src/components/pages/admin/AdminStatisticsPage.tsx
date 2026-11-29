@@ -583,41 +583,46 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
         {/* Painel Institucional Consolidado SIGE 2026/2027 (Nível Macro Municipal) */}
         <section
           id="admin-sige-macro-export-panel"
-          className="mb-8 bg-white rounded-2xl p-5 sm:p-6 border border-[#002133]/20 border-l-4 border-l-[#002133] shadow-xs"
+          className="mb-8 bg-white rounded-2xl border border-slate-200/90 border-l-4 border-l-[#002133] shadow-xs overflow-hidden"
         >
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-            <div className="space-y-1.5 max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#002133]/10 text-[#002133] text-[11px] font-bold">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#002133]" />
-                  <span>Nível Macro • Consolidação Estatística da Rede Municipal (Quêssua)</span>
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                  <CheckCircle2 className="w-3 h-3" />
-                  <span>Fonte Única de Dados ({filterStats.contextLabel})</span>
-                </span>
+          {/* Tier 1: Main Header & Primary SIGE Actions */}
+          <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div className="w-11 h-11 rounded-xl bg-[#002133] text-white flex items-center justify-center shrink-0 shadow-2xs mt-0.5">
+                <ShieldCheck className="w-5 h-5" />
               </div>
-              <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight break-all">
-                {officialMacroFileName}
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Consolida em tempo real as <strong>{totalSchools}</strong> escola(s),{' '}
-                <strong>{totalStudents}</strong> aluno(s), <strong>{totalTeachers}</strong>{' '}
-                professor(es) e <strong>{uniqueTurmas}</strong> turma(s) do escopo selecionado nas
-                10 abas oficiais do SIGE 2026/2027.
-              </p>
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#002133]/10 text-[#002133] text-[11px] font-bold">
+                    <span>Nível Macro • Rede Municipal de Quêssua</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                    <span>Escopo: {filterStats.contextLabel}</span>
+                  </span>
+                </div>
+
+                <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+                  Matriz Oficial de Consolidação Estatística SIGE 2026/2027
+                </h3>
+
+                <p className="text-xs text-slate-500 leading-relaxed max-w-2xl">
+                  Consolidação automática em tempo real das 10 abas regulamentares do SIGE para o escopo ativo, pronta para inspeção direta ou exportação oficial.
+                </p>
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {/* Primary Action Buttons */}
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 id="btn-admin-open-sige-viewer"
                 onClick={() => setIsSigeViewerOpen(true)}
-                className="h-10 px-4 rounded-xl bg-[#0891b2] hover:bg-[#0e7490] text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto h-10 px-4 rounded-xl bg-[#0891b2] hover:bg-[#0e7490] text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                 title="Visualizar as 10 abas oficiais do Relatório SIGE 2026/2027"
               >
                 <Table className="w-4 h-4 shrink-0" />
-                <span>Visualizar Relatório SIGE</span>
+                <span>Visualizar Matriz SIGE (10 Abas)</span>
               </button>
 
               <button
@@ -625,21 +630,52 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 id="btn-admin-export-sige-excel"
                 onClick={handleExportOfficialSige}
                 disabled={isExportingSige}
-                className="h-10 px-4 rounded-xl bg-[#002133] hover:bg-[#0b3d5c] text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="w-full sm:w-auto h-10 px-4 rounded-xl bg-[#002133] hover:bg-[#0b3d5c] text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 title={`Baixar planilha oficial ${officialMacroFileName}`}
               >
                 <ArrowDownToLine className="w-4 h-4 shrink-0" />
-                <span>{isExportingSige ? 'Gerando SIGE...' : 'Baixar SIGE (.xlsx)'}</span>
+                <span>{isExportingSige ? 'Gerando SIGE...' : 'Baixar Relatório (.xlsx)'}</span>
               </button>
+            </div>
+          </div>
 
+          {/* Tier 2: Scope Summary Metrics, Official File Badge & Secondary Tools */}
+          <div className="px-5 sm:px-6 py-3.5 bg-slate-50/80 border-t border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+            {/* Left: Live Scope Counters & Filename Pill */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-slate-700 font-medium shadow-2xs">
+                <span className="font-bold text-slate-900">{totalSchools}</span>
+                <span className="text-slate-500">Escola{totalSchools === 1 ? '' : 's'}</span>
+                <span className="text-slate-300">•</span>
+                <span className="font-bold text-slate-900">{totalStudents}</span>
+                <span className="text-slate-500">Aluno{totalStudents === 1 ? '' : 's'}</span>
+                <span className="text-slate-300">•</span>
+                <span className="font-bold text-slate-900">{totalTeachers}</span>
+                <span className="text-slate-500">Docente{totalTeachers === 1 ? '' : 's'}</span>
+                <span className="text-slate-300">•</span>
+                <span className="font-bold text-slate-900">{uniqueTurmas}</span>
+                <span className="text-slate-500">Turma{uniqueTurmas === 1 ? '' : 's'}</span>
+              </div>
+
+              <span
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px] truncate max-w-xs sm:max-w-md"
+                title={officialMacroFileName}
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <span className="truncate">{officialMacroFileName}</span>
+              </span>
+            </div>
+
+            {/* Right: Secondary Export & Audit Actions */}
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 id="btn-admin-export-sige-html"
                 onClick={handleExportOfficialHtml}
-                className="h-10 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                className="h-8 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
                 title="Exportar relatório interativo em HTML standalone"
               >
-                <Globe className="w-4 h-4 text-[#002133] shrink-0" />
+                <Globe className="w-3.5 h-3.5 text-[#002133] shrink-0" />
                 <span>Relatório Web (.html)</span>
               </button>
 
@@ -647,10 +683,10 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenGoogleSheets}
-                  className="h-10 px-3.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                   title="Sincronizar com Google Sheets"
                 >
-                  <FileSpreadsheet className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
                   <span>Google Sheets</span>
                 </button>
               )}
@@ -659,10 +695,10 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenExcelExport}
-                  className="h-10 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
                   title="Abrir Central de Exportação"
                 >
-                  <FileSpreadsheet className="w-4 h-4 text-[#002133] shrink-0" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#002133] shrink-0" />
                   <span>Central de Exportação</span>
                 </button>
               )}
@@ -671,11 +707,11 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAuditLogs}
-                  className="h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
                   title="Histórico e Logs de Auditoria"
                 >
-                  <History className="w-4 h-4 text-slate-600 shrink-0" />
-                  <span className="hidden sm:inline">Auditoria</span>
+                  <History className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <span>Auditoria</span>
                 </button>
               )}
             </div>
