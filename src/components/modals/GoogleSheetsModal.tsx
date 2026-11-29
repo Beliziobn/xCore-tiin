@@ -43,6 +43,7 @@ import {
 } from '../../services/googleSheetsService';
 import type { AdminSchool, AdminTeacher, AdminDirector, AdminStudent } from '../../types';
 import { getUnifiedSystemDataset } from '../../utils/excelExport';
+import { isSubdirectorOrNonTeachingRole } from '../../utils/teacherStorage';
 
 interface GoogleSheetsModalProps {
   isOpen: boolean;
@@ -132,7 +133,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
 
   const dataset = getUnifiedSystemDataset({ schools, teachers, directors, students });
 
-  const totalTeachers = dataset.teachers.length;
+  const totalTeachers = dataset.teachers.filter((t) => !isSubdirectorOrNonTeachingRole(t)).length;
   const totalDirectors = dataset.directors.length;
   const totalStudents = dataset.students.length;
   const totalSchools = dataset.schools.length;

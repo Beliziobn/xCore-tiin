@@ -387,7 +387,9 @@ export default function App() {
         )
       : unifiedDataset;
 
-    const totalTeachersCount = targetDataset.teachers.length;
+    const totalTeachersCount = targetDataset.teachers.filter(
+      (t) => !getSubdirectorRoleProfile(t).isNonTeaching
+    ).length;
     const totalStudentsCount = targetDataset.students.length;
     const totalSchoolsCount = targetDataset.schools.length;
     const scopeName = isScopedDirector
@@ -1120,6 +1122,52 @@ export default function App() {
       }
     });
 
+    // Ensure 100% parity with adminStudents belonging to targetSchool
+    adminStudents.forEach((ast) => {
+      if (!ast || !doesStudentBelongToSchool(ast, targetSchool, adminSchools)) return;
+      const sId = ast.id || `std-${ast.name}`;
+      const alreadyByName = Array.from(mergedMap.values()).some(
+        (existing) =>
+          existing.id === sId ||
+          (existing.name || '').trim().toLowerCase() === (ast.name || '').trim().toLowerCase()
+      );
+      if (!alreadyByName) {
+        const d = ast.registrationData;
+        mergedMap.set(sId, {
+          id: sId,
+          name: ast.name,
+          numeroChamada: mergedMap.size + 1,
+          sala: ast.room || d?.sala || 'Sala 01',
+          turma: ast.turma || d?.turma || 'Turma A',
+          periodo: d?.periodo || d?.turno || 'Manhã',
+          classe: ast.gradeClass || d?.classeEtapaModulo || '4ª Classe',
+          genero: ast.gender === 'M' ? 'M' : 'F',
+          idade: ast.idade ?? d?.idade ?? 10,
+          dataNascimento: ast.dataNascimento || d?.dataNascimento,
+          condicaoMatricula: ast.condicaoMatricula || d?.condicaoMatricula,
+          foto: ast.foto || d?.foto,
+          tipoDocumento: (ast.documentType || d?.tipoDocumento) as any,
+          numeroDocumento: ast.numeroDocumento || d?.numeroDocumento,
+          anexoDocumentoNome: ast.anexoDocumentoNome || d?.anexoDocumentoNome,
+          temDocumentos: ast.hasDocuments,
+          encarregado: ast.guardianName || d?.encarregado,
+          telefone: d?.telefone,
+          endereco: ast.location || d?.endereco,
+          presencaPercent: ast.presenceRate ?? 100,
+          faltas: 0,
+          disciplinas: defaultDisciplinasList,
+          grades: defaultDisciplinasList.map((disc) => ({
+            subject: disc,
+            p1: 15,
+            p2: 16,
+            trabalho: 15,
+            media: 15.3,
+            status: 'Aprovado' as const,
+          })),
+        });
+      }
+    });
+
     return Array.from(mergedMap.values());
   }, [teacherStudents, adminStudents, adminSchools, currentUser]);
 
@@ -1464,7 +1512,9 @@ export default function App() {
     // 1. Dynamic real data reflection for Admin session cards (100% consistent with AdminSchoolsPage, AdminTeachersPage, AdminStudentsPage & AdminStatisticsPage)
     if (activeRole === 'admin') {
       const totalSchoolsVal = unifiedDataset.schools.length;
-      const totalTeachers = unifiedDataset.teachers.length;
+      const totalTeachers = unifiedDataset.teachers.filter(
+        (t) => !getSubdirectorRoleProfile(t).isNonTeaching
+      ).length;
       const totalStudents = unifiedDataset.students.length;
       const totalTurmas = countUniqueTurmas(
         unifiedDataset.schools,
@@ -1524,7 +1574,9 @@ export default function App() {
         activeDirectorSchool?.name || currentUser?.schoolName
       );
       const dirStudentsCount = schoolDataset.students.length;
-      const dirTeachersCount = schoolDataset.teachers.length;
+      const dirTeachersCount = schoolDataset.teachers.filter(
+        (t) => !getSubdirectorRoleProfile(t).isNonTeaching
+      ).length;
       const dirTurmasCount = countUniqueTurmas(
         schoolDataset.schools,
         schoolDataset.teachers,
@@ -2738,6 +2790,7 @@ export default function App() {
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
           schools={adminSchools}
+          allStudents={adminStudents}
           currentUser={currentUser}
           onAddStudentGlobal={(student) => {
             setAdminStudents((prev) => [student, ...prev.filter((s) => s.id !== student.id)]);
@@ -2976,8 +3029,8 @@ export default function App() {
                   status: 'Aprovado' as const,
                 })),
               };
-              setTeacherStudents((prev) => [newStudent, ...prev]);
-              saveStudent({
+              setTeacherStudents((prev) => [newStudent, ...prev.filter((s) => s.id !== newStudent.id)]);
+              const savedTeacherStudent = saveStudent({
                 id: newStudent.id,
                 name: newStudent.name,
                 nomeCompleto: newStudent.name,
@@ -3006,6 +3059,33 @@ export default function App() {
                 telefone: newStudent.telefone || '+244 923 000 000',
                 endereco: newStudent.endereco || 'Quêssua, Malanje',
               });
+              setAdminStudents((prev) => [
+                {
+                  id: savedTeacherStudent.id!,
+                  name: savedTeacherStudent.nomeCompleto || savedTeacherStudent.name,
+                  gender: savedTeacherStudent.genero === 'M' ? 'M' : 'F',
+                  gradeClass: savedTeacherStudent.classeEtapaModulo || savedTeacherStudent.classe || '4ª Classe',
+                  room: savedTeacherStudent.sala || 'Sala 04',
+                  turma: savedTeacherStudent.turma || 'Turma A',
+                  guardianName: savedTeacherStudent.encarregado || 'Encarregado de Educação',
+                  location: savedTeacherStudent.endereco || 'Quêssua, Malanje',
+                  presenceRate: 100,
+                  hasDocuments: savedTeacherStudent.tipoDocumento !== 'sem Documento',
+                  documentType: savedTeacherStudent.tipoDocumento,
+                  numeroDocumento: savedTeacherStudent.numeroDocumento,
+                  dataNascimento: savedTeacherStudent.dataNascimento,
+                  idade: savedTeacherStudent.idade,
+                  condicaoMatricula: savedTeacherStudent.condicaoMatricula,
+                  foto: savedTeacherStudent.foto,
+                  anexoDocumentoNome: savedTeacherStudent.anexoDocumentoNome,
+                  performanceScore: 8.5,
+                  schoolName: savedTeacherStudent.escola,
+                  schoolId: savedTeacherStudent.schoolId,
+                  schoolType: savedTeacherStudent.naturezaEscola || 'Pública',
+                  registrationData: savedTeacherStudent,
+                },
+                ...prev.filter((s) => s.id !== savedTeacherStudent.id),
+              ]);
               showToast(`Aluno(a) ${newStudent.name} matriculado(a) com sucesso!`);
             }}
             students={scopedTeacherStudents}

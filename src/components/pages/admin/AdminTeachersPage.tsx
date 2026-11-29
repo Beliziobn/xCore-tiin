@@ -26,7 +26,8 @@ import type { AdminSchool, AdminTeacher, TeacherRegistrationData } from '../../.
 import {
   getStoredTeachers,
   deleteTeacher,
-  getSchoolTeacherQuotaStatus
+  getSchoolTeacherQuotaStatus,
+  isSubdirectorOrNonTeachingRole
 } from '../../../utils/teacherStorage';
 import { initialAdminSchools } from '../../../data/adminData';
 import { TeacherRegistrationModal } from '../../modals/TeacherRegistrationModal';
@@ -51,6 +52,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
   const [schoolFilter, setSchoolFilter] = useState('all');
   const [naturezaFilter, setNaturezaFilter] = useState('all');
   const [formacaoFilter, setFormacaoFilter] = useState('all');
+  const [roleViewFilter, setRoleViewFilter] = useState<'docentes' | 'nao_docentes'>('docentes');
 
   // Stored detailed teachers state
   const [detailedTeachers, setDetailedTeachers] = useState<TeacherRegistrationData[]>(() => {
@@ -58,7 +60,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
   });
 
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>(() => {
-    const list = getStoredTeachers();
+    const list = getStoredTeachers().filter((t) => !isSubdirectorOrNonTeachingRole(t));
     return list[0]?.id || teachers[0]?.id || '';
   });
 
@@ -122,10 +124,14 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
     [schoolQuotaList]
   );
 
-  // Filtered teachers list
+  // Filtered teachers list (strictly separating actual teaching Docentes from Subdirectores/Director Administrativo/Não-Docentes)
   const filteredTeachers = useMemo(() => {
     const query = searchTerm.toLowerCase();
     return detailedTeachers.filter((t) => {
+      const isNonTeaching = isSubdirectorOrNonTeachingRole(t);
+      if (roleViewFilter === 'docentes' && isNonTeaching) return false;
+      if (roleViewFilter === 'nao_docentes' && !isNonTeaching) return false;
+
       const niveis = Array.isArray(t.niveisLecciona) ? t.niveisLecciona : [];
       const matchesSearch =
         (t.nomeCompleto || '').toLowerCase().includes(query) ||
@@ -144,12 +150,11 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
 
       return matchesSearch && matchesSchool && matchesNatureza && matchesFormacao;
     });
-  }, [detailedTeachers, searchTerm, schoolFilter, naturezaFilter, formacaoFilter]);
+  }, [detailedTeachers, searchTerm, schoolFilter, naturezaFilter, formacaoFilter, roleViewFilter]);
 
   const activeTeacher: TeacherRegistrationData | undefined =
-    detailedTeachers.find((t) => t.id === selectedTeacherId) ||
-    filteredTeachers[0] ||
-    detailedTeachers[0];
+    filteredTeachers.find((t) => t.id === selectedTeacherId) ||
+    filteredTeachers[0];
 
   const availableSchools = useMemo(() => {
     const names = new Set<string>();
@@ -374,6 +379,16 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
               <option value="Sem Magistério e com formação Pedagógica">Sem Magistério e com Formação</option>
               <option value="Sem Magistério e sem Formação pedagógica">Sem Magistério e sem Formação</option>
             </select>
+
+            {/* Categoria Docente vs Cargos Diretivos Não-Docentes */}
+            <select
+              value={roleViewFilter}
+              onChange={(e) => setRoleViewFilter(e.target.value as 'docentes' | 'nao_docentes')}
+              className="bg-[#002133] text-white text-xs font-bold py-2 px-3 rounded-xl border border-[#002133] focus:outline-none focus:ring-2 focus:ring-[#f75142] cursor-pointer"
+            >
+              <option value="docentes">Quadro Docente (Apenas Professores)</option>
+              <option value="nao_docentes">Subdirectores & Dir. Administrativo (Não-Docentes)</option>
+            </select>
           </div>
 
           {/* Search Input */}
@@ -530,10 +545,14 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
           <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
             <div>
               <h4 className="text-sm font-bold text-slate-900">
-                Corpo Docente Cadastrado ({filteredTeachers.length} professores)
+                {roleViewFilter === 'docentes'
+                  ? `Corpo Docente Cadastrado (${filteredTeachers.length} ${filteredTeachers.length === 1 ? 'professor' : 'professores'})`
+                  : `Subdirectores & Cargos Diretivos Não-Docentes (${filteredTeachers.length} ${filteredTeachers.length === 1 ? 'gestor' : 'gestores'})`}
               </h4>
               <p className="text-xs text-slate-500">
-                Clique em qualquer linha para inspecionar os detalhes nos cartões superiores ou ver a ficha completa.
+                {roleViewFilter === 'docentes'
+                  ? 'Directores, Subdirectores e Directores Administrativos não contam como docentes. Clique em qualquer linha para inspecionar a ficha.'
+                  : 'Membros da Direção e Secretaria Escolar (não contam como docentes nem possuem regência de turma).'}
               </p>
             </div>
             <span className="text-xs text-slate-400 font-medium">

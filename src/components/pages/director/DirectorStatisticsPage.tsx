@@ -24,6 +24,7 @@ import {
 } from '../../../utils/excelExport';
 import { aggregateSigeDataset } from '../../../utils/sigeAggregation';
 import { getActiveDirectorSchool } from '../../../utils/studentStorage';
+import { getSubdirectorRoleProfile } from '../../../utils/teacherStorage';
 import { mapAdminStudentToProfile } from '../admin/AdminStatisticsPage';
 import { normalizeScoreToPercent, resolveStudentHasDocs } from '../../../utils/statisticsFilter';
 
@@ -113,7 +114,9 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
   );
 
   const totalStudentsCount = schoolDataset.students.length;
-  const totalTeachersCount = schoolDataset.teachers.length;
+  const totalTeachersCount = schoolDataset.teachers.filter(
+    (t) => !getSubdirectorRoleProfile(t).isNonTeaching
+  ).length;
   const totalTurmasCount =
     sigeReport.totaisGerais.totalTurmas ||
     schoolDataset.schools.reduce((acc, s) => acc + (Number(s.turmasCount) || 0), 0);

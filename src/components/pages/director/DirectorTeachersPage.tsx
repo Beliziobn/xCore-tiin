@@ -359,6 +359,17 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
     });
   }, [schoolTeachers, searchQuery, filterShift]);
 
+  // Strictly teaching Docentes (excluding Directores, Subdirectores, Director Administrativo, Secretários)
+  const teachingOnlySchoolTeachers = useMemo(
+    () => schoolTeachers.filter((t) => !isSubdirectorOrNonTeachingRole(t)),
+    [schoolTeachers]
+  );
+  const teachingOnlyFilteredTeachers = useMemo(
+    () => filteredTeachers.filter((t) => !isSubdirectorOrNonTeachingRole(t)),
+    [filteredTeachers]
+  );
+  const nonTeachingFilteredCount = filteredTeachers.length - teachingOnlyFilteredTeachers.length;
+
   // Currently inspected teacher (strictly from this school, never falling back to another school's teacher)
   const currentTeacher =
     schoolTeachers.find((t) => t.id === selectedTeacherId) ||
@@ -575,7 +586,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             <Users className="w-4 h-4" />
             <span>Quadro Docente Ativo</span>
             <span className="ml-1 text-[10px] px-2 py-0.5 rounded-full bg-white/20 text-white font-semibold">
-              {filteredTeachers.length}
+              {teachingOnlyFilteredTeachers.length} Docentes
             </span>
           </button>
 
@@ -684,10 +695,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
               {/* Quadro Rápido por Professor (Turmas sob responsabilidade de cada Docente desta Escola) */}
               <div className="pt-3 border-t border-slate-100">
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-3">
-                  Resumo de Turmas Distribuídas por Professor ({schoolTeachers.length} Docentes)
+                  Resumo de Turmas Distribuídas por Professor ({teachingOnlySchoolTeachers.length} Docentes)
                 </h4>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {schoolTeachers.map((t) => {
+                  {teachingOnlySchoolTeachers.map((t) => {
                     const isSubdirector = isSubdirectorOrNonTeachingRole(t);
                     const turmasList = isSubdirector
                       ? []
@@ -1153,10 +1164,11 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50">
               <div>
                 <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                  Quadro Docente da Escola ({filteredTeachers.length} Professores)
+                  Quadro Docente da Escola ({teachingOnlyFilteredTeachers.length} {teachingOnlyFilteredTeachers.length === 1 ? 'Professor Docente' : 'Professores Docentes'}
+                  {nonTeachingFilteredCount > 0 ? ` • ${nonTeachingFilteredCount} ${nonTeachingFilteredCount === 1 ? 'Subdirector/Cargo Não-Docente' : 'Subdirectores/Cargos Não-Docentes'}` : ''})
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Edição direta de dados, alocações de sala, horários e dossiês
+                  Directores, Subdirectores e Directores Administrativos não contam como docentes nem recebem turmas
                 </p>
               </div>
               <span className="text-[11px] font-semibold text-slate-500 bg-white px-3 py-1 rounded-full border border-slate-200">

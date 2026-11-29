@@ -46,6 +46,7 @@ import {
   deduplicateSchoolsCanonical,
   isPlaceholderSchoolName,
   isRetiredDuplicateOrPlaceholderSchoolId,
+  resolveCanonicalSchool,
 } from './schoolMatcher';
 
 const APPLICATIONS_COL = 'applications';
@@ -1716,15 +1717,17 @@ export async function fetchTeachersFromFirestore(options?: {
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const constraints: QueryConstraint[] = [];
-    if (options?.schoolId) {
-      constraints.push(where('schoolId', '==', options.schoolId));
-    }
     const safeLimit = Math.min(Math.max(options?.limitCount ?? PAGINATION_PAGE_SIZE, 1), 50);
-    constraints.push(orderBy('updatedAt', 'desc'), limit(safeLimit));
+    if (options?.schoolId) {
+      // Avoid composite index requirement (where + orderBy on different fields) by sorting client-side
+      constraints.push(where('schoolId', '==', options.schoolId), limit(safeLimit));
+    } else {
+      constraints.push(orderBy('updatedAt', 'desc'), limit(safeLimit));
+    }
     const snapshot = await getDocs(query(collection(db, TEACHERS_COL), ...constraints));
     const list: any[] = [];
     snapshot.forEach((d) => list.push(d.data()));
-    return list;
+    return list.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
   } catch (err) {
     logFirestorePermissionOrQuotaError(err, OperationType.LIST, TEACHERS_COL);
     return [];
@@ -1738,16 +1741,18 @@ export function subscribeToTeachers(
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const constraints: QueryConstraint[] = [];
-    if (options?.schoolId) {
-      constraints.push(where('schoolId', '==', options.schoolId));
-    }
     const safeLimit = Math.min(Math.max(options?.limitCount ?? REALTIME_LISTENER_LIMIT, 1), 50);
-    constraints.push(orderBy('updatedAt', 'desc'), limit(safeLimit));
+    if (options?.schoolId) {
+      constraints.push(where('schoolId', '==', options.schoolId), limit(safeLimit));
+    } else {
+      constraints.push(orderBy('updatedAt', 'desc'), limit(safeLimit));
+    }
     return onSnapshot(
       query(collection(db, TEACHERS_COL), ...constraints),
       (snapshot) => {
         const list: any[] = [];
         snapshot.forEach((d) => list.push(d.data()));
+        list.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
         onUpdate(list);
       },
       (err) => {
@@ -1782,11 +1787,31 @@ export async function saveStudentToFirestore(
     const numDoc = (student as any).numeroDocumento || (student as any).registrationData?.numeroDocumento;
     if (numDoc) removeEntityTombstone(STUDENTS_COL, String(numDoc));
 
-    const schoolId =
-      (student as any).schoolId ||
+    const rawSchoolName = String(
       (student as any).escola ||
-      (student as any).schoolName ||
-      (student as any).registrationData?.escola ||
+        (student as any).schoolName ||
+        (student as any).nomeEscola ||
+        (student as any).registrationData?.escola ||
+        (student as any).registrationData?.nomeEscola ||
+        ''
+    ).trim();
+    const rawSchoolId = String(
+      (student as any).schoolId || (student as any).registrationData?.schoolId || ''
+    ).trim();
+    const knownSchools = safeReadJsonArray<AdminSchool>('ucore_admin_schools');
+    const canonicalSchool = resolveCanonicalSchool(knownSchools, {
+      schoolId: rawSchoolId,
+      schoolName: rawSchoolName,
+    });
+    const resolvedSchoolName =
+      canonicalSchool?.name ||
+      (!isPlaceholderSchoolName(rawSchoolName) ? rawSchoolName : '') ||
+      rawSchoolName ||
+      'Escola Oficial';
+    const schoolId =
+      canonicalSchool?.id ||
+      rawSchoolId ||
+      resolvedSchoolName ||
       'escola_municipal';
     const turma = (student as any).turma || (student as any).registrationData?.turma || 'Turma A';
     const classe =
@@ -1816,6 +1841,8 @@ export async function saveStudentToFirestore(
         id,
         nomeCompleto,
         name: nomeCompleto,
+        escola: resolvedSchoolName,
+        schoolName: resolvedSchoolName,
         schoolId,
         turma,
         classe,
@@ -1890,15 +1917,17 @@ export async function fetchStudentsFromFirestore(options?: {
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const constraints: QueryConstraint[] = [];
-    if (options?.schoolId) {
-      constraints.push(where('schoolId', '==', options.schoolId));
-    }
     const safeLimit = Math.min(Math.max(options?.limitCount ?? PAGINATION_PAGE_SIZE, 1), 50);
-    constraints.push(orderBy('updatedAt', 'desc'), limit(safeLimit));
+    if (options?.schoolId) {
+      // Avoid Firestore composite index requirement (where + orderBy) so school-scoped queries never fail silently
+      constraints.push(where('schoolId', '==', options.schoolId), limit(safeLimit));
+    } else {
+      constraints.push(orderBy('updatedAt', 'desc'), limit(safeLimit));
+    }
     const snapshot = await getDocs(query(collection(db, STUDENTS_COL), ...constraints));
     const list: any[] = [];
     snapshot.forEach((d) => list.push(d.data()));
-    return list;
+    return list.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
   } catch (err) {
     logFirestorePermissionOrQuotaError(err, OperationType.LIST, STUDENTS_COL);
     return [];
@@ -1912,16 +1941,18 @@ export function subscribeToStudents(
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const constraints: QueryConstraint[] = [];
-    if (options?.schoolId) {
-      constraints.push(where('schoolId', '==', options.schoolId));
-    }
     const safeLimit = Math.min(Math.max(options?.limitCount ?? REALTIME_LISTENER_LIMIT, 1), 50);
-    constraints.push(orderBy('updatedAt', 'desc'), limit(safeLimit));
+    if (options?.schoolId) {
+      constraints.push(where('schoolId', '==', options.schoolId), limit(safeLimit));
+    } else {
+      constraints.push(orderBy('updatedAt', 'desc'), limit(safeLimit));
+    }
     return onSnapshot(
       query(collection(db, STUDENTS_COL), ...constraints),
       (snapshot) => {
         const list: any[] = [];
         snapshot.forEach((d) => list.push(d.data()));
+        list.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
         onUpdate(list);
       },
       (err) => {
@@ -3902,6 +3933,7 @@ export function initViewScopedRealtimeSync(
             const localAdmin = safeReadJsonArray<AdminStudent>('ucore_admin_students');
             const localDir = safeReadJsonArray<DirectorStudent>('ucore_director_students');
             const localTeacher = safeReadJsonArray<any>('ucore_teacher_students');
+            const knownSchools = safeReadJsonArray<AdminSchool>('ucore_admin_schools');
 
             const regMap = new Map<string, StudentRegistrationData>();
             const adminMap = new Map<string, AdminStudent>();
@@ -3915,36 +3947,95 @@ export function initViewScopedRealtimeSync(
               if (!id && !name) return;
               if (isEntityTombstoned(STUDENTS_COL, id) || isEntityTombstoned(STUDENTS_COL, name)) return;
 
-              const schoolName = String(
-                item.escola || item.schoolName || item.registrationData?.escola || 'Escola Oficial'
+              const candidateSchoolName = String(
+                item.escola || item.schoolName || item.nomeEscola || item.registrationData?.escola || item.registrationData?.nomeEscola || ''
               ).trim();
-              if (isBannedSchoolOrEntity(schoolName)) return;
+              const candidateSchoolId = String(
+                item.schoolId || item.registrationData?.schoolId || ''
+              ).trim();
+              if (candidateSchoolName && isBannedSchoolOrEntity(candidateSchoolName)) return;
 
-              const key = norm(id || `${name}::${schoolName}`);
+              const key = norm(id || `${name}::${candidateSchoolName || 'school'}`);
+              const prevReg = regMap.get(key);
+              const prevAdmin = adminMap.get(key);
+              const prevSchoolName = String(prevReg?.escola || prevAdmin?.schoolName || '').trim();
+              const prevSchoolId = String(prevReg?.schoolId || prevAdmin?.schoolId || '').trim();
+
+              // NEVER allow a shallow record (e.g. localTeacher / localDir) with missing or placeholder school
+              // to overwrite a valid real school already associated with this student!
+              const hasValidCandidateName = Boolean(candidateSchoolName && !isPlaceholderSchoolName(candidateSchoolName));
+              const hasValidPrevName = Boolean(prevSchoolName && !isPlaceholderSchoolName(prevSchoolName));
+
+              const chosenSchoolName = hasValidCandidateName
+                ? candidateSchoolName
+                : hasValidPrevName
+                ? prevSchoolName
+                : candidateSchoolName || prevSchoolName || 'Escola Oficial';
+              const chosenSchoolId =
+                (hasValidCandidateName ? candidateSchoolId : '') ||
+                prevSchoolId ||
+                candidateSchoolId ||
+                undefined;
+
+              const canonicalSchool = resolveCanonicalSchool(knownSchools, {
+                schoolId: chosenSchoolId,
+                schoolName: !isPlaceholderSchoolName(chosenSchoolName) ? chosenSchoolName : undefined,
+              });
+              const schoolName = canonicalSchool?.name || chosenSchoolName;
+              const resolvedSchoolId = canonicalSchool?.id || chosenSchoolId;
+
               const studentId = id || `std-${Math.abs(key.split('').reduce((a, c) => a + c.charCodeAt(0), 1000))}`;
               const genero: 'M' | 'F' =
-                item.genero === 'M' || item.gender === 'M' || item.registrationData?.genero === 'M' ? 'M' : 'F';
+                item.genero === 'M' || item.gender === 'M' || item.registrationData?.genero === 'M'
+                  ? 'M'
+                  : item.genero === 'F' || item.gender === 'F' || item.registrationData?.genero === 'F'
+                  ? 'F'
+                  : prevReg?.genero === 'M'
+                  ? 'M'
+                  : 'F';
               const classe = String(
-                item.classeEtapaModulo || item.classe || item.gradeClass || item.registrationData?.classe || '1.ª Classe'
+                item.classeEtapaModulo ||
+                  item.classe ||
+                  item.gradeClass ||
+                  item.registrationData?.classe ||
+                  prevReg?.classeEtapaModulo ||
+                  prevReg?.classe ||
+                  '1.ª Classe'
               );
-              const turma = String(item.turma || item.registrationData?.turma || 'Turma A');
-              const sala = String(item.sala || item.room || item.registrationData?.sala || 'Sala 01');
-              const tipoDoc = item.tipoDocumento || item.documentType || item.registrationData?.tipoDocumento || (item.hasDocuments === false ? 'sem Documento' : 'BI');
+              const turma = String(item.turma || item.registrationData?.turma || prevReg?.turma || 'Turma A');
+              const sala = String(item.sala || item.room || item.registrationData?.sala || prevReg?.sala || 'Sala 01');
+              const tipoDoc =
+                item.tipoDocumento ||
+                item.documentType ||
+                item.registrationData?.tipoDocumento ||
+                prevReg?.tipoDocumento ||
+                (item.hasDocuments === false ? 'sem Documento' : 'BI');
               const hasDocs = tipoDoc !== 'sem Documento';
               const encarregado = String(
-                item.encarregado || item.guardianName || item.registrationData?.encarregado || 'Encarregado de Educação'
+                item.encarregado ||
+                  item.guardianName ||
+                  item.registrationData?.encarregado ||
+                  prevReg?.encarregado ||
+                  'Encarregado de Educação'
               );
               const endereco = String(
-                item.endereco || item.location || item.registrationData?.endereco || 'Quêssua, Malanje'
+                item.endereco ||
+                  item.location ||
+                  item.registrationData?.endereco ||
+                  prevReg?.endereco ||
+                  'Quêssua, Malanje'
               );
               const dataNascimento = String(
-                item.dataNascimento || item.registrationData?.dataNascimento || '2016-05-10'
+                item.dataNascimento ||
+                  item.registrationData?.dataNascimento ||
+                  prevReg?.dataNascimento ||
+                  '2016-05-10'
               );
-              const idade = Number(item.idade ?? item.age ?? item.registrationData?.idade ?? 9);
+              const idade = Number(item.idade ?? item.age ?? item.registrationData?.idade ?? prevReg?.idade ?? 9);
 
               const flatStudentBase = extractFlatRegistrationData(item) || {};
               const regObj: StudentRegistrationData = {
-                ...(regMap.get(key) || {}),
+                ...(prevReg || {}),
                 ...flatStudentBase,
                 id: studentId,
                 name,
@@ -3953,19 +4044,36 @@ export function initViewScopedRealtimeSync(
                 dataNascimento,
                 idade,
                 tipoDocumento: tipoDoc as any,
-                numeroDocumento: item.numeroDocumento || item.registrationData?.numeroDocumento,
-                naturezaEscola: item.naturezaEscola || item.schoolType || item.registrationData?.naturezaEscola || 'Pública',
-                tipoEscolaModalidade: item.tipoEscolaModalidade || item.registrationData?.tipoEscolaModalidade || 'primario_regular',
+                numeroDocumento:
+                  item.numeroDocumento || item.registrationData?.numeroDocumento || prevReg?.numeroDocumento,
+                naturezaEscola:
+                  item.naturezaEscola ||
+                  item.schoolType ||
+                  item.registrationData?.naturezaEscola ||
+                  prevReg?.naturezaEscola ||
+                  'Pública',
+                tipoEscolaModalidade:
+                  item.tipoEscolaModalidade ||
+                  item.registrationData?.tipoEscolaModalidade ||
+                  prevReg?.tipoEscolaModalidade ||
+                  'primario_regular',
                 classeEtapaModulo: classe,
                 classe,
                 turma,
                 sala,
                 escola: schoolName,
-                schoolId: item.schoolId || item.registrationData?.schoolId,
-                condicaoMatricula: item.condicaoMatricula || item.registrationData?.condicaoMatricula || 'primeira_vez',
-                alunoRepetente: Boolean(item.alunoRepetente || item.condicaoMatricula === 'repetente'),
+                schoolId: resolvedSchoolId,
+                condicaoMatricula:
+                  item.condicaoMatricula ||
+                  item.registrationData?.condicaoMatricula ||
+                  prevReg?.condicaoMatricula ||
+                  'primeira_vez',
+                alunoRepetente: Boolean(
+                  item.alunoRepetente || item.condicaoMatricula === 'repetente' || prevReg?.alunoRepetente
+                ),
                 encarregado,
-                telefone: item.telefone || item.registrationData?.telefone || '+244 923 000 000',
+                telefone:
+                  item.telefone || item.registrationData?.telefone || prevReg?.telefone || '+244 923 000 000',
                 endereco,
               };
               delete (regObj as any).registrationData;
@@ -3980,18 +4088,19 @@ export function initViewScopedRealtimeSync(
                 turma,
                 guardianName: encarregado,
                 location: endereco,
-                presenceRate: typeof item.presenceRate === 'number' ? item.presenceRate : 98,
+                presenceRate: typeof item.presenceRate === 'number' ? item.presenceRate : prevAdmin?.presenceRate ?? 98,
                 hasDocuments: hasDocs,
                 documentType: tipoDoc,
                 numeroDocumento: regObj.numeroDocumento,
                 dataNascimento,
                 idade,
                 condicaoMatricula: regObj.condicaoMatricula,
-                foto: item.foto || regObj.foto,
-                anexoDocumentoNome: item.anexoDocumentoNome || regObj.anexoDocumentoNome,
-                performanceScore: typeof item.performanceScore === 'number' ? item.performanceScore : 8.5,
+                foto: item.foto || regObj.foto || prevAdmin?.foto,
+                anexoDocumentoNome: item.anexoDocumentoNome || regObj.anexoDocumentoNome || prevAdmin?.anexoDocumentoNome,
+                performanceScore:
+                  typeof item.performanceScore === 'number' ? item.performanceScore : prevAdmin?.performanceScore ?? 8.5,
                 schoolName,
-                schoolId: regObj.schoolId,
+                schoolId: resolvedSchoolId,
                 schoolType: regObj.naturezaEscola,
                 registrationData: regObj,
               };
@@ -4016,6 +4125,7 @@ export function initViewScopedRealtimeSync(
                 anexoDocumentoNome: adminObj.anexoDocumentoNome,
                 performanceScore: adminObj.performanceScore,
                 presenceRate: adminObj.presenceRate,
+                registrationData: regObj,
               };
               dirMap.set(key, dirObj);
 
@@ -4024,6 +4134,10 @@ export function initViewScopedRealtimeSync(
                 ...(existingTeacherSt || {}),
                 id: studentId,
                 name,
+                escola: schoolName,
+                schoolName,
+                schoolId: resolvedSchoolId,
+                registrationData: regObj,
                 numeroChamada: existingTeacherSt?.numeroChamada || teacherMap.size + 1,
                 sala,
                 turma,
@@ -4063,10 +4177,11 @@ export function initViewScopedRealtimeSync(
               teacherMap.set(key, teacherStObj);
             };
 
-            localReg.forEach(ingestStudentItem);
-            localAdmin.forEach(ingestStudentItem);
-            localDir.forEach(ingestStudentItem);
+            // Ingest from lowest fidelity -> highest fidelity so full school-bound records ALWAYS win
             localTeacher.forEach(ingestStudentItem);
+            localDir.forEach(ingestStudentItem);
+            localAdmin.forEach(ingestStudentItem);
+            localReg.forEach(ingestStudentItem);
             cloudStudents.forEach(ingestStudentItem);
 
             const unifiedAdminStudents = Array.from(adminMap.values());

@@ -29,6 +29,7 @@ import {
 } from '../../utils/excelExport';
 import { SigeDataEntryModal } from './SigeDataEntryModal';
 import { SigeOfficialViewerModal } from '../sige/SigeOfficialViewerModal';
+import { isSubdirectorOrNonTeachingRole } from '../../utils/teacherStorage';
 
 interface ExcelExportModalProps {
   isOpen: boolean;
@@ -99,7 +100,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     extension: 'html',
   });
 
-  const totalTeachers = dataset.teachers.length;
+  const totalTeachers = dataset.teachers.filter((t) => !isSubdirectorOrNonTeachingRole(t)).length;
   const totalDirectors = dataset.directors.length;
   const totalStudents = dataset.students.length;
   const totalSchools = dataset.schools.length;

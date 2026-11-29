@@ -48,6 +48,7 @@ interface DirectorStudentsPageProps {
   isLoggedIn?: boolean;
   onAddStudentGlobal?: (student: AdminStudent) => void;
   schools?: AdminSchool[];
+  allStudents?: AdminStudent[];
   currentUser?: UserAccount | null;
 }
 
@@ -56,6 +57,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
   isLoggedIn,
   onAddStudentGlobal,
   schools: propSchools,
+  allStudents = [],
   currentUser,
 }) => {
   const [students, setStudents] = useState<DirectorStudent[]>(() => {
@@ -81,6 +83,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<StudentRegistrationData | null>(null);
   const [studentToDelete, setStudentToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [syncTick, setSyncTick] = useState(0);
 
   useEffect(() => {
     const handleSync = () => {
@@ -91,9 +94,14 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
           if (Array.isArray(parsed)) setStudents(parsed);
         }
       } catch {}
+      setSyncTick((t) => t + 1);
     };
     window.addEventListener('sigre-data-synced', handleSync);
-    return () => window.removeEventListener('sigre-data-synced', handleSync);
+    window.addEventListener('storage', handleSync);
+    return () => {
+      window.removeEventListener('sigre-data-synced', handleSync);
+      window.removeEventListener('storage', handleSync);
+    };
   }, []);
 
   const handleConfirmDeleteDirectorStudent = () => {
@@ -109,11 +117,14 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
     setStudentToDelete(null);
   };
 
-  const detailedStudents = useMemo(() => getStoredStudents(), [isModalOpen, isEditModalOpen, students]);
+  const detailedStudents = useMemo(
+    () => getStoredStudents(),
+    [isModalOpen, isEditModalOpen, students, allStudents, syncTick]
+  );
 
   const availableSchools = useMemo(() => {
     return propSchools && propSchools.length > 0 ? propSchools : getRegisteredSchoolsFromStorage();
-  }, [propSchools, isModalOpen, isEditModalOpen]);
+  }, [propSchools, isModalOpen, isEditModalOpen, syncTick]);
 
   const isSchoolBoundUser = useMemo(() => {
     return Boolean(
@@ -189,12 +200,15 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
         progressPercent: 0,
       };
     }
-    const q = getSchoolStudentQuotaStatus(activeDirectorSchool, detailedStudents);
+    const q = getSchoolStudentQuotaStatus(activeDirectorSchool, [
+      ...detailedStudents,
+      ...allStudents,
+    ]);
     return {
       ...q,
       schoolName: activeDirectorSchool.name,
     };
-  }, [activeDirectorSchool, detailedStudents, students, currentUser?.schoolName]);
+  }, [activeDirectorSchool, detailedStudents, allStudents, students, currentUser?.schoolName, syncTick]);
 
   const getRegistrationDataFromDirectorStudent = (st: DirectorStudent): StudentRegistrationData => {
     const matching = detailedStudents.find((d) => d.id === st.id || d.name === st.name);
@@ -311,8 +325,44 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       }
     });
 
+    // Also include any AdminStudent from unified state strictly belonging to this school (ensures 100% parity with Admin)
+    allStudents.forEach((ast) => {
+      if (!ast || !doesStudentBelongToSchool(ast, activeDirectorSchool, availableSchools)) {
+        return;
+      }
+      const sId = ast.id || `std-${ast.name}`;
+      const alreadyByName = Array.from(mergedMap.values()).some(
+        (existing) =>
+          existing.id === sId ||
+          (existing.name || '').trim().toLowerCase() === (ast.name || '').trim().toLowerCase()
+      );
+      if (!alreadyByName) {
+        mergedMap.set(sId, {
+          id: sId,
+          name: ast.name,
+          gradeClass: ast.gradeClass || ast.registrationData?.classeEtapaModulo || '4ª Classe',
+          room: ast.room || ast.registrationData?.sala || 'Sala 01',
+          turma: ast.turma || ast.registrationData?.turma || 'Turma A',
+          teacherName: 'Corpo Docente da Escola',
+          guardianName: ast.guardianName || ast.registrationData?.encarregado || 'Encarregado de Educação',
+          location: ast.location || ast.registrationData?.endereco || activeDirectorSchool?.name || 'Quêssua',
+          hasDocuments: ast.hasDocuments,
+          documentType: ast.documentType || ast.registrationData?.tipoDocumento || (ast.hasDocuments ? 'BI' : 'sem Documento'),
+          numeroDocumento: ast.numeroDocumento || ast.registrationData?.numeroDocumento,
+          dataNascimento: ast.dataNascimento || ast.registrationData?.dataNascimento,
+          idade: ast.idade ?? ast.registrationData?.idade,
+          condicaoMatricula: ast.condicaoMatricula || ast.registrationData?.condicaoMatricula,
+          foto: ast.foto || ast.registrationData?.foto,
+          anexoDocumentoNome: ast.anexoDocumentoNome || ast.registrationData?.anexoDocumentoNome,
+          performanceScore: ast.performanceScore ?? 8.5,
+          presenceRate: ast.presenceRate ?? 97.0,
+          registrationData: ast.registrationData,
+        });
+      }
+    });
+
     return Array.from(mergedMap.values());
-  }, [students, detailedStudents, activeDirectorSchool, availableSchools]);
+  }, [students, detailedStudents, allStudents, activeDirectorSchool, availableSchools, syncTick]);
 
   // Filtered list strictly scoped to activeDirectorSchool
   const filteredStudents = useMemo(() => {
@@ -912,6 +962,148 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Lista Completa de Alunos Matriculados na Escola */}
+        <div
+          id="director-students-table"
+          className="mt-8 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden"
+        >
+          <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/50">
+            <div>
+              <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                Alunos Matriculados na Escola ({filteredStudents.length} {filteredStudents.length === 1 ? 'aluno' : 'alunos'})
+              </h4>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Clique em qualquer aluno para inspecionar a ficha detalhada acima ou gerir os dados cadastrais.
+              </p>
+            </div>
+            <span className="text-[11px] font-semibold text-slate-600 bg-white px-3 py-1 rounded-full border border-slate-200 self-start sm:self-auto">
+              {directorSchoolQuota.schoolName}
+            </span>
+          </div>
+
+          {filteredStudents.length === 0 ? (
+            <div className="py-10 px-4 text-center text-slate-500">
+              <GraduationCap className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+              <p className="text-sm font-bold text-slate-700">
+                {schoolScopedStudents.length === 0
+                  ? 'Nenhum aluno cadastrado nesta escola ainda'
+                  : 'Nenhum aluno encontrado para os filtros aplicados'}
+              </p>
+              <p className="text-xs text-slate-400 mt-1">
+                {schoolScopedStudents.length === 0
+                  ? 'Utilize o botão "Cadastrar" acima para matricular alunos nesta unidade escolar.'
+                  : 'Limpe a pesquisa ou altere o filtro de documentação para visualizar todos os alunos.'}
+              </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead className="bg-slate-50 text-slate-500 font-bold text-[10px] uppercase tracking-wider border-b border-slate-200">
+                  <tr>
+                    <th className="py-3 px-4">Aluno(a)</th>
+                    <th className="py-3 px-4">Classe & Turma</th>
+                    <th className="py-3 px-4">Sala</th>
+                    <th className="py-3 px-4">Encarregado</th>
+                    <th className="py-3 px-4">Documentação</th>
+                    <th className="py-3 px-4 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredStudents.map((st) => {
+                    const isSelected = currentStudent?.id === st.id;
+                    return (
+                      <tr
+                        key={st.id}
+                        onClick={() => setSelectedStudentId(st.id)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected ? 'bg-[#fef2f1]/60' : 'hover:bg-slate-50/80'
+                        }`}
+                      >
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2.5">
+                            {st.foto ? (
+                              <img
+                                src={st.foto}
+                                alt={st.name}
+                                className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
+                              />
+                            ) : (
+                              <div className="w-8 h-8 rounded-full bg-[#002133] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                                {(st.name || 'A').charAt(0).toUpperCase()}
+                              </div>
+                            )}
+                            <div>
+                              <span className="font-bold text-slate-900 block">{st.name}</span>
+                              <span className="text-[10px] text-slate-500">
+                                {st.registrationData?.codigoMatricula || st.id}
+                                {st.idade ? ` • ${st.idade} anos` : ''}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="font-bold text-slate-800 block">{st.gradeClass || '---'}</span>
+                          <span className="text-[10px] text-slate-500">{st.turma || 'Turma A'}</span>
+                        </td>
+                        <td className="py-3 px-4 font-semibold text-slate-700">
+                          {st.room || 'Sala 01'}
+                        </td>
+                        <td className="py-3 px-4 text-slate-700 font-medium">
+                          {st.guardianName || '---'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              st.hasDocuments
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                            }`}
+                          >
+                            {st.hasDocuments ? st.documentType || 'BI' : 'Sem Documento'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedStudentId(st.id);
+                                setIsDetailModalOpen(true);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                            >
+                              Ficha
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedStudentId(st.id);
+                                setEditingStudent(getRegistrationDataFromDirectorStudent(st));
+                                setIsEditModalOpen(true);
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-bold border border-slate-200 cursor-pointer transition-colors"
+                            >
+                              Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setStudentToDelete({ id: st.id, name: st.name })}
+                              className="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold border border-rose-200 cursor-pointer transition-colors"
+                              title="Apagar aluno"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
 

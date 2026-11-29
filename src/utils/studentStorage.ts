@@ -1007,6 +1007,10 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
       const teacherStudentEntry = {
         id: syncedAdminStudent.id,
         name: syncedAdminStudent.name,
+        escola: resolvedSchoolName,
+        schoolName: resolvedSchoolName,
+        schoolId: resolvedSchoolId,
+        registrationData: ensuredData,
         age: ensuredData.idade || 10,
         gender: syncedAdminStudent.gender === 'F' ? 'Feminino' : 'Masculino',
         turma: `${syncedAdminStudent.gradeClass} - ${syncedAdminStudent.turma}`,

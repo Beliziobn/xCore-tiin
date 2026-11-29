@@ -225,6 +225,10 @@ export function matchesTeacher(
   selectedSchools: AdminSchool[],
   allSchools: AdminSchool[]
 ): boolean {
+  // Directores, Subdirectores, Director Administrativo e Secretários Escolares NÃO contam como Docentes
+  const subdirProfile = getSubdirectorRoleProfile(teacher);
+  if (subdirProfile.isNonTeaching) return false;
+
   // 1. Escola (Strict Canonical School Isolation)
   if (filters.schools.length > 0 && !filters.schools.includes('all')) {
     const belongsToAnySelected = selectedSchools.some((sc) =>
@@ -233,7 +237,6 @@ export function matchesTeacher(
     if (!belongsToAnySelected) return false;
   }
 
-  const subdirProfile = getSubdirectorRoleProfile(teacher);
   const regAny = (teacher.registrationData || {}) as any;
   const assignedList = Array.isArray((teacher as any).assignedTurmas)
     ? (teacher as any).assignedTurmas
@@ -243,7 +246,6 @@ export function matchesTeacher(
 
   // 2. Classe
   if (filters.gradeClass !== 'all') {
-    if (subdirProfile.isNonTeaching) return false;
     const fClass = normalizeClassLabel(filters.gradeClass);
     const tClass = normalizeClassLabel(teacher.gradeClass || '');
     const primaryMatch = Boolean(tClass && (tClass === fClass || tClass.includes(fClass) || fClass.includes(tClass)));

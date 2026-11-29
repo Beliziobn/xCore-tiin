@@ -32,6 +32,7 @@ import {
   getSchoolStudentQuotaStatus,
   setActiveDirectorSchoolId,
 } from '../../../utils/studentStorage';
+import { doesStudentBelongToSchool } from '../../../utils/schoolMatcher';
 
 interface AdminStudentsPageProps {
   onOpenGetStarted: () => void;
@@ -184,6 +185,8 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
 
   // Filtered students list
   const filteredStudents = useMemo(() => {
+    const selectedSchoolObj =
+      schoolFilter !== 'all' ? schools.find((s) => s.name === schoolFilter) : undefined;
     return students.filter((student) => {
       const effectiveSchoolName = student.registrationData?.escola || student.schoolName || '';
       const matchesSearch =
@@ -194,12 +197,17 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
         student.gradeClass.toLowerCase().includes(searchTerm.toLowerCase());
 
       if (!matchesSearch) return false;
-      if (schoolFilter !== 'all' && effectiveSchoolName !== schoolFilter && student.schoolName !== schoolFilter) return false;
+      if (schoolFilter !== 'all') {
+        const matchesCanonical = selectedSchoolObj
+          ? doesStudentBelongToSchool(student, selectedSchoolObj, schools)
+          : effectiveSchoolName === schoolFilter || student.schoolName === schoolFilter;
+        if (!matchesCanonical) return false;
+      }
       if (docFilter === 'with-docs' && !student.hasDocuments) return false;
       if (docFilter === 'without-docs' && student.hasDocuments) return false;
       return true;
     });
-  }, [students, searchTerm, schoolFilter, docFilter]);
+  }, [students, schools, searchTerm, schoolFilter, docFilter]);
 
   const activeStudent = students.find((s) => s.id === selectedStudentId) || filteredStudents[0] || students[0];
 

@@ -8,7 +8,7 @@ import type {
   TeacherRegistrationData,
   StudentRegistrationData
 } from '../types';
-import { getStoredTeachers } from './teacherStorage';
+import { getStoredTeachers, isSubdirectorOrNonTeachingRole } from './teacherStorage';
 import { getStoredStudents } from './studentStorage';
 import { schoolsMatch } from './authApprovalStorage';
 import {
@@ -381,7 +381,7 @@ function calculateColumnWidths(data: Record<string, any>[]): { wch: number }[] {
  */
 export function buildExecutiveSummarySheet(dataset: SystemDataset): Record<string, any>[] {
   const totalSchools = dataset.schools.length;
-  const totalTeachers = dataset.teachers.length;
+  const totalTeachers = dataset.teachers.filter((t) => !isSubdirectorOrNonTeachingRole(t)).length;
   const totalDirectors = dataset.directors.length;
   const totalStudents = dataset.students.length;
   const studentsWithDocs = dataset.students.filter((s) => s.hasDocuments).length;
@@ -412,7 +412,8 @@ export function buildTeachersSheetData(teachers: AdminTeacher[]): Record<string,
     detailedMap.set(t.nomeCompleto.toLowerCase(), t);
   });
 
-  return teachers.map((t, index) => {
+  const teachingOnly = teachers.filter((t) => !isSubdirectorOrNonTeachingRole(t));
+  return teachingOnly.map((t, index) => {
     const detailed = t.registrationData || detailedMap.get(t.id) || detailedMap.get(t.name.toLowerCase());
 
     const niveis = detailed?.niveisLecciona?.map((n) => n.nome + (n.detalhe ? ` (${n.detalhe})` : '')).join('; ') || t.gradeClass || 'Ensino Primário';

@@ -37,14 +37,21 @@ export const STORAGE_KEY_TEACHERS = 'ucore_registered_teachers_v2';
  */
 export function isSubdirectorOrNonTeachingRole(entity: any): boolean {
   if (!entity || typeof entity !== 'object') return false;
-  if (entity.type === 'funcionario') return true;
+  if (entity.type === 'funcionario' || entity.type === 'diretor') return true;
+  const rawRole = String(entity.role || '').trim().toLowerCase();
+  if (rawRole === 'diretor' || rawRole === 'director') return true;
+
   const schoolRole = String(entity.schoolRole || entity.registrationData?.schoolRole || '')
     .trim()
     .toLowerCase();
   if (
     schoolRole === 'subdiretor_pedagogico' ||
     schoolRole === 'subdiretor_administrativo' ||
-    schoolRole === 'secretario_escolar'
+    schoolRole === 'secretario_escolar' ||
+    schoolRole === 'diretor_geral' ||
+    schoolRole === 'director_geral' ||
+    schoolRole === 'diretor_administrativo' ||
+    schoolRole === 'director_administrativo'
   ) {
     return true;
   }
@@ -77,9 +84,16 @@ export function isSubdirectorOrNonTeachingRole(entity: any): boolean {
     combinedText.includes('sub-diretor') ||
     combinedText.includes('director administrativo') ||
     combinedText.includes('diretor administrativo') ||
+    combinedText.includes('director de escola') ||
+    combinedText.includes('diretor de escola') ||
+    combinedText.includes('director geral') ||
+    combinedText.includes('diretor geral') ||
+    combinedText.includes('director(a)') ||
+    combinedText.includes('diretor(a)') ||
     combinedText.includes('secretario escolar') ||
     combinedText.includes('secretaria escolar') ||
-    combinedText.includes('chefe de secretaria')
+    combinedText.includes('chefe de secretaria') ||
+    combinedText.includes('auxiliar de accao educativa')
   ) {
     return true;
   }
@@ -1090,16 +1104,16 @@ export function getSchoolTeacherQuotaStatus(
     doesTeacherBelongToSchool(t, school, allSchools)
   );
 
-  // Separar pessoal docente vs não-docente/auxiliar se necessário, ou contabilizar todos os docentes cadastrados para a escola
+  // Separar rigorosamente pessoal docente efetivo vs cargos diretivos/não-docentes (Directores, Subdirectores, Director Administrativo, Secretários e Auxiliares)
   const docentesCadastradosList = matchedTeachers.filter(
-    (t) => t.funcaoCategoria !== 'Auxiliar de Acção Educativa'
+    (t) => !isSubdirectorOrNonTeachingRole(t)
   );
   const naoDocentesCadastradosList = matchedTeachers.filter(
-    (t) => t.funcaoCategoria === 'Auxiliar de Acção Educativa'
+    (t) => isSubdirectorOrNonTeachingRole(t)
   );
 
-  // Caso o utilizador cadastre todos pelo formulário de professor esperando abater da meta de docentes:
-  const effectiveRegisteredTeachers = matchedTeachers;
+  // Apenas docentes efetivos contam como professores/docentes cadastrados na escola
+  const effectiveRegisteredTeachers = docentesCadastradosList;
 
   const declaredTotal =
     school.registrationData?.pessoal?.totalDocentesProfessores ??
@@ -1188,7 +1202,8 @@ export interface AnalyticalMatrixResult {
   }[];
 }
 
-export function generateAnalyticalMatrix(teachers: TeacherRegistrationData[]): AnalyticalMatrixResult {
+export function generateAnalyticalMatrix(rawTeachers: TeacherRegistrationData[]): AnalyticalMatrixResult {
+  const teachers = rawTeachers.filter((t) => !isSubdirectorOrNonTeachingRole(t));
   const total = teachers.length || 1;
 
   // 1. Natureza × Formação Pedagógica

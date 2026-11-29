@@ -45,6 +45,7 @@ import {
   areSameCanonicalSchool,
   deduplicateSchoolsCanonical,
   isPlaceholderSchoolName,
+  resolveCanonicalSchool,
 } from './schoolMatcher';
 
 export const STORAGE_KEY_SCHOOLS = 'ucore_admin_schools';
@@ -1754,6 +1755,16 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
         const dirSMap = new Map<string, any>();
         const teachSMap = new Map<string, any>();
 
+        const knownSchoolsForStudents: AdminSchool[] = (() => {
+          try {
+            const raw = localStorage.getItem('ucore_admin_schools');
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) ? parsed : [];
+          } catch {
+            return [];
+          }
+        })();
+
         const ingestStudent = (rawItem: any) => {
           if (!rawItem || isBannedSchoolOrEntity(rawItem)) return;
           const item = stripNestedRegistrationData(rawItem);
@@ -1761,31 +1772,63 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
           const name = String(item.nomeCompleto || item.name || item.registrationData?.nomeCompleto || '').trim();
           if (!id && !name) return;
           if (isEntityTombstoned('students', id) || (name && isEntityTombstoned('students', name))) return;
-          const schoolName = String(item.escola || item.schoolName || item.registrationData?.escola || 'Escola Oficial').trim();
+          const candidateSchoolName = String(
+            item.escola || item.schoolName || item.nomeEscola || item.registrationData?.escola || item.registrationData?.nomeEscola || ''
+          ).trim();
+          const candidateSchoolId = String(item.schoolId || item.registrationData?.schoolId || '').trim();
+          if (candidateSchoolName && isModeloCentralSchool(candidateSchoolName)) return;
+
+          const k = norm(id || `${name}::${candidateSchoolName || 'school'}`);
+          const prevReg = regSMap.get(k);
+          const prevAdmin = adminSMap.get(k);
+          const prevSchoolName = String(prevReg?.escola || prevAdmin?.schoolName || '').trim();
+          const prevSchoolId = String(prevReg?.schoolId || prevAdmin?.schoolId || '').trim();
+
+          const hasValidCand = Boolean(candidateSchoolName && !isPlaceholderSchoolName(candidateSchoolName));
+          const hasValidPrev = Boolean(prevSchoolName && !isPlaceholderSchoolName(prevSchoolName));
+
+          const chosenName = hasValidCand
+            ? candidateSchoolName
+            : hasValidPrev
+            ? prevSchoolName
+            : candidateSchoolName || prevSchoolName || 'Escola Oficial';
+          const chosenId = (hasValidCand ? candidateSchoolId : '') || prevSchoolId || candidateSchoolId || undefined;
+
+          const canonicalSc = resolveCanonicalSchool(knownSchoolsForStudents, {
+            schoolId: chosenId,
+            schoolName: !isPlaceholderSchoolName(chosenName) ? chosenName : undefined,
+          });
+          const schoolName = canonicalSc?.name || chosenName;
+          const resolvedSchoolId = canonicalSc?.id || chosenId;
           if (isModeloCentralSchool(schoolName)) return;
 
-          const k = norm(id || `${name}::${schoolName}`);
           const studentId = id || `std-${Math.abs(k.split('').reduce((a, c) => a + c.charCodeAt(0), 1000))}`;
           const genero: 'M' | 'F' =
-            item.genero === 'M' || item.gender === 'M' || item.registrationData?.genero === 'M' ? 'M' : 'F';
+            item.genero === 'M' || item.gender === 'M' || item.registrationData?.genero === 'M'
+              ? 'M'
+              : item.genero === 'F' || item.gender === 'F' || item.registrationData?.genero === 'F'
+              ? 'F'
+              : prevReg?.genero === 'M'
+              ? 'M'
+              : 'F';
           const classe = String(
-            item.classeEtapaModulo || item.classe || item.gradeClass || item.registrationData?.classe || '1.ª Classe'
+            item.classeEtapaModulo || item.classe || item.gradeClass || item.registrationData?.classe || prevReg?.classe || '1.ª Classe'
           );
-          const turma = String(item.turma || item.registrationData?.turma || 'Turma A');
-          const sala = String(item.sala || item.room || item.registrationData?.sala || 'Sala 01');
+          const turma = String(item.turma || item.registrationData?.turma || prevReg?.turma || 'Turma A');
+          const sala = String(item.sala || item.room || item.registrationData?.sala || prevReg?.sala || 'Sala 01');
           const tipoDoc =
-            item.tipoDocumento || item.documentType || item.registrationData?.tipoDocumento || (item.hasDocuments === false ? 'sem Documento' : 'BI');
+            item.tipoDocumento || item.documentType || item.registrationData?.tipoDocumento || prevReg?.tipoDocumento || (item.hasDocuments === false ? 'sem Documento' : 'BI');
           const hasDocs = tipoDoc !== 'sem Documento';
           const encarregado = String(
-            item.encarregado || item.guardianName || item.registrationData?.encarregado || 'Encarregado de Educação'
+            item.encarregado || item.guardianName || item.registrationData?.encarregado || prevReg?.encarregado || 'Encarregado de Educação'
           );
-          const endereco = String(item.endereco || item.location || item.registrationData?.endereco || 'Quêssua, Malanje');
-          const dataNascimento = String(item.dataNascimento || item.registrationData?.dataNascimento || '2016-05-10');
-          const idade = Number(item.idade ?? item.age ?? item.registrationData?.idade ?? 9);
+          const endereco = String(item.endereco || item.location || item.registrationData?.endereco || prevReg?.endereco || 'Quêssua, Malanje');
+          const dataNascimento = String(item.dataNascimento || item.registrationData?.dataNascimento || prevReg?.dataNascimento || '2016-05-10');
+          const idade = Number(item.idade ?? item.age ?? item.registrationData?.idade ?? prevReg?.idade ?? 9);
 
           const flatBase = extractFlatRegistrationData(item) || {};
           const regObj = {
-            ...(regSMap.get(k) || {}),
+            ...(prevReg || {}),
             ...flatBase,
             id: studentId,
             name,
@@ -1794,19 +1837,19 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             dataNascimento,
             idade,
             tipoDocumento: tipoDoc,
-            numeroDocumento: item.numeroDocumento || item.registrationData?.numeroDocumento,
-            naturezaEscola: item.naturezaEscola || item.schoolType || item.registrationData?.naturezaEscola || 'Pública',
-            tipoEscolaModalidade: item.tipoEscolaModalidade || item.registrationData?.tipoEscolaModalidade || 'primario_regular',
+            numeroDocumento: item.numeroDocumento || item.registrationData?.numeroDocumento || prevReg?.numeroDocumento,
+            naturezaEscola: item.naturezaEscola || item.schoolType || item.registrationData?.naturezaEscola || prevReg?.naturezaEscola || 'Pública',
+            tipoEscolaModalidade: item.tipoEscolaModalidade || item.registrationData?.tipoEscolaModalidade || prevReg?.tipoEscolaModalidade || 'primario_regular',
             classeEtapaModulo: classe,
             classe,
             turma,
             sala,
             escola: schoolName,
-            schoolId: item.schoolId || item.registrationData?.schoolId,
-            condicaoMatricula: item.condicaoMatricula || item.registrationData?.condicaoMatricula || 'primeira_vez',
-            alunoRepetente: Boolean(item.alunoRepetente || item.condicaoMatricula === 'repetente'),
+            schoolId: resolvedSchoolId,
+            condicaoMatricula: item.condicaoMatricula || item.registrationData?.condicaoMatricula || prevReg?.condicaoMatricula || 'primeira_vez',
+            alunoRepetente: Boolean(item.alunoRepetente || item.condicaoMatricula === 'repetente' || prevReg?.alunoRepetente),
             encarregado,
-            telefone: item.telefone || item.registrationData?.telefone || '+244 923 000 000',
+            telefone: item.telefone || item.registrationData?.telefone || prevReg?.telefone || '+244 923 000 000',
             endereco,
           };
           delete (regObj as any).registrationData;
@@ -1814,7 +1857,7 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
 
           const { registrationData: _omitStReg, ...cleanStudentItem } = item;
           const adminObj = {
-            ...(adminSMap.get(k) || {}),
+            ...(prevAdmin || {}),
             ...cleanStudentItem,
             id: studentId,
             name,
@@ -1835,7 +1878,7 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             anexoDocumentoNome: item.anexoDocumentoNome || regObj.anexoDocumentoNome,
             performanceScore: typeof item.performanceScore === 'number' ? item.performanceScore : 8.5,
             schoolName,
-            schoolId: regObj.schoolId,
+            schoolId: resolvedSchoolId,
             schoolType: regObj.naturezaEscola,
             registrationData: regObj,
           };
@@ -1867,6 +1910,10 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
           teachSMap.set(k, {
             id: studentId,
             name,
+            escola: schoolName,
+            schoolName,
+            schoolId: resolvedSchoolId,
+            registrationData: regObj,
             sala,
             turma,
             classe,
