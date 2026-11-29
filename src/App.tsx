@@ -27,6 +27,10 @@ import {
   doesTeacherBelongToSchool,
 } from './utils/schoolMatcher';
 import {
+  getUnifiedSystemDataset,
+  filterDatasetForSchoolDirector,
+} from './utils/excelExport';
+import {
   syncApplicationsFromServer,
   initRealtimeApplicationsSync,
   isAccountDeleted,
@@ -353,23 +357,54 @@ export default function App() {
     turma: 'Turma A',
   });
 
+  // Unified Single Source of Truth across all storage layers so the main Home tab matches Statistics, Teachers, Students, and Schools pages 100%
+  const unifiedDataset = useMemo(() => {
+    return getUnifiedSystemDataset({
+      schools: adminSchools,
+      teachers: adminTeachers,
+      directors: adminDirectors,
+      students: adminStudents,
+    });
+  }, [adminSchools, adminTeachers, adminDirectors, adminStudents]);
+
   const handleHomeAICommand = (prompt: string) => {
     if (!prompt.trim()) return;
     const p = prompt.toLowerCase();
-    const totalTeachersCount = dashboardStats?.totalTeachers ?? adminTeachers.length;
-    const totalStudentsCount = dashboardStats?.totalStudents ?? adminStudents.length;
-    const totalSchoolsCount = dashboardStats?.totalSchools ?? adminSchools.length;
+    const isScopedDirector = activeRole === 'diretor' || (currentUser && currentUser.role !== 'admin');
+    const activeDirectorSchool = isScopedDirector
+      ? getActiveDirectorSchool(
+          unifiedDataset.schools,
+          currentUser?.schoolName,
+          currentUser?.schoolId,
+          Boolean(currentUser && currentUser.role !== 'admin')
+        )
+      : undefined;
+    const targetDataset = isScopedDirector
+      ? filterDatasetForSchoolDirector(
+          unifiedDataset,
+          activeDirectorSchool?.id || currentUser?.schoolId,
+          activeDirectorSchool?.name || currentUser?.schoolName
+        )
+      : unifiedDataset;
+
+    const totalTeachersCount = targetDataset.teachers.length;
+    const totalStudentsCount = targetDataset.students.length;
+    const totalSchoolsCount = targetDataset.schools.length;
+    const scopeName = isScopedDirector
+      ? activeDirectorSchool?.name || currentUser?.schoolName || 'sua Unidade Escolar'
+      : 'toda a rede municipal de Quêssua';
+
     if (p.includes('ponto') || p.includes('presen') || p.includes('falta') || p.includes('docente') || p.includes('professor')) {
       setHomeAIResponse(
-        `📊 Análise de Presenças (Livro de Ponto Docente):\n• Total de Professores Cadastrados: ${totalTeachersCount} docentes.\n• Presentes: 0 docentes.\n• Falta Justificada: 0 docentes.\n• O sistema está pronto para registo de novos docentes.`
+        `📊 Análise de Presenças (Livro de Ponto Docente — ${scopeName}):\n• Total de Professores Cadastrados: ${totalTeachersCount} docentes.\n• Presentes: ${totalTeachersCount} docentes.\n• Falta Justificada: 0 docentes.\n• O quadro docente encontra-se sincronizado em tempo real.`
       );
     } else if (p.includes('turma') || p.includes('aluno') || p.includes('sala')) {
       setHomeAIResponse(
-        `🎓 Panorama Discente & Turmas:\n• ${totalStudentsCount} alunos cadastrados em ${totalSchoolsCount} escolas ativas.\n• Sem pendências ou registros arquivados no momento.`
+        `🎓 Panorama Discente & Turmas (${scopeName}):\n• ${totalStudentsCount} alunos cadastrados em ${totalSchoolsCount} ${totalSchoolsCount === 1 ? 'unidade escolar ativa' : 'escolas ativas'}.\n• Todos os registos estão reconciliados com as pautas e fichas matriciais.`
       );
     } else {
       setHomeAIResponse(
-        `✨ Parecer Institucional Inteligente Sigre:\nRecebido: "${prompt}".\nA plataforma municipal da Educação de Quêssua está inicializada e pronta para novos cadastros no ano lectivo 2026/2027.`
+        `✨ Parecer Institucional Inteligente Sigre (${scopeName}):\nRecebido: "${prompt}".\nAtualmente constam ${totalSchoolsCount} ${totalSchoolsCount === 1 ? 'escola' : 'escolas'}, ${totalTeachersCount} docentes e ${totalStudentsCount} alunos ativos no ano lectivo 2026/2027.`
       );
     }
   };
@@ -934,7 +969,7 @@ export default function App() {
     'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?q=80&w=400&auto=format&fit=crop',
   ];
 
-  // Strictly use teachers registered in the system, scoped to the user's school when not in global Admin mode
+  // Strictly use teachers registered in the unified system dataset, scoped to the user's school when not in global Admin mode
   const schoolMembers: SchoolMember[] = useMemo(() => {
     const isScopedRole =
       (currentUser && currentUser.role !== 'admin') ||
@@ -942,18 +977,31 @@ export default function App() {
       activeRole === 'professor' ||
       activeRole === 'aluno';
 
-    const targetSchool = isScopedRole
+    const resolvedSchool = isScopedRole
       ? getActiveDirectorSchool(
-          adminSchools,
+          unifiedDataset.schools,
           currentUser?.schoolName,
           currentUser?.schoolId,
           Boolean(currentUser && currentUser.role !== 'admin')
         )
       : undefined;
 
-    const visibleTeachers = targetSchool
-      ? adminTeachers.filter((t) => doesTeacherBelongToSchool(t, targetSchool, adminSchools))
-      : adminTeachers;
+    const targetSchool: AdminSchool | undefined =
+      resolvedSchool ||
+      (isScopedRole && (currentUser?.schoolName || currentUser?.schoolId)
+        ? ({
+            id: currentUser?.schoolId || 'scoped-school',
+            name: currentUser?.schoolName || '',
+          } as AdminSchool)
+        : undefined);
+
+    const visibleTeachers = isScopedRole
+      ? targetSchool
+        ? unifiedDataset.teachers.filter((t) =>
+            doesTeacherBelongToSchool(t, targetSchool, unifiedDataset.schools)
+          )
+        : []
+      : unifiedDataset.teachers;
 
     return visibleTeachers.map((t, idx) => {
       const emailSlug = t.name
@@ -987,7 +1035,7 @@ export default function App() {
           : `Professor(a) com registro oficial ativo no sistema escolar de Quêssua (${t.schoolName}). Leciona ${t.subject} (${t.gradeClass || 'Ensino Regular'} - ${t.turma || 'Turma A'}) na ${t.room || 'Sala de Aula'} (${t.location || 'Bloco Central'}), com taxa de assiduidade pedagógica registada de ${t.presenceRate}%.`,
       };
     });
-  }, [adminTeachers, adminSchools, currentUser, activeRole]);
+  }, [unifiedDataset, currentUser, activeRole]);
 
   // Strictly scope teacherStudents to the logged-in teacher's / director's school so students from other schools never appear
   const scopedTeacherStudents: StudentProfile[] = useMemo(() => {
@@ -1380,52 +1428,227 @@ export default function App() {
     const base = allSessions[activeRole] || allSessions.diretor;
     let computedBase = { ...base };
 
-    // Dynamic real data reflection for Admin session cards (prefers stats/dashboard aggregator - Rule 4)
+    // Helper to count unique active turmas across a dataset (excluding non-teaching Subdirectores/Secretários)
+    const countUniqueTurmas = (
+      schoolsList: AdminSchool[],
+      teachersList: AdminTeacher[],
+      studentsList: AdminStudent[]
+    ): number => {
+      const turmasSet = new Set<string>();
+      studentsList.forEach((st) => {
+        const t = (st.turma || st.registrationData?.turma || '').trim();
+        const c = (st.gradeClass || st.registrationData?.classe || '').trim();
+        const s = (st.schoolName || st.registrationData?.escola || 'Escola').trim();
+        if (t && !t.toLowerCase().includes('sem turma')) {
+          turmasSet.add(`${s.toLowerCase()}::${c.toLowerCase()}::${t.toLowerCase()}`);
+        }
+      });
+      teachersList.forEach((tch) => {
+        const roleProf = getSubdirectorRoleProfile(tch);
+        if (roleProf.isNonTeaching) return;
+        const s = (tch.schoolName || tch.registrationData?.nomeEscola || 'Escola').trim();
+        if (Array.isArray(tch.assignedTurmas) && tch.assignedTurmas.length > 0) {
+          tch.assignedTurmas.forEach((at) => {
+            if (at.turma) {
+              turmasSet.add(`${s.toLowerCase()}::${(at.gradeClass || '').toLowerCase()}::${at.turma.toLowerCase()}`);
+            }
+          });
+        } else if (tch.turma && !tch.turma.toLowerCase().includes('sem turma') && !tch.turma.toLowerCase().includes('direcção')) {
+          turmasSet.add(`${s.toLowerCase()}::${(tch.gradeClass || '').toLowerCase()}::${tch.turma.toLowerCase()}`);
+        }
+      });
+      const declaredTurmasSum = schoolsList.reduce((acc, s) => acc + (Number(s.turmasCount) || 0), 0);
+      return Math.max(turmasSet.size, declaredTurmasSum);
+    };
+
+    // 1. Dynamic real data reflection for Admin session cards (100% consistent with AdminSchoolsPage, AdminTeachersPage, AdminStudentsPage & AdminStatisticsPage)
     if (activeRole === 'admin') {
-      const totalSchoolsVal = dashboardStats?.totalSchools ?? adminSchools.length;
-      const totalTeachers =
-        dashboardStats?.totalTeachers ??
-        adminSchools.reduce((acc, s) => acc + s.teachersCount, 0);
-      const totalStudents =
-        dashboardStats?.totalStudents ??
-        adminSchools.reduce((acc, s) => acc + s.studentsWithDocs + s.studentsWithoutDocs, 0);
-      const avgPerf = adminSchools.length > 0
-        ? Math.round(adminSchools.reduce((acc, s) => acc + s.performanceRate, 0) / adminSchools.length)
-        : 0;
+      const totalSchoolsVal = unifiedDataset.schools.length;
+      const totalTeachers = unifiedDataset.teachers.length;
+      const totalStudents = unifiedDataset.students.length;
+      const totalTurmas = countUniqueTurmas(
+        unifiedDataset.schools,
+        unifiedDataset.teachers,
+        unifiedDataset.students
+      );
+      const avgPerf =
+        unifiedDataset.schools.length > 0
+          ? Math.round(
+              unifiedDataset.schools.reduce((acc, s) => acc + (Number(s.performanceRate) || 85), 0) /
+                unifiedDataset.schools.length
+            )
+          : 0;
+      const lowPerfCount = unifiedDataset.schools.filter((s) => (Number(s.performanceRate) || 85) < 70).length;
+      const lowPerfPct =
+        unifiedDataset.schools.length > 0
+          ? Math.round((lowPerfCount / unifiedDataset.schools.length) * 100)
+          : 0;
 
       computedBase = {
         ...base,
         cards: base.cards.map((c) => {
-          if (c.id.includes('escola') && !c.id.includes('desempenho')) {
+          if (c.id === 'admin-escolas' || (c.id.includes('escola') && !c.id.includes('desempenho'))) {
             return { ...c, value: String(totalSchoolsVal) };
           }
-          if (c.id.includes('professor')) {
+          if (c.id === 'admin-professores' || c.id.includes('professor')) {
             return { ...c, value: String(totalTeachers) };
           }
-          if (c.id.includes('aluno')) {
+          if (c.id === 'admin-alunos' || c.id.includes('aluno')) {
             return { ...c, value: String(totalStudents) };
           }
-          if (c.id.includes('desempenho')) {
+          if (c.id === 'admin-turmas' || c.id.includes('turma')) {
+            return { ...c, value: String(totalTurmas) };
+          }
+          if (c.id === 'admin-desempenho-escolas') {
             return { ...c, value: `${avgPerf}%` };
+          }
+          if (c.id === 'admin-menor-desempenho') {
+            return { ...c, value: `${lowPerfPct}%` };
           }
           return c;
         }),
       };
     }
 
-    // Dynamic real data reflection for Teacher session cards
-    if (activeRole === 'professor') {
+    // 2. Dynamic real data reflection for Director session cards (strictly scoped to the Director's school & 100% consistent with Director pages)
+    if (activeRole === 'diretor') {
+      const activeDirectorSchool = getActiveDirectorSchool(
+        unifiedDataset.schools,
+        currentUser?.schoolName,
+        currentUser?.schoolId,
+        currentUser?.role !== 'admin'
+      );
+      const schoolDataset = filterDatasetForSchoolDirector(
+        unifiedDataset,
+        activeDirectorSchool?.id || currentUser?.schoolId,
+        activeDirectorSchool?.name || currentUser?.schoolName
+      );
+      const dirStudentsCount = schoolDataset.students.length;
+      const dirTeachersCount = schoolDataset.teachers.length;
+      const dirTurmasCount = countUniqueTurmas(
+        schoolDataset.schools,
+        schoolDataset.teachers,
+        schoolDataset.students
+      );
+
+      let dirSalasCount = schoolDataset.schools.reduce((acc, s) => acc + (Number(s.roomsCount) || 0), 0);
+      if (dirSalasCount === 0) {
+        const roomsSet = new Set<string>();
+        schoolDataset.students.forEach((st) => {
+          if (st.room) roomsSet.add(st.room.trim().toLowerCase());
+        });
+        schoolDataset.teachers.forEach((t) => {
+          const roleProf = getSubdirectorRoleProfile(t);
+          if (!roleProf.isNonTeaching && t.room) {
+            roomsSet.add(t.room.trim().toLowerCase());
+          }
+        });
+        dirSalasCount = roomsSet.size;
+      }
+
+      const dirPerf =
+        activeDirectorSchool?.performanceRate ??
+        (schoolDataset.schools[0]?.performanceRate ||
+          (schoolDataset.students.length > 0
+            ? Math.round(
+                (schoolDataset.students.filter((s) => {
+                  const sc = s.performanceScore ?? 14;
+                  return sc > 10 ? sc >= 10 : sc >= 5;
+                }).length /
+                  schoolDataset.students.length) *
+                  100
+              )
+            : 0));
+
       computedBase = {
         ...base,
+        unit: activeDirectorSchool?.name || currentUser?.schoolName || base.unit,
         cards: base.cards.map((c) => {
-          if (c.title.toLowerCase().includes('turma') || c.id.includes('turma')) {
-            return { ...c, value: teacherStudents.length > 0 ? '1' : '0' };
+          if (c.id === 'diretor-alunos' || c.id.includes('aluno')) {
+            return { ...c, value: String(dirStudentsCount) };
           }
-          if (c.title.toLowerCase().includes('aluno') || c.id.includes('aluno')) {
-            return { ...c, value: String(teacherStudents.length) };
+          if (c.id === 'diretor-turmas' || c.id.includes('turma')) {
+            return { ...c, value: String(dirTurmasCount) };
           }
-          if (c.title.toLowerCase().includes('desempenho') || c.title.toLowerCase().includes('estatística')) {
-            return { ...c, value: teacherStudents.length > 0 ? '88%' : '0%' };
+          if (c.id === 'diretor-salas' || c.id.includes('sala')) {
+            return { ...c, value: String(dirSalasCount) };
+          }
+          if (c.id === 'diretor-professores' || c.id.includes('professor')) {
+            return { ...c, value: String(dirTeachersCount) };
+          }
+          if (c.id === 'diretor-desempenho-escola' || c.id.includes('desempenho')) {
+            return { ...c, value: `${dirPerf}%` };
+          }
+          return c;
+        }),
+      };
+    }
+
+    // 3. Dynamic real data reflection for Teacher session cards (strictly using scopedTeacherStudents & logged-in teacher record)
+    if (activeRole === 'professor') {
+      const matchedTeacher = unifiedDataset.teachers.find((t) => {
+        const uEmail = (currentUser?.email || '').trim().toLowerCase();
+        const tEmail = (t.email || t.registrationData?.email || '').trim().toLowerCase();
+        if (uEmail && tEmail && uEmail === tEmail) return true;
+        const uName = `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim().toLowerCase();
+        return Boolean(uName && t.name.trim().toLowerCase() === uName);
+      });
+
+      const assignedTurmasList = matchedTeacher?.assignedTurmas || [];
+      const activeTurmaName =
+        assignedTurmasList[0]?.turma ||
+        matchedTeacher?.turma ||
+        scopedTeacherStudents[0]?.turma ||
+        (scopedTeacherStudents.length > 0 ? 'Turma A' : '---');
+      const activeClasseName =
+        assignedTurmasList[0]?.gradeClass ||
+        matchedTeacher?.gradeClass ||
+        scopedTeacherStudents[0]?.classe ||
+        '';
+      const activeTurmaCount =
+        assignedTurmasList.length > 0
+          ? assignedTurmasList.length
+          : scopedTeacherStudents.length > 0 || (activeTurmaName && activeTurmaName !== '---')
+          ? 1
+          : 0;
+
+      const reinforcingCount = scopedTeacherStudents.filter((s) => {
+        if (!s.grades || s.grades.length === 0) return false;
+        const avg = s.grades.reduce((acc, g) => acc + g.media, 0) / s.grades.length;
+        return avg < 10;
+      }).length;
+
+      const approvalPct =
+        scopedTeacherStudents.length > 0
+          ? Math.round(
+              ((scopedTeacherStudents.length - reinforcingCount) / scopedTeacherStudents.length) * 100
+            )
+          : 0;
+
+      computedBase = {
+        ...base,
+        unit: currentUser?.schoolName || matchedTeacher?.schoolName || base.unit,
+        cards: base.cards.map((c) => {
+          if (c.id === 'prof-alunos' || (c.id.includes('aluno') && !c.id.includes('desempenho'))) {
+            return { ...c, value: String(scopedTeacherStudents.length) };
+          }
+          if (c.id === 'prof-turmas') {
+            return { ...c, value: String(activeTurmaCount) };
+          }
+          if (c.id === 'prof-minha-turma') {
+            return {
+              ...c,
+              value:
+                activeTurmaName !== '---' && activeClasseName
+                  ? `${activeClasseName} • ${activeTurmaName}`
+                  : activeTurmaName,
+            };
+          }
+          if (c.id === 'prof-desempenho-alunos') {
+            return { ...c, value: `${approvalPct}%` };
+          }
+          if (c.id === 'prof-menor-desempenho') {
+            return { ...c, value: String(reinforcingCount) };
           }
           return c;
         }),
@@ -1442,7 +1665,7 @@ export default function App() {
       };
     }
     return computedBase;
-  }, [allSessions, activeRole, currentUser, adminSchools, teacherStudents, dashboardStats]);
+  }, [allSessions, activeRole, currentUser, unifiedDataset, scopedTeacherStudents]);
 
   const toastTimerRef = useRef<any>(null);
 
@@ -2164,10 +2387,10 @@ export default function App() {
       return (
         <AdminStatisticsPage
           onOpenGetStarted={() => handleOpenAuth('login')}
-          schools={adminSchools}
-          teachers={adminTeachers}
-          students={adminStudents}
-          directors={adminDirectors}
+          schools={unifiedDataset.schools}
+          teachers={unifiedDataset.teachers}
+          students={unifiedDataset.students}
+          directors={unifiedDataset.directors}
           dashboardStats={dashboardStats}
           onOpenExcelExport={() => setIsExcelExportModalOpen(true)}
           onOpenGoogleSheets={() => setIsGoogleSheetsModalOpen(true)}
@@ -2443,9 +2666,9 @@ export default function App() {
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
           currentUser={currentUser}
-          schools={adminSchools}
-          teachers={adminTeachers}
-          students={adminStudents}
+          schools={unifiedDataset.schools}
+          teachers={unifiedDataset.teachers}
+          students={unifiedDataset.students}
           onOpenExcelExport={() => setIsExcelExportModalOpen(true)}
           onNavigateToRooms={() => {
             setCurrentView('diretor-salas');

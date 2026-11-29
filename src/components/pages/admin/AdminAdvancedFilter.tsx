@@ -21,7 +21,17 @@ import {
 } from 'lucide-react';
 import type { AdminSchool, AdminTeacher, AdminStudent } from '../../../types';
 import type { AdvancedFilterCriteria } from '../../../types/filterTypes';
-import { defaultFilterCriteria } from '../../../types/filterTypes';
+import {
+  areSameCanonicalSchool,
+  doesStudentBelongToSchool,
+  doesTeacherBelongToSchool,
+} from '../../../utils/schoolMatcher';
+import {
+  canonicalDisplayClass,
+  isNonTeachingTurmaOrClassLabel,
+  normalizeClassLabel,
+} from '../../../utils/statisticsFilter';
+import { getSubdirectorRoleProfile } from '../../../utils/teacherStorage';
 
 interface AdminAdvancedFilterProps {
   schools: AdminSchool[];
@@ -69,38 +79,44 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Resolve selected canonical schools
+  const selectedSchoolsList = useMemo(() => {
+    if (filters.schools.includes('all') || filters.schools.length === 0) return schools;
+    return schools.filter((s) =>
+      filters.schools.some(
+        (selId) => s.id === selId || s.name === selId || areSameCanonicalSchool(s, { id: selId, name: selId })
+      )
+    );
+  }, [schools, filters.schools]);
+
   // Compute available classes dynamically based on selected schools
   const availableClasses = useMemo(() => {
     const classSet = new Set<string>();
-
-    const selectedSchoolsLower = filters.schools.includes('all')
-      ? []
-      : filters.schools.map((id) => {
-          const sc = schools.find((s) => s.id === id || s.name === id);
-          return sc ? sc.name.toLowerCase() : id.toLowerCase();
-        });
+    const isAllSchools = filters.schools.includes('all') || filters.schools.length === 0;
 
     // Check students
     students.forEach((st) => {
-      const stSchool = (st.schoolName || st.registrationData?.escola || '').toLowerCase();
       const match =
-        filters.schools.includes('all') ||
-        selectedSchoolsLower.some((scName) => stSchool.includes(scName) || scName.includes(stSchool));
+        isAllSchools || selectedSchoolsList.some((sc) => doesStudentBelongToSchool(st as any, sc, schools));
       if (match) {
-        const cl = st.gradeClass || st.registrationData?.classe;
-        if (cl) classSet.add(cl);
+        const cl = canonicalDisplayClass(st.gradeClass || st.registrationData?.classe);
+        if (cl && !isNonTeachingTurmaOrClassLabel(cl)) classSet.add(cl);
       }
     });
 
-    // Check teachers
+    // Check teachers (excluding non-teaching Subdirectores)
     teachers.forEach((tc) => {
-      const tcSchool = (tc.schoolName || '').toLowerCase();
+      if (getSubdirectorRoleProfile(tc).isNonTeaching) return;
       const match =
-        filters.schools.includes('all') ||
-        selectedSchoolsLower.some((scName) => tcSchool.includes(scName) || scName.includes(tcSchool));
+        isAllSchools || selectedSchoolsList.some((sc) => doesTeacherBelongToSchool(tc as any, sc, schools));
       if (match) {
-        const cl = tc.gradeClass;
-        if (cl) classSet.add(cl);
+        const cl = canonicalDisplayClass(tc.gradeClass);
+        if (cl && !isNonTeachingTurmaOrClassLabel(cl)) classSet.add(cl);
+        const assigned = Array.isArray((tc as any).assignedTurmas) ? (tc as any).assignedTurmas : [];
+        assigned.forEach((a: any) => {
+          const acl = canonicalDisplayClass(a?.gradeClass || a?.classe);
+          if (acl && !isNonTeachingTurmaOrClassLabel(acl)) classSet.add(acl);
+        });
       }
     });
 
@@ -112,52 +128,56 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
     }
 
     return Array.from(classSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-  }, [schools, teachers, students, filters.schools]);
+  }, [schools, teachers, students, filters.schools, selectedSchoolsList]);
 
   // Compute available turmas dynamically based on selected schools and selected class
   const availableTurmas = useMemo(() => {
     const turmaSet = new Set<string>();
-
-    const selectedSchoolsLower = filters.schools.includes('all')
-      ? []
-      : filters.schools.map((id) => {
-          const sc = schools.find((s) => s.id === id || s.name === id);
-          return sc ? sc.name.toLowerCase() : id.toLowerCase();
-        });
+    const isAllSchools = filters.schools.includes('all') || filters.schools.length === 0;
+    const fClassNorm = filters.gradeClass === 'all' ? '' : normalizeClassLabel(filters.gradeClass);
 
     students.forEach((st) => {
-      const stSchool = (st.schoolName || st.registrationData?.escola || '').toLowerCase();
       const schoolMatch =
-        filters.schools.includes('all') ||
-        selectedSchoolsLower.some((scName) => stSchool.includes(scName) || scName.includes(stSchool));
+        isAllSchools || selectedSchoolsList.some((sc) => doesStudentBelongToSchool(st as any, sc, schools));
 
-      const cl = st.gradeClass || st.registrationData?.classe;
-      const classMatch = filters.gradeClass === 'all' || cl === filters.gradeClass;
+      const clNorm = normalizeClassLabel(st.gradeClass || st.registrationData?.classe);
+      const classMatch = filters.gradeClass === 'all' || (clNorm && (clNorm === fClassNorm || clNorm.includes(fClassNorm)));
 
       if (schoolMatch && classMatch) {
-        const tu = st.turma || st.registrationData?.turma;
-        if (tu) turmaSet.add(tu);
+        const tu = (st.turma || st.registrationData?.turma || '').trim();
+        if (tu && !isNonTeachingTurmaOrClassLabel(tu)) turmaSet.add(tu);
       }
     });
 
     teachers.forEach((tc) => {
-      const tcSchool = (tc.schoolName || '').toLowerCase();
+      if (getSubdirectorRoleProfile(tc).isNonTeaching) return;
       const schoolMatch =
-        filters.schools.includes('all') ||
-        selectedSchoolsLower.some((scName) => tcSchool.includes(scName) || scName.includes(tcSchool));
-      const classMatch = filters.gradeClass === 'all' || tc.gradeClass === filters.gradeClass;
+        isAllSchools || selectedSchoolsList.some((sc) => doesTeacherBelongToSchool(tc as any, sc, schools));
+      if (!schoolMatch) return;
 
-      if (schoolMatch && classMatch) {
-        if (tc.turma) turmaSet.add(tc.turma);
+      const clNorm = normalizeClassLabel(tc.gradeClass);
+      const classMatch = filters.gradeClass === 'all' || (clNorm && (clNorm === fClassNorm || clNorm.includes(fClassNorm)));
+      if (classMatch && tc.turma && !isNonTeachingTurmaOrClassLabel(tc.turma)) {
+        turmaSet.add(tc.turma.trim());
       }
+
+      const assigned = Array.isArray((tc as any).assignedTurmas) ? (tc as any).assignedTurmas : [];
+      assigned.forEach((a: any) => {
+        const aClNorm = normalizeClassLabel(a?.gradeClass || a?.classe);
+        const aClassMatch = filters.gradeClass === 'all' || (aClNorm && (aClNorm === fClassNorm || aClNorm.includes(fClassNorm)));
+        const aTurma = String(a?.turma || '').trim();
+        if (aClassMatch && aTurma && !isNonTeachingTurmaOrClassLabel(aTurma)) {
+          turmaSet.add(aTurma);
+        }
+      });
     });
 
     if (turmaSet.size === 0) {
       ['Turma A', 'Turma B', 'Turma C', 'Turma D'].forEach((t) => turmaSet.add(t));
     }
 
-    return Array.from(turmaSet).sort();
-  }, [schools, teachers, students, filters.schools, filters.gradeClass]);
+    return Array.from(turmaSet).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+  }, [schools, teachers, students, filters.schools, filters.gradeClass, selectedSchoolsList]);
 
   // Handle single field change
   const handleUpdate = <K extends keyof AdvancedFilterCriteria>(key: K, value: AdvancedFilterCriteria[K]) => {
