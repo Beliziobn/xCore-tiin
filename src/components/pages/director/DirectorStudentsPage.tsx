@@ -283,7 +283,8 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
             (d.nomeCompleto || d.name || '').trim().toLowerCase() === (s.name || '').trim().toLowerCase()
         );
 
-      if (!reg || !doesStudentBelongToSchool(reg, activeDirectorSchool, availableSchools)) {
+      const candidateForMatch = reg || s;
+      if (!doesStudentBelongToSchool(candidateForMatch, activeDirectorSchool, availableSchools)) {
         return;
       }
       mergedMap.set(s.id, reg ? { ...s, registrationData: reg } : s);
@@ -389,14 +390,15 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
     null;
 
   const handleCreateSuccess = (newStudent: any) => {
-    const hasDocs = newStudent.tipoDocumento 
-      ? newStudent.tipoDocumento !== 'sem Documento' 
+    const hasDocs = newStudent.tipoDocumento
+      ? newStudent.tipoDocumento !== 'sem Documento'
       : (newStudent.hasDocuments ?? true);
 
-    const resolvedTargetSchool = resolveCanonicalSchool(availableSchools, {
-      schoolId: newStudent.schoolId || activeDirectorSchool?.id,
-      schoolName: newStudent.escola || activeDirectorSchool?.name || directorSchoolQuota.schoolName,
-    }) || activeDirectorSchool;
+    const resolvedTargetSchool =
+      resolveCanonicalSchool(availableSchools, {
+        schoolId: newStudent.schoolId || activeDirectorSchool?.id,
+        schoolName: newStudent.escola || activeDirectorSchool?.name || directorSchoolQuota.schoolName,
+      }) || activeDirectorSchool;
 
     const finalSchoolName =
       resolvedTargetSchool?.name ||
@@ -414,31 +416,65 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       setActiveDirectorSchoolId(finalSchoolId);
     }
 
-    const formatted: DirectorStudent = {
-      id: newStudent.id || `std-${Date.now()}`,
-      name: newStudent.name,
-      gradeClass: newStudent.classe || newStudent.gradeClass || '4ª Classe',
-      room: newStudent.sala || newStudent.room || 'Sala 03',
-      turma: newStudent.turma || 'Turma A',
-      teacherName: 'Prof. Santar Goes',
-      guardianName: newStudent.encarregado || newStudent.guardianName || 'Encarregado Institucional',
-      location: newStudent.endereco || finalSchoolName || 'Zona Escolar Central',
-      hasDocuments: hasDocs,
-      documentType: newStudent.tipoDocumento || (hasDocs ? 'BI' : 'sem Documento'),
+    const ensuredId = newStudent.id || `std-${Date.now()}`;
+    const studentDisplayName = newStudent.nomeCompleto || newStudent.name || '';
+    const studentGrade = newStudent.classeEtapaModulo || newStudent.classe || newStudent.gradeClass || '4ª Classe';
+    const studentRoom = newStudent.sala || newStudent.room || 'Sala 03';
+    const studentTurma = newStudent.turma || 'Turma A';
+    const studentGuardian = newStudent.encarregado || newStudent.guardianName || 'Encarregado Institucional';
+    const studentLocation = newStudent.endereco || finalSchoolName || 'Zona Escolar Central';
+
+    // Ensure full unified persistence across localStorage, Firestore, and backend network store preserving all fields
+    const savedReg = saveStudent({
+      ...newStudent,
+      id: ensuredId,
+      name: studentDisplayName,
+      nomeCompleto: studentDisplayName,
+      genero: newStudent.genero === 'M' ? 'M' : 'F',
+      dataNascimento: newStudent.dataNascimento || '2016-05-10',
+      idade: newStudent.idade || 10,
+      tipoDocumento: (newStudent.tipoDocumento as any) || (hasDocs ? 'BI' : 'sem Documento'),
       numeroDocumento: newStudent.numeroDocumento,
-      dataNascimento: newStudent.dataNascimento,
-      idade: newStudent.idade,
-      condicaoMatricula: newStudent.condicaoMatricula,
-      foto: newStudent.foto,
-      anexoDocumentoNome: newStudent.anexoDocumentoNome,
+      naturezaEscola: newStudent.naturezaEscola || 'Pública',
+      tipoEscolaModalidade: newStudent.tipoEscolaModalidade || 'primario_regular',
+      classeEtapaModulo: studentGrade,
+      classe: newStudent.classe || studentGrade,
+      turma: studentTurma,
+      sala: studentRoom,
+      escola: finalSchoolName,
+      schoolId: finalSchoolId,
+      condicaoMatricula: (newStudent.condicaoMatricula as any) || 'primeira_vez',
+      alunoRepetente: newStudent.condicaoMatricula === 'repetente',
+      encarregado: studentGuardian,
+      telefone: newStudent.telefone || '+244 923 000 000',
+      endereco: studentLocation,
+    });
+
+    const formatted: DirectorStudent & { escola?: string; schoolName?: string; schoolId?: string } = {
+      id: savedReg.id || ensuredId,
+      name: savedReg.nomeCompleto || savedReg.name,
+      gradeClass: savedReg.classeEtapaModulo || savedReg.classe || studentGrade,
+      room: savedReg.sala || studentRoom,
+      turma: savedReg.turma || studentTurma,
+      teacherName: 'Corpo Docente da Escola',
+      guardianName: savedReg.encarregado || studentGuardian,
+      location: savedReg.endereco || studentLocation,
+      escola: savedReg.escola || finalSchoolName,
+      schoolName: savedReg.escola || finalSchoolName,
+      schoolId: savedReg.schoolId || finalSchoolId,
+      hasDocuments: hasDocs,
+      documentType: savedReg.tipoDocumento || (hasDocs ? 'BI' : 'sem Documento'),
+      numeroDocumento: savedReg.numeroDocumento,
+      dataNascimento: savedReg.dataNascimento,
+      idade: savedReg.idade,
+      condicaoMatricula: savedReg.condicaoMatricula,
+      foto: savedReg.foto,
+      anexoDocumentoNome: savedReg.anexoDocumentoNome,
       performanceScore: 8.5,
       presenceRate: 97.0,
-      registrationData: {
-        ...newStudent,
-        escola: finalSchoolName,
-        schoolId: finalSchoolId,
-      },
+      registrationData: savedReg,
     };
+
     setStudents((prev) => {
       const exists = prev.some((s) => s.id === formatted.id);
       if (exists) {
@@ -447,40 +483,15 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       return [formatted, ...prev];
     });
     setSelectedStudentId(formatted.id);
-    setTurmaPdfClass(normalizeClasseName(newStudent.classeEtapaModulo || formatted.gradeClass) || '4ª Classe');
+    setTurmaPdfClass(normalizeClasseName(savedReg.classeEtapaModulo || formatted.gradeClass) || '4ª Classe');
     setTurmaPdfTurma(normalizeTurmaName(formatted.turma) || 'Turma A');
-
-    // Ensure full unified persistence across localStorage and Firestore preserving all registration fields
-    const savedReg = saveStudent({
-      ...newStudent,
-      id: formatted.id,
-      name: formatted.name,
-      nomeCompleto: newStudent.nomeCompleto || formatted.name,
-      genero: newStudent.genero === 'M' ? 'M' : 'F',
-      dataNascimento: formatted.dataNascimento || '2016-05-10',
-      idade: formatted.idade || 10,
-      tipoDocumento: (formatted.documentType as any) || (hasDocs ? 'BI' : 'sem Documento'),
-      numeroDocumento: formatted.numeroDocumento,
-      naturezaEscola: newStudent.naturezaEscola || 'Pública',
-      tipoEscolaModalidade: newStudent.tipoEscolaModalidade || 'primario_regular',
-      classeEtapaModulo: newStudent.classeEtapaModulo || formatted.gradeClass,
-      classe: formatted.gradeClass,
-      turma: formatted.turma,
-      sala: formatted.room,
-      escola: finalSchoolName,
-      schoolId: finalSchoolId,
-      condicaoMatricula: (formatted.condicaoMatricula as any) || 'primeira_vez',
-      alunoRepetente: formatted.condicaoMatricula === 'repetente',
-      encarregado: formatted.guardianName,
-      telefone: newStudent.telefone || '+244 923 000 000',
-      endereco: formatted.location,
-    });
+    setSyncTick((t) => t + 1);
 
     if (onAddStudentGlobal) {
       const adminFormatted: AdminStudent = {
         id: formatted.id,
         name: formatted.name,
-        gender: newStudent.genero === 'M' ? 'M' : 'F',
+        gender: savedReg.genero === 'M' ? 'M' : 'F',
         gradeClass: formatted.gradeClass,
         room: formatted.room,
         turma: formatted.turma || 'Turma A',
@@ -498,7 +509,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
         performanceScore: formatted.performanceScore,
         schoolName: savedReg.escola || finalSchoolName,
         schoolId: savedReg.schoolId || finalSchoolId,
-        schoolType: newStudent.naturezaEscola || 'Pública',
+        schoolType: savedReg.naturezaEscola || 'Pública',
         registrationData: savedReg,
       };
       onAddStudentGlobal(adminFormatted);
@@ -1192,7 +1203,10 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
           setEditingStudent(null);
         }}
         initialData={editingStudent}
-        onSuccess={(_updated) => {
+        onSuccess={(updated) => {
+          if (updated) {
+            handleCreateSuccess(updated);
+          }
           setIsEditModalOpen(false);
           setEditingStudent(null);
         }}

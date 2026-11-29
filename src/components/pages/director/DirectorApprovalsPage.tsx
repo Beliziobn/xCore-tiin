@@ -58,6 +58,7 @@ import {
 } from '../../../utils/authApprovalStorage';
 import { PAGINATION_PAGE_SIZE } from '../../../utils/firestoreSync';
 import { isSubdirectorOrNonTeachingRole } from '../../../utils/teacherStorage';
+import { saveStudent } from '../../../utils/studentStorage';
 import { Hero } from '../../Hero';
 
 interface DirectorApprovalsPageProps {
@@ -380,40 +381,54 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
           if (onAddTeacherGlobal) {
             onAddTeacherGlobal(newTeacher);
           }
-        } else if (updated.type === 'aluno' && onAddStudentGlobal) {
-          const newStudent: AdminStudent = {
+        } else if (updated.type === 'aluno') {
+          const targetSchoolName = updated.schoolName || schoolName;
+          const targetSchoolId = updated.schoolId || schoolId;
+          const savedApprovedStudent = saveStudent({
             id: updated.userId || 'alu-' + Date.now(),
             name: updated.fullName,
-            gender: 'M',
-            gradeClass: updated.gradeClass || assignedTurma || '7ª Classe',
-            room: assignedRoom,
-            turma: assignedTurma,
-            guardianName: 'Encarregado(a) de Educação',
-            location: 'Quêssua, Malanje',
-            presenceRate: 100,
-            hasDocuments: documentosConferidosPresencialmente,
+            nomeCompleto: updated.fullName,
+            genero: 'M',
+            dataNascimento: '2012-03-10',
+            idade: 14,
+            tipoDocumento: documentosConferidosPresencialmente ? 'BI' : 'sem Documento',
             numeroDocumento: updated.biNumber,
-            performanceScore: 85,
-            schoolName: updated.schoolName || schoolName,
-            registrationData: {
-              name: updated.fullName,
-              genero: 'M',
-              dataNascimento: '2012-03-10',
-              idade: 14,
-              tipoDocumento: 'BI',
-              numeroDocumento: updated.biNumber,
-              classe: updated.gradeClass || '7ª Classe',
-              turma: assignedTurma,
-              sala: assignedRoom,
-              turno: assignedShift,
-              escola: schoolName,
-              condicaoMatricula: 'primeira_vez',
-              encarregado: 'Encarregado(a) de Educação',
-              telefone: updated.phone,
-              observacoes: approvalNotes,
-            }
-          };
-          onAddStudentGlobal(newStudent);
+            naturezaEscola: 'Pública',
+            tipoEscolaModalidade: 'primario_regular',
+            classeEtapaModulo: updated.gradeClass || '7.ª Classe',
+            classe: updated.gradeClass || '7ª Classe',
+            turma: assignedTurma,
+            sala: assignedRoom,
+            turno: assignedShift,
+            escola: targetSchoolName,
+            schoolId: targetSchoolId,
+            condicaoMatricula: 'primeira_vez',
+            encarregado: 'Encarregado(a) de Educação',
+            telefone: updated.phone || '+244 923 000 000',
+            endereco: 'Quêssua, Malanje',
+            observacoes: approvalNotes,
+          });
+          if (onAddStudentGlobal) {
+            const newStudent: AdminStudent = {
+              id: savedApprovedStudent.id || updated.userId || 'alu-' + Date.now(),
+              name: savedApprovedStudent.nomeCompleto || savedApprovedStudent.name,
+              gender: savedApprovedStudent.genero === 'M' ? 'M' : 'F',
+              gradeClass: savedApprovedStudent.classeEtapaModulo || savedApprovedStudent.classe || '7ª Classe',
+              room: savedApprovedStudent.sala || assignedRoom,
+              turma: savedApprovedStudent.turma || assignedTurma,
+              guardianName: savedApprovedStudent.encarregado || 'Encarregado(a) de Educação',
+              location: savedApprovedStudent.endereco || 'Quêssua, Malanje',
+              presenceRate: 100,
+              hasDocuments: documentosConferidosPresencialmente,
+              documentType: savedApprovedStudent.tipoDocumento,
+              numeroDocumento: savedApprovedStudent.numeroDocumento,
+              performanceScore: 8.5,
+              schoolName: savedApprovedStudent.escola || targetSchoolName,
+              schoolId: savedApprovedStudent.schoolId || targetSchoolId,
+              registrationData: savedApprovedStudent,
+            };
+            onAddStudentGlobal(newStudent);
+          }
         }
 
         const notify = showToast || alert;

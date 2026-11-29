@@ -883,6 +883,38 @@ export function getSchoolStudentQuotaStatus(
   };
 }
 
+function stripHeavyMediaForMirror<T extends Record<string, any>>(item: T, dropAttachment = false): T {
+  if (!item || typeof item !== 'object') return item;
+  const clone: Record<string, any> = { ...item };
+  if (typeof clone.anexoDocumento === 'string' && (dropAttachment || clone.anexoDocumento.length > 20_000)) {
+    delete clone.anexoDocumento;
+  }
+  if (typeof clone.foto === 'string' && clone.foto.length > 40_000) {
+    delete clone.foto;
+  }
+  if (clone.registrationData && typeof clone.registrationData === 'object') {
+    clone.registrationData = stripHeavyMediaForMirror(clone.registrationData, dropAttachment);
+  }
+  return clone as T;
+}
+
+function safeSetStudentLocalStorage(key: string, list: any[], stripAttachmentsByDefault = false): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  const primaryPayload = stripAttachmentsByDefault
+    ? list.map((item) => stripHeavyMediaForMirror(item, true))
+    : list;
+  try {
+    localStorage.setItem(key, JSON.stringify(primaryPayload));
+  } catch (err) {
+    try {
+      const compact = list.map((item) => stripHeavyMediaForMirror(item, true));
+      localStorage.setItem(key, JSON.stringify(compact));
+    } catch (fallbackErr) {
+      console.warn(`[studentStorage] Falha ao gravar ${key} no localStorage (quota):`, err, fallbackErr);
+    }
+  }
+}
+
 export function saveStudent(studentData: StudentRegistrationData): StudentRegistrationData {
   const currentList = getStoredStudents();
   const registeredSchools = getRegisteredSchoolsFromStorage();
@@ -916,43 +948,50 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
     updatedList = [ensuredData, ...currentList];
   }
 
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedList));
+  const hasDocs = ensuredData.tipoDocumento !== 'sem Documento';
+  const syncedAdminStudent: AdminStudent = {
+    id: ensuredData.id!,
+    name: ensuredData.nomeCompleto || ensuredData.name,
+    gender: ensuredData.genero === 'M' ? 'M' : 'F',
+    gradeClass: ensuredData.classeEtapaModulo || ensuredData.classe || '1.ª Classe',
+    room: ensuredData.sala || 'Sala 01',
+    turma: ensuredData.turma || 'Turma A',
+    guardianName: ensuredData.encarregado || 'Encarregado de Educação',
+    location: ensuredData.endereco || `${ensuredData.municipio || 'Quêssua'}, ${ensuredData.provincia || 'Malanje'}`,
+    presenceRate: 97.5,
+    hasDocuments: hasDocs,
+    documentType: ensuredData.tipoDocumento,
+    numeroDocumento: ensuredData.numeroDocumento,
+    dataNascimento: ensuredData.dataNascimento,
+    idade: ensuredData.idade,
+    condicaoMatricula: ensuredData.condicaoMatricula,
+    foto: ensuredData.foto,
+    anexoDocumentoNome: ensuredData.anexoDocumentoNome,
+    performanceScore: 8.5,
+    schoolName: resolvedSchoolName,
+    schoolId: resolvedSchoolId,
+    schoolType: ensuredData.naturezaEscola || 'Pública',
+    registrationData: ensuredData,
+  };
 
-      // Sync with ucore_admin_students so all admin & SIGE spreadsheets immediately include this student
+  let nextAdminStudents: AdminStudent[] = [syncedAdminStudent];
+
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    // 1. Primary detailed student registry (never aborts secondary mirrors or cloud sync on QuotaExceededError)
+    safeSetStudentLocalStorage(STORAGE_KEY, updatedList, false);
+
+    // 2. Sync with ucore_admin_students so all admin & SIGE spreadsheets immediately include this student
+    try {
       const rawAdminStudents = localStorage.getItem('ucore_admin_students');
       const adminStudentsList: AdminStudent[] = rawAdminStudents ? JSON.parse(rawAdminStudents) : [];
-      const hasDocs = ensuredData.tipoDocumento !== 'sem Documento';
-      const syncedAdminStudent: AdminStudent = {
-        id: ensuredData.id!,
-        name: ensuredData.nomeCompleto || ensuredData.name,
-        gender: ensuredData.genero === 'M' ? 'M' : 'F',
-        gradeClass: ensuredData.classeEtapaModulo || ensuredData.classe || '1.ª Classe',
-        room: ensuredData.sala || 'Sala 01',
-        turma: ensuredData.turma || 'Turma A',
-        guardianName: ensuredData.encarregado || 'Encarregado de Educação',
-        location: ensuredData.endereco || `${ensuredData.municipio || 'Quêssua'}, ${ensuredData.provincia || 'Malanje'}`,
-        presenceRate: 97.5,
-        hasDocuments: hasDocs,
-        documentType: ensuredData.tipoDocumento,
-        numeroDocumento: ensuredData.numeroDocumento,
-        dataNascimento: ensuredData.dataNascimento,
-        idade: ensuredData.idade,
-        condicaoMatricula: ensuredData.condicaoMatricula,
-        foto: ensuredData.foto,
-        anexoDocumentoNome: ensuredData.anexoDocumentoNome,
-        performanceScore: 8.5,
-        schoolName: resolvedSchoolName,
-        schoolId: resolvedSchoolId,
-        schoolType: ensuredData.naturezaEscola || 'Pública',
-        registrationData: ensuredData,
-      };
-
-      const existingAdminIdx = adminStudentsList.findIndex(
-        (s) => s.id === syncedAdminStudent.id || (s.name.toLowerCase() === syncedAdminStudent.name.toLowerCase() && s.schoolName === syncedAdminStudent.schoolName)
-      );
-      let nextAdminStudents: AdminStudent[];
+      const existingAdminIdx = Array.isArray(adminStudentsList)
+        ? adminStudentsList.findIndex(
+            (s) =>
+              s.id === syncedAdminStudent.id ||
+              (s.name.toLowerCase() === syncedAdminStudent.name.toLowerCase() &&
+                s.schoolName === syncedAdminStudent.schoolName)
+          )
+        : -1;
       if (existingAdminIdx >= 0) {
         nextAdminStudents = [...adminStudentsList];
         nextAdminStudents[existingAdminIdx] = {
@@ -960,14 +999,19 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
           ...syncedAdminStudent,
         };
       } else {
-        nextAdminStudents = [syncedAdminStudent, ...adminStudentsList];
+        nextAdminStudents = [syncedAdminStudent, ...(Array.isArray(adminStudentsList) ? adminStudentsList : [])];
       }
-      localStorage.setItem('ucore_admin_students', JSON.stringify(nextAdminStudents));
+      safeSetStudentLocalStorage('ucore_admin_students', nextAdminStudents, false);
+    } catch (err) {
+      console.warn('[studentStorage] Erro ao atualizar ucore_admin_students:', err);
+    }
 
-      // Sync with ucore_director_students so Director portal immediately sees the student
+    // 3. Sync with ucore_director_students so Director portal immediately sees the student with explicit school identity
+    try {
       const rawDirStudents = localStorage.getItem('ucore_director_students');
       const dirStudentsList: DirectorStudent[] = rawDirStudents ? JSON.parse(rawDirStudents) : [];
-      const syncedDirStudent: DirectorStudent = {
+      const mirrorRegData = stripHeavyMediaForMirror(ensuredData, true);
+      const syncedDirStudent: DirectorStudent & { escola?: string; schoolName?: string; schoolId?: string } = {
         id: syncedAdminStudent.id,
         name: syncedAdminStudent.name,
         idade: ensuredData.idade || 10,
@@ -977,14 +1021,28 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
         teacherName: 'Docente Titular',
         guardianName: syncedAdminStudent.guardianName,
         location: resolvedSchoolName,
+        escola: resolvedSchoolName,
+        schoolName: resolvedSchoolName,
+        schoolId: resolvedSchoolId,
         hasDocuments: syncedAdminStudent.hasDocuments,
+        documentType: syncedAdminStudent.documentType,
+        numeroDocumento: syncedAdminStudent.numeroDocumento,
+        dataNascimento: syncedAdminStudent.dataNascimento,
+        condicaoMatricula: syncedAdminStudent.condicaoMatricula,
+        foto: syncedAdminStudent.foto,
+        anexoDocumentoNome: syncedAdminStudent.anexoDocumentoNome,
         presenceRate: syncedAdminStudent.presenceRate,
         performanceScore: 8.5,
-        registrationData: ensuredData,
+        registrationData: mirrorRegData,
       };
       const existingDirIdx = Array.isArray(dirStudentsList)
         ? dirStudentsList.findIndex(
-            (s) => s.id === syncedDirStudent.id || s.name.trim().toLowerCase() === syncedDirStudent.name.trim().toLowerCase()
+            (s) =>
+              s.id === syncedDirStudent.id ||
+              (s.name.trim().toLowerCase() === syncedDirStudent.name.trim().toLowerCase() &&
+                ((s as any).schoolId === resolvedSchoolId ||
+                  (s as any).escola === resolvedSchoolName ||
+                  s.registrationData?.escola === resolvedSchoolName))
           )
         : -1;
       const nextDirStudents = Array.isArray(dirStudentsList) ? [...dirStudentsList] : [];
@@ -993,14 +1051,22 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
       } else {
         nextDirStudents.unshift(syncedDirStudent);
       }
-      localStorage.setItem('ucore_director_students', JSON.stringify(nextDirStudents));
+      safeSetStudentLocalStorage('ucore_director_students', nextDirStudents, true);
+    } catch (err) {
+      console.warn('[studentStorage] Erro ao atualizar ucore_director_students:', err);
+    }
 
-      // Sync with ucore_teacher_students so Teacher portal immediately sees the student
+    // 4. Sync with ucore_teacher_students so Teacher portal immediately sees the student
+    try {
       const rawTeacherStudents = localStorage.getItem('ucore_teacher_students');
       const teacherStudentsList: any[] = rawTeacherStudents ? JSON.parse(rawTeacherStudents) : [];
+      const mirrorRegData = stripHeavyMediaForMirror(ensuredData, true);
       const existingTeachIdx = Array.isArray(teacherStudentsList)
         ? teacherStudentsList.findIndex(
-            (s) => s.id === syncedAdminStudent.id || String(s.name || '').trim().toLowerCase() === syncedAdminStudent.name.trim().toLowerCase()
+            (s) =>
+              s.id === syncedAdminStudent.id ||
+              (String(s.name || '').trim().toLowerCase() === syncedAdminStudent.name.trim().toLowerCase() &&
+                (s.schoolId === resolvedSchoolId || s.escola === resolvedSchoolName))
           )
         : -1;
       const nextTeachStudents = Array.isArray(teacherStudentsList) ? [...teacherStudentsList] : [];
@@ -1010,7 +1076,7 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
         escola: resolvedSchoolName,
         schoolName: resolvedSchoolName,
         schoolId: resolvedSchoolId,
-        registrationData: ensuredData,
+        registrationData: mirrorRegData,
         age: ensuredData.idade || 10,
         gender: syncedAdminStudent.gender === 'F' ? 'Feminino' : 'Masculino',
         turma: `${syncedAdminStudent.gradeClass} - ${syncedAdminStudent.turma}`,
@@ -1026,9 +1092,13 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
       } else {
         nextTeachStudents.unshift(teacherStudentEntry);
       }
-      localStorage.setItem('ucore_teacher_students', JSON.stringify(nextTeachStudents));
+      safeSetStudentLocalStorage('ucore_teacher_students', nextTeachStudents, true);
+    } catch (err) {
+      console.warn('[studentStorage] Erro ao atualizar ucore_teacher_students:', err);
+    }
 
-      // Also sync school student counters in ucore_admin_schools strictly for the matching canonical school
+    // 5. Sync school student counters in ucore_admin_schools strictly for the matching canonical school
+    try {
       const rawSchools = localStorage.getItem('ucore_admin_schools');
       if (rawSchools) {
         const schoolsList: AdminSchool[] = JSON.parse(rawSchools);
@@ -1063,19 +1133,22 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
           localStorage.setItem('ucore_admin_schools', JSON.stringify(updatedSchools));
         }
       }
-
-      // Persist immediately to Firebase Firestore and backend network store
-      saveStudentToFirestore(ensuredData).catch(() => {});
-      fetch('/api/network/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ students: nextAdminStudents }),
-      }).catch(() => {});
-
-      window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     } catch (err) {
-      console.error('Error saving student in localStorage:', err);
+      console.warn('[studentStorage] Erro ao atualizar contadores em ucore_admin_schools:', err);
     }
+
+    // 6. ALWAYS persist immediately to Firebase Firestore, backend network store, and notify React listeners
+    saveStudentToFirestore(ensuredData).catch(() => {});
+    fetch('/api/network/sync', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        students: nextAdminStudents.map((s) => stripHeavyMediaForMirror(s, true)),
+      }),
+    }).catch(() => {});
+
+    window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+    window.dispatchEvent(new CustomEvent('ucore-students-updated'));
   }
 
   return ensuredData;

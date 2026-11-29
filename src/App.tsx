@@ -603,7 +603,14 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('ucore_teacher_students', JSON.stringify(teacherStudents));
+      const nextJson = JSON.stringify(teacherStudents);
+      if (
+        lastRawSyncRef.current.teacherStudents !== nextJson &&
+        localStorage.getItem('ucore_teacher_students') !== nextJson
+      ) {
+        lastRawSyncRef.current.teacherStudents = nextJson;
+        localStorage.setItem('ucore_teacher_students', nextJson);
+      }
     } catch {
       // ignore
     }
@@ -881,6 +888,7 @@ export default function App() {
         view: currentView,
         role: activeRole,
         schoolId: currentUser.schoolId,
+        schoolName: currentUser.schoolName,
       },
       (err) => {
         console.error('[App] Erro no listener onSnapshot da vista atual:', err);
@@ -895,7 +903,7 @@ export default function App() {
         } catch {}
       });
     };
-  }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentView, activeRole, firestoreReinitTick]);
+  }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName, currentView, activeRole, firestoreReinitTick]);
 
   const hasShownWriteQuotaToastRef = useRef(false);
   useEffect(() => {
@@ -2992,31 +3000,91 @@ export default function App() {
             }}
             onAddStudent={(newStudentData) => {
               const hasDocs = newStudentData.tipoDocumento !== 'sem Documento';
-              const newStudent: StudentProfile = {
-                id: newStudentData.id || `std-${Date.now()}`,
-                name: newStudentData.name,
-                numeroChamada: teacherStudents.length + 1,
-                sala: newStudentData.sala || 'Sala 04',
-                turma: newStudentData.turma || 'Turma 1',
-                periodo: newStudentData.periodo || 'Manhã',
-                classe: newStudentData.classe || '4ª Classe',
-                genero: newStudentData.genero,
-                idade: newStudentData.idade,
-                dataNascimento: newStudentData.dataNascimento,
-                condicaoMatricula: newStudentData.condicaoMatricula,
-                foto: newStudentData.foto,
-                tipoDocumento: newStudentData.tipoDocumento,
+              const resolvedSchool = resolveCanonicalSchool(adminSchools, {
+                schoolId: newStudentData.schoolId || currentUser?.schoolId,
+                schoolName:
+                  newStudentData.escola ||
+                  currentUser?.schoolName ||
+                  (currentUser?.role === 'admin' ? adminSchools[0]?.name : ''),
+              });
+              const resolvedSchoolName =
+                resolvedSchool?.name ||
+                newStudentData.escola ||
+                currentUser?.schoolName ||
+                (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
+                '';
+              const resolvedSchoolId =
+                resolvedSchool?.id ||
+                newStudentData.schoolId ||
+                currentUser?.schoolId;
+
+              const ensuredId = newStudentData.id || `std-${Date.now()}`;
+              const displayName = newStudentData.nomeCompleto || newStudentData.name;
+              const savedTeacherStudent = saveStudent({
+                ...newStudentData,
+                id: ensuredId,
+                name: displayName,
+                nomeCompleto: displayName,
+                genero:
+                  (newStudentData.genero as string) === 'Masculino' || newStudentData.genero === 'M'
+                    ? 'M'
+                    : 'F',
+                dataNascimento: newStudentData.dataNascimento || '2016-05-10',
+                idade: newStudentData.idade || 10,
+                tipoDocumento:
+                  (newStudentData.tipoDocumento as any) || (hasDocs ? 'BI' : 'sem Documento'),
                 numeroDocumento: newStudentData.numeroDocumento,
-                anexoDocumentoNome: newStudentData.anexoDocumentoNome,
+                naturezaEscola: newStudentData.naturezaEscola || 'Pública',
+                tipoEscolaModalidade: newStudentData.tipoEscolaModalidade || 'primario_regular',
+                classeEtapaModulo: newStudentData.classeEtapaModulo || newStudentData.classe || '4.ª Classe',
+                classe: newStudentData.classe || newStudentData.classeEtapaModulo || '4ª Classe',
+                turma: newStudentData.turma || 'Turma A',
+                sala: newStudentData.sala || 'Sala 04',
+                periodo: (newStudentData.periodo as any) || 'Manhã',
+                turno: (newStudentData.turno as any) || (newStudentData.periodo as any) || 'Manhã',
+                escola: resolvedSchoolName,
+                schoolId: resolvedSchoolId,
+                condicaoMatricula: (newStudentData.condicaoMatricula as any) || 'primeira_vez',
+                alunoRepetente: newStudentData.condicaoMatricula === 'repetente',
+                encarregado: newStudentData.encarregado || 'Encarregado de Educação',
+                telefone: newStudentData.telefone || '+244 923 000 000',
+                endereco: newStudentData.endereco || 'Quêssua, Malanje',
+              });
+
+              const newStudent: StudentProfile & {
+                escola?: string;
+                schoolName?: string;
+                schoolId?: string;
+                registrationData?: any;
+              } = {
+                id: savedTeacherStudent.id || ensuredId,
+                name: savedTeacherStudent.nomeCompleto || savedTeacherStudent.name,
+                escola: savedTeacherStudent.escola || resolvedSchoolName,
+                schoolName: savedTeacherStudent.escola || resolvedSchoolName,
+                schoolId: savedTeacherStudent.schoolId || resolvedSchoolId,
+                registrationData: savedTeacherStudent,
+                numeroChamada: teacherStudents.length + 1,
+                sala: savedTeacherStudent.sala || 'Sala 04',
+                turma: savedTeacherStudent.turma || 'Turma 1',
+                periodo: (savedTeacherStudent.periodo as any) || 'Manhã',
+                classe: savedTeacherStudent.classeEtapaModulo || savedTeacherStudent.classe || '4ª Classe',
+                genero: newStudentData.genero,
+                idade: savedTeacherStudent.idade,
+                dataNascimento: savedTeacherStudent.dataNascimento,
+                condicaoMatricula: savedTeacherStudent.condicaoMatricula,
+                foto: savedTeacherStudent.foto,
+                tipoDocumento: (newStudentData.tipoDocumento || savedTeacherStudent.tipoDocumento) as StudentProfile['tipoDocumento'],
+                numeroDocumento: savedTeacherStudent.numeroDocumento,
+                anexoDocumentoNome: savedTeacherStudent.anexoDocumentoNome,
                 temDocumentos: hasDocs,
-                nomePai: newStudentData.nomePai,
-                nomeMae: newStudentData.nomeMae,
-                encarregado: newStudentData.encarregado,
-                parentescoEncarregado: newStudentData.parentescoEncarregado,
-                telefone: newStudentData.telefone,
-                telefoneAlternativo: newStudentData.telefoneAlternativo,
-                endereco: newStudentData.endereco,
-                observacoes: newStudentData.observacoes,
+                nomePai: savedTeacherStudent.nomePai,
+                nomeMae: savedTeacherStudent.nomeMae,
+                encarregado: savedTeacherStudent.encarregado,
+                parentescoEncarregado: savedTeacherStudent.parentescoEncarregado,
+                telefone: savedTeacherStudent.telefone,
+                telefoneAlternativo: savedTeacherStudent.telefoneAlternativo,
+                endereco: savedTeacherStudent.endereco,
+                observacoes: savedTeacherStudent.observacoes,
                 presencaPercent: 100,
                 faltas: 0,
                 disciplinas: defaultDisciplinasList,
@@ -3030,35 +3098,6 @@ export default function App() {
                 })),
               };
               setTeacherStudents((prev) => [newStudent, ...prev.filter((s) => s.id !== newStudent.id)]);
-              const savedTeacherStudent = saveStudent({
-                id: newStudent.id,
-                name: newStudent.name,
-                nomeCompleto: newStudent.name,
-                genero: (newStudent.genero as string) === 'Masculino' || newStudent.genero === 'M' ? 'M' : 'F',
-                dataNascimento: newStudent.dataNascimento || '2016-05-10',
-                idade: newStudent.idade || 10,
-                tipoDocumento: (newStudent.tipoDocumento as any) || (hasDocs ? 'BI' : 'sem Documento'),
-                numeroDocumento: newStudent.numeroDocumento,
-                naturezaEscola: 'Pública',
-                tipoEscolaModalidade: 'primario_regular',
-                classeEtapaModulo: newStudent.classe || '4.ª Classe',
-                classe: newStudent.classe || '4ª Classe',
-                turma: newStudent.turma || 'Turma A',
-                sala: newStudent.sala || 'Sala 04',
-                periodo: (newStudent.periodo as any) || 'Manhã',
-                turno: (newStudent.periodo as any) || 'Manhã',
-                escola:
-                  newStudentData.escola ||
-                  currentUser?.schoolName ||
-                  (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
-                  '',
-                schoolId: newStudentData.schoolId || currentUser?.schoolId,
-                condicaoMatricula: (newStudent.condicaoMatricula as any) || 'primeira_vez',
-                alunoRepetente: newStudent.condicaoMatricula === 'repetente',
-                encarregado: newStudent.encarregado || 'Encarregado de Educação',
-                telefone: newStudent.telefone || '+244 923 000 000',
-                endereco: newStudent.endereco || 'Quêssua, Malanje',
-              });
               setAdminStudents((prev) => [
                 {
                   id: savedTeacherStudent.id!,

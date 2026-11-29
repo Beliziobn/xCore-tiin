@@ -1725,6 +1725,24 @@ async function startServer() {
   }
   checkDailyBackup();
 
+  function isPlaceholderSchoolValue(value: unknown): boolean {
+    const low = String(value || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .trim();
+    return (
+      !low ||
+      low === "escola oficial" ||
+      low === "unidade escolar" ||
+      low === "unidade escolar municipal" ||
+      low === "escola municipal" ||
+      low === "nao atribuida" ||
+      low === "n/a" ||
+      low === "sem escola"
+    );
+  }
+
   function upsertByKey(list: any[], incomingItems: any[], getKey: (item: any) => string): any[] {
     const map = new Map<string, any>();
     list.forEach((item) => {
@@ -1744,6 +1762,37 @@ async function startServer() {
           if (Math.max(existingTs, incomingTs) > 0) {
             merged._updatedAt = Math.max(existingTs, incomingTs);
           }
+
+          // Never allow a placeholder or empty school name/id from a shallow mirror to overwrite a real school attribution
+          const existingSchoolName =
+            existing.schoolName || existing.escola || existing.registrationData?.escola || "";
+          const incomingSchoolName =
+            item.schoolName || item.escola || item.registrationData?.escola || "";
+          const existingSchoolId =
+            existing.schoolId || existing.registrationData?.schoolId || "";
+          const incomingSchoolId =
+            item.schoolId || item.registrationData?.schoolId || "";
+
+          if (!isPlaceholderSchoolValue(existingSchoolName) && isPlaceholderSchoolValue(incomingSchoolName)) {
+            if ("schoolName" in merged || existing.schoolName) merged.schoolName = existingSchoolName;
+            if ("escola" in merged || existing.escola) merged.escola = existingSchoolName;
+            if (merged.registrationData && typeof merged.registrationData === "object") {
+              merged.registrationData = {
+                ...merged.registrationData,
+                escola: existingSchoolName,
+              };
+            }
+          }
+          if (!isPlaceholderSchoolValue(existingSchoolId) && isPlaceholderSchoolValue(incomingSchoolId)) {
+            merged.schoolId = existingSchoolId;
+            if (merged.registrationData && typeof merged.registrationData === "object") {
+              merged.registrationData = {
+                ...merged.registrationData,
+                schoolId: existingSchoolId,
+              };
+            }
+          }
+
           // UNCONDITIONALLY never allow any 'pendente' payload from a stale device to downgrade an already approved/active record
           const existingApproved = existing.status === "aprovado" || Boolean(existing.approvedAt);
           const incomingApproved = item.status === "aprovado" || Boolean(item.approvedAt);
@@ -2544,7 +2593,7 @@ async function startServer() {
   app.post("/api/network/clear-homologated", clearHomologadosHandler);
 
   app.get("/api/network/sync", (req, res) => {
-    const etag = `W/"${networkStore.updatedAt || "0"}-${(networkStore.applications || []).length}-${(networkStore.schools || []).length}-${(networkStore.directors || []).length}-${(networkStore.teachers || []).length}-${(networkStore.tombstones || []).length}"`;
+    const etag = `W/"${networkStore.updatedAt || "0"}-${(networkStore.applications || []).length}-${(networkStore.schools || []).length}-${(networkStore.directors || []).length}-${(networkStore.teachers || []).length}-${(networkStore.students || []).length}-${(networkStore.tombstones || []).length}"`;
     res.setHeader("ETag", etag);
     res.setHeader("Cache-Control", "no-cache");
     if (req.headers["if-none-match"] === etag) {

@@ -44,6 +44,7 @@ import { isExpressApiAvailable } from './apiAvailability';
 import {
   areSameCanonicalSchool,
   deduplicateSchoolsCanonical,
+  doesStudentBelongToSchool,
   isPlaceholderSchoolName,
   isRetiredDuplicateOrPlaceholderSchoolId,
   resolveCanonicalSchool,
@@ -1824,6 +1825,17 @@ export async function saveStudentToFirestore(
     const cleanStudent = stripNestedRegistrationData(student as any);
     const flatReg = extractFlatRegistrationData(cleanStudent) || {};
     const { registrationData: _omitStReg, ...studentRoot } = cleanStudent;
+    // Guard against Firestore's 1MB document limit when student has large base64 attachments
+    const mergedPayload: Record<string, any> = {
+      ...flatReg,
+      ...studentRoot,
+    };
+    if (typeof mergedPayload.anexoDocumento === 'string' && mergedPayload.anexoDocumento.length > 220000) {
+      delete mergedPayload.anexoDocumento;
+    }
+    if (typeof mergedPayload.foto === 'string' && mergedPayload.foto.length > 220000) {
+      delete mergedPayload.foto;
+    }
     const { nowTs, nowIso } = resolveNowTimestamp();
     const ref = doc(db, STUDENTS_COL, id);
     let isNew = false;
@@ -1836,8 +1848,7 @@ export async function saveStudentToFirestore(
     await setDoc(
       ref,
       cleanObject({
-        ...flatReg,
-        ...studentRoot,
+        ...mergedPayload,
         id,
         nomeCompleto,
         name: nomeCompleto,
@@ -1910,24 +1921,43 @@ export async function clearAllStudentsFromFirestore(): Promise<number> {
   }
 }
 
+function filterCloudStudentsForSchoolScope(
+  list: any[],
+  options?: { schoolId?: string; schoolName?: string }
+): any[] {
+  const cleanId = String(options?.schoolId || '').trim();
+  const cleanName = String(options?.schoolName || '').trim();
+  if (!cleanId && !cleanName) return list;
+
+  const knownSchools = safeReadJsonArray<AdminSchool>('ucore_admin_schools');
+  const targetSchool =
+    resolveCanonicalSchool(knownSchools, {
+      schoolId: cleanId || undefined,
+      schoolName: cleanName && !isPlaceholderSchoolName(cleanName) ? cleanName : undefined,
+    }) ||
+    ({
+      id: cleanId || 'scoped-school',
+      name: cleanName || cleanId,
+    } as AdminSchool);
+
+  return list.filter((st) => doesStudentBelongToSchool(st, targetSchool, knownSchools));
+}
+
 export async function fetchStudentsFromFirestore(options?: {
   schoolId?: string;
+  schoolName?: string;
   limitCount?: number;
 }): Promise<any[]> {
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
-    const constraints: QueryConstraint[] = [];
     const safeLimit = Math.min(Math.max(options?.limitCount ?? PAGINATION_PAGE_SIZE, 1), 50);
-    if (options?.schoolId) {
-      // Avoid Firestore composite index requirement (where + orderBy) so school-scoped queries never fail silently
-      constraints.push(where('schoolId', '==', options.schoolId), limit(safeLimit));
-    } else {
-      constraints.push(orderBy('updatedAt', 'desc'), limit(safeLimit));
-    }
-    const snapshot = await getDocs(query(collection(db, STUDENTS_COL), ...constraints));
+    const snapshot = await getDocs(
+      query(collection(db, STUDENTS_COL), orderBy('updatedAt', 'desc'), limit(safeLimit))
+    );
     const list: any[] = [];
     snapshot.forEach((d) => list.push(d.data()));
-    return list.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
+    const scoped = filterCloudStudentsForSchoolScope(list, options);
+    return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
   } catch (err) {
     logFirestorePermissionOrQuotaError(err, OperationType.LIST, STUDENTS_COL);
     return [];
@@ -1936,24 +1966,21 @@ export async function fetchStudentsFromFirestore(options?: {
 
 export function subscribeToStudents(
   onUpdate: (students: any[]) => void,
-  options?: { schoolId?: string; limitCount?: number }
+  options?: { schoolId?: string; schoolName?: string; limitCount?: number }
 ): Unsubscribe {
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
-    const constraints: QueryConstraint[] = [];
-    const safeLimit = Math.min(Math.max(options?.limitCount ?? REALTIME_LISTENER_LIMIT, 1), 50);
-    if (options?.schoolId) {
-      constraints.push(where('schoolId', '==', options.schoolId), limit(safeLimit));
-    } else {
-      constraints.push(orderBy('updatedAt', 'desc'), limit(safeLimit));
-    }
+    const safeLimit = Math.min(Math.max(options?.limitCount ?? 50, 1), 50);
+    // Query bounded by limit(50) ordered by updatedAt and apply canonical school filtering client-side
+    // so school-scoped users NEVER miss students whose doc.schoolId used a school name or retired alias ID.
     return onSnapshot(
-      query(collection(db, STUDENTS_COL), ...constraints),
+      query(collection(db, STUDENTS_COL), orderBy('updatedAt', 'desc'), limit(safeLimit)),
       (snapshot) => {
         const list: any[] = [];
         snapshot.forEach((d) => list.push(d.data()));
-        list.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
-        onUpdate(list);
+        const scoped = filterCloudStudentsForSchoolScope(list, options);
+        scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
+        onUpdate(scoped);
       },
       (err) => {
         logFirestorePermissionOrQuotaError(err, OperationType.LIST, STUDENTS_COL);
@@ -3493,6 +3520,7 @@ export interface RealtimeSyncScope {
   view?: string;
   role?: string;
   schoolId?: string;
+  schoolName?: string;
 }
 
 let globalRealtimeUnsubscribe: (() => void) | null = null;
@@ -3510,6 +3538,31 @@ function safeReadJsonArray<T = any>(key: string): T[] {
   }
 }
 
+function stripHeavyMediaForStorageFallback(data: any): any {
+  if (!Array.isArray(data)) return data;
+  return data.map((item) => {
+    if (!item || typeof item !== 'object') return item;
+    const copy: any = { ...item };
+    if (typeof copy.anexoDocumento === 'string' && copy.anexoDocumento.length > 20000) {
+      delete copy.anexoDocumento;
+    }
+    if (typeof copy.foto === 'string' && copy.foto.length > 20000) {
+      delete copy.foto;
+    }
+    if (copy.registrationData && typeof copy.registrationData === 'object') {
+      const regCopy: any = { ...copy.registrationData };
+      if (typeof regCopy.anexoDocumento === 'string' && regCopy.anexoDocumento.length > 20000) {
+        delete regCopy.anexoDocumento;
+      }
+      if (typeof regCopy.foto === 'string' && regCopy.foto.length > 20000) {
+        delete regCopy.foto;
+      }
+      copy.registrationData = regCopy;
+    }
+    return copy;
+  });
+}
+
 function safeWriteJsonIfChanged(key: string, data: any): boolean {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false;
   const prevWinFlag = Boolean((window as any).__SIGRE_APPLYING_SERVER_STATE);
@@ -3518,8 +3571,17 @@ function safeWriteJsonIfChanged(key: string, data: any): boolean {
     const nextStr = JSON.stringify(data);
     const prevStr = localStorage.getItem(key);
     if (prevStr !== nextStr) {
-      localStorage.setItem(key, nextStr);
-      return true;
+      try {
+        localStorage.setItem(key, nextStr);
+        return true;
+      } catch {
+        // Fallback when localStorage quota is hit by large base64 attachments
+        const lightStr = JSON.stringify(stripHeavyMediaForStorageFallback(data));
+        if (prevStr !== lightStr) {
+          localStorage.setItem(key, lightStr);
+          return true;
+        }
+      }
     }
     return false;
   } catch {
@@ -3536,27 +3598,30 @@ function resolveScopeCollections(scope?: RealtimeSyncScope): Set<string> {
 
   if (view.includes('dashboard') || view === 'overview' || view === 'home') {
     active.add('announcements');
+    active.add('schools');
+    active.add('students');
     if (role === 'admin' || role === 'director' || role === 'diretor') {
       active.add('applications_pending');
       active.add('quickRequests_active');
     }
-    if (role === 'admin') {
-      active.add('schools');
-    }
   } else if (view.includes('approvals') || view.includes('aprovac') || view.includes('inscric')) {
     active.add('applications_pending');
     active.add('users_pending');
+    active.add('students');
   } else if (view.includes('schools') || view.includes('escola')) {
     active.add('schools');
     active.add('directors');
+    active.add('students');
   } else if (view.includes('directors') || view.includes('directores') || view.includes('diretores')) {
     active.add('directors');
     active.add('dme_staff');
     active.add('schools');
+  } else if (view.includes('turma') || view.includes('students') || view.includes('aluno')) {
+    active.add('students');
+    active.add('schools');
+    if (view.includes('turma')) active.add('classes');
   } else if (view.includes('teachers') || view.includes('professor')) {
     active.add('teachers');
-    active.add('schools');
-  } else if (view.includes('students') || view.includes('aluno')) {
     active.add('students');
     active.add('schools');
   } else if (view.includes('staff') || view.includes('funcionar')) {
@@ -3575,12 +3640,16 @@ function resolveScopeCollections(scope?: RealtimeSyncScope): Set<string> {
   } else if (view.includes('grades') || view.includes('pauta') || view.includes('analytics')) {
     active.add('grades');
     active.add('students');
+    active.add('schools');
   } else if (view.includes('attendance') || view.includes('assiduidade') || view.includes('presenca')) {
     active.add('attendance');
+    active.add('students');
   } else if (view.includes('rooms') || view.includes('salas')) {
     active.add('rooms');
-  } else if (view.includes('classes') || view.includes('turmas')) {
+  } else if (view.includes('classes')) {
     active.add('classes');
+    active.add('students');
+    active.add('schools');
   } else if (view.includes('announcements') || view.includes('comunicados') || view.includes('anuncios')) {
     active.add('announcements');
   } else if (view.includes('quick-services') || view.includes('servicos')) {
@@ -3588,8 +3657,11 @@ function resolveScopeCollections(scope?: RealtimeSyncScope): Set<string> {
     active.add('schools');
   } else if (view.includes('statistics') || view.includes('estatistic')) {
     active.add('schools');
+    active.add('students');
+    active.add('teachers');
   } else {
     active.add('schools');
+    active.add('students');
   }
 
   return active;
@@ -3612,7 +3684,7 @@ export function initViewScopedRealtimeSync(
   if (typeof window === 'undefined') return () => {};
   if (isFirestoreReadQuotaExhausted()) return () => {};
 
-  const scopeKey = `${scope?.view || 'default'}::${scope?.role || 'default'}::${scope?.schoolId || 'all'}`;
+  const scopeKey = `${scope?.view || 'default'}::${scope?.role || 'default'}::${scope?.schoolId || 'all'}::${scope?.schoolName || ''}`;
   if (globalRealtimeUnsubscribe && activeRealtimeScopeKey === scopeKey) {
     return globalRealtimeUnsubscribe;
   }
@@ -3622,10 +3694,10 @@ export function initViewScopedRealtimeSync(
 
   const enabledCols = resolveScopeCollections(scope);
   const roleLower = String(scope?.role || '').toLowerCase();
-  const scopedSchoolId =
-    roleLower === 'director' || roleLower === 'diretor' || roleLower === 'teacher' || roleLower === 'professor'
-      ? scope?.schoolId
-      : undefined;
+  const isSchoolScopedRole =
+    roleLower === 'director' || roleLower === 'diretor' || roleLower === 'teacher' || roleLower === 'professor';
+  const scopedSchoolId = isSchoolScopedRole ? scope?.schoolId : undefined;
+  const scopedSchoolName = isSchoolScopedRole ? scope?.schoolName : undefined;
   const unsubs: Unsubscribe[] = [];
   const norm = (s?: string) => (s || '').trim().toLowerCase();
 
@@ -4106,9 +4178,12 @@ export function initViewScopedRealtimeSync(
               };
               adminMap.set(key, adminObj);
 
-              const dirObj: DirectorStudent = {
+              const dirObj: DirectorStudent & { escola?: string; schoolName?: string; schoolId?: string } = {
                 id: studentId,
                 name,
+                escola: schoolName,
+                schoolName,
+                schoolId: resolvedSchoolId,
                 gradeClass: classe,
                 room: sala,
                 turma,
@@ -4197,7 +4272,9 @@ export function initViewScopedRealtimeSync(
             console.warn('[UnifiedSync] Erro ao unificar alunos:', e);
           }
         },
-        scopedSchoolId ? { schoolId: scopedSchoolId } : undefined
+        scopedSchoolId || scopedSchoolName
+          ? { schoolId: scopedSchoolId, schoolName: scopedSchoolName, limitCount: 50 }
+          : { limitCount: 50 }
       )
     );
   }

@@ -956,7 +956,7 @@ const KEY_TO_COLLECTION_CONFIG: Record<string, CollectionSyncConfig> = {
   ucore_director_teachers_v1: { payloadKey: 'teachers', tombstoneCol: 'teachers', primaryStorageKey: 'ucore_director_teachers_v1', detectDeletions: true },
   ucore_admin_students: { payloadKey: 'students', tombstoneCol: 'students', primaryStorageKey: 'ucore_admin_students', detectDeletions: true },
   ucore_registered_students_v2: { payloadKey: 'students', tombstoneCol: 'students', primaryStorageKey: 'ucore_registered_students_v2', detectDeletions: true },
-  ucore_director_students: { payloadKey: 'students', tombstoneCol: 'students', primaryStorageKey: 'ucore_director_students', detectDeletions: true },
+  ucore_director_students: { payloadKey: 'students', tombstoneCol: 'students', primaryStorageKey: 'ucore_admin_students', detectDeletions: false },
   ucore_teacher_students: { payloadKey: 'students', tombstoneCol: 'students', primaryStorageKey: 'ucore_admin_students', detectDeletions: false },
   ucore_registered_staff_v1: { payloadKey: 'staff', tombstoneCol: 'staff', primaryStorageKey: 'ucore_registered_staff_v1', detectDeletions: true },
   sigre_admin_other_staff_v1: { payloadKey: 'staff', tombstoneCol: 'staff', primaryStorageKey: 'ucore_registered_staff_v1', detectDeletions: true },
@@ -1061,6 +1061,30 @@ export function setLocalStorageFromServer(key: string, value: string): void {
   try {
     localStorage.setItem(key, value);
   } catch (err) {
+    // Retry once by stripping oversized base64 media payloads if QuotaExceededError occurred
+    try {
+      const parsed = JSON.parse(value);
+      if (Array.isArray(parsed)) {
+        const stripHeavy = (obj: any): any => {
+          if (!obj || typeof obj !== 'object') return obj;
+          const clone: Record<string, any> = { ...obj };
+          if (typeof clone.anexoDocumento === 'string' && clone.anexoDocumento.length > 20_000) {
+            delete clone.anexoDocumento;
+          }
+          if (typeof clone.foto === 'string' && clone.foto.length > 40_000) {
+            delete clone.foto;
+          }
+          if (clone.registrationData && typeof clone.registrationData === 'object') {
+            clone.registrationData = stripHeavy(clone.registrationData);
+          }
+          return clone;
+        };
+        localStorage.setItem(key, JSON.stringify(parsed.map(stripHeavy)));
+        return;
+      }
+    } catch {
+      // fall through to warning
+    }
     // Never let QuotaExceededError on one heavy mirror key abort syncing critical collections (applications, users, schools)
     console.warn(`[schoolStorage] Falha ao gravar ${key} no localStorage (quota/storage):`, err);
   } finally {
@@ -1276,7 +1300,35 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
       if (dirtyCollections.has('directors')) payload.directors = readLatestDirty('directors', localDirs.length > 0 ? localDirs : localRegDirs);
       if (dirtyCollections.has('dmeStaff')) payload.dmeStaff = readLatestDirty('dmeStaff', localDmeStaff);
       if (dirtyCollections.has('teachers')) payload.teachers = readLatestDirty('teachers', localTeachers.length > 0 ? localTeachers : localRegTeachers);
-      if (dirtyCollections.has('students')) payload.students = readLatestDirty('students', localStudents.length > 0 ? localStudents : localRegStudents);
+      if (dirtyCollections.has('students')) {
+        // Always build authoritative union from ucore_registered_students_v2 + ucore_admin_students
+        // so shallow mirrors (ucore_teacher_students / ucore_director_students) never overwrite real school fields on server
+        const mergedStudentsMap = new Map<string, any>();
+        const addAuthoritativeStudent = (st: any) => {
+          if (!st || typeof st !== 'object') return;
+          const sid = String(st.id || st.numeroDocumento || st.nomeCompleto || st.name || '').trim().toLowerCase();
+          if (!sid) return;
+          const prev = mergedStudentsMap.get(sid);
+          if (!prev) {
+            mergedStudentsMap.set(sid, st);
+            return;
+          }
+          const prevSchool = String(prev.schoolName || prev.escola || prev.registrationData?.escola || '').trim();
+          const nextSchool = String(st.schoolName || st.escola || st.registrationData?.escola || '').trim();
+          const prevValid = Boolean(prevSchool) && !isPlaceholderSchoolName(prevSchool);
+          const nextValid = Boolean(nextSchool) && !isPlaceholderSchoolName(nextSchool);
+          mergedStudentsMap.set(sid, {
+            ...prev,
+            ...st,
+            schoolName: nextValid ? nextSchool : prevValid ? prevSchool : nextSchool || prevSchool,
+            escola: nextValid ? nextSchool : prevValid ? prevSchool : nextSchool || prevSchool,
+            schoolId: (nextValid ? st.schoolId : '') || prev.schoolId || st.schoolId,
+          });
+        };
+        localRegStudents.forEach(addAuthoritativeStudent);
+        localStudents.forEach(addAuthoritativeStudent);
+        payload.students = Array.from(mergedStudentsMap.values());
+      }
       if (dirtyCollections.has('staff')) payload.staff = readLatestDirty('staff', localStaff);
       if (dirtyCollections.has('applications')) payload.applications = readLatestDirty('applications', localApps);
       if (dirtyCollections.has('efectividade')) payload.efectividade = readLatestDirty('efectividade', localEfectividade);
@@ -1887,6 +1939,9 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
           const dirObj = {
             id: studentId,
             name,
+            escola: schoolName,
+            schoolName,
+            schoolId: resolvedSchoolId,
             gradeClass: classe,
             room: sala,
             turma,
