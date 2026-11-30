@@ -32,7 +32,7 @@ import {
   getSchoolRegistrationData,
   syncSchoolsFromServer,
 } from '../../utils/schoolStorage';
-import { resolveCanonicalSchool } from '../../utils/schoolMatcher';
+import { resolveCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
 import { BoletimMatriculaModal } from './BoletimMatriculaModal';
 import {
   validateAngolaBI,
@@ -125,23 +125,44 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     return list;
   }, [propSchools, isOpen, schoolRefreshTick]);
 
-  // Strict school scoping: when a specific school is registering a student, ONLY that school is allowed as a predefined option
+  // Strict school scoping: when a specific school or school-bound user is registering a student, ONLY that school is allowed
   const lockedSchoolObj = useMemo<AdminSchool | null>(() => {
-    const targetId = String(schoolId || '').trim();
-    const targetNameNorm = normSchoolText(schoolName);
+    let targetId = String(schoolId || '').trim();
+    let targetName = String(schoolName || '').trim();
+    let forceLockFromUser = false;
+
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      try {
+        const rawUser = localStorage.getItem('ucore_active_user');
+        if (rawUser) {
+          const activeUser = JSON.parse(rawUser);
+          if (activeUser && activeUser.role !== 'admin') {
+            forceLockFromUser = true;
+            if (!targetId && activeUser.schoolId) {
+              targetId = String(activeUser.schoolId).trim();
+            }
+            if ((!targetName || isPlaceholderSchoolName(targetName)) && activeUser.schoolName && !isPlaceholderSchoolName(activeUser.schoolName)) {
+              targetName = String(activeUser.schoolName).trim();
+            }
+          }
+        }
+      } catch {}
+    }
+
+    const targetNameNorm = normSchoolText(targetName);
     const hasExplicitTarget = Boolean(
-      targetId || (targetNameNorm && !targetNameNorm.includes('modelo central'))
+      targetId || (targetNameNorm && !targetNameNorm.includes('modelo central') && !isPlaceholderSchoolName(targetName))
     );
-    const shouldLock = Boolean(lockSchool && hasExplicitTarget);
+    const shouldLock = Boolean((lockSchool || forceLockFromUser) && hasExplicitTarget);
     if (!shouldLock) return null;
 
     const matched = resolveCanonicalSchool(registeredSchools, {
-      schoolId: targetId,
-      schoolName,
+      schoolId: targetId || undefined,
+      schoolName: targetName && !isPlaceholderSchoolName(targetName) ? targetName : undefined,
     });
     if (matched) return matched;
 
-    const cleanName = schoolName.trim() || 'Unidade Escolar';
+    const cleanName = (targetName && !isPlaceholderSchoolName(targetName) ? targetName : '').trim() || 'Unidade Escolar';
     return {
       id: targetId || `esc-locked-${normSchoolText(cleanName).replace(/[^a-z0-9]+/g, '-')}`,
       name: cleanName,

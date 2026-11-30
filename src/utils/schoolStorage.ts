@@ -1984,7 +1984,13 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
           });
         };
 
-        [...localRegStudents, ...localStudents, ...data.students].forEach(ingestStudent);
+        [
+          ...data.students,
+          ...localTeacherStudents,
+          ...localDirStudents,
+          ...localStudents,
+          ...localRegStudents,
+        ].forEach(ingestStudent);
 
         const nextAdminS = Array.from(adminSMap.values());
         const nextRegS = Array.from(regSMap.values());

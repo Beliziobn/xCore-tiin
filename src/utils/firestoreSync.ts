@@ -1921,23 +1921,37 @@ export async function clearAllStudentsFromFirestore(): Promise<number> {
   }
 }
 
+function resolveCanonicalScopeSchoolId(options?: { schoolId?: string; schoolName?: string }): string | undefined {
+  const cleanId = String(options?.schoolId || '').trim();
+  const cleanName = String(options?.schoolName || '').trim();
+  const validName = cleanName && !isPlaceholderSchoolName(cleanName) ? cleanName : undefined;
+  if (!cleanId && !validName) return undefined;
+  const knownSchools = safeReadJsonArray<AdminSchool>('ucore_admin_schools');
+  const resolved = resolveCanonicalSchool(knownSchools, {
+    schoolId: cleanId || undefined,
+    schoolName: validName,
+  });
+  return resolved?.id || (cleanId || undefined);
+}
+
 function filterCloudStudentsForSchoolScope(
   list: any[],
   options?: { schoolId?: string; schoolName?: string }
 ): any[] {
   const cleanId = String(options?.schoolId || '').trim();
   const cleanName = String(options?.schoolName || '').trim();
-  if (!cleanId && !cleanName) return list;
+  const validName = cleanName && !isPlaceholderSchoolName(cleanName) ? cleanName : '';
+  if (!cleanId && !validName) return list;
 
   const knownSchools = safeReadJsonArray<AdminSchool>('ucore_admin_schools');
   const targetSchool =
     resolveCanonicalSchool(knownSchools, {
       schoolId: cleanId || undefined,
-      schoolName: cleanName && !isPlaceholderSchoolName(cleanName) ? cleanName : undefined,
+      schoolName: validName || undefined,
     }) ||
     ({
       id: cleanId || 'scoped-school',
-      name: cleanName || cleanId,
+      name: validName || cleanId,
     } as AdminSchool);
 
   return list.filter((st) => doesStudentBelongToSchool(st, targetSchool, knownSchools));
@@ -1951,11 +1965,33 @@ export async function fetchStudentsFromFirestore(options?: {
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(options?.limitCount ?? PAGINATION_PAGE_SIZE, 1), 50);
-    const snapshot = await getDocs(
-      query(collection(db, STUDENTS_COL), orderBy('updatedAt', 'desc'), limit(safeLimit))
-    );
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
+    const mergedMap = new Map<string, any>();
+    const ingestSnap = (snap: any) => {
+      snap.forEach((d: any) => {
+        const data = d.data();
+        const key = String(data?.id || d.id || '');
+        if (key) mergedMap.set(key, data);
+      });
+    };
+
+    const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
+    const queriesToRun: Promise<any>[] = [
+      getDocs(query(collection(db, STUDENTS_COL), orderBy('updatedAt', 'desc'), limit(safeLimit))).catch(() => null),
+    ];
+    if (canonicalScopeId) {
+      queriesToRun.push(
+        getDocs(query(collection(db, STUDENTS_COL), where('schoolId', '==', canonicalScopeId), limit(safeLimit))).catch(
+          () => null
+        )
+      );
+    }
+
+    const snapshots = await Promise.all(queriesToRun);
+    snapshots.forEach((snap) => {
+      if (snap) ingestSnap(snap);
+    });
+
+    const list = Array.from(mergedMap.values());
     const scoped = filterCloudStudentsForSchoolScope(list, options);
     return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
   } catch (err) {
@@ -1971,21 +2007,68 @@ export function subscribeToStudents(
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const safeLimit = Math.min(Math.max(options?.limitCount ?? 50, 1), 50);
-    // Query bounded by limit(50) ordered by updatedAt and apply canonical school filtering client-side
-    // so school-scoped users NEVER miss students whose doc.schoolId used a school name or retired alias ID.
-    return onSnapshot(
-      query(collection(db, STUDENTS_COL), orderBy('updatedAt', 'desc'), limit(safeLimit)),
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        const scoped = filterCloudStudentsForSchoolScope(list, options);
-        scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
-        onUpdate(scoped);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, STUDENTS_COL);
-      }
+    const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
+    const recentDocs = new Map<string, any>();
+    const schoolDocs = new Map<string, any>();
+
+    const emitMerged = () => {
+      const combined = new Map<string, any>();
+      recentDocs.forEach((val, k) => combined.set(k, val));
+      schoolDocs.forEach((val, k) => combined.set(k, val));
+      const scoped = filterCloudStudentsForSchoolScope(Array.from(combined.values()), options);
+      scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
+      onUpdate(scoped);
+    };
+
+    const unsubs: Unsubscribe[] = [];
+
+    // 1. Bounded recent network query (catches any student whose doc used a retired alias or name-only school)
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, STUDENTS_COL), orderBy('updatedAt', 'desc'), limit(safeLimit)),
+        (snapshot) => {
+          recentDocs.clear();
+          snapshot.forEach((d) => {
+            const data = d.data();
+            const key = String(data?.id || d.id || '');
+            if (key) recentDocs.set(key, data);
+          });
+          emitMerged();
+        },
+        (err) => {
+          logFirestorePermissionOrQuotaError(err, OperationType.LIST, STUDENTS_COL);
+        }
+      )
     );
+
+    // 2. Direct school-scoped bounded query so a school NEVER misses older students when municipality exceeds 50 students
+    if (canonicalScopeId) {
+      unsubs.push(
+        onSnapshot(
+          query(collection(db, STUDENTS_COL), where('schoolId', '==', canonicalScopeId), limit(safeLimit)),
+          (snapshot) => {
+            schoolDocs.clear();
+            snapshot.forEach((d) => {
+              const data = d.data();
+              const key = String(data?.id || d.id || '');
+              if (key) schoolDocs.set(key, data);
+            });
+            emitMerged();
+          },
+          (err) => {
+            logFirestorePermissionOrQuotaError(err, OperationType.LIST, STUDENTS_COL);
+          }
+        )
+      );
+    }
+
+    return () => {
+      unsubs.forEach((fn) => {
+        try {
+          fn();
+        } catch {}
+      });
+    };
   } catch (err) {
     markFirestoreQuotaIfExhausted(err, 'read');
     return () => {};
@@ -4267,6 +4350,7 @@ export function initViewScopedRealtimeSync(
 
             if (c1 || c2 || c3 || c4) {
               window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+              window.dispatchEvent(new CustomEvent('ucore-students-updated'));
             }
           } catch (e) {
             console.warn('[UnifiedSync] Erro ao unificar alunos:', e);

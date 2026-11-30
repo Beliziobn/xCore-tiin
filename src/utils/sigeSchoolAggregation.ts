@@ -8,8 +8,8 @@ import type {
 import type { SystemDataset } from './excelExport';
 import { initialAdminSchools } from '../data/adminData';
 import { getStoredTeachers, getSchoolTeacherQuotaStatus } from './teacherStorage';
-import { getStoredStudents, getSchoolStudentQuotaStatus } from './studentStorage';
-import { doesStudentBelongToSchool } from './schoolMatcher';
+import { getStoredStudents, getSchoolStudentQuotaStatus, getRegisteredSchoolsFromStorage } from './studentStorage';
+import { doesStudentBelongToSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 import { SIGE_IDADES_COLUNAS, type SigeAggregatedReport, type GenderCount } from './sigeAggregation';
 
 function norm(str?: string): string {
@@ -181,7 +181,13 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
     detailedStudentMap.set(norm(s.name || s.nomeCompleto), s);
   });
 
-  // Unificar dataset.students com detailedStudents para garantir que nenhum aluno cadastrado fique de fora
+  // Unificar dataset.students com detailedStudents respeitando isolamento quando o relatório é de 1 escola (Nível Micro)
+  const isSingleSchoolReport = schools.length === 1;
+  const allKnownSchools = (() => {
+    const fromStorage = getRegisteredSchoolsFromStorage();
+    return fromStorage.length > 0 ? fromStorage : schools;
+  })();
+
   const unifiedStudents: AdminStudent[] = [...students];
   const seenStudentIds = new Set(unifiedStudents.map(s => s.id));
   const seenStudentNames = new Set(unifiedStudents.map(s => `${norm(s.name)}::${norm(s.schoolName)}`));
@@ -189,6 +195,10 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
   detailedStudents.forEach(ds => {
     const dsName = ds.nomeCompleto || ds.name || 'Aluno';
     const dsSchool = ds.escola || ds.nomeEscola || '';
+    if (isModeloCentral(dsSchool)) return;
+    if (isSingleSchoolReport && !doesStudentBelongToSchool(ds, schools[0], allKnownSchools)) {
+      return;
+    }
     const key = `${norm(dsName)}::${norm(dsSchool)}`;
     if (!seenStudentIds.has(ds.id || '') && !seenStudentNames.has(key)) {
       unifiedStudents.push({
@@ -206,8 +216,8 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
         performanceScore: ds.averageGrade ?? 15,
         schoolName: dsSchool,
         schoolId: ds.schoolId,
-        hasDocuments: ds.possuiDocumento ?? true,
-        documentType: ds.documentType || 'Cédula Pessoal',
+        hasDocuments: ds.possuiDocumento ?? (ds.tipoDocumento !== 'sem Documento'),
+        documentType: ds.documentType || ds.tipoDocumento || 'Cédula Pessoal',
         attendanceRate: ds.attendanceRate ?? 96,
         averageGrade: ds.averageGrade ?? 15,
         status: ds.statusAcademico || 'Aprovado',
@@ -218,19 +228,29 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
     }
   });
 
-  // Apenas considerar escolas efectivamente cadastradas no sistema (e nunca criar escolas fantasma como "Escola Modelo Central")
-  const knownSchoolNames = new Set(schools.map(s => norm(s.name)));
-  const knownSchoolIds = new Set(schools.map(s => s.id));
-  unifiedStudents.forEach(st => {
-    const d = st.registrationData || detailedStudentMap.get(st.id) || detailedStudentMap.get(norm(st.name));
-    const stSchoolName = (d?.escola || d?.nomeEscola || st.schoolName || '').trim();
-    const stSchoolId = d?.schoolId;
-    if (
-      stSchoolName &&
-      !isModeloCentral(stSchoolName) &&
-      !knownSchoolNames.has(norm(stSchoolName)) &&
-      (!stSchoolId || !knownSchoolIds.has(stSchoolId))
-    ) {
+  // Apenas considerar escolas efectivamente cadastradas no sistema (nunca criar escolas fantasma em relatórios de 1 escola nem para nomes placeholder)
+  if (!isSingleSchoolReport) {
+    const knownSchoolNames = new Set(schools.map(s => norm(s.name)));
+    const knownSchoolIds = new Set(schools.map(s => s.id));
+    unifiedStudents.forEach(st => {
+      const d = st.registrationData || detailedStudentMap.get(st.id) || detailedStudentMap.get(norm(st.name));
+      const stSchoolName = (d?.escola || d?.nomeEscola || st.schoolName || '').trim();
+      const stSchoolId = d?.schoolId || st.schoolId;
+      if (
+        !stSchoolName ||
+        isModeloCentral(stSchoolName) ||
+        isPlaceholderSchoolName(stSchoolName) ||
+        knownSchoolNames.has(norm(stSchoolName)) ||
+        (stSchoolId && knownSchoolIds.has(stSchoolId))
+      ) {
+        return;
+      }
+      const alreadyCanonical = resolveCanonicalSchool(schools, {
+        schoolId: stSchoolId,
+        schoolName: stSchoolName,
+      });
+      if (alreadyCanonical) return;
+
       const inferredCat =
         d?.categoriaEscola === 'Iº Ciclo' || d?.modalidadeKey?.startsWith('ciclo1')
           ? 'Iº Ciclo'
@@ -256,8 +276,9 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
         studentsWithoutDocs: 0,
       });
       knownSchoolNames.add(norm(stSchoolName));
-    }
-  });
+      if (stSchoolId) knownSchoolIds.add(stSchoolId);
+    });
+  }
 
   const provincia = 'MALANJE';
   const municipio = 'QUÊSSUA';

@@ -30,6 +30,7 @@ import {
 import { SigeDataEntryModal } from './SigeDataEntryModal';
 import { SigeOfficialViewerModal } from '../sige/SigeOfficialViewerModal';
 import { isSubdirectorOrNonTeachingRole } from '../../utils/teacherStorage';
+import { getActiveDirectorSchool } from '../../utils/studentStorage';
 
 interface ExcelExportModalProps {
   isOpen: boolean;
@@ -40,6 +41,8 @@ interface ExcelExportModalProps {
   students?: AdminStudent[];
   currentUser?: UserAccount | null;
   onOpenGoogleSheets?: () => void;
+  activeRole?: 'admin' | 'diretor' | 'professor';
+  isSchoolScoped?: boolean;
 }
 
 export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
@@ -51,6 +54,8 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
   students,
   currentUser,
   onOpenGoogleSheets,
+  activeRole,
+  isSchoolScoped,
 }) => {
   const [downloadingType, setDownloadingType] = useState<string | null>(null);
   const [isSigeDataEntryOpen, setIsSigeDataEntryOpen] = useState(false);
@@ -71,21 +76,50 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     };
   }, []);
 
-  const isSchoolDirector = currentUser?.role === 'diretor';
+  const isSchoolDirector = Boolean(
+    isSchoolScoped ||
+      currentUser?.role === 'diretor' ||
+      currentUser?.role === 'professor' ||
+      activeRole === 'diretor'
+  );
 
   const dataset = useMemo(() => {
     const raw = getUnifiedSystemDataset({ schools, teachers, directors, students });
     if (isSchoolDirector) {
-      return filterDatasetForSchoolDirector(raw, currentUser?.schoolId, currentUser?.schoolName);
+      const targetSchool =
+        schools && schools.length === 1
+          ? schools[0]
+          : getActiveDirectorSchool(
+              raw.schools,
+              currentUser?.schoolName,
+              currentUser?.schoolId,
+              Boolean(currentUser && currentUser.role !== 'admin')
+            );
+      return filterDatasetForSchoolDirector(
+        raw,
+        targetSchool?.id || currentUser?.schoolId,
+        targetSchool?.name || currentUser?.schoolName
+      );
     }
     return raw;
-  }, [schools, teachers, directors, students, isSchoolDirector, currentUser?.schoolId, currentUser?.schoolName, isOpen, syncTick]);
+  }, [
+    schools,
+    teachers,
+    directors,
+    students,
+    isSchoolDirector,
+    currentUser?.schoolId,
+    currentUser?.schoolName,
+    currentUser?.role,
+    isOpen,
+    syncTick,
+  ]);
 
   if (!isOpen) return null;
 
   const resolvedSchoolName =
-    currentUser?.schoolName ||
     dataset.schools[0]?.name ||
+    currentUser?.schoolName ||
     'Escola';
 
   const officialExcelFileName = getOfficialSigeFileName(dataset, {
@@ -516,12 +550,14 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
       <SigeOfficialViewerModal
         isOpen={isSigeViewerOpen}
         onClose={() => setIsSigeViewerOpen(false)}
-        schools={schools}
-        teachers={teachers}
-        directors={directors}
-        students={students}
+        schools={dataset.schools}
+        teachers={dataset.teachers}
+        directors={dataset.directors}
+        students={dataset.students}
         currentUser={currentUser}
         onOpenGoogleSheets={onOpenGoogleSheets}
+        isSchoolScoped={isSchoolDirector}
+        activeRole={activeRole}
       />
     </div>
   );

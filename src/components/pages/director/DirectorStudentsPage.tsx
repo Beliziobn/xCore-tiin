@@ -97,9 +97,11 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       setSyncTick((t) => t + 1);
     };
     window.addEventListener('sigre-data-synced', handleSync);
+    window.addEventListener('ucore-students-updated', handleSync);
     window.addEventListener('storage', handleSync);
     return () => {
       window.removeEventListener('sigre-data-synced', handleSync);
+      window.removeEventListener('ucore-students-updated', handleSync);
       window.removeEventListener('storage', handleSync);
     };
   }, []);
@@ -424,31 +426,52 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
     const studentGuardian = newStudent.encarregado || newStudent.guardianName || 'Encarregado Institucional';
     const studentLocation = newStudent.endereco || finalSchoolName || 'Zona Escolar Central';
 
-    // Ensure full unified persistence across localStorage, Firestore, and backend network store preserving all fields
-    const savedReg = saveStudent({
-      ...newStudent,
-      id: ensuredId,
-      name: studentDisplayName,
-      nomeCompleto: studentDisplayName,
-      genero: newStudent.genero === 'M' ? 'M' : 'F',
-      dataNascimento: newStudent.dataNascimento || '2016-05-10',
-      idade: newStudent.idade || 10,
-      tipoDocumento: (newStudent.tipoDocumento as any) || (hasDocs ? 'BI' : 'sem Documento'),
-      numeroDocumento: newStudent.numeroDocumento,
-      naturezaEscola: newStudent.naturezaEscola || 'Pública',
-      tipoEscolaModalidade: newStudent.tipoEscolaModalidade || 'primario_regular',
-      classeEtapaModulo: studentGrade,
-      classe: newStudent.classe || studentGrade,
-      turma: studentTurma,
-      sala: studentRoom,
-      escola: finalSchoolName,
-      schoolId: finalSchoolId,
-      condicaoMatricula: (newStudent.condicaoMatricula as any) || 'primeira_vez',
-      alunoRepetente: newStudent.condicaoMatricula === 'repetente',
-      encarregado: studentGuardian,
-      telefone: newStudent.telefone || '+244 923 000 000',
-      endereco: studentLocation,
-    });
+    // Avoid redundant double-write if StudentRegistrationModal already persisted this exact canonical student
+    const alreadyPersistedExact = Boolean(
+      newStudent.id &&
+        newStudent.escola === finalSchoolName &&
+        (!finalSchoolId || newStudent.schoolId === finalSchoolId) &&
+        getStoredStudents().some(
+          (st) =>
+            st.id === newStudent.id &&
+            st.escola === finalSchoolName &&
+            (!finalSchoolId || st.schoolId === finalSchoolId)
+        )
+    );
+
+    const savedReg: StudentRegistrationData = alreadyPersistedExact
+      ? {
+          ...newStudent,
+          id: ensuredId,
+          name: studentDisplayName,
+          nomeCompleto: studentDisplayName,
+          escola: finalSchoolName,
+          schoolId: finalSchoolId,
+        }
+      : saveStudent({
+          ...newStudent,
+          id: ensuredId,
+          name: studentDisplayName,
+          nomeCompleto: studentDisplayName,
+          genero: newStudent.genero === 'M' ? 'M' : 'F',
+          dataNascimento: newStudent.dataNascimento || '2016-05-10',
+          idade: newStudent.idade || 10,
+          tipoDocumento: (newStudent.tipoDocumento as any) || (hasDocs ? 'BI' : 'sem Documento'),
+          numeroDocumento: newStudent.numeroDocumento,
+          naturezaEscola: newStudent.naturezaEscola || 'Pública',
+          tipoEscolaModalidade: newStudent.tipoEscolaModalidade || 'primario_regular',
+          classeEtapaModulo: studentGrade,
+          classe: newStudent.classe || studentGrade,
+          turma: studentTurma,
+          sala: studentRoom,
+          escola: finalSchoolName,
+          schoolId: finalSchoolId,
+          condicaoMatricula: (newStudent.condicaoMatricula as any) || 'primeira_vez',
+          alunoRepetente: newStudent.condicaoMatricula === 'repetente',
+          encarregado: studentGuardian,
+          telefone: newStudent.telefone || '+244 923 000 000',
+          endereco: studentLocation,
+        });
 
     const formatted: DirectorStudent & { escola?: string; schoolName?: string; schoolId?: string } = {
       id: savedReg.id || ensuredId,
@@ -1124,10 +1147,10 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
         onClose={() => setIsModalOpen(false)}
         entityType="alunos"
         onSuccess={handleCreateSuccess}
-        schoolName={activeDirectorSchool?.name || directorSchoolQuota.schoolName}
-        schoolId={activeDirectorSchool?.id}
+        schoolName={activeDirectorSchool?.name || currentUser?.schoolName || directorSchoolQuota.schoolName}
+        schoolId={activeDirectorSchool?.id || currentUser?.schoolId}
         schools={activeDirectorSchool ? [activeDirectorSchool] : availableSchools}
-        lockSchool={Boolean(activeDirectorSchool)}
+        lockSchool={isSchoolBoundUser || Boolean(activeDirectorSchool)}
       />
 
       {/* Analytical Matrix Modal */}
@@ -1210,10 +1233,10 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
           setIsEditModalOpen(false);
           setEditingStudent(null);
         }}
-        schoolName={editingStudent?.escola || activeDirectorSchool?.name || directorSchoolQuota.schoolName || ''}
-        schoolId={editingStudent?.schoolId || activeDirectorSchool?.id}
+        schoolName={editingStudent?.escola || activeDirectorSchool?.name || currentUser?.schoolName || directorSchoolQuota.schoolName || ''}
+        schoolId={editingStudent?.schoolId || activeDirectorSchool?.id || currentUser?.schoolId}
         schools={activeDirectorSchool ? [activeDirectorSchool] : availableSchools}
-        lockSchool={Boolean(activeDirectorSchool)}
+        lockSchool={isSchoolBoundUser || Boolean(activeDirectorSchool)}
       />
 
       {/* Turma Student List PDF Modal (A-Z) */}

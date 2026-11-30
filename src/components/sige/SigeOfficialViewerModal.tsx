@@ -20,6 +20,7 @@ import {
   buildSigeVagasAprovadasRows,
 } from '../../utils/sigeAggregation';
 import type { SigeAggregatedReport } from '../../utils/sigeAggregation';
+import { getActiveDirectorSchool } from '../../utils/studentStorage';
 
 interface SigeOfficialViewerModalProps {
   isOpen: boolean;
@@ -30,6 +31,8 @@ interface SigeOfficialViewerModalProps {
   students?: AdminStudent[];
   currentUser?: UserAccount | null;
   onOpenGoogleSheets?: () => void;
+  isSchoolScoped?: boolean;
+  activeRole?: 'admin' | 'diretor' | 'professor';
 }
 
 type TabType =
@@ -122,6 +125,8 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
   students,
   currentUser,
   onOpenGoogleSheets,
+  isSchoolScoped,
+  activeRole,
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('capa');
   const [searchQuery, setSearchQuery] = useState('');
@@ -146,20 +151,49 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
     };
   }, []);
 
-  const isSchoolDirector = currentUser?.role === 'diretor';
+  const isSchoolDirector = Boolean(
+    isSchoolScoped ||
+      currentUser?.role === 'diretor' ||
+      currentUser?.role === 'professor' ||
+      activeRole === 'diretor'
+  );
 
   // Compute dataset and official report (Macro for Municipal vs Micro for School Director)
   const dataset = useMemo(() => {
     const raw = getUnifiedSystemDataset({ schools, teachers, directors, students });
     if (isSchoolDirector) {
-      return filterDatasetForSchoolDirector(raw, currentUser?.schoolId, currentUser?.schoolName);
+      const targetSchool =
+        schools && schools.length === 1
+          ? schools[0]
+          : getActiveDirectorSchool(
+              raw.schools,
+              currentUser?.schoolName,
+              currentUser?.schoolId,
+              Boolean(currentUser && currentUser.role !== 'admin')
+            );
+      return filterDatasetForSchoolDirector(
+        raw,
+        targetSchool?.id || currentUser?.schoolId,
+        targetSchool?.name || currentUser?.schoolName
+      );
     }
     return raw;
-  }, [schools, teachers, directors, students, isSchoolDirector, currentUser?.schoolId, currentUser?.schoolName, isOpen, refreshTick]);
+  }, [
+    schools,
+    teachers,
+    directors,
+    students,
+    isSchoolDirector,
+    currentUser?.schoolId,
+    currentUser?.schoolName,
+    currentUser?.role,
+    isOpen,
+    refreshTick,
+  ]);
 
   const resolvedSchoolName =
-    currentUser?.schoolName ||
     dataset.schools[0]?.name ||
+    currentUser?.schoolName ||
     'Escola';
 
   const officialExcelFileName = useMemo(

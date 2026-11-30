@@ -224,6 +224,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
         directors={schoolDataset.directors}
         students={schoolDataset.students}
         currentUser={currentUser}
+        isSchoolScoped={true}
       />
 
       {/* Hero: "Analisa as suas estatísticas" matching 5.png */}

@@ -22,6 +22,7 @@ import {
   deduplicateSchoolsCanonical,
   resolveCanonicalSchool,
   doesStudentBelongToSchool,
+  isPlaceholderSchoolName,
 } from './schoolMatcher';
 
 export interface StudentModalityConfig {
@@ -918,14 +919,45 @@ function safeSetStudentLocalStorage(key: string, list: any[], stripAttachmentsBy
 export function saveStudent(studentData: StudentRegistrationData): StudentRegistrationData {
   const currentList = getStoredStudents();
   const registeredSchools = getRegisteredSchoolsFromStorage();
-  const rawInputSchoolName = (studentData.escola || (studentData as any).nomeEscola || '').trim();
+  let rawInputSchoolName = (studentData.escola || (studentData as any).nomeEscola || '').trim();
+  let rawInputSchoolId = (studentData.schoolId || '').trim();
+
+  // Recovery guard: if input school is missing or a placeholder, recover from active school-bound session or selected director school
+  if ((!rawInputSchoolName || isPlaceholderSchoolName(rawInputSchoolName)) && !rawInputSchoolId) {
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      try {
+        const rawUser = localStorage.getItem('ucore_active_user');
+        if (rawUser) {
+          const activeUser = JSON.parse(rawUser);
+          if (activeUser && activeUser.role !== 'admin') {
+            if (activeUser.schoolId) rawInputSchoolId = String(activeUser.schoolId).trim();
+            if (activeUser.schoolName && !isPlaceholderSchoolName(activeUser.schoolName)) {
+              rawInputSchoolName = String(activeUser.schoolName).trim();
+            }
+          }
+        }
+        if (!rawInputSchoolId && (!rawInputSchoolName || isPlaceholderSchoolName(rawInputSchoolName))) {
+          const savedDirId = localStorage.getItem(ACTIVE_DIRECTOR_SCHOOL_KEY);
+          if (savedDirId && savedDirId.trim()) {
+            rawInputSchoolId = savedDirId.trim();
+          }
+        }
+      } catch {}
+    }
+  }
+
   const canonicalSchool = resolveCanonicalSchool(registeredSchools, {
-    schoolId: studentData.schoolId,
-    schoolName: rawInputSchoolName,
+    schoolId: rawInputSchoolId || undefined,
+    schoolName: rawInputSchoolName && !isPlaceholderSchoolName(rawInputSchoolName) ? rawInputSchoolName : undefined,
   });
 
-  const resolvedSchoolName = canonicalSchool?.name || rawInputSchoolName || 'Unidade Escolar';
-  const resolvedSchoolId = canonicalSchool?.id || studentData.schoolId;
+  const resolvedSchoolName =
+    canonicalSchool?.name ||
+    (rawInputSchoolName && !isPlaceholderSchoolName(rawInputSchoolName) ? rawInputSchoolName : '') ||
+    rawInputSchoolName ||
+    'Unidade Escolar';
+  const resolvedSchoolId = canonicalSchool?.id || rawInputSchoolId || undefined;
+  const nowIso = new Date().toISOString();
 
   let updatedList: StudentRegistrationData[];
 
@@ -934,10 +966,11 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
     id: studentData.id || `std-${Date.now()}`,
     escola: resolvedSchoolName,
     schoolId: resolvedSchoolId,
-    dataCadastro: studentData.dataCadastro || new Date().toISOString().substring(0, 10),
+    dataCadastro: studentData.dataCadastro || nowIso.substring(0, 10),
     codigoMatricula:
       studentData.codigoMatricula ||
       `MAT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
+    ...( { updatedAt: nowIso } as any ),
   };
 
   const existingIndex = currentList.findIndex((s) => s.id === ensuredData.id);
@@ -1070,6 +1103,7 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
           )
         : -1;
       const nextTeachStudents = Array.isArray(teacherStudentsList) ? [...teacherStudentsList] : [];
+      const existingEntry = existingTeachIdx >= 0 ? nextTeachStudents[existingTeachIdx] : undefined;
       const teacherStudentEntry = {
         id: syncedAdminStudent.id,
         name: syncedAdminStudent.name,
@@ -1077,14 +1111,38 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
         schoolName: resolvedSchoolName,
         schoolId: resolvedSchoolId,
         registrationData: mirrorRegData,
+        numeroChamada: existingEntry?.numeroChamada || nextTeachStudents.length + 1,
+        sala: syncedAdminStudent.room,
+        turma: syncedAdminStudent.turma,
+        periodo: ensuredData.periodo || ensuredData.turno || 'Manhã',
+        classe: syncedAdminStudent.gradeClass,
+        genero: ensuredData.genero === 'M' ? 'M' : 'F',
+        idade: ensuredData.idade || 10,
+        dataNascimento: ensuredData.dataNascimento,
+        condicaoMatricula: ensuredData.condicaoMatricula,
+        foto: syncedAdminStudent.foto,
+        tipoDocumento: syncedAdminStudent.documentType,
+        numeroDocumento: syncedAdminStudent.numeroDocumento,
+        anexoDocumentoNome: syncedAdminStudent.anexoDocumentoNome,
+        temDocumentos: syncedAdminStudent.hasDocuments,
+        nomePai: ensuredData.nomePai,
+        nomeMae: ensuredData.nomeMae,
+        encarregado: syncedAdminStudent.guardianName,
+        parentescoEncarregado: ensuredData.parentescoEncarregado,
+        telefone: ensuredData.telefone || '+244 923 000 000',
+        telefoneAlternativo: ensuredData.telefoneAlternativo,
+        endereco: syncedAdminStudent.location,
+        observacoes: ensuredData.observacoes || '',
+        presencaPercent: existingEntry?.presencaPercent ?? syncedAdminStudent.presenceRate,
+        faltas: existingEntry?.faltas ?? 0,
         age: ensuredData.idade || 10,
         gender: syncedAdminStudent.gender === 'F' ? 'Feminino' : 'Masculino',
-        turma: `${syncedAdminStudent.gradeClass} - ${syncedAdminStudent.turma}`,
         attendance: syncedAdminStudent.presenceRate,
         status: 'Ativo' as const,
         guardian: syncedAdminStudent.guardianName,
         phone: ensuredData.telefone || '+244 923 000 000',
-        grades: existingTeachIdx >= 0 ? nextTeachStudents[existingTeachIdx]?.grades || [] : [],
+        disciplinas: existingEntry?.disciplinas || ['Língua Portuguesa', 'Matemática', 'Estudo do Meio'],
+        grades: existingEntry?.grades || [],
         notes: ensuredData.observacoes || '',
       };
       if (existingTeachIdx >= 0) {

@@ -188,9 +188,11 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
     }
   }
 
-  // 4. Alunos (unificando adminStudents + studentStorage)
-  let baseStudents: AdminStudent[] = override?.students ? [...override.students] : [];
-  if (baseStudents.length === 0) {
+  // 4. Alunos (unificando adminStudents + studentStorage respeitando escopo explícito de escola)
+  const hasExplicitStudentsOverride = override?.students !== undefined;
+  const hasExplicitSchoolsSubset = Boolean(override?.schools && override.schools.length === 1);
+  let baseStudents: AdminStudent[] = hasExplicitStudentsOverride ? [...(override!.students || [])] : [];
+  if (!hasExplicitStudentsOverride && baseStudents.length === 0) {
     try {
       const saved = localStorage.getItem('ucore_admin_students');
       baseStudents = saved ? JSON.parse(saved) : [...initialAdminStudents];
@@ -207,10 +209,25 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
 
   try {
     const storedDetailedStudents = getStoredStudents();
+    const allKnownSchools: AdminSchool[] = (() => {
+      try {
+        const savedSc = localStorage.getItem('ucore_admin_schools');
+        const parsedSc = savedSc ? JSON.parse(savedSc) : [];
+        if (Array.isArray(parsedSc) && parsedSc.length > 0) return parsedSc;
+      } catch {}
+      return schools;
+    })();
+
     storedDetailedStudents.forEach((ds) => {
       const sName = ds.nomeCompleto || ds.name || '';
       const sSchool = ds.escola || ds.nomeEscola || '';
       if (!sName) return;
+      if (hasExplicitSchoolsSubset && override?.schools) {
+        const belongsToSubset = override.schools.some((sc) =>
+          doesStudentBelongToSchool(ds, sc, allKnownSchools.length > 0 ? allKnownSchools : schools)
+        );
+        if (!belongsToSubset) return;
+      }
       const key = `${normStr(sName)}::${normStr(sSchool)}`;
       if (!seenStudentIds.has(ds.id || '') && !seenStudentKeys.has(key)) {
         unifiedStudents.push({

@@ -315,10 +315,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
     const result = students.filter((s) => {
       const matchesSearch =
         term === '' ||
-        s.name.toLowerCase().includes(term) ||
-        s.encarregado.toLowerCase().includes(term) ||
-        s.telefone.includes(term) ||
-        String(s.numeroChamada).includes(term);
+        String(s.name || '').toLowerCase().includes(term) ||
+        String(s.encarregado || (s as any).guardian || '').toLowerCase().includes(term) ||
+        String(s.telefone || (s as any).phone || '').includes(term) ||
+        String(s.numeroChamada ?? '').includes(term);
 
       const matchesDoc =
         filterDoc === 'all' ||

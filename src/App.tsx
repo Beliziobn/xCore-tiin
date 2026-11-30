@@ -143,6 +143,7 @@ const RouteFallback: React.FC = () => null;
 
 import type { 
   EducationalModule, 
+  StudentRegistrationData,
   UserAccount, 
   SessionProfile, 
   SessionCard, 
@@ -411,8 +412,14 @@ export default function App() {
     }
   };
 
-  // Track last synced raw JSON per collection to avoid redundant JSON.parse/stringify thrashing
-  const lastRawSyncRef = useRef<Record<string, string | null>>({});
+  // Track last synced raw JSON per collection to avoid redundant JSON.parse/stringify thrashing and stale-state overwrite races
+  const lastRawSyncRef = useRef<Record<string, string | null>>({
+    schools: typeof window !== 'undefined' ? localStorage.getItem('ucore_admin_schools') : null,
+    teachers: typeof window !== 'undefined' ? localStorage.getItem('ucore_admin_teachers') : null,
+    directors: typeof window !== 'undefined' ? localStorage.getItem('ucore_admin_directors') : null,
+    students: typeof window !== 'undefined' ? localStorage.getItem('ucore_admin_students') : null,
+    teacherStudents: typeof window !== 'undefined' ? localStorage.getItem('ucore_teacher_students') : null,
+  });
 
   // Initialize theme mode once on mount
   useEffect(() => {
@@ -569,12 +576,12 @@ export default function App() {
 
     window.addEventListener('sigre-data-synced', handleSync);
     window.addEventListener('ucore-teachers-updated', handleSync);
-    window.addEventListener('ucore-students-updated', handleSync);
+    window.addEventListener('ucore-students-updated', runSyncNow);
     return () => {
       if (syncTimer) clearTimeout(syncTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('ucore-teachers-updated', handleSync);
-      window.removeEventListener('ucore-students-updated', handleSync);
+      window.removeEventListener('ucore-students-updated', runSyncNow);
     };
   }, []);
 
@@ -883,12 +890,24 @@ export default function App() {
       if (typeof unsubQuick === 'function') cleanups.push(unsubQuick);
     }
 
+    const resolvedSyncSchool =
+      currentUser.role !== 'admin'
+        ? { schoolId: currentUser.schoolId, schoolName: currentUser.schoolName }
+        : activeRole !== 'admin'
+        ? (() => {
+            const activeDirSc = getActiveDirectorSchool(adminSchools, undefined, undefined, false);
+            return activeDirSc
+              ? { schoolId: activeDirSc.id, schoolName: activeDirSc.name }
+              : { schoolId: undefined, schoolName: undefined };
+          })()
+        : { schoolId: undefined, schoolName: undefined };
+
     const unsubViewScoped = initViewScopedRealtimeSync(
       {
         view: currentView,
         role: activeRole,
-        schoolId: currentUser.schoolId,
-        schoolName: currentUser.schoolName,
+        schoolId: resolvedSyncSchool.schoolId,
+        schoolName: resolvedSyncSchool.schoolName,
       },
       (err) => {
         console.error('[App] Erro no listener onSnapshot da vista atual:', err);
@@ -1812,11 +1831,15 @@ export default function App() {
           const sRaw = localStorage.getItem('ucore_admin_students');
           if (sRaw) {
             const sParsed = JSON.parse(sRaw);
-            if (Array.isArray(sParsed) && sParsed.length > 0) setAdminStudents(sParsed);
+            if (Array.isArray(sParsed)) {
+              lastRawSyncRef.current.students = sRaw;
+              setAdminStudents(sParsed);
+            }
           }
         } catch {}
         window.dispatchEvent(new CustomEvent('sigre-data-synced'));
         window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
+        window.dispatchEvent(new CustomEvent('ucore-students-updated'));
       })
       .catch((err) =>
         console.error('[App] Erro ao sincronizar escolas após login:', err)
@@ -1834,6 +1857,7 @@ export default function App() {
       sessionStorage.removeItem('ucore_session_active');
       sessionStorage.removeItem('ucore_session_view');
       localStorage.removeItem('ucore_active_user');
+      localStorage.removeItem('ucore_active_director_school_id');
     } catch {
       // ignore
     }
@@ -2801,8 +2825,15 @@ export default function App() {
           allStudents={adminStudents}
           currentUser={currentUser}
           onAddStudentGlobal={(student) => {
-            setAdminStudents((prev) => [student, ...prev.filter((s) => s.id !== student.id)]);
-            void saveStudentToFirestore(student);
+            setAdminStudents((prev) => {
+              const next = [student, ...prev.filter((s) => s.id !== student.id)];
+              try {
+                const nextJson = JSON.stringify(next);
+                lastRawSyncRef.current.students = nextJson;
+                localStorage.setItem('ucore_admin_students', nextJson);
+              } catch {}
+              return next;
+            });
             showToast(`Aluno(a) "${student.name}" matriculado(a) pela Direção Escolar com sucesso!`);
           }}
         />
@@ -3020,36 +3051,56 @@ export default function App() {
 
               const ensuredId = newStudentData.id || `std-${Date.now()}`;
               const displayName = newStudentData.nomeCompleto || newStudentData.name;
-              const savedTeacherStudent = saveStudent({
-                ...newStudentData,
-                id: ensuredId,
-                name: displayName,
-                nomeCompleto: displayName,
-                genero:
-                  (newStudentData.genero as string) === 'Masculino' || newStudentData.genero === 'M'
-                    ? 'M'
-                    : 'F',
-                dataNascimento: newStudentData.dataNascimento || '2016-05-10',
-                idade: newStudentData.idade || 10,
-                tipoDocumento:
-                  (newStudentData.tipoDocumento as any) || (hasDocs ? 'BI' : 'sem Documento'),
-                numeroDocumento: newStudentData.numeroDocumento,
-                naturezaEscola: newStudentData.naturezaEscola || 'Pública',
-                tipoEscolaModalidade: newStudentData.tipoEscolaModalidade || 'primario_regular',
-                classeEtapaModulo: newStudentData.classeEtapaModulo || newStudentData.classe || '4.ª Classe',
-                classe: newStudentData.classe || newStudentData.classeEtapaModulo || '4ª Classe',
-                turma: newStudentData.turma || 'Turma A',
-                sala: newStudentData.sala || 'Sala 04',
-                periodo: (newStudentData.periodo as any) || 'Manhã',
-                turno: (newStudentData.turno as any) || (newStudentData.periodo as any) || 'Manhã',
-                escola: resolvedSchoolName,
-                schoolId: resolvedSchoolId,
-                condicaoMatricula: (newStudentData.condicaoMatricula as any) || 'primeira_vez',
-                alunoRepetente: newStudentData.condicaoMatricula === 'repetente',
-                encarregado: newStudentData.encarregado || 'Encarregado de Educação',
-                telefone: newStudentData.telefone || '+244 923 000 000',
-                endereco: newStudentData.endereco || 'Quêssua, Malanje',
-              });
+              const alreadySavedExact = Boolean(
+                newStudentData.id &&
+                  newStudentData.escola === resolvedSchoolName &&
+                  (!resolvedSchoolId || newStudentData.schoolId === resolvedSchoolId) &&
+                  getStoredStudents().some(
+                    (st) =>
+                      st.id === newStudentData.id &&
+                      st.escola === resolvedSchoolName &&
+                      (!resolvedSchoolId || st.schoolId === resolvedSchoolId)
+                  )
+              );
+              const savedTeacherStudent: StudentRegistrationData = alreadySavedExact
+                ? {
+                    ...newStudentData,
+                    id: ensuredId,
+                    name: displayName,
+                    nomeCompleto: displayName,
+                    escola: resolvedSchoolName,
+                    schoolId: resolvedSchoolId,
+                  }
+                : saveStudent({
+                    ...newStudentData,
+                    id: ensuredId,
+                    name: displayName,
+                    nomeCompleto: displayName,
+                    genero:
+                      (newStudentData.genero as string) === 'Masculino' || newStudentData.genero === 'M'
+                        ? 'M'
+                        : 'F',
+                    dataNascimento: newStudentData.dataNascimento || '2016-05-10',
+                    idade: newStudentData.idade || 10,
+                    tipoDocumento:
+                      (newStudentData.tipoDocumento as any) || (hasDocs ? 'BI' : 'sem Documento'),
+                    numeroDocumento: newStudentData.numeroDocumento,
+                    naturezaEscola: newStudentData.naturezaEscola || 'Pública',
+                    tipoEscolaModalidade: newStudentData.tipoEscolaModalidade || 'primario_regular',
+                    classeEtapaModulo: newStudentData.classeEtapaModulo || newStudentData.classe || '4.ª Classe',
+                    classe: newStudentData.classe || newStudentData.classeEtapaModulo || '4ª Classe',
+                    turma: newStudentData.turma || 'Turma A',
+                    sala: newStudentData.sala || 'Sala 04',
+                    periodo: (newStudentData.periodo as any) || 'Manhã',
+                    turno: (newStudentData.turno as any) || (newStudentData.periodo as any) || 'Manhã',
+                    escola: resolvedSchoolName,
+                    schoolId: resolvedSchoolId,
+                    condicaoMatricula: (newStudentData.condicaoMatricula as any) || 'primeira_vez',
+                    alunoRepetente: newStudentData.condicaoMatricula === 'repetente',
+                    encarregado: newStudentData.encarregado || 'Encarregado de Educação',
+                    telefone: newStudentData.telefone || '+244 923 000 000',
+                    endereco: newStudentData.endereco || 'Quêssua, Malanje',
+                  });
 
               const newStudent: StudentProfile & {
                 escola?: string;
@@ -4325,6 +4376,7 @@ export default function App() {
             directors={adminDirectors}
             students={adminStudents}
             currentUser={currentUser}
+            activeRole={activeRole}
             onOpenGoogleSheets={() => setIsGoogleSheetsModalOpen(true)}
           />
         </Suspense>
