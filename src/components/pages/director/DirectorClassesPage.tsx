@@ -13,10 +13,17 @@ import {
   assignResponsibleTeacherToClassTurma,
   getOrInitializeSchoolClasses,
   getStoredTeachers,
+  isSameCanonicalTeacher,
   isSubdirectorOrNonTeachingRole,
 } from '../../../utils/teacherStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
-import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
+import {
+  areSameCanonicalSchool,
+  doesTeacherBelongToSchool,
+  isPlaceholderSchoolName,
+  resolveCanonicalSchool,
+} from '../../../utils/schoolMatcher';
+import type { AdminSchool } from '../../../types';
 
 interface DirectorClassesPageProps {
   onOpenGetStarted: () => void;
@@ -87,43 +94,77 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
 
   const schoolTeachers = useMemo(() => {
     const targetSchoolName = (schoolName || '').trim();
-    const mergedMap = new Map<string, DirectorTeacher>();
+    if (!targetSchoolName || isPlaceholderSchoolName(targetSchoolName)) return [];
+
+    let allSchools: AdminSchool[] = [];
+    try {
+      const rawSc = localStorage.getItem('ucore_admin_schools');
+      if (rawSc) {
+        const parsed = JSON.parse(rawSc);
+        if (Array.isArray(parsed)) allSchools = parsed;
+      }
+    } catch {}
+    const targetSchoolObj: AdminSchool =
+      resolveCanonicalSchool(allSchools, { schoolName: targetSchoolName }) ||
+      ({ id: '', name: targetSchoolName } as AdminSchool);
+
+    const mergedList: DirectorTeacher[] = [];
+    const upsertDirCandidate = (cand: DirectorTeacher) => {
+      if (!cand || !cand.name) return;
+      if (String(cand.status || 'Ativo').toLowerCase() === 'inativo') return;
+      const idx = mergedList.findIndex((existing) => isSameCanonicalTeacher(existing, cand));
+      if (idx < 0) {
+        mergedList.push({ ...cand, status: cand.status || 'Ativo' });
+      } else {
+        const prev = mergedList[idx];
+        mergedList[idx] = {
+          ...prev,
+          ...cand,
+          id: prev.id || cand.id,
+          schoolId: cand.schoolId || prev.schoolId,
+          status: cand.status || prev.status || 'Ativo',
+          assignedTurmas:
+            Array.isArray(cand.assignedTurmas) && cand.assignedTurmas.length > 0
+              ? cand.assignedTurmas
+              : prev.assignedTurmas,
+          registrationData: cand.registrationData || prev.registrationData,
+        };
+      }
+    };
+
     rawTeachers.forEach((t) => {
-      if (t && t.id) mergedMap.set(t.id, t);
+      if (t && t.id) upsertDirCandidate(t);
     });
     try {
       getStoredTeachers().forEach((dt) => {
         if (!dt || !dt.id) return;
-        if (!mergedMap.has(dt.id)) {
-          const firstAssigned = dt.assignedTurmas?.[0];
-          mergedMap.set(dt.id, {
-            id: dt.id,
-            name: dt.nomeCompleto,
-            schoolName: dt.nomeEscola,
-            gradeClass: dt.primaryGradeClass || firstAssigned?.gradeClass || dt.niveisLecciona?.[0]?.nome || 'Ensino Primário',
-            room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
-            turma: dt.primaryTurma || firstAssigned?.turma || 'Turma A',
-            directorName: 'Diretor de Escola',
-            location: dt.municipioEscola || 'Quêssua',
-            subject: dt.disciplinas || firstAssigned?.subject || 'Ensino Geral',
-            presenceRate: 99,
-            shift: dt.primaryShift || firstAssigned?.shift || 'Manhã',
-            assignedTurmas: dt.assignedTurmas,
-            registrationData: dt,
-            schedule: [],
-          });
-        }
+        const firstAssigned = dt.assignedTurmas?.[0];
+        upsertDirCandidate({
+          id: dt.id,
+          name: dt.nomeCompleto,
+          schoolName: dt.nomeEscola,
+          schoolId: dt.escolaId,
+          gradeClass: dt.primaryGradeClass || firstAssigned?.gradeClass || dt.niveisLecciona?.[0]?.nome || 'Ensino Primário',
+          room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
+          turma: dt.primaryTurma || firstAssigned?.turma || 'Turma A',
+          directorName: 'Diretor de Escola',
+          location: dt.municipioEscola || 'Quêssua',
+          subject: dt.disciplinas || firstAssigned?.subject || 'Ensino Geral',
+          presenceRate: 99,
+          shift: dt.primaryShift || firstAssigned?.shift || 'Manhã',
+          status: dt.status || 'Ativo',
+          email: dt.email,
+          phone: dt.telefone,
+          assignedTurmas: dt.assignedTurmas,
+          registrationData: dt,
+          schedule: [],
+        });
       });
     } catch {}
 
-    const allCandidates = Array.from(mergedMap.values());
-    if (!targetSchoolName || isPlaceholderSchoolName(targetSchoolName)) return [];
-
-    return allCandidates.filter((t) => {
-      const tSchool = (t.schoolName || t.registrationData?.nomeEscola || '').trim();
-      if (!tSchool || isPlaceholderSchoolName(tSchool)) return false;
-      return areSameCanonicalSchool({ name: tSchool }, { name: targetSchoolName });
-    });
+    return mergedList.filter((t) =>
+      doesTeacherBelongToSchool(t, targetSchoolObj, allSchools.length > 0 ? allSchools : undefined)
+    );
   }, [rawTeachers, schoolName]);
 
   const handleAssignTeacherToTurma = (params: {

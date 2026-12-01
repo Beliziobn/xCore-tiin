@@ -42,6 +42,7 @@ import { AuditLogger } from '../../services/auditLogger';
 import { SearchIndexer } from '../../utils/searchIndexer';
 import { DualValidationService } from '../../services/dualValidationService';
 import { RollbackManager } from '../../services/rollbackManager';
+import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
 
 const TEACHER_DRAFT_STORAGE_KEY = 'ucore_teacher_draft_v1';
 
@@ -139,16 +140,23 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
   const currentMatchedSchool = useMemo<AdminSchool | undefined>(() => {
     if (escolaId) {
-      const byId = availableSchools.find((s) => s.id === escolaId);
+      const byId = availableSchools.find(
+        (s) => s.id === escolaId || areSameCanonicalSchool({ id: escolaId }, s)
+      );
       if (byId) return byId;
     }
-    if (nomeEscola.trim()) {
-      return availableSchools.find(
-        (s) => s.name.trim().toLowerCase() === nomeEscola.trim().toLowerCase()
+    if (nomeEscola.trim() && !isPlaceholderSchoolName(nomeEscola)) {
+      return availableSchools.find((s) =>
+        areSameCanonicalSchool({ name: nomeEscola.trim() }, s)
+      );
+    }
+    if (defaultSchoolName.trim() && !isPlaceholderSchoolName(defaultSchoolName)) {
+      return availableSchools.find((s) =>
+        areSameCanonicalSchool({ name: defaultSchoolName.trim() }, s)
       );
     }
     return availableSchools[0];
-  }, [availableSchools, escolaId, nomeEscola]);
+  }, [availableSchools, escolaId, nomeEscola, defaultSchoolName]);
 
   const handleSelectSchoolFromList = (schoolIdVal: string) => {
     const found = availableSchools.find((s) => s.id === schoolIdVal);
@@ -310,10 +318,12 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       } catch {}
 
       if (!draftLoaded && availableSchools.length > 0) {
-        const matched =
-          availableSchools.find(
-            (s) => s.name.trim().toLowerCase() === defaultSchoolName.trim().toLowerCase()
-          ) || availableSchools[0];
+        const hasDefault = Boolean(defaultSchoolName.trim() && !isPlaceholderSchoolName(defaultSchoolName));
+        const matched = hasDefault
+          ? availableSchools.find((s) =>
+              areSameCanonicalSchool({ name: defaultSchoolName.trim() }, s)
+            )
+          : availableSchools[0];
         if (matched) {
           setEscolaId(matched.id);
           setNomeEscola(matched.name);
@@ -327,6 +337,8 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
             matched.registrationData?.codigoSIGE ||
             '';
           if (code) setCodigoEscola(code);
+        } else if (hasDefault) {
+          setNomeEscola(defaultSchoolName.trim());
         }
       }
     }
@@ -767,6 +779,12 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       turnos,
       necessidadesFormacaoContinua: necessidadesFormacaoContinua.trim(),
       disponibilidadeOutrosNiveis: disponibilidadeOutrosNiveis.trim(),
+      status: initialData?.status || 'Ativo',
+      assignedTurmas: initialData?.assignedTurmas,
+      primaryGradeClass: initialData?.primaryGradeClass,
+      primaryRoom: initialData?.primaryRoom,
+      primaryTurma: initialData?.primaryTurma,
+      primaryShift: initialData?.primaryShift,
       historicoAlteracoes: initialData?.historicoAlteracoes || [],
       criadoEm: initialData?.criadoEm || new Date().toISOString(),
       atualizadoEm: new Date().toISOString(),

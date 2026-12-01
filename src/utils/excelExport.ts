@@ -95,31 +95,98 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
     }
   }
 
-  const unifiedTeachers: AdminTeacher[] = [...baseTeachers];
-  const seenTeacherIds = new Set(unifiedTeachers.map((t) => t.id));
-  const seenTeacherKeys = new Set(
-    unifiedTeachers.map((t) => `${normStr(t.name)}::${normStr(t.schoolName || t.registrationData?.nomeEscola)}`)
-  );
+  const unifiedTeachers: AdminTeacher[] = [];
+  const stripTId = (id?: string) =>
+    String(id || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^(usr-|app-|prof-|reg-|dir-|adm-)/i, '');
+
+  const findMatchingTeacherIndex = (cand: {
+    id?: string;
+    name?: string;
+    biNif?: string;
+    email?: string;
+    schoolName?: string;
+    schoolId?: string;
+  }): number => {
+    const cId = String(cand.id || '').trim().toLowerCase();
+    const cBase = stripTId(cId);
+    const cBi = String(cand.biNif || '').trim().replace(/\s+/g, '').toUpperCase();
+    const cEmail = String(cand.email || '').trim().toLowerCase();
+    const cName = normStr(cand.name);
+    const cSchool = normStr(cand.schoolName);
+
+    return unifiedTeachers.findIndex((ut) => {
+      const uId = String(ut.id || '').trim().toLowerCase();
+      if (cId && uId && cId === uId) return true;
+      const uBase = stripTId(uId);
+      if (cBase && uBase && cBase.length >= 4 && cBase === uBase) return true;
+      const uBi = String(ut.registrationData?.biNif || '').trim().replace(/\s+/g, '').toUpperCase();
+      if (cBi.length >= 5 && uBi.length >= 5 && cBi !== '004928172ME041' && uBi !== '004928172ME041' && cBi === uBi) {
+        return true;
+      }
+      const uEmail = String(ut.registrationData?.email || '').trim().toLowerCase();
+      if (cEmail && uEmail && !cEmail.endsWith('@ucore.edu.ao') && !uEmail.endsWith('@ucore.edu.ao') && cEmail === uEmail) {
+        return true;
+      }
+      const uName = normStr(ut.name);
+      const uSchool = normStr(ut.schoolName || ut.registrationData?.nomeEscola);
+      if (cName.length >= 4 && cName === uName) {
+        if (!cSchool || !uSchool) return true;
+        return cSchool === uSchool || (Boolean(cand.schoolId && ut.schoolId) && cand.schoolId === ut.schoolId);
+      }
+      return false;
+    });
+  };
+
+  baseTeachers.forEach((bt) => {
+    if (!bt || !bt.name) return;
+    const idx = findMatchingTeacherIndex({
+      id: bt.id,
+      name: bt.name,
+      biNif: bt.registrationData?.biNif,
+      email: bt.registrationData?.email,
+      schoolName: bt.schoolName || bt.registrationData?.nomeEscola,
+      schoolId: bt.schoolId || bt.registrationData?.escolaId,
+    });
+    if (idx === -1) {
+      unifiedTeachers.push({
+        ...bt,
+        schoolId: bt.schoolId || bt.registrationData?.escolaId,
+        status: bt.status || bt.registrationData?.status || 'Ativo',
+      });
+    }
+  });
 
   // Merge rich teachers from teacherStorage (ucore_registered_teachers_v2)
   try {
     const storedDetailedTeachers = getStoredTeachers();
     storedDetailedTeachers.forEach((dt) => {
       const tSchool = dt.nomeEscola || '';
-      const key = `${normStr(dt.nomeCompleto)}::${normStr(tSchool)}`;
-      const existingIdx = unifiedTeachers.findIndex(
-        (ut) =>
-          ut.id === dt.id ||
-          `${normStr(ut.name)}::${normStr(ut.schoolName || ut.registrationData?.nomeEscola)}` === key
-      );
+      const existingIdx = findMatchingTeacherIndex({
+        id: dt.id,
+        name: dt.nomeCompleto,
+        biNif: dt.biNif,
+        email: dt.email,
+        schoolName: tSchool,
+        schoolId: dt.escolaId,
+      });
       if (existingIdx >= 0) {
+        const prev = unifiedTeachers[existingIdx];
         unifiedTeachers[existingIdx] = {
-          ...unifiedTeachers[existingIdx],
-          name: dt.nomeCompleto || unifiedTeachers[existingIdx].name,
-          schoolName: tSchool || unifiedTeachers[existingIdx].schoolName,
-          phone: dt.telefone || unifiedTeachers[existingIdx].phone,
-          subject: dt.disciplinas || unifiedTeachers[existingIdx].subject,
-          category: dt.funcaoCategoria || unifiedTeachers[existingIdx].category,
+          ...prev,
+          name: dt.nomeCompleto || prev.name,
+          schoolName: tSchool || prev.schoolName,
+          schoolId: dt.escolaId || prev.schoolId,
+          phone: dt.telefone || prev.phone,
+          subject: dt.disciplinas || prev.subject,
+          category: dt.funcaoCategoria || prev.category,
+          status: dt.status || prev.status || 'Ativo',
+          assignedTurmas:
+            Array.isArray(dt.assignedTurmas) && dt.assignedTurmas.length > 0
+              ? dt.assignedTurmas
+              : prev.assignedTurmas,
           registrationData: dt,
         };
       } else {
@@ -128,17 +195,18 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
           name: dt.nomeCompleto,
           phone: dt.telefone || '+244 923 000 000',
           subject: dt.disciplinas || 'Ensino Geral',
-          gradeClass: dt.niveisLecciona?.[0]?.detalhe || dt.niveisLecciona?.[0]?.nome || 'Ensino Primário',
-          room: 'Sala 01',
-          turma: 'Turma A',
+          gradeClass: dt.primaryGradeClass || dt.niveisLecciona?.[0]?.detalhe || dt.niveisLecciona?.[0]?.nome || 'Ensino Primário',
+          room: dt.primaryRoom || 'Sala 01',
+          turma: dt.primaryTurma || 'Turma A',
           schoolName: tSchool,
+          schoolId: dt.escolaId,
+          status: dt.status || 'Ativo',
           location: dt.municipioEscola || 'Quêssua',
           category: dt.funcaoCategoria || 'Professor Efectivo',
           presenceRate: 98.5,
+          assignedTurmas: dt.assignedTurmas,
           registrationData: dt,
         });
-        seenTeacherIds.add(dt.id);
-        seenTeacherKeys.add(key);
       }
     });
   } catch {}
@@ -152,8 +220,15 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
         dirTeachers.forEach((dt: any) => {
           if (!dt || !dt.name) return;
           const tSchool = dt.schoolName || dt.registrationData?.nomeEscola || schools[0]?.name || '';
-          const key = `${normStr(dt.name)}::${normStr(tSchool)}`;
-          if (!seenTeacherIds.has(dt.id) && !seenTeacherKeys.has(key)) {
+          const existingIdx = findMatchingTeacherIndex({
+            id: dt.id,
+            name: dt.name,
+            biNif: dt.biNif || dt.registrationData?.biNif,
+            email: dt.email || dt.registrationData?.email,
+            schoolName: tSchool,
+            schoolId: dt.schoolId || dt.escolaId || dt.registrationData?.escolaId,
+          });
+          if (existingIdx < 0) {
             unifiedTeachers.push({
               id: dt.id || `prof-${Date.now()}`,
               name: dt.name,
@@ -163,14 +238,20 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
               room: dt.room || 'Sala 01',
               turma: dt.turma || 'Turma A',
               schoolName: tSchool,
+              schoolId: dt.schoolId || dt.escolaId || dt.registrationData?.escolaId,
+              status: dt.status || 'Ativo',
               location: dt.location || 'Quêssua',
               category: 'Professor Primário Efetivo',
               presenceRate: dt.presenceRate ?? 98.5,
               assignedTurmas: dt.assignedTurmas,
               registrationData: dt.registrationData,
             });
-            if (dt.id) seenTeacherIds.add(dt.id);
-            seenTeacherKeys.add(key);
+          } else if (Array.isArray(dt.assignedTurmas) && dt.assignedTurmas.length > 0 && !unifiedTeachers[existingIdx].assignedTurmas?.length) {
+            unifiedTeachers[existingIdx] = {
+              ...unifiedTeachers[existingIdx],
+              assignedTurmas: dt.assignedTurmas,
+              schoolId: unifiedTeachers[existingIdx].schoolId || dt.schoolId || dt.escolaId,
+            };
           }
         });
       }

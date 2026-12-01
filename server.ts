@@ -1159,40 +1159,131 @@ async function startServer() {
               ? "Secretaria Geral, Expediente e Arquivo Académico"
               : "Direcção / Administração";
 
-          const teacherOrStaffEntry = {
-            id: stripEntityIdPrefix(userId || appItem.id),
-            name: fullName,
-            nomeCompleto: fullName,
-            schoolName: cleanSchoolNameSpaces(appItem.schoolName || "Complexo Escolar do Quêssua"),
-            nomeEscola: cleanSchoolNameSpaces(appItem.schoolName || "Complexo Escolar do Quêssua"),
-            schoolId: appItem.schoolId,
-            subject: isSubdirectorOrStaffLeadership
-              ? roleCategory
-              : appItem.subject || (appItem.type === "professor" ? "Língua Portuguesa" : roleCategory),
-            gradeClass: isSubdirectorOrStaffLeadership
-              ? subAreaAtuacao
-              : appItem.gradeClass || (appItem.type === "professor" ? "Ensino Primário" : "Direcção / Administração"),
-            room: isSubdirectorOrStaffLeadership ? subGabinete : appItem.room || "Sala 01",
-            turma: isSubdirectorOrStaffLeadership ? subTurmaLabel : appItem.turma || "Turma A",
-            numeroTurmas: isSubdirectorOrStaffLeadership ? 0 : 1,
-            numeroAlunosAproximado: isSubdirectorOrStaffLeadership ? 0 : 35,
-            assignedTurmas: isSubdirectorOrStaffLeadership ? [] : undefined,
-            category: roleCategory,
-            funcao: roleCategory,
-            funcaoCategoria: roleCategory,
-            email: appItem.email,
-            phone: appItem.phone || "+244 923 000 000",
-            biNif: appItem.biNumber,
-            bi: appItem.biNumber,
-            status: "Ativo",
-            presenceRate: 100,
-            location: "Quêssua",
-            qualification: appItem.nivelAcademico || "Licenciado",
-            approvedAt: appItem.approvedAt || new Date().toISOString(),
-          };
+          const canonicalTeacherSchool = findExistingCanonicalSchool({
+            id: appItem.schoolId,
+            name: appItem.schoolName,
+          });
+          const resolvedAppSchoolName =
+            canonicalTeacherSchool?.name ||
+            cleanSchoolNameSpaces(appItem.schoolName || "");
+          const resolvedAppSchoolId = canonicalTeacherSchool?.id || appItem.schoolId;
 
-          if (!isItemTombstoned("teachers", teacherOrStaffEntry, tombstonesSet)) {
+          const teacherBaseId = stripEntityIdPrefix(userId || appItem.id);
+          const appBiNorm = String(appItem.biNumber || "").trim().replace(/\s+/g, "").toLowerCase();
+          const appEmailNorm = String(appItem.email || "").trim().toLowerCase();
+          const appNameNorm = normalizeAscii(fullName);
+
+          const existingTeacher = (networkStore.teachers || []).find((et: any) => {
+            if (!et) return false;
+            const eBaseId = stripEntityIdPrefix(et.id);
+            if (teacherBaseId && eBaseId && teacherBaseId === eBaseId) return true;
+            const eBi = String(et.biNif || et.bi || et.registrationData?.biNif || "").trim().replace(/\s+/g, "").toLowerCase();
+            if (appBiNorm.length >= 5 && eBi.length >= 5 && appBiNorm === eBi) return true;
+            const eEmail = String(et.email || et.registrationData?.email || "").trim().toLowerCase();
+            if (!isGenericPlaceholderEmail(appEmailNorm) && !isGenericPlaceholderEmail(eEmail) && appEmailNorm === eEmail) {
+              return true;
+            }
+            const eName = normalizeAscii(et.name || et.nomeCompleto || et.registrationData?.nomeCompleto || "");
+            if (appNameNorm.length >= 4 && appNameNorm === eName) {
+              const eScName = cleanSchoolNameSpaces(et.schoolName || et.nomeEscola || et.registrationData?.nomeEscola || "");
+              if (!resolvedAppSchoolName || !eScName || isPlaceholderSchoolName(eScName) || isPlaceholderSchoolName(resolvedAppSchoolName)) {
+                return true;
+              }
+              return areSameCanonicalSchool(
+                { id: et.escolaId || et.schoolId, name: eScName },
+                { id: resolvedAppSchoolId, name: resolvedAppSchoolName }
+              );
+            }
+            return false;
+          });
+
+          const teacherOrStaffEntry = existingTeacher
+            ? {
+                ...existingTeacher,
+                id: existingTeacher.id || teacherBaseId || appItem.id,
+                name: existingTeacher.name || existingTeacher.nomeCompleto || fullName,
+                nomeCompleto: existingTeacher.nomeCompleto || existingTeacher.name || fullName,
+                schoolId:
+                  (!isPlaceholderSchoolName(resolvedAppSchoolName) ? resolvedAppSchoolId : "") ||
+                  existingTeacher.schoolId ||
+                  existingTeacher.escolaId ||
+                  resolvedAppSchoolId,
+                escolaId:
+                  (!isPlaceholderSchoolName(resolvedAppSchoolName) ? resolvedAppSchoolId : "") ||
+                  existingTeacher.escolaId ||
+                  existingTeacher.schoolId ||
+                  resolvedAppSchoolId,
+                schoolName:
+                  existingTeacher.schoolName && !isPlaceholderSchoolName(existingTeacher.schoolName)
+                    ? cleanSchoolNameSpaces(existingTeacher.schoolName)
+                    : resolvedAppSchoolName || cleanSchoolNameSpaces(existingTeacher.schoolName || ""),
+                nomeEscola:
+                  existingTeacher.nomeEscola && !isPlaceholderSchoolName(existingTeacher.nomeEscola)
+                    ? cleanSchoolNameSpaces(existingTeacher.nomeEscola)
+                    : resolvedAppSchoolName || cleanSchoolNameSpaces(existingTeacher.nomeEscola || ""),
+                email: !isGenericPlaceholderEmail(existingTeacher.email)
+                  ? existingTeacher.email
+                  : appItem.email || existingTeacher.email,
+                phone: existingTeacher.phone || appItem.phone || "+244 923 000 000",
+                biNif: existingTeacher.biNif || existingTeacher.bi || appItem.biNumber || "",
+                bi: existingTeacher.bi || existingTeacher.biNif || appItem.biNumber || "",
+                status: existingTeacher.status === "Inativo" ? "Inativo" : "Ativo",
+                approvedAt: existingTeacher.approvedAt || appItem.approvedAt || new Date().toISOString(),
+                ...(isSubdirectorOrStaffLeadership
+                  ? {
+                      subject: roleCategory,
+                      gradeClass: subAreaAtuacao,
+                      room: subGabinete,
+                      turma: subTurmaLabel,
+                      numeroTurmas: 0,
+                      numeroAlunosAproximado: 0,
+                      assignedTurmas: [],
+                      category: roleCategory,
+                      funcao: roleCategory,
+                      funcaoCategoria: roleCategory,
+                    }
+                  : {}),
+              }
+            : {
+                id: teacherBaseId,
+                name: fullName,
+                nomeCompleto: fullName,
+                schoolName: resolvedAppSchoolName,
+                nomeEscola: resolvedAppSchoolName,
+                schoolId: resolvedAppSchoolId,
+                escolaId: resolvedAppSchoolId,
+                subject: isSubdirectorOrStaffLeadership
+                  ? roleCategory
+                  : appItem.subject || (appItem.type === "professor" ? "Língua Portuguesa" : roleCategory),
+                gradeClass: isSubdirectorOrStaffLeadership
+                  ? subAreaAtuacao
+                  : appItem.gradeClass || (appItem.type === "professor" ? "Ensino Primário" : "Direcção / Administração"),
+                room: isSubdirectorOrStaffLeadership ? subGabinete : appItem.room || "Sala 01",
+                turma: isSubdirectorOrStaffLeadership ? subTurmaLabel : appItem.turma || "Turma A",
+                numeroTurmas: isSubdirectorOrStaffLeadership ? 0 : 1,
+                numeroAlunosAproximado: isSubdirectorOrStaffLeadership ? 0 : 35,
+                assignedTurmas: isSubdirectorOrStaffLeadership ? [] : undefined,
+                category: roleCategory,
+                funcao: roleCategory,
+                funcaoCategoria: roleCategory,
+                email: appItem.email,
+                phone: appItem.phone || "+244 923 000 000",
+                biNif: appItem.biNumber || "",
+                bi: appItem.biNumber || "",
+                status: "Ativo",
+                presenceRate: 100,
+                location: "Quêssua",
+                qualification: appItem.nivelAcademico || "Licenciado",
+                approvedAt: appItem.approvedAt || new Date().toISOString(),
+              };
+
+          if (!existingTeacher && !isItemTombstoned("teachers", teacherOrStaffEntry, tombstonesSet)) {
             networkStore.teachers.push(teacherOrStaffEntry);
+          } else if (existingTeacher && !isItemTombstoned("teachers", teacherOrStaffEntry, tombstonesSet)) {
+            const targetIdx = networkStore.teachers.indexOf(existingTeacher);
+            if (targetIdx >= 0) {
+              networkStore.teachers[targetIdx] = teacherOrStaffEntry;
+            }
           }
           if (appItem.type === "funcionario" || (appItem.schoolRole && appItem.schoolRole !== "professor")) {
             if (!isItemTombstoned("staff", teacherOrStaffEntry, tombstonesSet)) {
@@ -1346,46 +1437,151 @@ async function startServer() {
         const tEmail = String(t.email || t.registrationData?.email || "").trim().toLowerCase();
         const tBaseId = stripEntityIdPrefix(t.id);
         const tName = normalizeAscii(t.name || t.nomeCompleto || t.registrationData?.nomeCompleto || "");
-        const tSchool = normalizeAscii(t.schoolName || t.nomeEscola || t.registrationData?.nomeEscola || "");
+        const tSchoolRaw = cleanSchoolNameSpaces(t.schoolName || t.nomeEscola || t.registrationData?.nomeEscola || "");
+        const tSchoolId = String(t.schoolId || t.escolaId || t.registrationData?.escolaId || "").trim();
+        const tCanonSc = findExistingCanonicalSchool({
+          id: tSchoolId,
+          name: !isPlaceholderSchoolName(tSchoolRaw) ? tSchoolRaw : "",
+        });
+        const resolvedTSchoolName = tCanonSc?.name || (!isPlaceholderSchoolName(tSchoolRaw) ? tSchoolRaw : "");
+        const resolvedTSchoolId = tCanonSc?.id || tSchoolId || undefined;
 
         const idx = result.findIndex((et) => {
           const eBi = String(et.biNif || et.bi || et.registrationData?.biNif || "").trim().replace(/\s+/g, "").toLowerCase();
-          if (tBi.length >= 5 && eBi.length >= 5 && tBi === eBi) return true;
+          if (tBi.length >= 5 && eBi.length >= 5 && tBi !== "004928172me041" && eBi !== "004928172me041" && tBi === eBi) {
+            return true;
+          }
           const eEmail = String(et.email || et.registrationData?.email || "").trim().toLowerCase();
           if (!isGenericPlaceholderEmail(tEmail) && !isGenericPlaceholderEmail(eEmail) && tEmail === eEmail) return true;
           const eBaseId = stripEntityIdPrefix(et.id);
-          if (tBaseId && eBaseId && tBaseId === eBaseId) return true;
+          if (tBaseId && eBaseId && tBaseId.length >= 4 && tBaseId === eBaseId) return true;
           const eName = normalizeAscii(et.name || et.nomeCompleto || et.registrationData?.nomeCompleto || "");
-          const eSchool = normalizeAscii(et.schoolName || et.nomeEscola || et.registrationData?.nomeEscola || "");
-          return Boolean(tName.length >= 4 && tName === eName && (!tSchool || !eSchool || tSchool === eSchool));
+          const eSchool = cleanSchoolNameSpaces(et.schoolName || et.nomeEscola || et.registrationData?.nomeEscola || "");
+          if (tName.length >= 4 && tName === eName) {
+            if (!resolvedTSchoolName || !eSchool || isPlaceholderSchoolName(resolvedTSchoolName) || isPlaceholderSchoolName(eSchool)) {
+              return true;
+            }
+            return areSameCanonicalSchool(
+              { id: resolvedTSchoolId, name: resolvedTSchoolName },
+              { id: et.schoolId || et.escolaId, name: eSchool }
+            );
+          }
+          return false;
         });
 
         if (idx === -1) {
+          const initStatus = String(t.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo";
+          const cleanReg = t.registrationData
+            ? {
+                ...t.registrationData,
+                escolaId: resolvedTSchoolId || t.registrationData.escolaId,
+                nomeEscola: resolvedTSchoolName || cleanSchoolNameSpaces(t.registrationData.nomeEscola || ""),
+                status: initStatus,
+              }
+            : t.registrationData;
           result.push(
             stripNestedRegistrationDataServer({
               ...t,
-              schoolName: cleanSchoolNameSpaces(t.schoolName || t.nomeEscola),
-              nomeEscola: cleanSchoolNameSpaces(t.nomeEscola || t.schoolName),
+              status: initStatus,
+              schoolId: resolvedTSchoolId || t.schoolId,
+              escolaId: resolvedTSchoolId || t.escolaId,
+              schoolName: resolvedTSchoolName || cleanSchoolNameSpaces(t.schoolName || t.nomeEscola),
+              nomeEscola: resolvedTSchoolName || cleanSchoolNameSpaces(t.nomeEscola || t.schoolName),
+              ...(cleanReg ? { registrationData: cleanReg } : {}),
             })
           );
         } else {
           const prev = result[idx];
+          const prevTs = Number(prev._updatedAt || Date.parse(prev.updatedAt || prev.atualizadoEm || "") || 0);
+          const nextTs = Number(t._updatedAt || Date.parse(t.updatedAt || t.atualizadoEm || "") || 0);
+          const prevAssigned = Array.isArray(prev.assignedTurmas) ? prev.assignedTurmas : undefined;
+          const nextAssigned = Array.isArray(t.assignedTurmas) ? t.assignedTurmas : undefined;
+          const mergedAssigned =
+            nextAssigned && nextAssigned.length > 0
+              ? nextAssigned
+              : t._clearAssignments
+                ? []
+                : prevAssigned && prevAssigned.length > 0
+                  ? prevAssigned
+                  : nextAssigned || prevAssigned;
+
+          const prevSchoolName = cleanSchoolNameSpaces(prev.schoolName || prev.nomeEscola || "");
+          const bestSchoolName =
+            resolvedTSchoolName ||
+            (!isPlaceholderSchoolName(prevSchoolName) ? prevSchoolName : "") ||
+            prevSchoolName ||
+            tSchoolRaw;
+          const bestSchoolId =
+            resolvedTSchoolId ||
+            (!isPlaceholderSchoolName(prevSchoolName) ? prev.schoolId || prev.escolaId : "") ||
+            prev.schoolId ||
+            prev.escolaId ||
+            tSchoolId;
+
+          const prevStatus = String(prev.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo";
+          const nextStatus = String(t.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo";
+          const mergedStatus =
+            nextStatus === "Inativo" && (nextTs >= prevTs || prevStatus === "Inativo")
+              ? "Inativo"
+              : prevStatus === "Inativo" && nextStatus === "Ativo" && nextTs <= prevTs && prevTs > 0
+                ? "Inativo"
+                : "Ativo";
+
           const mergedReg =
             prev.registrationData && t.registrationData
-              ? { ...prev.registrationData, ...t.registrationData }
+              ? {
+                  ...prev.registrationData,
+                  ...t.registrationData,
+                  id: prev.id || t.id,
+                  escolaId: bestSchoolId || prev.registrationData.escolaId || t.registrationData.escolaId,
+                  nomeEscola: bestSchoolName || prev.registrationData.nomeEscola || t.registrationData.nomeEscola,
+                  assignedTurmas: mergedAssigned,
+                  status: mergedStatus,
+                }
               : prev.registrationData || t.registrationData;
           if (mergedReg && "registrationData" in mergedReg) {
             delete mergedReg.registrationData;
           }
+
           result[idx] = stripNestedRegistrationDataServer({
             ...prev,
             ...t,
             id: prev.id || t.id,
-            biNif: prev.biNif || t.biNif || prev.bi || t.bi,
-            bi: prev.bi || t.bi || prev.biNif || t.biNif,
+            biNif:
+              prev.biNif && prev.biNif !== "004928172ME041"
+                ? prev.biNif
+                : t.biNif && t.biNif !== "004928172ME041"
+                  ? t.biNif
+                  : prev.bi || t.bi || "",
+            bi:
+              prev.bi && prev.bi !== "004928172ME041"
+                ? prev.bi
+                : t.bi && t.bi !== "004928172ME041"
+                  ? t.bi
+                  : prev.biNif || t.biNif || "",
             email: !isGenericPlaceholderEmail(prev.email) ? prev.email : t.email || prev.email,
-            schoolName: cleanSchoolNameSpaces(prev.schoolName || t.schoolName || prev.nomeEscola || t.nomeEscola),
-            nomeEscola: cleanSchoolNameSpaces(prev.nomeEscola || t.nomeEscola || prev.schoolName || t.schoolName),
+            schoolId: bestSchoolId,
+            escolaId: bestSchoolId,
+            schoolName: bestSchoolName,
+            nomeEscola: bestSchoolName,
+            status: mergedStatus,
+            assignedTurmas: mergedAssigned,
+            subject:
+              t.subject && (t.subject !== "Língua Portuguesa" || !prev.subject || nextTs > prevTs)
+                ? t.subject
+                : prev.subject || t.subject,
+            gradeClass:
+              t.gradeClass && (t.gradeClass !== "Ensino Primário" || !prev.gradeClass || nextTs > prevTs)
+                ? t.gradeClass
+                : prev.gradeClass || t.gradeClass,
+            room:
+              t.room && (t.room !== "Sala 01" || !prev.room || nextTs > prevTs)
+                ? t.room
+                : prev.room || t.room,
+            turma:
+              t.turma && (t.turma !== "Turma A" || !prev.turma || nextTs > prevTs)
+                ? t.turma
+                : prev.turma || t.turma,
             registrationData: mergedReg,
           });
         }
@@ -1399,9 +1595,21 @@ async function startServer() {
     // 3. Recompute teachersCount per school from networkStore.teachers + networkStore.efectividade
     const finalSchools = Array.from(schoolByNormName.values()).map((sc) => {
       const normS = normalizeAscii(sc.name || sc.nomeOficial);
+      const scIdLower = String(sc.id || "").trim().toLowerCase();
       const matchingTeachers = (networkStore.teachers || []).filter((t) => {
+        if (String(t.status || "").trim().toLowerCase() === "inativo") return false;
+        const canonSc = findExistingCanonicalSchool({
+          id: t.escolaId || t.schoolId || t.registrationData?.escolaId,
+          name: t.schoolName || t.nomeEscola || t.registrationData?.nomeEscola,
+        });
+        if (canonSc) {
+          return (
+            normalizeAscii(canonSc.name) === normS ||
+            (scIdLower && String(canonSc.id || "").trim().toLowerCase() === scIdLower)
+          );
+        }
         const ts = normalizeAscii(t.schoolName || t.nomeEscola || t.registrationData?.nomeEscola);
-        return ts && (ts === normS || ts.includes(normS) || normS.includes(ts));
+        return Boolean(ts && ts === normS);
       });
       const matchingEfectividade = (networkStore.efectividade || []).filter((e) => {
         const es = normalizeAscii(e.escola || e.schoolName);
@@ -1765,49 +1973,78 @@ async function startServer() {
 
           // Never allow a placeholder or empty school name/id from a shallow mirror to overwrite a real school attribution
           const existingSchoolName =
-            existing.schoolName || existing.escola || existing.registrationData?.escola || "";
+            existing.schoolName || existing.nomeEscola || existing.escola || existing.registrationData?.nomeEscola || existing.registrationData?.escola || "";
           const incomingSchoolName =
-            item.schoolName || item.escola || item.registrationData?.escola || "";
+            item.schoolName || item.nomeEscola || item.escola || item.registrationData?.nomeEscola || item.registrationData?.escola || "";
           const existingSchoolId =
-            existing.schoolId || existing.registrationData?.schoolId || "";
+            existing.schoolId || existing.escolaId || existing.registrationData?.schoolId || existing.registrationData?.escolaId || "";
           const incomingSchoolId =
-            item.schoolId || item.registrationData?.schoolId || "";
+            item.schoolId || item.escolaId || item.registrationData?.schoolId || item.registrationData?.escolaId || "";
 
           if (!isPlaceholderSchoolValue(existingSchoolName) && isPlaceholderSchoolValue(incomingSchoolName)) {
             if ("schoolName" in merged || existing.schoolName) merged.schoolName = existingSchoolName;
+            if ("nomeEscola" in merged || existing.nomeEscola) merged.nomeEscola = existingSchoolName;
             if ("escola" in merged || existing.escola) merged.escola = existingSchoolName;
             if (merged.registrationData && typeof merged.registrationData === "object") {
               merged.registrationData = {
                 ...merged.registrationData,
                 escola: existingSchoolName,
+                nomeEscola: existingSchoolName,
               };
             }
           }
           if (!isPlaceholderSchoolValue(existingSchoolId) && isPlaceholderSchoolValue(incomingSchoolId)) {
             merged.schoolId = existingSchoolId;
+            if ("escolaId" in merged || existing.escolaId) merged.escolaId = existingSchoolId;
             if (merged.registrationData && typeof merged.registrationData === "object") {
               merged.registrationData = {
                 ...merged.registrationData,
                 schoolId: existingSchoolId,
+                escolaId: existingSchoolId,
               };
             }
           }
 
-          // UNCONDITIONALLY never allow any 'pendente' payload from a stale device to downgrade an already approved/active record
-          const existingApproved = existing.status === "aprovado" || Boolean(existing.approvedAt);
-          const incomingApproved = item.status === "aprovado" || Boolean(item.approvedAt);
-          if (existingApproved || incomingApproved) {
-            merged.status = "aprovado";
-            merged.approvedAt = existing.approvedAt || item.approvedAt;
-            merged.approvedBy = existing.approvedBy || item.approvedBy;
-            merged.complementaryData = existing.complementaryData || item.complementaryData;
-          } else if (existing.status === "ativo" && item.status === "pendente") {
-            merged.status = "ativo";
-            merged.approvedAt = existing.approvedAt || item.approvedAt;
-            merged.approvedBy = existing.approvedBy || item.approvedBy;
-          } else if (existing.status === "rejeitado" && item.status === "pendente" && incomingTs <= existingTs) {
-            merged.status = "rejeitado";
-            merged.rejectionReason = existing.rejectionReason || item.rejectionReason;
+          if (Array.isArray(existing.assignedTurmas) && existing.assignedTurmas.length > 0 && !Array.isArray(item.assignedTurmas) && !item._clearAssignments) {
+            merged.assignedTurmas = existing.assignedTurmas;
+          }
+          if (existing.registrationData && item.registrationData && typeof existing.registrationData === "object" && typeof item.registrationData === "object") {
+            merged.registrationData = {
+              ...existing.registrationData,
+              ...item.registrationData,
+              ...(merged.assignedTurmas ? { assignedTurmas: merged.assignedTurmas } : {}),
+            };
+          }
+
+          // Only apply application approval promotion when working with application statuses (never overwrite roster 'Ativo'/'Inativo'!)
+          const isRosterStatus =
+            existing.status === "Ativo" ||
+            existing.status === "Inativo" ||
+            item.status === "Ativo" ||
+            item.status === "Inativo";
+          if (!isRosterStatus) {
+            const existingApproved = existing.status === "aprovado" || Boolean(existing.approvedAt);
+            const incomingApproved = item.status === "aprovado" || Boolean(item.approvedAt);
+            if (existingApproved || incomingApproved) {
+              merged.status = "aprovado";
+              merged.approvedAt = existing.approvedAt || item.approvedAt;
+              merged.approvedBy = existing.approvedBy || item.approvedBy;
+              merged.complementaryData = existing.complementaryData || item.complementaryData;
+            } else if (existing.status === "ativo" && item.status === "pendente") {
+              merged.status = "ativo";
+              merged.approvedAt = existing.approvedAt || item.approvedAt;
+              merged.approvedBy = existing.approvedBy || item.approvedBy;
+            } else if (existing.status === "rejeitado" && item.status === "pendente" && incomingTs <= existingTs) {
+              merged.status = "rejeitado";
+              merged.rejectionReason = existing.rejectionReason || item.rejectionReason;
+            }
+          } else {
+            merged.status =
+              item.status === "Inativo" && incomingTs >= existingTs
+                ? "Inativo"
+                : existing.status === "Inativo" && item.status !== "Ativo"
+                  ? "Inativo"
+                  : "Ativo";
           }
           map.set(k, merged);
         } else {
@@ -2697,12 +2934,26 @@ async function startServer() {
     }
 
     if (Array.isArray(teachers) && teachers.length > 0) {
-      const valid = sanitizeCollectionList("teachers", teachers, tombstonesSet);
+      const valid = sanitizeCollectionList("teachers", teachers, tombstonesSet).map((t) => ({
+        ...t,
+        status: String(t.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo",
+        _updatedAt: Number(t._updatedAt || Date.now()),
+      }));
       if (valid.length > 0) {
         networkStore.teachers = upsertByKey(
           networkStore.teachers,
           valid,
-          (t) => String(t.id || t.biNif || t.name || t.nomeCompleto || "").trim().toLowerCase()
+          (t) =>
+            String(
+              stripEntityIdPrefix(t.id) ||
+                t.biNif ||
+                t.email ||
+                t.name ||
+                t.nomeCompleto ||
+                ""
+            )
+              .trim()
+              .toLowerCase()
         );
         changed = true;
       }
@@ -3063,7 +3314,11 @@ async function startServer() {
       });
       if (afterSnapshot !== beforeSnapshot) {
         persistNetworkStore();
+      } else {
+        reconcileNetworkStore();
       }
+    } else {
+      reconcileNetworkStore();
     }
 
     res.json({

@@ -57,7 +57,7 @@ import {
   OFFICIAL_DME_ADMIN_EMAIL
 } from '../../../utils/authApprovalStorage';
 import { PAGINATION_PAGE_SIZE } from '../../../utils/firestoreSync';
-import { isSubdirectorOrNonTeachingRole } from '../../../utils/teacherStorage';
+import { isSubdirectorOrNonTeachingRole, saveTeacher } from '../../../utils/teacherStorage';
 import { saveStudent } from '../../../utils/studentStorage';
 import { Hero } from '../../Hero';
 
@@ -313,10 +313,26 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
 
         // If teacher, integrate into school teachers with full registrationData enriched
         if (updated.type === 'professor') {
+          const targetSchoolName = updated.schoolName || schoolName;
+          const targetSchoolId = updated.schoolId || schoolId;
+          const teacherId = updated.userId || 'prof-' + Date.now();
+          const subjectLabel = especialidadeCurso || updated.subject || 'Educação Básica';
+          const gradeClassLabel = updated.gradeClass || assignedTurma || '6ª Classe';
+          const initialAssignment = [
+            {
+              id: 'turma-' + Date.now(),
+              gradeClass: gradeClassLabel,
+              room: assignedRoom,
+              turma: assignedTurma,
+              shift: assignedShift,
+              subject: subjectLabel,
+            },
+          ];
+
           const regData: TeacherRegistrationData = {
-            id: 'reg-' + Date.now(),
+            id: teacherId,
             nomeCompleto: updated.fullName,
-            biNif: updated.biNumber,
+            biNif: updated.biNumber || '',
             sexo: 'Masculino',
             dataNascimento: '1988-06-15',
             faixaEtaria: (Number(anosServico) >= 10 ? '35-39' : Number(anosServico) >= 5 ? '30-34' : '25-29') as any,
@@ -325,12 +341,13 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
             morada: 'Bairro Central, Quêssua',
             provinciaResidencia: 'Malanje',
             municipioResidencia: 'Quêssua',
+            escolaId: targetSchoolId,
             naturezaEscola: 'Pública',
-            nomeEscola: schoolName,
+            nomeEscola: targetSchoolName,
             provinciaEscola: 'Malanje',
             municipioEscola: 'Quêssua',
             tipoInstituicao: 'Escola com classe de Iniciação',
-            niveisLecciona: [{ id: 'primario', nome: 'Ensino Primário Regular' }],
+            niveisLecciona: [{ id: 'primario', nome: gradeClassLabel }],
             funcaoCategoria: 'Docente / Professor',
             temFormacaoPedagogica: classificacaoPedagogica !== 'Sem Magistério e sem Formação pedagógica',
             temMagisterioCompleto: classificacaoPedagogica.includes('magistério'),
@@ -340,17 +357,23 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
             nivelAcademico: finalNivelAcademico as any,
             regimeTrabalho: regimeTrabalho as any,
             anosServico: Number(anosServico) || 0,
-            disciplinas: especialidadeCurso || updated.subject || 'Educação Básica',
+            disciplinas: subjectLabel,
             possuiValidacaoHabilitacoes: documentosConferidosPresencialmente,
             documentoValidacaoNome: numeroCertificadoDiploma || 'Certificado Oficial Homologado',
             numeroTurmas: 1,
             numeroAlunosAproximado: 45,
+            assignedTurmas: initialAssignment,
+            primaryGradeClass: gradeClassLabel,
+            primaryRoom: assignedRoom,
+            primaryTurma: assignedTurma,
+            primaryShift: assignedShift,
+            status: 'Ativo',
             turnos: [assignedShift],
             historicoAlteracoes: [
               {
                 id: 'log-' + Date.now(),
                 data: new Date().toLocaleDateString('pt-AO'),
-                autor: directorName,
+                autor: effectiveDirectorName,
                 acao: 'Homologação',
                 detalhes: `Homologação direta pelo Diretor da Escola com documentos em mãos. Nível: ${finalNivelAcademico}, Tempo de Serviço: ${anosServico} anos, Regime: ${regimeTrabalho}.`,
               },
@@ -359,22 +382,29 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
             atualizadoEm: new Date().toISOString(),
           };
 
+          saveTeacher(regData, effectiveDirectorName);
+
           const newTeacher: DirectorTeacher = {
-            id: updated.userId || 'prof-' + Date.now(),
+            id: teacherId,
             name: updated.fullName,
-            schoolName: updated.schoolName || schoolName,
-            gradeClass: updated.gradeClass || assignedTurma || '6ª Classe',
+            schoolId: targetSchoolId,
+            schoolName: targetSchoolName,
+            gradeClass: gradeClassLabel,
             room: assignedRoom,
             turma: assignedTurma,
-            directorName: directorName,
+            directorName: effectiveDirectorName,
             location: `${assignedRoom} - Bloco Pedagógico`,
-            subject: especialidadeCurso || updated.subject || 'Educação Básica',
+            subject: subjectLabel,
             presenceRate: 100,
             shift: assignedShift,
+            status: 'Ativo',
+            phone: updated.phone,
+            email: updated.email,
+            assignedTurmas: initialAssignment,
             registrationData: regData,
             schedule: [
-              { day: 'Segunda', period: assignedShift === 'Manhã' ? '07h30 - 09h10' : '13h00 - 14h40', subject: especialidadeCurso || updated.subject || 'Educação Básica', room: assignedRoom },
-              { day: 'Quarta', period: assignedShift === 'Manhã' ? '09h30 - 11h10' : '15h00 - 16h40', subject: especialidadeCurso || updated.subject || 'Educação Básica', room: assignedRoom },
+              { day: 'Segunda', period: assignedShift === 'Manhã' ? '07h30 - 09h10' : '13h00 - 14h40', subject: subjectLabel, room: assignedRoom },
+              { day: 'Quarta', period: assignedShift === 'Manhã' ? '09h30 - 11h10' : '15h00 - 16h40', subject: subjectLabel, room: assignedRoom },
             ],
           };
 

@@ -222,6 +222,7 @@ export interface DirectorTeacher {
   id: string;
   name: string;
   schoolName: string;
+  schoolId?: string;
   gradeClass: string; // e.g. "4ª Classe"
   room: string; // e.g. "Sala 03"
   turma: string; // e.g. "Turma A"
@@ -230,6 +231,7 @@ export interface DirectorTeacher {
   subject: string;
   presenceRate: number; // e.g. 98.5
   shift: 'Manhã' | 'Tarde' | 'Integral';
+  status?: string;
   phone?: string;
   email?: string;
   assignedTurmas?: TeacherTurmaAssignment[];
@@ -613,6 +615,7 @@ export interface AdminTeacher {
   schoolId?: string;
   presenceRate: number;
   subject: string;
+  status?: string;
   gender?: 'F' | 'M' | string;
   qualification?: string;
   assignedTurmas?: TeacherTurmaAssignment[];
@@ -989,6 +992,7 @@ export interface TeacherRegistrationData {
   primaryTurma?: string;
   primaryRoom?: string;
   primaryShift?: 'Manhã' | 'Tarde' | 'Integral';
+  status?: string;
 
   // Auditoria
   historicoAlteracoes: TeacherAuditLog[];

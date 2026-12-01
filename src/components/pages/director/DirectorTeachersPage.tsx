@@ -29,6 +29,7 @@ import { DirectorRegistrationModal } from './DirectorRegistrationModal';
 import { DirectorTeacherEditModal } from '../../modals/DirectorTeacherEditModal';
 import { TeacherRegistrationModal } from '../../modals/TeacherRegistrationModal';
 import type {
+  AdminSchool,
   DirectorTeacher,
   AdminTeacher,
   PendingApplication,
@@ -49,13 +50,19 @@ import {
   distributeTeacherTurmas,
   assignResponsibleTeacherToClassTurma,
   getOrInitializeSchoolClasses,
+  isSameCanonicalTeacher,
   isSubdirectorOrNonTeachingRole,
   getSubdirectorRoleProfile,
 } from '../../../utils/teacherStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
 import { TeacherApplicationModal } from '../../modals/TeacherApplicationModal';
 import { StatCardItem } from '../../StatCardItem';
-import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
+import {
+  areSameCanonicalSchool,
+  doesTeacherBelongToSchool,
+  isPlaceholderSchoolName,
+  resolveCanonicalSchool,
+} from '../../../utils/schoolMatcher';
 
 const STORAGE_KEY_DIRECTOR_TEACHERS = 'ucore_director_teachers_v1';
 
@@ -171,10 +178,12 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
     window.addEventListener('sigre-data-synced', handleSync);
     window.addEventListener('ucore-teachers-updated', handleSync);
     window.addEventListener('ucore-students-updated', handleSync);
+    window.addEventListener('storage', handleSync);
     return () => {
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('ucore-teachers-updated', handleSync);
       window.removeEventListener('ucore-students-updated', handleSync);
+      window.removeEventListener('storage', handleSync);
     };
   }, [schoolName]);
 
@@ -189,7 +198,8 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       const newTeacher: DirectorTeacher = {
         id: updated.userId || 'prof-' + Date.now(),
         name: updated.fullName,
-        schoolName: updated.schoolName,
+        schoolName: updated.schoolName || schoolName,
+        schoolId: updated.schoolId,
         gradeClass: updated.gradeClass || '6ª Classe',
         room: assignedData.room,
         turma: assignedData.turma,
@@ -198,28 +208,37 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         subject: updated.subject || 'Língua Portuguesa',
         presenceRate: 100,
         shift: assignedData.shift,
+        status: 'Ativo',
+        email: updated.email,
+        phone: updated.phone,
         schedule: [
           { day: 'Segunda', period: '07h30 - 09h10', subject: updated.subject || 'Língua Portuguesa', room: assignedData.room },
           { day: 'Quarta', period: '09h30 - 11h10', subject: updated.subject || 'Língua Portuguesa', room: assignedData.room },
         ],
       };
 
-      persistTeachers([newTeacher, ...teachers]);
-      setSelectedTeacherId(newTeacher.id);
+      const syncedTeacher = distributeTeacherTurmas(newTeacher, directorName);
+      mergeIntoTeachersState([syncedTeacher]);
+      setSchoolClasses(getOrInitializeSchoolClasses(schoolName));
+      setSelectedTeacherId(syncedTeacher.id);
 
       if (onAddTeacherGlobal) {
         onAddTeacherGlobal({
-          id: newTeacher.id,
-          name: newTeacher.name,
-          phone: updated.phone || '+244 923 000 000',
-          subject: newTeacher.subject,
-          gradeClass: newTeacher.gradeClass,
-          room: newTeacher.room,
-          schoolName: updated.schoolName,
-          location: newTeacher.location,
-          turma: newTeacher.turma,
+          id: syncedTeacher.id,
+          name: syncedTeacher.name,
+          phone: updated.phone || syncedTeacher.phone || '+244 923 000 000',
+          subject: syncedTeacher.subject,
+          gradeClass: syncedTeacher.gradeClass,
+          room: syncedTeacher.room,
+          schoolName: syncedTeacher.schoolName || schoolName,
+          schoolId: syncedTeacher.schoolId,
+          status: 'Ativo',
+          location: syncedTeacher.location,
+          turma: syncedTeacher.turma,
           category: 'Professor Primário Efetivo',
           presenceRate: 100,
+          assignedTurmas: syncedTeacher.assignedTurmas,
+          registrationData: syncedTeacher.registrationData,
         });
       }
     }
@@ -234,17 +253,34 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
     }
   };
 
-  // Strictly isolate teachers to the active director's school (merging detailed teacher storage + director teacher storage)
+  // Strictly isolate teachers to the active director's school (merging all 3 teacher stores canonically)
   const schoolTeachers = useMemo(() => {
     const targetSchoolName = (schoolName || '').trim();
-    const mergedMap = new Map<string, DirectorTeacher>();
+    if (!targetSchoolName || isPlaceholderSchoolName(targetSchoolName)) {
+      return [];
+    }
 
-    teachers.forEach((t) => {
-      if (t && t.id) {
-        const roleProf = getSubdirectorRoleProfile(t);
-        if (roleProf.isNonTeaching) {
-          mergedMap.set(t.id, {
-            ...t,
+    let allSchools: AdminSchool[] = [];
+    try {
+      const rawSc = localStorage.getItem('ucore_admin_schools');
+      if (rawSc) {
+        const parsedSc = JSON.parse(rawSc);
+        if (Array.isArray(parsedSc)) allSchools = parsedSc;
+      }
+    } catch {}
+    const targetSchoolObj: AdminSchool =
+      resolveCanonicalSchool(allSchools, { schoolName: targetSchoolName }) ||
+      ({ id: '', name: targetSchoolName } as AdminSchool);
+
+    const mergedList: DirectorTeacher[] = [];
+    const upsertTeacherEntry = (candidate: DirectorTeacher) => {
+      if (!candidate || !candidate.name) return;
+      if (String(candidate.status || 'Ativo').toLowerCase() === 'inativo') return;
+      const roleProf = getSubdirectorRoleProfile(candidate);
+      const formattedCandidate: DirectorTeacher = roleProf.isNonTeaching
+        ? {
+            ...candidate,
+            status: candidate.status || 'Ativo',
             gradeClass: roleProf.areaAtuacao,
             room: roleProf.gabinete,
             turma: roleProf.turmaLabel,
@@ -258,82 +294,95 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                 room: roleProf.gabinete,
               },
             ],
-          });
-        } else {
-          mergedMap.set(t.id, t);
-        }
+          }
+        : {
+            ...candidate,
+            status: candidate.status || 'Ativo',
+          };
+
+      const idx = mergedList.findIndex((existing) =>
+        isSameCanonicalTeacher(existing, formattedCandidate)
+      );
+      if (idx < 0) {
+        mergedList.push(formattedCandidate);
+      } else {
+        const prev = mergedList[idx];
+        mergedList[idx] = {
+          ...prev,
+          ...formattedCandidate,
+          id: prev.id || formattedCandidate.id,
+          schoolId: formattedCandidate.schoolId || prev.schoolId,
+          status: formattedCandidate.status || prev.status || 'Ativo',
+          assignedTurmas:
+            Array.isArray(formattedCandidate.assignedTurmas) && formattedCandidate.assignedTurmas.length > 0
+              ? formattedCandidate.assignedTurmas
+              : prev.assignedTurmas,
+          registrationData: formattedCandidate.registrationData || prev.registrationData,
+        };
       }
+    };
+
+    teachers.forEach((t) => {
+      if (t && t.id) upsertTeacherEntry(t);
     });
 
     try {
       const detailed = getStoredTeachers();
       detailed.forEach((dt) => {
         if (!dt || !dt.id) return;
-        const alreadyByName = Array.from(mergedMap.values()).some(
-          (existing) =>
-            existing.id === dt.id ||
-            (existing.name || '').trim().toLowerCase() === (dt.nomeCompleto || '').trim().toLowerCase()
-        );
-        if (!alreadyByName) {
-          const roleProf = getSubdirectorRoleProfile(dt);
-          const firstAssigned = roleProf.isNonTeaching ? undefined : dt.assignedTurmas?.[0];
-          const resolvedShift: 'Manhã' | 'Tarde' | 'Integral' =
-            dt.primaryShift ||
-            firstAssigned?.shift ||
-            (dt.turnos?.[0] === 'Tarde' ? 'Tarde' : 'Manhã');
-          mergedMap.set(dt.id, {
-            id: dt.id,
-            name: dt.nomeCompleto,
-            schoolName: dt.nomeEscola,
-            gradeClass: roleProf.isNonTeaching
-              ? roleProf.areaAtuacao
-              : dt.primaryGradeClass ||
-                firstAssigned?.gradeClass ||
-                dt.niveisLecciona?.[0]?.nome ||
-                'Ensino Primário',
-            room: roleProf.isNonTeaching ? roleProf.gabinete : dt.primaryRoom || firstAssigned?.room || 'Sala 01',
-            turma: roleProf.isNonTeaching ? roleProf.turmaLabel : dt.primaryTurma || firstAssigned?.turma || 'Turma A',
-            directorName,
-            location: dt.municipioEscola || 'Quêssua',
-            subject: roleProf.isNonTeaching ? roleProf.cargoLabel : dt.disciplinas || firstAssigned?.subject || 'Ensino Geral',
-            presenceRate: 99,
-            shift: resolvedShift,
-            phone: dt.telefone,
-            email: dt.email,
-            assignedTurmas: roleProf.isNonTeaching ? [] : dt.assignedTurmas,
-            registrationData: dt,
-            schedule: roleProf.isNonTeaching
-              ? [
-                  {
-                    day: 'Segunda a Sexta',
-                    period: '07h30 - 15h30',
-                    subject: roleProf.areaAtuacao,
-                    room: roleProf.gabinete,
-                  },
-                ]
-              : [
-                  {
-                    day: 'Segunda',
-                    period: resolvedShift === 'Tarde' ? '13h00 - 17h15' : '07h30 - 12h00',
-                    subject: dt.disciplinas || 'Ensino Geral',
-                    room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
-                  },
-                ],
-          });
-        }
+        const roleProf = getSubdirectorRoleProfile(dt);
+        const firstAssigned = roleProf.isNonTeaching ? undefined : dt.assignedTurmas?.[0];
+        const resolvedShift: 'Manhã' | 'Tarde' | 'Integral' =
+          dt.primaryShift ||
+          firstAssigned?.shift ||
+          (dt.turnos?.[0] === 'Tarde' ? 'Tarde' : 'Manhã');
+        upsertTeacherEntry({
+          id: dt.id,
+          name: dt.nomeCompleto,
+          schoolName: dt.nomeEscola,
+          schoolId: dt.escolaId,
+          gradeClass: roleProf.isNonTeaching
+            ? roleProf.areaAtuacao
+            : dt.primaryGradeClass ||
+              firstAssigned?.gradeClass ||
+              dt.niveisLecciona?.[0]?.nome ||
+              'Ensino Primário',
+          room: roleProf.isNonTeaching ? roleProf.gabinete : dt.primaryRoom || firstAssigned?.room || 'Sala 01',
+          turma: roleProf.isNonTeaching ? roleProf.turmaLabel : dt.primaryTurma || firstAssigned?.turma || 'Turma A',
+          directorName,
+          location: dt.municipioEscola || 'Quêssua',
+          subject: roleProf.isNonTeaching ? roleProf.cargoLabel : dt.disciplinas || firstAssigned?.subject || 'Ensino Geral',
+          presenceRate: 99,
+          shift: resolvedShift,
+          status: dt.status || 'Ativo',
+          phone: dt.telefone,
+          email: dt.email,
+          assignedTurmas: roleProf.isNonTeaching ? [] : dt.assignedTurmas,
+          registrationData: dt,
+          schedule: roleProf.isNonTeaching
+            ? [
+                {
+                  day: 'Segunda a Sexta',
+                  period: '07h30 - 15h30',
+                  subject: roleProf.areaAtuacao,
+                  room: roleProf.gabinete,
+                },
+              ]
+            : [
+                {
+                  day: 'Segunda',
+                  period: resolvedShift === 'Tarde' ? '13h00 - 17h15' : '07h30 - 12h00',
+                  subject: dt.disciplinas || 'Ensino Geral',
+                  room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
+                },
+              ],
+        });
       });
     } catch {}
 
-    const allCandidates = Array.from(mergedMap.values());
-    if (!targetSchoolName || isPlaceholderSchoolName(targetSchoolName)) {
-      return [];
-    }
-
-    return allCandidates.filter((t) => {
-      const tSchool = (t.schoolName || t.registrationData?.nomeEscola || '').trim();
-      if (!tSchool || isPlaceholderSchoolName(tSchool)) return false;
-      return areSameCanonicalSchool({ name: tSchool }, { name: targetSchoolName });
-    });
+    return mergedList.filter((t) =>
+      doesTeacherBelongToSchool(t, targetSchoolObj, allSchools.length > 0 ? allSchools : undefined)
+    );
   }, [teachers, schoolName, directorName]);
 
   // Filtered teachers
@@ -373,6 +422,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       id: newTeacher.id,
       name: newTeacher.name,
       schoolName: newTeacher.schoolName || schoolName,
+      schoolId: newTeacher.schoolId || newTeacher.registrationData?.escolaId,
       gradeClass: newTeacher.gradeClass,
       room: newTeacher.room,
       turma: newTeacher.turma,
@@ -381,6 +431,11 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       subject: newTeacher.subject,
       presenceRate: 100,
       shift: newTeacher.shift || (newTeacher.period === 'Tarde' ? 'Tarde' : 'Manhã'),
+      status: 'Ativo',
+      phone: newTeacher.phone,
+      email: newTeacher.email || newTeacher.registrationData?.email,
+      assignedTurmas: newTeacher.assignedTurmas,
+      registrationData: newTeacher.registrationData,
       schedule: [
         { day: 'Segunda', period: '07h30 - 09h10', subject: newTeacher.subject, room: newTeacher.room },
         { day: 'Quarta', period: '09h30 - 11h10', subject: newTeacher.subject, room: newTeacher.room },
@@ -400,11 +455,14 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         gradeClass: syncedTeacher.gradeClass,
         room: syncedTeacher.room,
         schoolName: syncedTeacher.schoolName || schoolName,
+        schoolId: syncedTeacher.schoolId,
+        status: 'Ativo',
         location: syncedTeacher.location || 'Pavilhão 1 - Bloco B',
         turma: syncedTeacher.turma,
-        category: 'Professor Primário Efetivo',
+        category: syncedTeacher.registrationData?.funcaoCategoria || 'Professor Primário Efetivo',
         presenceRate: 100,
         assignedTurmas: syncedTeacher.assignedTurmas,
+        registrationData: syncedTeacher.registrationData,
       };
       onAddTeacherGlobal(adminFormatted);
     }

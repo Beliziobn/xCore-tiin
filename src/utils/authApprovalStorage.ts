@@ -1801,59 +1801,197 @@ export function approveApplication(
       roleSyncPromises.push(saveDirectorToFirestore(directorEntry).catch(() => {}));
     }
 
-    // If a Teacher (Professor) is approved, ensure their record is saved to teacher rosters
+    // If a Teacher (Professor) is approved, ensure their record is saved consistently across all 3 teacher stores + Firestore
     if (target.type === 'professor') {
       try {
         const rawAdmins = localStorage.getItem('ucore_admin_teachers');
         const adminTeachers = rawAdmins ? JSON.parse(rawAdmins) : [];
         const rawDirs = localStorage.getItem('ucore_director_teachers_v1');
         const dirTeachers = rawDirs ? JSON.parse(rawDirs) : [];
+        const rawReg = localStorage.getItem('ucore_registered_teachers_v2');
+        const regTeachers = rawReg ? JSON.parse(rawReg) : [];
 
-        const teacherSchool = target.schoolName || 'Escola Primária do Quéssua';
-        const teacherSubject = target.subject || 'Língua Portuguesa';
-        const teacherClass = target.gradeClass || '4ª Classe';
-        const teacherShift = 'Manhã';
+        let resolvedSchoolId = target.schoolId;
+        let teacherSchool = target.schoolName || 'Escola Primária do Quêssua';
+        try {
+          const rawSchools = localStorage.getItem('ucore_admin_schools');
+          const schoolsList: AdminSchool[] = rawSchools ? JSON.parse(rawSchools) : [];
+          if (Array.isArray(schoolsList) && schoolsList.length > 0) {
+            const matchedSchool = schoolsList.find((sc) =>
+              schoolsMatch(teacherSchool, sc.name || sc.registrationData?.nomeOficial || '', resolvedSchoolId, sc.id)
+            );
+            if (matchedSchool) {
+              resolvedSchoolId = matchedSchool.id;
+              teacherSchool = matchedSchool.name;
+            }
+          }
+        } catch {}
 
-        const teacherEntry: any = {
-          id: target.userId || target.id,
-          name: target.fullName,
-          schoolName: teacherSchool,
-          subject: teacherSubject,
-          classAssigned: teacherClass,
-          gradeClass: teacherClass,
-          room: 'Sala 01',
-          turma: 'Turma A',
-          shift: teacherShift,
-          directorName: approverName,
-          status: 'Ativo',
-          email: target.email,
-          phone: target.phone,
-          biNif: target.biNumber,
-          qualification: complementaryData?.nivelAcademico || target.nivelAcademico || 'Licenciado',
-          gender: 'M',
-          approvedAt: updatedApp.approvedAt,
+        const teacherSubject = complementaryData?.especialidadeCurso || target.subject || 'Língua Portuguesa';
+        const teacherClass = target.gradeClass || target.assignedTurma || '4ª Classe';
+        const teacherRoom = target.assignedRoom || 'Sala 01';
+        const teacherTurma = target.assignedTurma || 'Turma A';
+        const teacherShift = (target.assignedShift as any) || 'Manhã';
+        const canonicalId = target.userId || target.id;
+        const targetBiNorm = normalizeBi(target.biNumber);
+        const targetEmailNorm = String(target.email || '').trim().toLowerCase();
+        const targetBaseId = stripAppIdPrefix(canonicalId);
+
+        const isSameTeacherRow = (t: any): boolean => {
+          if (!t) return false;
+          const tId = String(t.id || '').trim();
+          const tBase = stripAppIdPrefix(tId);
+          const tBi = normalizeBi(t.biNif || t.bi || t.biNumber || t.registrationData?.biNif);
+          const tEmail = String(t.email || t.registrationData?.email || '').trim().toLowerCase();
+          if (tId && (tId === canonicalId || tId === target.id)) return true;
+          if (targetBaseId && tBase && targetBaseId === tBase) return true;
+          if (targetBiNorm.length >= 5 && tBi === targetBiNorm) return true;
+          if (targetEmailNorm && !isGenericSchoolEmail(targetEmailNorm) && tEmail === targetEmailNorm) return true;
+          return false;
         };
 
-        const existingAdminIdx = adminTeachers.findIndex(
-          (t: any) => t.id === teacherEntry.id || (t.email && target.email && t.email.toLowerCase() === target.email.toLowerCase())
-        );
+        const resolvedRegId =
+          regTeachers.find(isSameTeacherRow)?.id ||
+          adminTeachers.find(isSameTeacherRow)?.id ||
+          dirTeachers.find(isSameTeacherRow)?.id ||
+          canonicalId;
+
+        const nowIso = new Date().toISOString();
+        const existingReg = regTeachers.find(isSameTeacherRow);
+        const regTeacherEntry: any = {
+          ...(existingReg || {}),
+          id: resolvedRegId,
+          nomeCompleto: target.fullName,
+          biNif: String(target.biNumber || existingReg?.biNif || '').trim().toUpperCase(),
+          sexo: existingReg?.sexo || 'Masculino',
+          dataNascimento: existingReg?.dataNascimento || '1988-05-14',
+          faixaEtaria: existingReg?.faixaEtaria || '30-34',
+          telefone: target.phone || existingReg?.telefone || '+244 923 000 000',
+          email: target.email || existingReg?.email || '',
+          morada: existingReg?.morada || 'Bairro Central',
+          provinciaResidencia: existingReg?.provinciaResidencia || 'Malanje',
+          municipioResidencia: existingReg?.municipioResidencia || target.municipality || 'Quêssua',
+          escolaId: resolvedSchoolId || existingReg?.escolaId,
+          naturezaEscola: existingReg?.naturezaEscola || 'Pública',
+          nomeEscola: teacherSchool,
+          codigoEscola: existingReg?.codigoEscola || '',
+          provinciaEscola: existingReg?.provinciaEscola || 'Malanje',
+          municipioEscola: existingReg?.municipioEscola || target.municipality || 'Quêssua',
+          tipoInstituicao: existingReg?.tipoInstituicao || 'Escola com classe de Iniciação',
+          niveisLecciona: existingReg?.niveisLecciona || [{ id: 'primario', nome: teacherClass }],
+          funcaoCategoria: existingReg?.funcaoCategoria || target.roleRequested || 'Docente / Professor',
+          temFormacaoPedagogica: existingReg?.temFormacaoPedagogica ?? true,
+          temMagisterioCompleto: existingReg?.temMagisterioCompleto ?? true,
+          temImneCompleto: existingReg?.temImneCompleto ?? false,
+          temOutraFormacaoPedagogica: existingReg?.temOutraFormacaoPedagogica ?? false,
+          classificacaoPedagogica:
+            complementaryData?.classificacaoPedagogica ||
+            target.classificacaoPedagogica ||
+            existingReg?.classificacaoPedagogica ||
+            'Com magistério e com IMNE completo',
+          nivelAcademico:
+            complementaryData?.nivelAcademico ||
+            target.nivelAcademico ||
+            existingReg?.nivelAcademico ||
+            'Licenciado',
+          regimeTrabalho:
+            complementaryData?.regimeTrabalho ||
+            target.regimeTrabalho ||
+            existingReg?.regimeTrabalho ||
+            'Efectivo',
+          anosServico:
+            typeof complementaryData?.anosServico === 'number'
+              ? complementaryData.anosServico
+              : (existingReg?.anosServico ?? target.anosServico ?? 4),
+          disciplinas: teacherSubject,
+          possuiValidacaoHabilitacoes:
+            complementaryData?.documentosConferidosPresencialmente ??
+            existingReg?.possuiValidacaoHabilitacoes ??
+            true,
+          numeroTurmas: existingReg?.numeroTurmas ?? 1,
+          numeroAlunosAproximado: existingReg?.numeroAlunosAproximado ?? 40,
+          turnos: existingReg?.turnos || [teacherShift],
+          primaryGradeClass: existingReg?.primaryGradeClass || teacherClass,
+          primaryRoom: existingReg?.primaryRoom || teacherRoom,
+          primaryTurma: existingReg?.primaryTurma || teacherTurma,
+          primaryShift: existingReg?.primaryShift || teacherShift,
+          status: 'Ativo',
+          historicoAlteracoes: [
+            {
+              id: `log-${Date.now()}`,
+              data: nowIso.replace('T', ' ').substring(0, 16),
+              autor: approverName,
+              acao: 'Homologação',
+              detalhes: `Docente homologado(a) e ativado(a) para ${teacherSchool}.`,
+            },
+            ...(Array.isArray(existingReg?.historicoAlteracoes) ? existingReg.historicoAlteracoes : []),
+          ],
+          criadoEm: existingReg?.criadoEm || nowIso,
+          atualizadoEm: nowIso,
+        };
+
+        const existingRegIdx = regTeachers.findIndex(isSameTeacherRow);
+        if (existingRegIdx >= 0) {
+          regTeachers[existingRegIdx] = regTeacherEntry;
+        } else {
+          regTeachers.unshift(regTeacherEntry);
+        }
+        localStorage.setItem('ucore_registered_teachers_v2', JSON.stringify(regTeachers));
+
+        const teacherEntry: any = {
+          id: resolvedRegId,
+          name: target.fullName,
+          schoolName: teacherSchool,
+          schoolId: resolvedSchoolId,
+          escolaId: resolvedSchoolId,
+          subject: teacherSubject,
+          classAssigned: teacherClass,
+          gradeClass: regTeacherEntry.primaryGradeClass || teacherClass,
+          room: regTeacherEntry.primaryRoom || teacherRoom,
+          turma: regTeacherEntry.primaryTurma || teacherTurma,
+          shift: regTeacherEntry.primaryShift || teacherShift,
+          directorName: approverName,
+          location: `${regTeacherEntry.municipioEscola || 'Quêssua'} (${regTeacherEntry.provinciaEscola || 'Malanje'})`,
+          category: regTeacherEntry.funcaoCategoria,
+          status: 'Ativo',
+          email: target.email,
+          phone: regTeacherEntry.telefone,
+          biNif: regTeacherEntry.biNif,
+          qualification: regTeacherEntry.nivelAcademico,
+          gender: regTeacherEntry.sexo === 'Feminino' ? 'F' : 'M',
+          presenceRate: 100,
+          approvedAt: updatedApp.approvedAt,
+          assignedTurmas: regTeacherEntry.assignedTurmas,
+          registrationData: regTeacherEntry,
+        };
+
+        const existingAdminIdx = adminTeachers.findIndex(isSameTeacherRow);
         if (existingAdminIdx >= 0) {
-          adminTeachers[existingAdminIdx] = { ...adminTeachers[existingAdminIdx], ...teacherEntry };
+          adminTeachers[existingAdminIdx] = {
+            ...adminTeachers[existingAdminIdx],
+            ...teacherEntry,
+            assignedTurmas:
+              teacherEntry.assignedTurmas || adminTeachers[existingAdminIdx].assignedTurmas,
+          };
         } else {
           adminTeachers.unshift(teacherEntry);
         }
         localStorage.setItem('ucore_admin_teachers', JSON.stringify(adminTeachers));
 
-        const existingDirIdx = dirTeachers.findIndex(
-          (t: any) => t.id === teacherEntry.id || (t.email && target.email && t.email.toLowerCase() === target.email.toLowerCase())
-        );
+        const existingDirIdx = dirTeachers.findIndex(isSameTeacherRow);
         if (existingDirIdx >= 0) {
-          dirTeachers[existingDirIdx] = { ...dirTeachers[existingDirIdx], ...teacherEntry };
+          dirTeachers[existingDirIdx] = {
+            ...dirTeachers[existingDirIdx],
+            ...teacherEntry,
+            assignedTurmas:
+              teacherEntry.assignedTurmas || dirTeachers[existingDirIdx].assignedTurmas,
+          };
         } else {
           dirTeachers.unshift(teacherEntry);
         }
         localStorage.setItem('ucore_director_teachers_v1', JSON.stringify(dirTeachers));
-        roleSyncPromises.push(saveTeacherToFirestore(teacherEntry).catch(() => {}));
+        roleSyncPromises.push(saveTeacherToFirestore(regTeacherEntry).catch(() => {}));
+        window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
       } catch (err) {
         console.warn('Erro ao integrar professor no quadro após aprovação:', err);
       }
@@ -2400,13 +2538,13 @@ export function checkUserApprovalStatus(
       return { status: 'ativo', app: appMatch };
     }
 
-    const rejectedMatch = matches.find((m) => m.status === 'rejeitado');
-    if (rejectedMatch) {
-      return { status: 'rejeitado', app: rejectedMatch };
-    }
     const approvedMatch = matches.find((m) => m.status === 'aprovado' || (Boolean(m.approvedAt) && m.status !== 'rejeitado'));
     if (approvedMatch) {
       return { status: 'ativo', app: approvedMatch };
+    }
+    const rejectedMatch = matches.find((m) => m.status === 'rejeitado');
+    if (rejectedMatch) {
+      return { status: 'rejeitado', app: rejectedMatch };
     }
     return { status: 'pendente', app: matches[0] };
   }

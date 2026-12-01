@@ -57,7 +57,7 @@ import {
   isBannedSchoolOrEntity,
 } from './utils/firestoreSync';
 import { saveStudent, setActiveDirectorSchoolId, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
-import { getSubdirectorRoleProfile } from './utils/teacherStorage';
+import { getSubdirectorRoleProfile, isSameCanonicalTeacher } from './utils/teacherStorage';
 import {
   initialStudentsData,
   initialTeacherData,
@@ -2674,13 +2674,19 @@ export default function App() {
           }}
           onAddTeacherGlobal={(teacher) => {
             setAdminTeachers((prev) => {
-              const tEmail = (teacher.email || '').trim().toLowerCase();
-              const filtered = prev.filter(
-                (t) =>
-                  t.id !== teacher.id &&
-                  (!tEmail || (t.email || '').trim().toLowerCase() !== tEmail)
-              );
-              return [teacher, ...filtered];
+              const existing = prev.find((t) => isSameCanonicalTeacher(t, teacher));
+              const merged = {
+                ...(existing || {}),
+                ...teacher,
+                id: existing?.id || teacher.id,
+                status: teacher.status || 'Ativo',
+                assignedTurmas:
+                  Array.isArray(teacher.assignedTurmas) && teacher.assignedTurmas.length > 0
+                    ? teacher.assignedTurmas
+                    : existing?.assignedTurmas,
+                registrationData: teacher.registrationData || existing?.registrationData,
+              };
+              return [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
             });
             showToast(`Professor(a) "${teacher.name}" homologado(a) no Sigre!`);
           }}
@@ -2735,7 +2741,29 @@ export default function App() {
             (currentUser?.role === 'admin' ? adminSchools[0]?.id : undefined)
           }
           onAddTeacherGlobal={(teacher) => {
-            setAdminTeachers((prev) => [teacher, ...prev]);
+            const targetSchoolId =
+              teacher.schoolId ||
+              activeDirectorSchool?.id ||
+              currentUser?.schoolId ||
+              (currentUser?.role === 'admin' ? adminSchools[0]?.id : undefined);
+            const targetSchoolName = teacher.schoolName || resolvedApprovalsSchoolName;
+            setAdminTeachers((prev) => {
+              const existing = prev.find((t) => isSameCanonicalTeacher(t, teacher));
+              const merged = {
+                ...(existing || {}),
+                ...teacher,
+                id: existing?.id || teacher.id,
+                schoolId: targetSchoolId || existing?.schoolId,
+                schoolName: targetSchoolName || existing?.schoolName || '',
+                status: teacher.status || 'Ativo',
+                assignedTurmas:
+                  Array.isArray(teacher.assignedTurmas) && teacher.assignedTurmas.length > 0
+                    ? teacher.assignedTurmas
+                    : existing?.assignedTurmas,
+                registrationData: teacher.registrationData || existing?.registrationData,
+              };
+              return [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
+            });
             showToast(`Professor(a) "${teacher.name}" integrado(a) no quadro docente!`);
           }}
           onAddStudentGlobal={(student) => {
@@ -2801,18 +2829,36 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onAddTeacherGlobal={(teacher) => {
-            const enrichedTeacher = {
-              ...teacher,
-              school: teacher.school || directorSchoolName,
-              schoolName: teacher.schoolName || directorSchoolName,
-            };
-            setAdminTeachers((prev) => [
-              enrichedTeacher,
-              ...prev.filter((t) => t.id !== enrichedTeacher.id),
-            ]);
-            void saveTeacherToFirestore(enrichedTeacher);
+            const targetSchoolId =
+              teacher.schoolId ||
+              activeDirectorSchool?.id ||
+              currentUser?.schoolId ||
+              (currentUser?.role === 'admin' ? adminSchools[0]?.id : undefined);
+            let mergedForSync: any = null;
+            setAdminTeachers((prev) => {
+              const existing = prev.find((t) => isSameCanonicalTeacher(t, teacher));
+              const enrichedTeacher = {
+                ...(existing || {}),
+                ...teacher,
+                id: existing?.id || teacher.id,
+                schoolId: targetSchoolId || existing?.schoolId,
+                school: teacher.school || existing?.school || directorSchoolName,
+                schoolName: teacher.schoolName || existing?.schoolName || directorSchoolName,
+                status: teacher.status || 'Ativo',
+                assignedTurmas:
+                  Array.isArray(teacher.assignedTurmas) && teacher.assignedTurmas.length > 0
+                    ? teacher.assignedTurmas
+                    : existing?.assignedTurmas,
+                registrationData: teacher.registrationData || existing?.registrationData,
+              };
+              mergedForSync = enrichedTeacher;
+              return [enrichedTeacher, ...prev.filter((t) => !isSameCanonicalTeacher(t, enrichedTeacher))];
+            });
+            if (mergedForSync) {
+              void saveTeacherToFirestore(mergedForSync);
+            }
             showToast(
-              `Professor(a) "${enrichedTeacher.name}" sincronizado(a) no relatório SIGE da escola e da Direção Municipal!`
+              `Professor(a) "${teacher.name}" sincronizado(a) no relatório SIGE da escola e da Direção Municipal!`
             );
           }}
         />
@@ -2867,16 +2913,34 @@ export default function App() {
           isLoggedIn={isSessionStarted}
           schoolName={classesSchoolName}
           onTeacherUpdated={(updatedTeacher) => {
-            const enrichedTeacher = {
-              ...updatedTeacher,
-              school: updatedTeacher.school || classesSchoolName,
-              schoolName: updatedTeacher.schoolName || classesSchoolName,
-            };
-            setAdminTeachers((prev) => [
-              enrichedTeacher,
-              ...prev.filter((t) => t.id !== enrichedTeacher.id),
-            ]);
-            void saveTeacherToFirestore(enrichedTeacher);
+            const targetSchoolId =
+              updatedTeacher.schoolId ||
+              activeDirectorSchool?.id ||
+              currentUser?.schoolId ||
+              (currentUser?.role === 'admin' ? adminSchools[0]?.id : undefined);
+            let mergedForSync: any = null;
+            setAdminTeachers((prev) => {
+              const existing = prev.find((t) => isSameCanonicalTeacher(t, updatedTeacher));
+              const enrichedTeacher = {
+                ...(existing || {}),
+                ...updatedTeacher,
+                id: existing?.id || updatedTeacher.id,
+                schoolId: targetSchoolId || existing?.schoolId,
+                school: updatedTeacher.school || existing?.school || classesSchoolName,
+                schoolName: updatedTeacher.schoolName || existing?.schoolName || classesSchoolName,
+                status: updatedTeacher.status || existing?.status || 'Ativo',
+                assignedTurmas:
+                  Array.isArray(updatedTeacher.assignedTurmas)
+                    ? updatedTeacher.assignedTurmas
+                    : existing?.assignedTurmas,
+                registrationData: updatedTeacher.registrationData || existing?.registrationData,
+              };
+              mergedForSync = enrichedTeacher;
+              return [enrichedTeacher, ...prev.filter((t) => !isSameCanonicalTeacher(t, enrichedTeacher))];
+            });
+            if (mergedForSync) {
+              void saveTeacherToFirestore(mergedForSync);
+            }
           }}
           onNavigateToPautas={(classe, turma) => {
             if (classe || turma) {
@@ -4416,10 +4480,32 @@ export default function App() {
               showToast(`Escola "${newSchool.name}" cadastrada na rede com sucesso!`);
             }}
             onAddTeacher={(newTeacher) => {
-              setAdminTeachers((prev) => [newTeacher, ...prev]);
-              saveTeacherToFirestore(newTeacher).catch((err) =>
-                console.warn('[App] Erro ao gravar docente no Firestore:', err)
-              );
+              setAdminTeachers((prev) => {
+                let storedMatch: any = null;
+                try {
+                  const rawAdmin = localStorage.getItem('ucore_admin_teachers');
+                  const parsed = rawAdmin ? JSON.parse(rawAdmin) : [];
+                  if (Array.isArray(parsed)) {
+                    storedMatch = parsed.find((t) => isSameCanonicalTeacher(t, newTeacher));
+                  }
+                } catch {}
+                const existing = prev.find((t) => isSameCanonicalTeacher(t, newTeacher));
+                const canonicalMerged = {
+                  ...(existing || {}),
+                  ...(storedMatch || {}),
+                  ...newTeacher,
+                  id: storedMatch?.id || existing?.id || newTeacher.id,
+                  status: newTeacher.status || storedMatch?.status || 'Ativo',
+                  schoolId: newTeacher.schoolId || storedMatch?.schoolId || existing?.schoolId,
+                  assignedTurmas:
+                    Array.isArray(newTeacher.assignedTurmas) && newTeacher.assignedTurmas.length > 0
+                      ? newTeacher.assignedTurmas
+                      : storedMatch?.assignedTurmas || existing?.assignedTurmas,
+                  registrationData:
+                    newTeacher.registrationData || storedMatch?.registrationData || existing?.registrationData,
+                };
+                return [canonicalMerged, ...prev.filter((t) => !isSameCanonicalTeacher(t, canonicalMerged))];
+              });
               showToast(`Docente "${newTeacher.name}" registrado com sucesso!`);
             }}
             onAddStudent={(newStudent) => {

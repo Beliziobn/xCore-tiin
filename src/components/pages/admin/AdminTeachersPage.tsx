@@ -73,7 +73,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
   const [teacherToDelete, setTeacherToDelete] = useState<TeacherRegistrationData | null>(null);
   const [deleteToast, setDeleteToast] = useState<string | null>(null);
 
-  // Sync stored teachers on mount and local/cloud real-time changes
+  // Sync stored teachers on mount, prop updates, and local/cloud real-time changes
   useEffect(() => {
     const refresh = () => {
       setDetailedTeachers(getStoredTeachers());
@@ -81,11 +81,13 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
     refresh();
     window.addEventListener('ucore-teachers-updated', refresh);
     window.addEventListener('sigre-data-synced', refresh);
+    window.addEventListener('storage', refresh);
     return () => {
       window.removeEventListener('ucore-teachers-updated', refresh);
       window.removeEventListener('sigre-data-synced', refresh);
+      window.removeEventListener('storage', refresh);
     };
-  }, []);
+  }, [teachers]);
 
   // Lista de escolas cadastradas no sistema com status de quota docente (Declarados vs Cadastrados vs Pendentes)
   const schoolQuotaList = useMemo(() => {
@@ -128,6 +130,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
   const filteredTeachers = useMemo(() => {
     const query = searchTerm.toLowerCase();
     return detailedTeachers.filter((t) => {
+      if (String(t.status || 'Ativo').toLowerCase() === 'inativo') return false;
       const isNonTeaching = isSubdirectorOrNonTeachingRole(t);
       if (roleViewFilter === 'docentes' && isNonTeaching) return false;
       if (roleViewFilter === 'nao_docentes' && !isNonTeaching) return false;

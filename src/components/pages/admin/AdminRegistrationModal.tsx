@@ -153,14 +153,21 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
             id: teacherData.id,
             name: teacherData.nomeCompleto,
             phone: teacherData.telefone,
-            gradeClass: teacherData.niveisLecciona[0]?.nome || 'Ensino Primário',
-            room: 'Sala 01',
-            turma: 'Turma A',
+            gradeClass:
+              teacherData.primaryGradeClass ||
+              teacherData.niveisLecciona[0]?.detalhe ||
+              teacherData.niveisLecciona[0]?.nome ||
+              'Ensino Primário',
+            room: teacherData.primaryRoom || 'Sala 01',
+            turma: teacherData.primaryTurma || 'Turma A',
             category: teacherData.funcaoCategoria,
             location: `${teacherData.municipioEscola} (${teacherData.provinciaEscola})`,
             schoolName: teacherData.nomeEscola,
+            schoolId: teacherData.escolaId,
+            status: teacherData.status || 'Ativo',
             presenceRate: 99.0,
             subject: teacherData.disciplinas || 'Língua Portuguesa & Matemática',
+            assignedTurmas: teacherData.assignedTurmas,
             registrationData: teacherData,
           };
           onAddTeacher?.(newTeacher);

@@ -1023,6 +1023,19 @@ let resyncRequestedWhileInFlight = false;
 const dirtyCollections = new Set<string>();
 const dirtyStorageKeys = new Map<string, string>(); // payloadKey -> last modified storage key
 const dirtyKvStore: Record<string, { value: string; updatedAt: number }> = {};
+const KV_TIMESTAMPS_KEY = 'ucore_kv_timestamps';
+
+function readKvTimestamps(rawGetItem?: (key: string) => string | null): Record<string, number> {
+  try {
+    const raw = rawGetItem
+      ? rawGetItem.call(window.localStorage, KV_TIMESTAMPS_KEY)
+      : localStorage.getItem(KV_TIMESTAMPS_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 function getItemIdentityKey(item: any): string {
   if (!item || typeof item !== 'object') return '';
@@ -1121,21 +1134,31 @@ export function initUniversalRealtimeSyncEngine(): void {
       if (
         this !== window.localStorage ||
         isApplyingServerState ||
-        (window as any).__SIGRE_APPLYING_SERVER_STATE ||
-        !isExpressApiAvailable() ||
-        !hasCompletedInitialServerPull
+        (window as any).__SIGRE_APPLYING_SERVER_STATE
       ) {
         return;
       }
 
       const colConfig = KEY_TO_COLLECTION_CONFIG[key];
       if (colConfig) {
-        dirtyCollections.add(colConfig.payloadKey);
-        dirtyStorageKeys.set(colConfig.payloadKey, key);
-        scheduleDirtyFlush();
+        if (hasCompletedInitialServerPull || prevRaw !== null) {
+          dirtyCollections.add(colConfig.payloadKey);
+          dirtyStorageKeys.set(colConfig.payloadKey, key);
+          if (isExpressApiAvailable()) {
+            scheduleDirtyFlush();
+          }
+        }
       } else if (isSyncedKvKey(key)) {
-        dirtyKvStore[key] = { value, updatedAt: Date.now() };
-        scheduleDirtyFlush();
+        const nowTs = Date.now();
+        dirtyKvStore[key] = { value, updatedAt: nowTs };
+        try {
+          const tsMap = readKvTimestamps(rawGetItem);
+          tsMap[key] = nowTs;
+          rawSetItem.call(this, KV_TIMESTAMPS_KEY, JSON.stringify(tsMap));
+        } catch {}
+        if (isExpressApiAvailable()) {
+          scheduleDirtyFlush();
+        }
       }
     };
   }
@@ -1299,7 +1322,132 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
       if (dirtyCollections.has('schools')) payload.schools = readLatestDirty('schools', localSchools);
       if (dirtyCollections.has('directors')) payload.directors = readLatestDirty('directors', localDirs.length > 0 ? localDirs : localRegDirs);
       if (dirtyCollections.has('dmeStaff')) payload.dmeStaff = readLatestDirty('dmeStaff', localDmeStaff);
-      if (dirtyCollections.has('teachers')) payload.teachers = readLatestDirty('teachers', localTeachers.length > 0 ? localTeachers : localRegTeachers);
+      if (dirtyCollections.has('teachers')) {
+        const mergedTeachersList: any[] = [];
+        const stripTId = (v?: string) =>
+          String(v || '')
+            .trim()
+            .toLowerCase()
+            .replace(/^(usr-|app-|prof-|reg-|dir-|adm-)/i, '');
+        const isGenericTPEmail = (em?: string) => {
+          const c = String(em || '').trim().toLowerCase();
+          return !c || c.endsWith('@ucore.edu.ao') || c === 'professor@sigre.edu.ao';
+        };
+        const findMergedTIdx = (cand: any): number => {
+          const cId = String(cand.id || '').trim().toLowerCase();
+          const cBase = stripTId(cId);
+          const cBi = String(cand.biNif || cand.bi || cand.registrationData?.biNif || '').trim().replace(/\s+/g, '').toLowerCase();
+          const cEmail = String(cand.email || cand.registrationData?.email || '').trim().toLowerCase();
+          const cName = norm(cand.nomeCompleto || cand.name || cand.registrationData?.nomeCompleto || '');
+          const cSchool = String(cand.nomeEscola || cand.schoolName || cand.registrationData?.nomeEscola || '').trim();
+          const cSchoolId = String(cand.escolaId || cand.schoolId || cand.registrationData?.escolaId || '').trim();
+          return mergedTeachersList.findIndex((ex) => {
+            const eId = String(ex.id || '').trim().toLowerCase();
+            if (cId && eId && cId === eId) return true;
+            const eBase = stripTId(eId);
+            if (cBase.length >= 4 && eBase.length >= 4 && cBase === eBase) return true;
+            const eBi = String(ex.biNif || ex.bi || ex.registrationData?.biNif || '').trim().replace(/\s+/g, '').toLowerCase();
+            if (cBi.length >= 5 && eBi.length >= 5 && cBi !== '004928172me041' && eBi !== '004928172me041' && cBi === eBi) return true;
+            const eEmail = String(ex.email || ex.registrationData?.email || '').trim().toLowerCase();
+            if (!isGenericTPEmail(cEmail) && !isGenericTPEmail(eEmail) && cEmail === eEmail) return true;
+            const eName = norm(ex.nomeCompleto || ex.name || ex.registrationData?.nomeCompleto || '');
+            if (cName.length >= 4 && cName === eName) {
+              const eSchool = String(ex.nomeEscola || ex.schoolName || ex.registrationData?.nomeEscola || '').trim();
+              if (!cSchool || !eSchool || isPlaceholderSchoolName(cSchool) || isPlaceholderSchoolName(eSchool)) return true;
+              return areSameCanonicalSchool(
+                { id: cSchoolId, name: cSchool },
+                { id: ex.escolaId || ex.schoolId, name: eSchool }
+              );
+            }
+            return false;
+          });
+        };
+        const addAuthoritativeTeacher = (rawT: any) => {
+          if (!rawT || typeof rawT !== 'object') return;
+          const t = stripNestedRegistrationData(rawT);
+          const name = String(t.nomeCompleto || t.name || t.registrationData?.nomeCompleto || '').trim();
+          if (!name && !t.id) return;
+          const rawScName = String(t.nomeEscola || t.schoolName || t.registrationData?.nomeEscola || '').trim();
+          const rawScId = String(t.escolaId || t.schoolId || t.registrationData?.escolaId || '').trim();
+          const canonSc = resolveCanonicalSchool(localSchools, {
+            schoolId: rawScId,
+            schoolName: !isPlaceholderSchoolName(rawScName) ? rawScName : undefined,
+          });
+          const resolvedScName = canonSc?.name || (!isPlaceholderSchoolName(rawScName) ? rawScName : '');
+          const resolvedScId = canonSc?.id || rawScId || undefined;
+          const idx = findMergedTIdx({ ...t, schoolId: resolvedScId, schoolName: resolvedScName });
+          const cleanStatus = String(t.status || '').trim().toLowerCase() === 'inativo' ? 'Inativo' : 'Ativo';
+          if (idx === -1) {
+            mergedTeachersList.push({
+              ...t,
+              name: name || t.name,
+              nomeCompleto: name || t.nomeCompleto,
+              schoolId: resolvedScId,
+              escolaId: resolvedScId,
+              schoolName: resolvedScName || rawScName,
+              nomeEscola: resolvedScName || rawScName,
+              status: cleanStatus,
+            });
+          } else {
+            const prev = mergedTeachersList[idx];
+            const prevAssigned = Array.isArray(prev.assignedTurmas) ? prev.assignedTurmas : undefined;
+            const nextAssigned = Array.isArray(t.assignedTurmas) ? t.assignedTurmas : undefined;
+            const mergedAssigned =
+              nextAssigned && nextAssigned.length > 0
+                ? nextAssigned
+                : prevAssigned && prevAssigned.length > 0
+                  ? prevAssigned
+                  : nextAssigned || prevAssigned;
+            const mergedReg =
+              prev.registrationData || t.registrationData
+                ? {
+                    ...(prev.registrationData || {}),
+                    ...(t.registrationData || {}),
+                    escolaId: resolvedScId || prev.schoolId || t.schoolId,
+                    nomeEscola: resolvedScName || prev.schoolName || rawScName,
+                    status: cleanStatus,
+                    ...(mergedAssigned ? { assignedTurmas: mergedAssigned } : {}),
+                  }
+                : undefined;
+            mergedTeachersList[idx] = {
+              ...prev,
+              ...t,
+              id: prev.id || t.id,
+              name: name || prev.name,
+              nomeCompleto: name || prev.nomeCompleto,
+              biNif:
+                t.biNif && t.biNif !== '004928172ME041'
+                  ? t.biNif
+                  : prev.biNif && prev.biNif !== '004928172ME041'
+                    ? prev.biNif
+                    : prev.bi || t.bi || '',
+              email: !isGenericTPEmail(t.email) ? t.email : prev.email || t.email,
+              schoolId: resolvedScId || prev.schoolId,
+              escolaId: resolvedScId || prev.escolaId,
+              schoolName: resolvedScName || prev.schoolName || rawScName,
+              nomeEscola: resolvedScName || prev.nomeEscola || rawScName,
+              status: cleanStatus,
+              assignedTurmas: mergedAssigned,
+              ...(mergedReg ? { registrationData: mergedReg } : {}),
+            };
+          }
+        };
+        const lastTKey = dirtyStorageKeys.get('teachers');
+        if (lastTKey === 'ucore_director_teachers_v1') {
+          localRegTeachers.forEach(addAuthoritativeTeacher);
+          localTeachers.forEach(addAuthoritativeTeacher);
+          localDirTeachers.forEach(addAuthoritativeTeacher);
+        } else if (lastTKey === 'ucore_registered_teachers_v2') {
+          localDirTeachers.forEach(addAuthoritativeTeacher);
+          localTeachers.forEach(addAuthoritativeTeacher);
+          localRegTeachers.forEach(addAuthoritativeTeacher);
+        } else {
+          localDirTeachers.forEach(addAuthoritativeTeacher);
+          localRegTeachers.forEach(addAuthoritativeTeacher);
+          localTeachers.forEach(addAuthoritativeTeacher);
+        }
+        payload.teachers = mergedTeachersList;
+      }
       if (dirtyCollections.has('students')) {
         // Always build authoritative union from ucore_registered_students_v2 + ucore_admin_students
         // so shallow mirrors (ucore_teacher_students / ucore_director_students) never overwrite real school fields on server
@@ -1613,11 +1761,60 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
         }
       }
 
-      // 3. Merge Teachers (non-destructive union of local/Firestore + Express server; flat registrationData — zero recursion!)
+      // 3. Merge Teachers (non-destructive canonical union of local/Firestore + Express server; flat registrationData — zero recursion!)
       if (Array.isArray(data.teachers) && !dirtyCollections.has('teachers')) {
-        const adminTMap = new Map<string, any>();
-        const regTMap = new Map<string, any>();
-        const dirTMap = new Map<string, any>();
+        const canonicalSchoolsList: AdminSchool[] = (() => {
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY_SCHOOLS);
+            const parsed = raw ? JSON.parse(raw) : [];
+            return Array.isArray(parsed) && parsed.length > 0 ? parsed : localSchools;
+          } catch {
+            return localSchools;
+          }
+        })();
+
+        const regTList: any[] = [];
+        const adminTList: any[] = [];
+        const dirTList: any[] = [];
+
+        const stripTId = (v?: string) =>
+          String(v || '')
+            .trim()
+            .toLowerCase()
+            .replace(/^(usr-|app-|prof-|reg-|dir-|adm-)/i, '');
+        const isGenericTPEmail = (em?: string) => {
+          const c = String(em || '').trim().toLowerCase();
+          return !c || c.endsWith('@ucore.edu.ao') || c === 'professor@sigre.edu.ao' || c === 'diretor@sigre.edu.ao';
+        };
+        const findCanonicalIdx = (list: any[], cand: { id?: string; biNif?: string; bi?: string; email?: string; name?: string; schoolId?: string; schoolName?: string }): number => {
+          const cId = String(cand.id || '').trim().toLowerCase();
+          const cBase = stripTId(cId);
+          const cBi = String(cand.biNif || cand.bi || '').trim().replace(/\s+/g, '').toLowerCase();
+          const cEmail = String(cand.email || '').trim().toLowerCase();
+          const cName = norm(cand.name || '');
+          const cSchool = String(cand.schoolName || '').trim();
+          const cSchoolId = String(cand.schoolId || '').trim();
+          return list.findIndex((ex) => {
+            const eId = String(ex.id || '').trim().toLowerCase();
+            if (cId && eId && cId === eId) return true;
+            const eBase = stripTId(eId);
+            if (cBase.length >= 4 && eBase.length >= 4 && cBase === eBase) return true;
+            const eBi = String(ex.biNif || ex.bi || ex.registrationData?.biNif || '').trim().replace(/\s+/g, '').toLowerCase();
+            if (cBi.length >= 5 && eBi.length >= 5 && cBi !== '004928172me041' && eBi !== '004928172me041' && cBi === eBi) return true;
+            const eEmail = String(ex.email || ex.registrationData?.email || '').trim().toLowerCase();
+            if (!isGenericTPEmail(cEmail) && !isGenericTPEmail(eEmail) && cEmail === eEmail) return true;
+            const eName = norm(ex.nomeCompleto || ex.name || ex.registrationData?.nomeCompleto || '');
+            if (cName.length >= 4 && cName === eName) {
+              const eSchool = String(ex.nomeEscola || ex.schoolName || ex.registrationData?.nomeEscola || '').trim();
+              if (!cSchool || !eSchool || isPlaceholderSchoolName(cSchool) || isPlaceholderSchoolName(eSchool)) return true;
+              return areSameCanonicalSchool(
+                { id: cSchoolId, name: cSchool },
+                { id: ex.escolaId || ex.schoolId || ex.registrationData?.escolaId, name: eSchool }
+              );
+            }
+            return false;
+          });
+        };
 
         const ingestTeacher = (rawItem: any) => {
           if (!rawItem || isBannedSchoolOrEntity(rawItem)) return;
@@ -1626,11 +1823,31 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
           const name = String(item.nomeCompleto || item.name || item.registrationData?.nomeCompleto || '').trim();
           if (!id && !name) return;
           if (isEntityTombstoned('teachers', id) || (name && isEntityTombstoned('teachers', name))) return;
-          const schoolName = String(item.nomeEscola || item.schoolName || item.registrationData?.nomeEscola || 'Escola Municipal de Quêssua').trim();
-          if (isModeloCentralSchool(schoolName)) return;
+          const rawSchoolName = String(item.nomeEscola || item.schoolName || item.registrationData?.nomeEscola || '').trim();
+          if (isModeloCentralSchool(rawSchoolName)) return;
 
-          const k = norm(id || name);
+          const rawSchoolId = String(item.escolaId || item.schoolId || item.registrationData?.escolaId || '').trim();
+          const canonSc = resolveCanonicalSchool(canonicalSchoolsList, {
+            schoolId: rawSchoolId,
+            schoolName: !isPlaceholderSchoolName(rawSchoolName) ? rawSchoolName : undefined,
+          });
+          const schoolName =
+            canonSc?.name ||
+            (!isPlaceholderSchoolName(rawSchoolName) ? rawSchoolName : '') ||
+            rawSchoolName ||
+            'Escola Municipal de Quêssua';
+          const schoolId = canonSc?.id || rawSchoolId || undefined;
+
           const flatReg = extractFlatRegistrationData(item);
+          const candMeta = {
+            id,
+            biNif: item.biNif || flatReg?.biNif,
+            bi: item.bi,
+            email: item.email || flatReg?.email,
+            name,
+            schoolId,
+            schoolName,
+          };
 
           const roleCheckStr = [
             item.role,
@@ -1687,10 +1904,48 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             ? 'Sem Turma (Secretaria Escolar)'
             : 'Sem Turma (Subdirecção Pedagógica)';
 
+          const regIdx = findCanonicalIdx(regTList, candMeta);
+          const existingReg = regIdx >= 0 ? regTList[regIdx] : undefined;
+          const adminIdx = findCanonicalIdx(adminTList, candMeta);
+          const existingAdmin = adminIdx >= 0 ? adminTList[adminIdx] : undefined;
+          const dirIdx = findCanonicalIdx(dirTList, candMeta);
+          const existingDir = dirIdx >= 0 ? dirTList[dirIdx] : undefined;
+
+          const resolvedStatus =
+            String(item.status || '').trim().toLowerCase() === 'inativo'
+              ? 'Inativo'
+              : 'Ativo';
+
+          const itemAssigned = Array.isArray(item.assignedTurmas) && item.assignedTurmas.length > 0 ? item.assignedTurmas : undefined;
+          const regAssigned = Array.isArray(flatReg?.assignedTurmas) && flatReg.assignedTurmas.length > 0 ? flatReg.assignedTurmas : undefined;
+          const prevAssigned =
+            (Array.isArray(existingAdmin?.assignedTurmas) && existingAdmin.assignedTurmas.length > 0 ? existingAdmin.assignedTurmas : undefined) ||
+            (Array.isArray(existingDir?.assignedTurmas) && existingDir.assignedTurmas.length > 0 ? existingDir.assignedTurmas : undefined) ||
+            (Array.isArray(existingReg?.assignedTurmas) && existingReg.assignedTurmas.length > 0 ? existingReg.assignedTurmas : undefined);
+          const resolvedAssigned = isSubdirectorOrSec
+            ? []
+            : item._clearAssignments
+              ? []
+              : itemAssigned || regAssigned || prevAssigned;
+
+          const resolvedSchoolName =
+            !isPlaceholderSchoolName(schoolName)
+              ? schoolName
+              : existingAdmin?.schoolName || existingDir?.schoolName || schoolName;
+          const resolvedSchoolId =
+            (!isPlaceholderSchoolName(schoolName) ? schoolId : '') ||
+            existingAdmin?.schoolId ||
+            existingDir?.schoolId ||
+            existingReg?.escolaId ||
+            schoolId;
+
           if (flatReg && flatReg.nomeCompleto) {
-            const sanitizedFlatReg = isSubdirectorOrSec
+            const sanitizedFlatReg: Record<string, any> = isSubdirectorOrSec
               ? {
                   ...flatReg,
+                  escolaId: resolvedSchoolId || flatReg.escolaId,
+                  nomeEscola: resolvedSchoolName || flatReg.nomeEscola,
+                  status: resolvedStatus,
                   funcaoCategoria: subCargoLabel,
                   disciplinas: subAreaLabel,
                   numeroTurmas: 0,
@@ -1707,61 +1962,93 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
                     },
                   ],
                 }
-              : flatReg;
-            regTMap.set(k, { ...(regTMap.get(k) || {}), ...sanitizedFlatReg });
+              : {
+                  ...flatReg,
+                  escolaId: resolvedSchoolId || flatReg.escolaId,
+                  nomeEscola: resolvedSchoolName || flatReg.nomeEscola,
+                  status: resolvedStatus,
+                  ...(resolvedAssigned ? { assignedTurmas: resolvedAssigned } : {}),
+                };
+            const mergedRegObj = {
+              ...(existingReg || {}),
+              ...sanitizedFlatReg,
+              id: existingReg?.id || sanitizedFlatReg.id || id || `prof-${Date.now()}`,
+            };
+            if (regIdx >= 0) {
+              regTList[regIdx] = mergedRegObj;
+            } else {
+              regTList.push(mergedRegObj);
+            }
           }
 
-          const mergedReg = regTMap.get(k) || flatReg;
+          const mergedReg =
+            (regIdx >= 0 ? regTList[regIdx] : findCanonicalIdx(regTList, candMeta) >= 0 ? regTList[findCanonicalIdx(regTList, candMeta)] : undefined) ||
+            flatReg ||
+            existingReg ||
+            existingAdmin?.registrationData;
           const { registrationData: _omitItemReg, ...cleanItem } = item;
-          const existingAdmin = adminTMap.get(k);
+          const stableId = existingAdmin?.id || existingReg?.id || id || `prof-${Date.now()}`;
+          const firstAssigned = Array.isArray(resolvedAssigned) && resolvedAssigned.length > 0 ? resolvedAssigned[0] : undefined;
+
           const adminEntry = {
             ...(existingAdmin || {}),
             ...cleanItem,
-            id: id || existingAdmin?.id || `prof-${Date.now()}`,
-            name,
+            id: stableId,
+            name: name || existingAdmin?.name || 'Docente',
             phone: item.phone || item.telefone || mergedReg?.telefone || existingAdmin?.phone || '+244 923 000 000',
+            email: !isGenericTPEmail(item.email) ? item.email : existingAdmin?.email || mergedReg?.email || item.email || '',
+            biNif:
+              item.biNif && item.biNif !== '004928172ME041'
+                ? item.biNif
+                : existingAdmin?.biNif || mergedReg?.biNif || '',
             gradeClass: isSubdirectorOrSec
               ? subAreaLabel
-              : item.gradeClass || item.primaryGradeClass || mergedReg?.primaryGradeClass || existingAdmin?.gradeClass || 'Ensino Primário',
+              : item.gradeClass || firstAssigned?.gradeClass || item.primaryGradeClass || mergedReg?.primaryGradeClass || existingAdmin?.gradeClass || 'Ensino Primário',
             room: isSubdirectorOrSec
               ? subGabinete
-              : item.room || item.primaryRoom || mergedReg?.primaryRoom || existingAdmin?.room || 'Sala 01',
+              : item.room || firstAssigned?.room || item.primaryRoom || mergedReg?.primaryRoom || existingAdmin?.room || 'Sala 01',
             turma: isSubdirectorOrSec
               ? subTurmaLabel
-              : item.turma || item.primaryTurma || mergedReg?.primaryTurma || existingAdmin?.turma || 'Turma A',
+              : item.turma || firstAssigned?.turma || item.primaryTurma || mergedReg?.primaryTurma || existingAdmin?.turma || 'Turma A',
             category: isSubdirectorOrSec
               ? subCargoLabel
               : item.category || item.funcaoCategoria || mergedReg?.funcaoCategoria || existingAdmin?.category || 'Docente / Professor',
             location: item.location || existingAdmin?.location || 'Quêssua',
-            schoolName,
-            schoolId: item.schoolId || item.escolaId || mergedReg?.escolaId || existingAdmin?.schoolId,
+            schoolName: resolvedSchoolName,
+            schoolId: resolvedSchoolId,
+            status: resolvedStatus,
             presenceRate: typeof item.presenceRate === 'number' ? item.presenceRate : (existingAdmin?.presenceRate ?? 100),
             subject: isSubdirectorOrSec
               ? subCargoLabel
-              : item.subject || item.disciplinas || mergedReg?.disciplinas || existingAdmin?.subject || 'Língua Portuguesa',
+              : item.subject || firstAssigned?.subject || item.disciplinas || mergedReg?.disciplinas || existingAdmin?.subject || 'Língua Portuguesa',
             gender: item.gender || (item.sexo === 'Feminino' || mergedReg?.sexo === 'Feminino' ? 'F' : 'M'),
             qualification: item.qualification || item.nivelAcademico || mergedReg?.nivelAcademico || existingAdmin?.qualification,
-            assignedTurmas: isSubdirectorOrSec
-              ? []
-              : item.assignedTurmas || mergedReg?.assignedTurmas || existingAdmin?.assignedTurmas,
+            assignedTurmas: resolvedAssigned,
             registrationData: mergedReg,
           };
-          adminTMap.set(k, adminEntry);
+          if (adminIdx >= 0) {
+            adminTList[adminIdx] = adminEntry;
+          } else {
+            adminTList.push(adminEntry);
+          }
 
           const dirEntry = {
+            ...(existingDir || {}),
             id: adminEntry.id,
             name: adminEntry.name,
+            schoolId: adminEntry.schoolId,
             schoolName: adminEntry.schoolName,
             gradeClass: adminEntry.gradeClass,
             room: adminEntry.room,
             turma: adminEntry.turma,
-            directorName: item.directorName || 'Direção Escolar',
+            directorName: item.directorName || existingDir?.directorName || 'Direção Escolar',
             location: adminEntry.location,
             subject: adminEntry.subject,
             presenceRate: adminEntry.presenceRate,
-            shift: item.shift || item.primaryShift || mergedReg?.primaryShift || 'Manhã',
+            shift: item.shift || firstAssigned?.shift || item.primaryShift || mergedReg?.primaryShift || existingDir?.shift || 'Manhã',
+            status: resolvedStatus,
             phone: adminEntry.phone,
-            email: item.email || mergedReg?.email,
+            email: adminEntry.email || mergedReg?.email,
             assignedTurmas: adminEntry.assignedTurmas,
             registrationData: mergedReg,
             schedule: isSubdirectorOrSec
@@ -1773,29 +2060,29 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
                     room: subGabinete,
                   },
                 ]
-              : item.schedule || [
+              : item.schedule || existingDir?.schedule || [
                   { day: 'Segunda', period: '07h30 - 12h00', subject: adminEntry.subject, room: adminEntry.room },
                 ],
           };
-          dirTMap.set(k, dirEntry);
+          if (dirIdx >= 0) {
+            dirTList[dirIdx] = dirEntry;
+          } else {
+            dirTList.push(dirEntry);
+          }
         };
 
-        [...localRegTeachers, ...localTeachers, ...data.teachers].forEach(ingestTeacher);
+        [...localRegTeachers, ...localTeachers, ...localDirTeachers, ...data.teachers].forEach(ingestTeacher);
 
-        const nextAdminT = Array.from(adminTMap.values());
-        const nextRegT = Array.from(regTMap.values());
-        const nextDirT = Array.from(dirTMap.values());
-
-        if (JSON.stringify(nextAdminT) !== JSON.stringify(localTeachers)) {
-          setLocalStorageFromServer('ucore_admin_teachers', JSON.stringify(nextAdminT));
+        if (JSON.stringify(adminTList) !== JSON.stringify(localTeachers)) {
+          setLocalStorageFromServer('ucore_admin_teachers', JSON.stringify(adminTList));
           changed = true;
         }
-        if (JSON.stringify(nextRegT) !== JSON.stringify(localRegTeachers)) {
-          setLocalStorageFromServer('ucore_registered_teachers_v2', JSON.stringify(nextRegT));
+        if (JSON.stringify(regTList) !== JSON.stringify(localRegTeachers)) {
+          setLocalStorageFromServer('ucore_registered_teachers_v2', JSON.stringify(regTList));
           changed = true;
         }
-        if (JSON.stringify(nextDirT) !== JSON.stringify(localDirTeachers)) {
-          setLocalStorageFromServer('ucore_director_teachers_v1', JSON.stringify(nextDirT));
+        if (JSON.stringify(dirTList) !== JSON.stringify(localDirTeachers)) {
+          setLocalStorageFromServer('ucore_director_teachers_v1', JSON.stringify(dirTList));
           changed = true;
         }
       }
@@ -2255,12 +2542,27 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
       }
 
       if (data.kvStore && typeof data.kvStore === 'object') {
+        const localKvTimestamps = readKvTimestamps();
         for (const [k, entry] of Object.entries(data.kvStore)) {
           if (!isSyncedKvKey(k) || dirtyKvStore[k]) continue;
+          const serverTs = Number((entry as any)?.updatedAt || 0);
+          const localTs = Number(localKvTimestamps[k] || 0);
+          const localRaw = localStorage.getItem(k);
+          if (localRaw !== null && localTs > serverTs) {
+            dirtyKvStore[k] = { value: localRaw, updatedAt: localTs };
+            continue;
+          }
           const val = (entry as any)?.value !== undefined ? (entry as any).value : entry;
           const strVal = typeof val === 'string' ? val : JSON.stringify(val);
-          if (localStorage.getItem(k) !== strVal) {
+          if (localRaw !== strVal) {
             setLocalStorageFromServer(k, strVal);
+            if (serverTs > 0) {
+              try {
+                const updatedMap = readKvTimestamps();
+                updatedMap[k] = serverTs;
+                setLocalStorageFromServer(KV_TIMESTAMPS_KEY, JSON.stringify(updatedMap));
+              } catch {}
+            }
             changed = true;
           }
         }
