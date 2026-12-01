@@ -1058,6 +1058,15 @@ async function startServer() {
           (appItem.biNumber && String(u.biNumber || "").trim().toLowerCase() === String(appItem.biNumber).trim().toLowerCase())
       );
 
+      const appUpdatedTs = Number(appItem._updatedAt || Date.parse(appItem.updatedAt || "") || 0);
+      const userUpdatedTs = Number(existingUser?._updatedAt || 0);
+      const resolvedUserStatus =
+        appItem.status === "rejeitado"
+          ? (appUpdatedTs >= userUpdatedTs || existingUser?.status !== "ativo" ? "rejeitado" : existingUser.status)
+          : existingUser?.status === "ativo" || userStatus === "ativo"
+          ? "ativo"
+          : userStatus;
+
       const userAccountObj = {
         ...(existingUser || {}),
         id: existingUser?.id || userId || `usr_${Date.now()}`,
@@ -1066,7 +1075,7 @@ async function startServer() {
         email: (!isGenericPlaceholderEmail(email) ? email : existingUser?.email) || email || "",
         phone: appItem.phone || existingUser?.phone || "+244 923 000 000",
         role: mappedRole,
-        status: existingUser?.status === "ativo" || userStatus === "ativo" ? "ativo" : userStatus,
+        status: resolvedUserStatus,
         scope: appItem.scope || existingUser?.scope || (mappedRole === "admin" ? "administracao" : "escolar"),
         adminRole: appItem.adminRole || existingUser?.adminRole,
         schoolRole: appItem.schoolRole || existingUser?.schoolRole,
@@ -1077,12 +1086,29 @@ async function startServer() {
         biNumber: appItem.biNumber || existingUser?.biNumber,
         passwordVerifier: appItem.passwordVerifier || existingUser?.passwordVerifier,
         createdAt: appItem.createdAt || appItem.submittedAt || existingUser?.createdAt || new Date().toISOString(),
-        approvedAt: appItem.approvedAt || existingUser?.approvedAt,
+        approvedAt: resolvedUserStatus === "rejeitado" ? "" : (appItem.approvedAt || existingUser?.approvedAt),
         approvedBy: appItem.approvedBy || existingUser?.approvedBy,
+        rejectionReason: resolvedUserStatus === "rejeitado" ? (appItem.rejectionReason || existingUser?.rejectionReason || "") : "",
       };
 
       if (!isItemTombstoned("users", userAccountObj, tombstonesSet)) {
         networkStore.users!.push(userAccountObj);
+      }
+
+      if (appItem.status === "rejeitado") {
+        const appBiNorm = String(appItem.biNumber || "").trim().replace(/\s+/g, "").toLowerCase();
+        const appBaseId = stripEntityIdPrefix(userId || appItem.id);
+        networkStore.teachers = (networkStore.teachers || []).map((et: any) => {
+          if (!et) return et;
+          const eBaseId = stripEntityIdPrefix(et.id);
+          const eBi = String(et.biNif || et.bi || et.registrationData?.biNif || "").trim().replace(/\s+/g, "").toLowerCase();
+          const eEmail = String(et.email || et.registrationData?.email || "").trim().toLowerCase();
+          const matchesTeacher =
+            (appBaseId && eBaseId && appBaseId === eBaseId) ||
+            (appBiNorm.length >= 5 && eBi.length >= 5 && appBiNorm === eBi) ||
+            (!isGenericPlaceholderEmail(email) && !isGenericPlaceholderEmail(eEmail) && email === eEmail);
+          return matchesTeacher ? { ...et, status: "Inativo", rejectionReason: appItem.rejectionReason || "" } : et;
+        });
       }
 
       if (appItem.status === "aprovado" && fullName) {
@@ -1227,8 +1253,9 @@ async function startServer() {
                 phone: existingTeacher.phone || appItem.phone || "+244 923 000 000",
                 biNif: existingTeacher.biNif || existingTeacher.bi || appItem.biNumber || "",
                 bi: existingTeacher.bi || existingTeacher.biNif || appItem.biNumber || "",
-                status: existingTeacher.status === "Inativo" ? "Inativo" : "Ativo",
-                approvedAt: existingTeacher.approvedAt || appItem.approvedAt || new Date().toISOString(),
+                status: "Ativo",
+                rejectionReason: "",
+                approvedAt: appItem.approvedAt || existingTeacher.approvedAt || new Date().toISOString(),
                 ...(isSubdirectorOrStaffLeadership
                   ? {
                       subject: roleCategory,
@@ -2292,9 +2319,21 @@ async function startServer() {
       });
       if (idx >= 0) {
         const prev = canonicalApps[idx];
-        const isApproved = prev.status === "aprovado" || candidate.status === "aprovado" || Boolean(prev.approvedAt) || Boolean(candidate.approvedAt);
-        const isRejected = !isApproved && (prev.status === "rejeitado" || candidate.status === "rejeitado");
-        const preferCand = (candidate.status === "aprovado" && prev.status !== "aprovado") || Number(candidate._updatedAt || 0) > Number(prev._updatedAt || 0);
+        const prevTs = Number(prev._updatedAt || Date.parse(prev.updatedAt || "") || 0);
+        const candTs = Number(candidate._updatedAt || Date.parse(candidate.updatedAt || "") || 0);
+        let finalStatus: "pendente" | "aprovado" | "rejeitado";
+        if (candTs > prevTs && (candidate.status === "aprovado" || candidate.status === "rejeitado" || candidate.status === "pendente")) {
+          finalStatus = candidate.status;
+        } else if (prevTs > candTs && (prev.status === "aprovado" || prev.status === "rejeitado" || prev.status === "pendente")) {
+          finalStatus = prev.status;
+        } else {
+          const isApproved = prev.status === "aprovado" || candidate.status === "aprovado" || Boolean(prev.approvedAt) || Boolean(candidate.approvedAt);
+          const isRejected = !isApproved && (prev.status === "rejeitado" || candidate.status === "rejeitado");
+          finalStatus = isApproved ? "aprovado" : isRejected ? "rejeitado" : "pendente";
+        }
+        const preferCand =
+          (candTs > prevTs && candidate.status === finalStatus) ||
+          (candidate.status === finalStatus && prev.status !== finalStatus);
         const primary = preferCand ? candidate : prev;
         const secondary = preferCand ? prev : candidate;
         canonicalApps[idx] = {
@@ -2304,9 +2343,10 @@ async function startServer() {
           userId: prev.userId || candidate.userId,
           email: !isGenericPlaceholderEmail(primary.email) ? primary.email : (!isGenericPlaceholderEmail(secondary.email) ? secondary.email : primary.email || secondary.email),
           biNumber: primary.biNumber || secondary.biNumber,
-          status: isApproved ? "aprovado" : isRejected ? "rejeitado" : "pendente",
-          approvedAt: primary.approvedAt || secondary.approvedAt,
+          status: finalStatus,
+          approvedAt: finalStatus === "rejeitado" ? "" : (primary.approvedAt || secondary.approvedAt),
           approvedBy: primary.approvedBy || secondary.approvedBy,
+          rejectionReason: finalStatus === "rejeitado" ? (primary.rejectionReason || secondary.rejectionReason || "") : "",
           complementaryData: primary.complementaryData || secondary.complementaryData,
           targetApproverRole: "admin",
           targetApproverEmail: "dmedoquessua@gmail.com",
@@ -2451,11 +2491,13 @@ async function startServer() {
       removeServerTombstone("users", user.id, user.email, user.biNumber);
       const uEmail = String(user.email || "").trim().toLowerCase();
       const uId = String(user.id || "").trim().toLowerCase();
-      const hasApprovedApp = (networkStore.applications || []).some((a: any) => {
-        if (!a || (a.status !== "aprovado" && !a.approvedAt)) return false;
-        const aUid = String(a.userId || "").trim().toLowerCase();
+      const uBase = stripEntityIdPrefix(user.id);
+      const matchingApp = (networkStore.applications || []).find((a: any) => {
+        if (!a) return false;
+        const aUid = String(a.userId || a.id || "").trim().toLowerCase();
+        const aBase = stripEntityIdPrefix(a.userId || a.id);
         const aEmail = String(a.email || "").trim().toLowerCase();
-        return (uId && aUid === uId) || (uEmail && aEmail === uEmail);
+        return (uId && aUid === uId) || (uBase && aBase && aBase === uBase) || (uEmail && aEmail === uEmail);
       });
       const existingSrvUser = (networkStore.users || []).find(
         (u: any) =>
@@ -2463,10 +2505,16 @@ async function startServer() {
           ((uId && String(u.id || "").trim().toLowerCase() === uId) ||
             (uEmail && String(u.email || "").trim().toLowerCase() === uEmail))
       );
-      const safeStatus =
-        hasApprovedApp || existingSrvUser?.status === "ativo" || user.status === "ativo"
-          ? "ativo"
-          : user.status || "pendente";
+      const appIsRejected = matchingApp?.status === "rejeitado";
+      const appIsApproved = Boolean(matchingApp && (matchingApp.status === "aprovado" || matchingApp.approvedAt));
+      const userIsNewerRejection =
+        user.status === "rejeitado" &&
+        Number(user._updatedAt || 0) >= Number(existingSrvUser?._updatedAt || 0);
+      const safeStatus = appIsRejected || userIsNewerRejection
+        ? "rejeitado"
+        : appIsApproved || existingSrvUser?.status === "ativo" || user.status === "ativo"
+        ? "ativo"
+        : user.status || "pendente";
 
       networkStore.users = upsertByKey(
         networkStore.users || [],
@@ -2474,13 +2522,36 @@ async function startServer() {
           {
             ...user,
             status: safeStatus,
+            approvedAt: safeStatus === "rejeitado" ? "" : (user.approvedAt || existingSrvUser?.approvedAt || matchingApp?.approvedAt || ""),
+            rejectionReason: safeStatus === "rejeitado" ? (user.rejectionReason || matchingApp?.rejectionReason || "") : "",
             approverTargetRole: "admin",
             approverTargetEmail: "dmedoquessua@gmail.com",
-            _updatedAt: Date.now(),
+            _updatedAt: Number(user._updatedAt || Date.now()),
           },
         ],
         (u) => String(u.email || u.id || "").trim().toLowerCase()
       );
+      if (safeStatus === "rejeitado") {
+        networkStore.teachers = (networkStore.teachers || []).map((t: any) => {
+          if (!t) return t;
+          const tBase = stripEntityIdPrefix(t.id);
+          const tEm = String(t.email || "").trim().toLowerCase();
+          if ((uBase && tBase && tBase === uBase) || (uEmail && tEm && tEm === uEmail)) {
+            return { ...t, status: "Inativo", rejectionReason: user.rejectionReason || matchingApp?.rejectionReason || "" };
+          }
+          return t;
+        });
+      } else if (safeStatus === "ativo") {
+        networkStore.teachers = (networkStore.teachers || []).map((t: any) => {
+          if (!t) return t;
+          const tBase = stripEntityIdPrefix(t.id);
+          const tEm = String(t.email || "").trim().toLowerCase();
+          if ((uBase && tBase && tBase === uBase) || (uEmail && tEm && tEm === uEmail)) {
+            return { ...t, status: "Ativo", rejectionReason: "" };
+          }
+          return t;
+        });
+      }
       const afterUsersSnap = JSON.stringify((networkStore.users || []).map(({ _updatedAt, ...rest }) => rest));
       if (afterUsersSnap !== beforeUsersSnap) {
         didMutate = true;

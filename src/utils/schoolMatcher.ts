@@ -125,9 +125,14 @@ export function isPlaceholderSchoolName(name?: string): boolean {
   if (
     norm === 'escola teste' ||
     norm === 'unidade escolar' ||
+    norm === 'unidade escolar da direcao' ||
     norm === 'escola oficial' ||
     norm === 'complexo escolar do quessua' ||
+    norm === 'complexo escolar n 1024 quessua' ||
+    norm === 'escola primaria n 1024 quessua' ||
+    norm === 'escola primaria do quessua' ||
     norm === 'escola municipal de quessua' ||
+    norm === 'unidade escolar municipal' ||
     norm === 'unidade escolar municipal de quessua' ||
     norm.includes('modelo central') ||
     norm.includes('ciencia da educacao') ||

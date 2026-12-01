@@ -20,8 +20,9 @@ import {
   TeacherMiniPautaRecord,
 } from '../../../utils/miniPautaStorage';
 import { SCHOOL_TURMA_LETTERS } from '../../../data/classesConfig';
-import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
+import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../../utils/schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
+import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from '../../../utils/authApprovalStorage';
 
 interface DirectorPautasPageProps {
   onOpenGetStarted: () => void;
@@ -35,8 +36,8 @@ interface DirectorPautasPageProps {
 export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
   onOpenGetStarted,
   isLoggedIn,
-  schoolName = 'Complexo Escolar Nº 1024 - Quêssua',
-  directorName = 'Fert Horlan (Director da Escola)',
+  schoolName = '',
+  directorName = '',
   initialClasse = '4ª Classe',
   initialTurma = 'Turma A',
 }) => {
@@ -78,10 +79,46 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     };
   }, []);
 
+  const effectiveSchoolName = useMemo(() => {
+    const cleanProp = (schoolName || '').trim();
+    try {
+      const rawSchools = localStorage.getItem('ucore_admin_schools');
+      const parsedSchools = rawSchools ? JSON.parse(rawSchools) : [];
+      if (Array.isArray(parsedSchools) && parsedSchools.length > 0) {
+        if (cleanProp && !isPlaceholderSchoolName(cleanProp)) {
+          const matched = resolveCanonicalSchool(parsedSchools, { schoolName: cleanProp });
+          if (matched?.name) return matched.name;
+          return cleanProp;
+        }
+        return parsedSchools[0]?.name || cleanProp;
+      }
+    } catch {}
+    return !isPlaceholderSchoolName(cleanProp) ? cleanProp : '';
+  }, [schoolName, studentsSyncTick]);
+
   // Consolidate the selected (classe, turma) across all registered students and teachers who submitted mini-pautas
   const consolidated: ConsolidatedTurmaPauta = useMemo(() => {
-    return consolidateTurmaPauta(selectedClasse, selectedTurma, schoolName);
-  }, [selectedClasse, selectedTurma, schoolName, allMiniPautas, studentsSyncTick]);
+    return consolidateTurmaPauta(selectedClasse, selectedTurma, effectiveSchoolName);
+  }, [selectedClasse, selectedTurma, effectiveSchoolName, allMiniPautas, studentsSyncTick]);
+
+  const resolvedDirectorName = useMemo(() => {
+    const cleanProp = (directorName || '').trim();
+    const low = cleanProp.toLowerCase();
+    if (
+      cleanProp &&
+      !low.includes('fert horlan') &&
+      !low.includes('a designar') &&
+      low !== 'direção geral da escola' &&
+      low !== 'o director da escola'
+    ) {
+      return cleanProp;
+    }
+    return resolveSchoolDirectorName(null, consolidated.schoolName || effectiveSchoolName);
+  }, [directorName, consolidated.schoolName, effectiveSchoolName, studentsSyncTick]);
+
+  const resolvedSubDirectorName = useMemo(() => {
+    return resolveSchoolSubdirectorPedagogicoName(null, consolidated.schoolName || effectiveSchoolName);
+  }, [consolidated.schoolName, effectiveSchoolName, studentsSyncTick]);
 
   const currentScale = consolidated.gradingScale;
   const isQualScale = currentScale.type === 'qualitativo';
@@ -250,8 +287,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
       consolidated,
       periodo: targetPeriodo,
       disciplinaFilter: selectedDisciplinaFilter,
-      directorName,
-      subDirectorName: 'Sub-Direcção Pedagógica',
+      directorName: resolvedDirectorName,
+      subDirectorName: resolvedSubDirectorName,
     });
 
     const discLabel = isSingleDisciplineSelected
@@ -595,13 +632,13 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                 GOVERNO PROVINCIAL DE MALANJE · ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA
               </div>
               <div className="text-[11px] font-bold uppercase text-slate-600">
-                DIRECÇÃO MUNICIPAL DA EDUCAÇÃO · {consolidated.schoolName.toUpperCase()}
+                DIRECÇÃO MUNICIPAL DA EDUCAÇÃO · {(consolidated.schoolName || effectiveSchoolName || 'UNIDADE ESCOLAR').toUpperCase()}
               </div>
               <div className="pt-2">
                 <span className="inline-block bg-[#002133] text-white text-xs sm:text-sm font-black uppercase tracking-wider px-5 py-1.5 rounded-lg">
                   {isSingleDisciplineSelected
                     ? selectedPeriodo === 'FINAL'
-                      ? `PAUTA FINAL DA DISCIPLINA DE ${selectedDisciplinaFilter.toUpperCase()} — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()})`
+                      ? `PAUTA FINAL DA DISCIPLINA DE ${selectedDisciplinaFilter.toUpperCase()} — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()}) — ANO LECTIVO ${consolidated.anoLectivo}`
                       : `MINI-PAUTA DO ${selectedPeriodo}º TRIMESTRE — DISCIPLINA: ${selectedDisciplinaFilter.toUpperCase()} — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()})`
                     : selectedPeriodo === 'FINAL'
                     ? `PAUTA FINAL GERAL (TODAS AS DISCIPLINAS) — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()}) — ANO LECTIVO ${consolidated.anoLectivo}`
@@ -615,13 +652,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                   <span className="text-[#002133]">
                     {isSingleDisciplineSelected
                       ? consolidated.teachersByDiscipline[selectedDisciplinaFilter] ||
+                        consolidated.responsibleTeacherName ||
                         'Em branco (Aguardando envio de notas)'
                       : consolidated.contributingTeachers.length > 0
                       ? consolidated.contributingTeachers.map((t) => t.teacherName).join('  |  ')
-                      : 'Em branco (Aguardando envio de notas)'}
+                      : consolidated.responsibleTeacherName || 'Em branco (Aguardando envio de notas)'}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-4">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span>
                     DISCIPLINA(S):{' '}
                     <strong className="text-[#f75142]">
@@ -638,6 +676,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                   <span>CLASSE: {consolidated.classe}</span>
                   <span>TURMA: {consolidated.turma}</span>
                   <span>SALA: {consolidated.sala}</span>
+                  <span>TURNO: {(consolidated.turno || 'Manhã').toUpperCase()}</span>
+                  <span>ANO LECTIVO: {consolidated.anoLectivo}</span>
                 </div>
               </div>
             </div>
@@ -1281,6 +1321,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                     </div>
                     <div className="text-[11px] text-slate-600 mt-1">
                       {consolidated.teachersByDiscipline[selectedDisciplinaFilter] ||
+                        consolidated.responsibleTeacherName ||
                         consolidated.contributingTeachers[0]?.teacherName ||
                         'Docente da Disciplina'}
                     </div>
@@ -1292,7 +1333,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)
                     </div>
                     <div className="text-[11px] text-slate-600 mt-1">
-                      Subdirecção Pedagógica
+                      {resolvedSubDirectorName}
                     </div>
                     <div className="mt-5 border-b border-slate-400 w-56 mx-auto" />
                   </div>
@@ -1304,7 +1345,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)
                     </div>
                     <div className="text-[11px] text-slate-600 mt-1">
-                      Subdirecção Pedagógica
+                      {resolvedSubDirectorName}
                     </div>
                     <div className="mt-5 border-b border-slate-400 w-56 mx-auto" />
                   </div>
@@ -1314,7 +1355,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       O(A) DIRECTOR(A) DA ESCOLA
                     </div>
                     <div className="text-[11px] text-emerald-700 font-bold mt-1">
-                      {directorName}{' '}
+                      {resolvedDirectorName}{' '}
                       {isCurrentTurmaHomologated ? '(Homologado Digitalmente)' : ''}
                     </div>
                     <div className="mt-5 border-b border-slate-400 w-56 mx-auto" />

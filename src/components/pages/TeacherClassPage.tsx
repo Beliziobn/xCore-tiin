@@ -20,7 +20,7 @@ import type {
 import { getStoredAnnouncements, isAnnouncementExpired } from '../../utils/announcementStorage';
 import { deleteStudent } from '../../utils/studentStorage';
 import { getStoredTeachers } from '../../utils/teacherStorage';
-import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
+import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../utils/schoolMatcher';
 import {
   saveTeacherMiniPauta,
   consolidateTurmaPauta,
@@ -758,7 +758,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             </span>
           </div>
           <p className="text-xs sm:text-sm font-medium text-slate-600 mt-1">
-            {activeTurmaInfo.turno} · {activeTurmaInfo.sala} · {schoolName || 'Unidade Escolar Municipal'} · Ano lectivo 2026/2027
+            {activeTurmaInfo.turno} · {activeTurmaInfo.sala} · {(resolveCanonicalSchool(schools || [], { schoolId, schoolName })?.name || (!isPlaceholderSchoolName(schoolName) ? schoolName : '') || currentUser?.schoolName || 'Unidade Escolar')} · Ano lectivo 2026/2027
           </p>
           <p className="text-xs text-slate-500 font-semibold mt-0.5">
             Docente titular: <span className="text-slate-800 font-bold">{activeTeacherName}</span>
@@ -2164,7 +2164,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         onClose={() => setIsTurmaPdfModalOpen(false)}
         initialClass={selectedMiniPautaClasse}
         initialTurma={selectedMiniPautaTurma}
-        schoolName={schoolName || 'Unidade Escolar Municipal de Quêssua'}
+        schoolName={resolveCanonicalSchool(schools || [], { schoolId, schoolName })?.name || (!isPlaceholderSchoolName(schoolName) ? schoolName : '') || currentUser?.schoolName || 'Unidade Escolar'}
       />
 
       {/* Modal de Exportação da Pauta com Notas e Médias em PDF */}
@@ -2173,7 +2173,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         onClose={() => setIsPautaPdfModalOpen(false)}
         students={activeTurmaStudents}
         metadata={{
-          escola: schoolName || 'Unidade Escolar Municipal de Quêssua',
+          escola: resolveCanonicalSchool(schools || [], { schoolId, schoolName })?.name || (!isPlaceholderSchoolName(schoolName) ? schoolName : '') || currentUser?.schoolName || 'Unidade Escolar',
           turma: selectedMiniPautaTurma,
           classe: selectedMiniPautaClasse,
           turno: activeTurmaInfo.turno,

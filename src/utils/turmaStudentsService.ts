@@ -3,8 +3,8 @@ import { initialStudentsData as teacherStudents } from '../data/teacherData';
 import { initialAdminStudents } from '../data/adminData';
 import { directorStudentsData } from '../data/directorData';
 import { ALL_SCHOOL_CLASSES, STANDARD_TURMAS } from '../data/classesConfig';
-import { resolveSchoolDirectorName } from './authApprovalStorage';
-import { areSameCanonicalSchool, isPlaceholderSchoolName } from './schoolMatcher';
+import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from './authApprovalStorage';
+import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 
 export interface TurmaStudentItem {
   id: string;
@@ -431,25 +431,82 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
   };
 
   if (
-    (!options.schoolName ||
-      options.schoolName === 'Unidade Escolar Municipal' ||
-      options.schoolName === 'Unidade Escolar Municipal de Quêssua') &&
-    detectedSchool
+    (!options.schoolName || isPlaceholderSchoolName(options.schoolName)) &&
+    detectedSchool &&
+    !isPlaceholderSchoolName(detectedSchool)
   ) {
     resolvedSchoolName = detectedSchool;
+  } else {
+    try {
+      const rawSchools = localStorage.getItem('ucore_admin_schools');
+      const parsedSchools = rawSchools ? JSON.parse(rawSchools) : [];
+      if (Array.isArray(parsedSchools) && parsedSchools.length > 0) {
+        const canonical = resolveCanonicalSchool(parsedSchools, { schoolName: resolvedSchoolName });
+        if (canonical?.name) {
+          resolvedSchoolName = canonical.name;
+        }
+      }
+    } catch {}
   }
 
-  const room = detectedSala || (normalizedTurma.includes('A') ? 'Sala 03' : 'Sala 04');
+  const room = detectedSala || (normalizedTurma.includes('A') ? 'Sala 01' : 'Sala 02');
   const shift =
     detectedTurno ||
     (normalizedTurma.includes('B') ? 'Tarde (13h00 - 17h30)' : 'Manhã (07h30 - 12h30)');
-  const teacher = normalizedClass.includes('4ª')
-    ? 'Prof. Santar Goes'
-    : normalizedClass.includes('5ª')
-    ? 'Profª. Maria Helena Santos'
-    : normalizedClass.includes('6ª')
-    ? 'Prof. João Carlos Silva'
-    : 'Prof. Regente Titular';
+
+  // Resolve real assigned teacher for this class/turma/school if registered
+  let resolvedTeacherName = '';
+  try {
+    const rawClasses = localStorage.getItem('ucore_director_classes');
+    const parsedClasses = rawClasses ? JSON.parse(rawClasses) : [];
+    if (Array.isArray(parsedClasses)) {
+      const mc = parsedClasses.find((c: any) => {
+        if (!c) return false;
+        if (normalizeClasseName(c.name || c.gradeLevel || c.classe || '') !== normalizedClass) return false;
+        if (hasExplicitSchoolFilter && c.schoolName && !isPlaceholderSchoolName(c.schoolName)) {
+          return areSameCanonicalSchool({ name: c.schoolName }, { name: resolvedSchoolName });
+        }
+        return true;
+      });
+      const td = Array.isArray(mc?.turmasDetails)
+        ? mc.turmasDetails.find((x: any) => x && normalizeTurmaName(x.name) === normalizedTurma)
+        : undefined;
+      const cand = td?.responsibleTeacherName || mc?.teacherName || '';
+      if (cand && !String(cand).toLowerCase().includes('sem professor') && !String(cand).toLowerCase().includes('santar goes')) {
+        resolvedTeacherName = String(cand).trim();
+      }
+    }
+    if (!resolvedTeacherName) {
+      const rawTeachers = localStorage.getItem('ucore_registered_teachers_v2') || localStorage.getItem('ucore_admin_teachers');
+      const parsedTeachers = rawTeachers ? JSON.parse(rawTeachers) : [];
+      if (Array.isArray(parsedTeachers)) {
+        const mt = parsedTeachers.find((t: any) => {
+          if (!t || t.status === 'Inativo') return false;
+          const tSchool = t.nomeEscola || t.schoolName || '';
+          if (hasExplicitSchoolFilter && tSchool && !isPlaceholderSchoolName(tSchool)) {
+            if (!areSameCanonicalSchool({ name: tSchool }, { name: resolvedSchoolName })) return false;
+          }
+          if (Array.isArray(t.assignedTurmas) && t.assignedTurmas.length > 0) {
+            return t.assignedTurmas.some(
+              (a: any) =>
+                normalizeClasseName(a.gradeClass) === normalizedClass &&
+                normalizeTurmaName(a.turma) === normalizedTurma
+            );
+          }
+          return (
+            normalizeClasseName(t.primaryGradeClass || t.gradeClass || '') === normalizedClass &&
+            normalizeTurmaName(t.primaryTurma || t.turma || '') === normalizedTurma
+          );
+        });
+        const candName = mt?.nomeCompleto || mt?.name || '';
+        if (candName && !String(candName).toLowerCase().includes('santar goes')) {
+          resolvedTeacherName = String(candName).trim();
+        }
+      }
+    }
+  } catch {}
+
+  const teacher = resolvedTeacherName || 'Professor(a) Titular';
 
   const monthsPt = [
     'Janeiro',
@@ -473,22 +530,23 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
   const codigoAutenticacao = `MED-AO/MAL-QSS-2026-${safeClsCode}-${safeTurCode}-${Math.floor(1000 + Math.random() * 9000)}`;
 
   const resolvedDirector = resolveSchoolDirectorName(null, resolvedSchoolName);
+  const resolvedSubdirector = resolveSchoolSubdirectorPedagogicoName(null, resolvedSchoolName);
 
   const metadata: TurmaMetadata = {
     pais: 'REPÚBLICA DE ANGOLA',
     ministerio: 'MINISTÉRIO DA EDUCAÇÃO',
     provincia: 'GOVERNO PROVINCIAL DE MALANJE',
-    municipio: 'ADMINISTRAÇÃO MUNICIPAL DO QUÊSSUA',
-    direccao: 'DIRECÇÃO MUNICIPAL DE EDUCAÇÃO',
+    municipio: 'ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA',
+    direccao: 'DIRECÇÃO MUNICIPAL DA EDUCAÇÃO',
     escola: resolvedSchoolName,
-    anoLectivo: '2026 / 2027',
+    anoLectivo: '2026/2027',
     classe: normalizedClass,
     turma: normalizedTurma,
     turno: shift,
     sala: room,
     professorTitular: teacher,
-    diretorEscola: resolvedDirector || 'Direcção da Escola',
-    subdiretorPedagogico: 'Subdirecção Pedagógica',
+    diretorEscola: resolvedDirector || 'Direção Geral da Escola',
+    subdiretorPedagogico: resolvedSubdirector,
     dataEmissao,
     codigoAutenticacao,
   };

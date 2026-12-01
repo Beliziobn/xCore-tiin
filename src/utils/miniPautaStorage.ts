@@ -1,6 +1,6 @@
 import jsPDF from 'jspdf';
 import { saveMiniPautaToFirestore } from './firestoreSync';
-import { areSameCanonicalSchool, isPlaceholderSchoolName } from './schoolMatcher';
+import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 import {
   getStudentsForTurma,
   normalizeClasseName,
@@ -8,7 +8,7 @@ import {
   type TurmaStudentItem,
 } from './turmaStudentsService';
 import { getStoredTeachers, isSubdirectorOrNonTeachingRole } from './teacherStorage';
-import { resolveSchoolDirectorName } from './authApprovalStorage';
+import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from './authApprovalStorage';
 
 export type ClassGradingScaleType = 'qualitativo' | 'escala_0_10' | 'escala_0_20';
 
@@ -614,8 +614,7 @@ export function getTurmaRosterAndTeacherInfo(
           ? rawClassesList.map((c: string) => normalizeClasseName(c))
           : [];
         return tClasses.includes(normClasse) && primaryTurma === normTurma;
-      }) ||
-      teachers[0];
+      });
 
     if (matchedTeacher) {
       responsibleTeacherId = matchedTeacher.id || responsibleTeacherId;
@@ -1256,6 +1255,28 @@ export function consolidateTurmaPauta(
     normClasse
   );
 
+  let canonicalSchoolName = '';
+  const candidateSchoolNames = [schoolNameFallback, first?.schoolName].filter(
+    (s): s is string => Boolean(s && s.trim() && !isPlaceholderSchoolName(s))
+  );
+  if (candidateSchoolNames.length > 0) {
+    canonicalSchoolName = candidateSchoolNames[0].trim();
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      try {
+        const rawSchools = localStorage.getItem('ucore_admin_schools');
+        const parsedSchools = rawSchools ? JSON.parse(rawSchools) : [];
+        if (Array.isArray(parsedSchools) && parsedSchools.length > 0) {
+          const matched = resolveCanonicalSchool(parsedSchools, { schoolName: canonicalSchoolName });
+          if (matched?.name) {
+            canonicalSchoolName = matched.name;
+          }
+        }
+      } catch {}
+    }
+  } else {
+    canonicalSchoolName = (first?.schoolName || schoolNameFallback || 'Unidade Escolar').trim();
+  }
+
   return {
     classe: normClasse,
     turma: normTurma,
@@ -1264,7 +1285,7 @@ export function consolidateTurmaPauta(
     responsibleTeacherName: rosterInfo.responsibleTeacherName,
     turno: first?.turno || rosterInfo.turno || 'Manhã',
     anoLectivo: first?.anoLectivo || '2026/2027',
-    schoolName: first?.schoolName || schoolNameFallback,
+    schoolName: canonicalSchoolName,
     regimeClasse:
       contributingTeachers.length > 1
         ? 'pluridocente'
@@ -1342,64 +1363,65 @@ export function exportConsolidatedPautaToPDF(options: {
   const marginX = 8;
   const contentWidth = pageWidth - marginX * 2;
 
-  // Header
+  // Header (Standardized Hierarchy & Rules)
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8.5);
   pdf.setTextColor(15, 23, 42);
-  pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, 10, { align: 'center' });
+  pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, 9.5, { align: 'center' });
   pdf.setFontSize(8);
-  pdf.text('GOVERNO PROVINCIAL DE MALANJE', pageWidth / 2, 14, { align: 'center' });
+  pdf.text('GOVERNO PROVINCIAL DE MALANJE', pageWidth / 2, 13.2, { align: 'center' });
   pdf.text(
     'ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO',
     pageWidth / 2,
-    18,
+    16.9,
     { align: 'center' }
   );
-  pdf.setFontSize(9);
-  pdf.text(consolidated.schoolName.toUpperCase(), pageWidth / 2, 22.5, { align: 'center' });
+  pdf.setFontSize(9.2);
+  pdf.text((consolidated.schoolName || 'UNIDADE ESCOLAR').toUpperCase(), pageWidth / 2, 21.2, { align: 'center' });
 
   let docTitle = '';
   if (isSingleDiscipline) {
     if (resolvedPeriodo === 'FINAL') {
-      docTitle = `PAUTA FINAL DE ${targetDisciplina.toUpperCase()} (${consolidated.classe.toUpperCase()} · ${consolidated.turma.toUpperCase()}) — ${consolidated.gradingScale.shortScaleLabel.toUpperCase()} — ${consolidated.anoLectivo}`;
+      docTitle = `PAUTA FINAL DE ${targetDisciplina.toUpperCase()} — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()}) · ${consolidated.sala.toUpperCase()} — ANO LECTIVO ${consolidated.anoLectivo}`;
     } else {
-      docTitle = `MINI-PAUTA DO ${resolvedPeriodo}º TRIMESTRE — DISCIPLINA: ${targetDisciplina.toUpperCase()} (${consolidated.classe.toUpperCase()} · ${consolidated.turma.toUpperCase()})`;
+      docTitle = `MINI-PAUTA DO ${resolvedPeriodo}º TRIMESTRE — ${targetDisciplina.toUpperCase()} (${consolidated.classe.toUpperCase()} · ${consolidated.turma.toUpperCase()} · ${consolidated.sala.toUpperCase()})`;
     }
   } else {
     if (resolvedPeriodo === 'FINAL') {
-      docTitle = `PAUTA FINAL GERAL (TODAS AS DISCIPLINAS) — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()}) — ${consolidated.anoLectivo}`;
+      docTitle = `PAUTA FINAL GERAL (TODAS AS DISCIPLINAS) — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()}) — ANO LECTIVO ${consolidated.anoLectivo}`;
     } else {
-      docTitle = `PAUTA FINAL DO ${resolvedPeriodo}º TRIMESTRE (TODAS AS DISCIPLINAS) — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()})`;
+      docTitle = `PAUTA FINAL DO ${resolvedPeriodo}º TRIMESTRE (TODAS AS DISCIPLINAS) — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()}) — ANO LECTIVO ${consolidated.anoLectivo}`;
     }
   }
 
   pdf.setFillColor(0, 33, 51);
-  pdf.rect(marginX, 25, contentWidth, 6, 'F');
+  pdf.rect(marginX, 23.5, contentWidth, 6, 'F');
   pdf.setTextColor(255, 255, 255);
-  pdf.setFontSize(8.2);
-  pdf.text(docTitle, pageWidth / 2, 29, { align: 'center' });
+  pdf.setFontSize(7.9);
+  pdf.text(docTitle, pageWidth / 2, 27.6, { align: 'center' });
 
-  // Metadata bar
+  // Complete Metadata bar (Professor, Disciplina, Período, Escala, Classe, Turma, Sala, Turno, Ano Lectivo)
   pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(7.2);
+  pdf.setFontSize(6.9);
   const profLabel = isSingleDiscipline
     ? consolidated.teachersByDiscipline[targetDisciplina] ||
+      consolidated.responsibleTeacherName ||
       consolidated.contributingTeachers[0]?.teacherName ||
-      'Em branco (Sem envio)'
+      'Em branco (Aguardando lançamento)'
     : consolidated.contributingTeachers.length > 0
     ? consolidated.contributingTeachers.map((t) => t.teacherName).join(', ')
-    : 'Em branco (Sem envio)';
+    : consolidated.responsibleTeacherName || 'Em branco (Aguardando lançamento)';
   const periodoLabel =
-    resolvedPeriodo === 'FINAL' ? 'PAUTA FINAL ANUAL' : `${resolvedPeriodo}º TRIMESTRE`;
+    resolvedPeriodo === 'FINAL' ? 'FINAL ANUAL' : `${resolvedPeriodo}º TRIMESTRE`;
   const discHeaderInfo = isSingleDiscipline ? `DISCIPLINA: ${targetDisciplina.toUpperCase()}` : 'DISCIPLINAS: TODAS';
 
   pdf.text(
-    `PROFESSOR(ES): ${profLabel.slice(0, 48)}  |  ${discHeaderInfo}  |  PERÍODO: ${periodoLabel}  |  ESCALA: ${consolidated.gradingScale.shortScaleLabel.toUpperCase()}  |  ${consolidated.classe} · ${consolidated.turma}`,
+    `PROFESSOR(ES): ${profLabel.slice(0, 38)}  |  ${discHeaderInfo}  |  PERÍODO: ${periodoLabel}  |  ESCALA: ${consolidated.gradingScale.shortScaleLabel.toUpperCase()}  |  ${consolidated.classe.toUpperCase()} · ${consolidated.turma.toUpperCase()} · ${consolidated.sala.toUpperCase()} · TURNO: ${(consolidated.turno || 'Manhã').toUpperCase()} · ANO LECTIVO: ${consolidated.anoLectivo}`,
     marginX,
-    35
+    33.6
   );
 
-  let y = 38;
+  let y = 36.5;
   const rowH = 6.2;
 
   if (isSingleDiscipline && resolvedPeriodo !== 'FINAL') {
@@ -1825,12 +1847,27 @@ export function exportConsolidatedPautaToPDF(options: {
   const rightSigX = pageWidth * 0.72;
   const isMiniPautaDisciplina = isSingleDiscipline && resolvedPeriodo !== 'FINAL';
 
-  const resolvedSchoolDirector =
-    directorName &&
-    directorName !== 'O Director da Escola' &&
-    directorName !== 'Director Escolar'
-      ? directorName
-      : resolveSchoolDirectorName(null, consolidated.schoolName);
+  const cleanDirectorProp = (directorName || '').trim();
+  const isDirectorPlaceholder =
+    !cleanDirectorProp ||
+    cleanDirectorProp === 'O Director da Escola' ||
+    cleanDirectorProp === 'Director Escolar' ||
+    cleanDirectorProp === 'Direção Geral da Escola' ||
+    cleanDirectorProp.toLowerCase().includes('fert horlan');
+  const resolvedSchoolDirector = isDirectorPlaceholder
+    ? resolveSchoolDirectorName(null, consolidated.schoolName)
+    : cleanDirectorProp;
+
+  const cleanSubDirectorProp = (subDirectorName || '').trim();
+  const isSubPlaceholder =
+    !cleanSubDirectorProp ||
+    cleanSubDirectorProp === 'O Sub-Director Pedagógico(a)' ||
+    cleanSubDirectorProp === 'Sub-Direcção Pedagógica' ||
+    cleanSubDirectorProp === 'Subdirecção Pedagógica' ||
+    cleanSubDirectorProp.toLowerCase().includes('fert horlan');
+  const resolvedSubDirector = isSubPlaceholder
+    ? resolveSchoolSubdirectorPedagogicoName(null, consolidated.schoolName)
+    : cleanSubDirectorProp;
 
   pdf.setTextColor(15, 23, 42);
   pdf.setFont('helvetica', 'bold');
@@ -1838,10 +1875,10 @@ export function exportConsolidatedPautaToPDF(options: {
 
   if (isMiniPautaDisciplina) {
     pdf.text('O(A) PROFESSOR(A)', leftSigX, sigY, { align: 'center' });
-    pdf.text('O DIRECTOR DA ESCOLA', rightSigX, sigY, { align: 'center' });
+    pdf.text('O(A) DIRECTOR(A) DA ESCOLA', rightSigX, sigY, { align: 'center' });
   } else {
     pdf.text('O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)', leftSigX, sigY, { align: 'center' });
-    pdf.text('O DIRECTOR DA ESCOLA', rightSigX, sigY, { align: 'center' });
+    pdf.text('O(A) DIRECTOR(A) DA ESCOLA', rightSigX, sigY, { align: 'center' });
   }
 
   pdf.setFont('helvetica', 'normal');
@@ -1849,8 +1886,12 @@ export function exportConsolidatedPautaToPDF(options: {
   pdf.text('________________________________________', rightSigX, sigY + 8, { align: 'center' });
 
   pdf.setFont('helvetica', 'bold');
-  if (isMiniPautaDisciplina && profLabel && !profLabel.includes('Em branco')) {
-    pdf.text(profLabel.slice(0, 42), leftSigX, sigY + 12.5, { align: 'center' });
+  if (isMiniPautaDisciplina) {
+    if (profLabel && !profLabel.includes('Em branco')) {
+      pdf.text(profLabel.slice(0, 42), leftSigX, sigY + 12.5, { align: 'center' });
+    }
+  } else if (resolvedSubDirector) {
+    pdf.text(resolvedSubDirector.slice(0, 42), leftSigX, sigY + 12.5, { align: 'center' });
   }
   pdf.text(resolvedSchoolDirector, rightSigX, sigY + 12.5, { align: 'center' });
 

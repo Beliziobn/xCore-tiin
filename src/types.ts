@@ -150,6 +150,8 @@ export interface PendingApprovalComplementaryData {
   condicaoMatricula?: 'primeira_vez' | 'repetente';
   documentoTipoApresentado?: string;
   grauEscolaridadeAnterior?: string;
+  targetSchoolId?: string;
+  targetSchoolName?: string;
 }
 
 export interface PendingApplication {

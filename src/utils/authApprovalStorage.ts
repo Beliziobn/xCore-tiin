@@ -33,6 +33,7 @@ import {
 } from './firestoreSync';
 import { encodePasswordVerifier, deleteUserCredentials } from './passwordService';
 import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailability';
+import { isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 
 export const UCORE_MUNICIPALITIES = [
   'Quêssua (Malanje)',
@@ -1576,8 +1577,30 @@ export function approveApplication(
 
     removeDeletedApplicationId(target.id, target.userId, target.email, normalizeBi(target.biNumber));
 
+    // Resolve canonical target school (honoring admin reassignment via complementaryData.targetSchoolName / targetSchoolId if supplied)
+    let canonicalTargetSchoolId = complementaryData?.targetSchoolId || target.schoolId;
+    let canonicalTargetSchoolName = complementaryData?.targetSchoolName || target.schoolName;
+    try {
+      const rawSchools = localStorage.getItem('ucore_admin_schools');
+      const schoolsList: AdminSchool[] = rawSchools ? JSON.parse(rawSchools) : [];
+      if (Array.isArray(schoolsList) && schoolsList.length > 0) {
+        const matchedSc = resolveCanonicalSchool(schoolsList, {
+          schoolId: canonicalTargetSchoolId,
+          schoolName: canonicalTargetSchoolName,
+        });
+        if (matchedSc) {
+          canonicalTargetSchoolId = matchedSc.id;
+          canonicalTargetSchoolName = matchedSc.name;
+        }
+      }
+    } catch {}
+
     const updatedApp: PendingApplication & { _updatedAt?: number } = {
       ...target,
+      ...(canonicalTargetSchoolName && !isPlaceholderSchoolName(canonicalTargetSchoolName)
+        ? { schoolName: canonicalTargetSchoolName }
+        : {}),
+      ...(canonicalTargetSchoolId ? { schoolId: canonicalTargetSchoolId } : {}),
       status: 'aprovado',
       approvedBy: approverName,
       approvedAt: nowLocale,
@@ -1650,8 +1673,12 @@ export function approveApplication(
             ? target.adminRole || existingUser?.adminRole || 'chefe_reparticao'
             : undefined,
         cargoTitle: target.roleRequested || existingUser?.cargoTitle || (isTeacher ? 'Professor(a) / Docente' : 'Director(a) Geral'),
-        schoolName: existingUser?.schoolName || target.schoolName || (isDmeMember ? 'Direcção Municipal da Educação de Quêssua' : 'Unidade Escolar'),
-        schoolId: existingUser?.schoolId || target.schoolId,
+        schoolName:
+          (canonicalTargetSchoolName && !isPlaceholderSchoolName(canonicalTargetSchoolName) ? canonicalTargetSchoolName : '') ||
+          existingUser?.schoolName ||
+          target.schoolName ||
+          (isDmeMember ? 'Direcção Municipal da Educação de Quêssua' : 'Unidade Escolar'),
+        schoolId: canonicalTargetSchoolId || existingUser?.schoolId || target.schoolId,
         municipalityOrDepartment: existingUser?.municipalityOrDepartment || target.municipality || 'Quêssua',
         titlePrefix,
         greeting: existingUser?.greeting || `Olá ${titlePrefix} ${firstName}`,
@@ -1661,6 +1688,7 @@ export function approveApplication(
         gradeClass: existingUser?.gradeClass || target.gradeClass,
         passwordVerifier: existingUser?.passwordVerifier || target.passwordVerifier,
         status: 'ativo',
+        rejectionReason: '',
         approvedAt: updatedApp.approvedAt,
         approvedBy: approverName,
         approverTargetRole: 'admin',
@@ -1801,7 +1829,7 @@ export function approveApplication(
       roleSyncPromises.push(saveDirectorToFirestore(directorEntry).catch(() => {}));
     }
 
-    // If a Teacher (Professor) is approved, ensure their record is saved consistently across all 3 teacher stores + Firestore
+    // If a Teacher (Professor) is approved, ensure their record is saved consistently across all 3 teacher stores + Firestore + Express
     if (target.type === 'professor') {
       try {
         const rawAdmins = localStorage.getItem('ucore_admin_teachers');
@@ -1811,15 +1839,19 @@ export function approveApplication(
         const rawReg = localStorage.getItem('ucore_registered_teachers_v2');
         const regTeachers = rawReg ? JSON.parse(rawReg) : [];
 
-        let resolvedSchoolId = target.schoolId;
-        let teacherSchool = target.schoolName || 'Escola Primária do Quêssua';
+        let resolvedSchoolId = canonicalTargetSchoolId || target.schoolId;
+        let teacherSchool =
+          (canonicalTargetSchoolName && !isPlaceholderSchoolName(canonicalTargetSchoolName)
+            ? canonicalTargetSchoolName
+            : target.schoolName) || '';
         try {
           const rawSchools = localStorage.getItem('ucore_admin_schools');
           const schoolsList: AdminSchool[] = rawSchools ? JSON.parse(rawSchools) : [];
           if (Array.isArray(schoolsList) && schoolsList.length > 0) {
-            const matchedSchool = schoolsList.find((sc) =>
-              schoolsMatch(teacherSchool, sc.name || sc.registrationData?.nomeOficial || '', resolvedSchoolId, sc.id)
-            );
+            const matchedSchool = resolveCanonicalSchool(schoolsList, {
+              schoolId: resolvedSchoolId,
+              schoolName: teacherSchool,
+            });
             if (matchedSchool) {
               resolvedSchoolId = matchedSchool.id;
               teacherSchool = matchedSchool.name;
@@ -1828,9 +1860,9 @@ export function approveApplication(
         } catch {}
 
         const teacherSubject = complementaryData?.especialidadeCurso || target.subject || 'Língua Portuguesa';
-        const teacherClass = target.gradeClass || target.assignedTurma || '4ª Classe';
-        const teacherRoom = target.assignedRoom || 'Sala 01';
-        const teacherTurma = target.assignedTurma || 'Turma A';
+        const teacherClass = target.gradeClass || '';
+        const teacherRoom = target.assignedRoom || '';
+        const teacherTurma = target.assignedTurma || '';
         const teacherShift = (target.assignedShift as any) || 'Manhã';
         const canonicalId = target.userId || target.id;
         const targetBiNorm = normalizeBi(target.biNumber);
@@ -1850,14 +1882,28 @@ export function approveApplication(
           return false;
         };
 
+        const existingReg = regTeachers.find(isSameTeacherRow);
+        const existingAdmin = adminTeachers.find(isSameTeacherRow);
+        const existingDir = dirTeachers.find(isSameTeacherRow);
         const resolvedRegId =
-          regTeachers.find(isSameTeacherRow)?.id ||
-          adminTeachers.find(isSameTeacherRow)?.id ||
-          dirTeachers.find(isSameTeacherRow)?.id ||
+          existingReg?.id ||
+          existingAdmin?.id ||
+          existingDir?.id ||
           canonicalId;
 
+        const preservedAssignedTurmas =
+          (Array.isArray(existingReg?.assignedTurmas) && existingReg.assignedTurmas.length > 0
+            ? existingReg.assignedTurmas
+            : undefined) ||
+          (Array.isArray(existingAdmin?.assignedTurmas) && existingAdmin.assignedTurmas.length > 0
+            ? existingAdmin.assignedTurmas
+            : undefined) ||
+          (Array.isArray(existingDir?.assignedTurmas) && existingDir.assignedTurmas.length > 0
+            ? existingDir.assignedTurmas
+            : undefined) ||
+          [];
+
         const nowIso = new Date().toISOString();
-        const existingReg = regTeachers.find(isSameTeacherRow);
         const regTeacherEntry: any = {
           ...(existingReg || {}),
           id: resolvedRegId,
@@ -1878,7 +1924,7 @@ export function approveApplication(
           provinciaEscola: existingReg?.provinciaEscola || 'Malanje',
           municipioEscola: existingReg?.municipioEscola || target.municipality || 'Quêssua',
           tipoInstituicao: existingReg?.tipoInstituicao || 'Escola com classe de Iniciação',
-          niveisLecciona: existingReg?.niveisLecciona || [{ id: 'primario', nome: teacherClass }],
+          niveisLecciona: existingReg?.niveisLecciona || (teacherClass ? [{ id: 'primario', nome: teacherClass }] : []),
           funcaoCategoria: existingReg?.funcaoCategoria || target.roleRequested || 'Docente / Professor',
           temFormacaoPedagogica: existingReg?.temFormacaoPedagogica ?? true,
           temMagisterioCompleto: existingReg?.temMagisterioCompleto ?? true,
@@ -1908,14 +1954,16 @@ export function approveApplication(
             complementaryData?.documentosConferidosPresencialmente ??
             existingReg?.possuiValidacaoHabilitacoes ??
             true,
-          numeroTurmas: existingReg?.numeroTurmas ?? 1,
-          numeroAlunosAproximado: existingReg?.numeroAlunosAproximado ?? 40,
+          numeroTurmas: preservedAssignedTurmas.length,
+          numeroAlunosAproximado: existingReg?.numeroAlunosAproximado ?? 0,
           turnos: existingReg?.turnos || [teacherShift],
-          primaryGradeClass: existingReg?.primaryGradeClass || teacherClass,
-          primaryRoom: existingReg?.primaryRoom || teacherRoom,
-          primaryTurma: existingReg?.primaryTurma || teacherTurma,
+          primaryGradeClass: existingReg?.primaryGradeClass || teacherClass || '',
+          primaryRoom: existingReg?.primaryRoom || teacherRoom || '',
+          primaryTurma: existingReg?.primaryTurma || teacherTurma || '',
           primaryShift: existingReg?.primaryShift || teacherShift,
+          assignedTurmas: preservedAssignedTurmas,
           status: 'Ativo',
+          rejectionReason: '',
           historicoAlteracoes: [
             {
               id: `log-${Date.now()}`,
@@ -1938,22 +1986,30 @@ export function approveApplication(
         }
         localStorage.setItem('ucore_registered_teachers_v2', JSON.stringify(regTeachers));
 
+        const resolvedGradeDisplay = regTeacherEntry.primaryGradeClass || teacherClass || 'A atribuir';
+        const resolvedRoomDisplay = regTeacherEntry.primaryRoom || teacherRoom || 'A atribuir';
+        const resolvedTurmaDisplay = regTeacherEntry.primaryTurma || teacherTurma || 'A atribuir';
+
         const teacherEntry: any = {
           id: resolvedRegId,
           name: target.fullName,
+          nomeCompleto: target.fullName,
           schoolName: teacherSchool,
+          nomeEscola: teacherSchool,
+          school: teacherSchool,
           schoolId: resolvedSchoolId,
           escolaId: resolvedSchoolId,
           subject: teacherSubject,
-          classAssigned: teacherClass,
-          gradeClass: regTeacherEntry.primaryGradeClass || teacherClass,
-          room: regTeacherEntry.primaryRoom || teacherRoom,
-          turma: regTeacherEntry.primaryTurma || teacherTurma,
+          classAssigned: resolvedGradeDisplay,
+          gradeClass: resolvedGradeDisplay,
+          room: resolvedRoomDisplay,
+          turma: resolvedTurmaDisplay,
           shift: regTeacherEntry.primaryShift || teacherShift,
           directorName: approverName,
           location: `${regTeacherEntry.municipioEscola || 'Quêssua'} (${regTeacherEntry.provinciaEscola || 'Malanje'})`,
           category: regTeacherEntry.funcaoCategoria,
           status: 'Ativo',
+          rejectionReason: '',
           email: target.email,
           phone: regTeacherEntry.telefone,
           biNif: regTeacherEntry.biNif,
@@ -1961,7 +2017,7 @@ export function approveApplication(
           gender: regTeacherEntry.sexo === 'Feminino' ? 'F' : 'M',
           presenceRate: 100,
           approvedAt: updatedApp.approvedAt,
-          assignedTurmas: regTeacherEntry.assignedTurmas,
+          assignedTurmas: preservedAssignedTurmas,
           registrationData: regTeacherEntry,
         };
 
@@ -1970,8 +2026,7 @@ export function approveApplication(
           adminTeachers[existingAdminIdx] = {
             ...adminTeachers[existingAdminIdx],
             ...teacherEntry,
-            assignedTurmas:
-              teacherEntry.assignedTurmas || adminTeachers[existingAdminIdx].assignedTurmas,
+            assignedTurmas: preservedAssignedTurmas,
           };
         } else {
           adminTeachers.unshift(teacherEntry);
@@ -1983,14 +2038,23 @@ export function approveApplication(
           dirTeachers[existingDirIdx] = {
             ...dirTeachers[existingDirIdx],
             ...teacherEntry,
-            assignedTurmas:
-              teacherEntry.assignedTurmas || dirTeachers[existingDirIdx].assignedTurmas,
+            assignedTurmas: preservedAssignedTurmas,
           };
         } else {
           dirTeachers.unshift(teacherEntry);
         }
         localStorage.setItem('ucore_director_teachers_v1', JSON.stringify(dirTeachers));
         roleSyncPromises.push(saveTeacherToFirestore(regTeacherEntry).catch(() => {}));
+        if (typeof window !== 'undefined' && isExpressApiAvailable()) {
+          roleSyncPromises.push(
+            fetch('/api/network/sync', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ teachers: adminTeachers }),
+              keepalive: true,
+            }).catch(() => {})
+          );
+        }
         window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
       } catch (err) {
         console.warn('Erro ao integrar professor no quadro após aprovação:', err);
@@ -2371,11 +2435,15 @@ export function rejectApplication(
 
     markRosterInactive('ucore_admin_teachers', saveTeacherToFirestore);
     markRosterInactive('ucore_director_teachers_v1');
-    markRosterInactive('ucore_registered_teachers_v2');
+    markRosterInactive('ucore_registered_teachers_v2', saveTeacherToFirestore);
     markRosterInactive('ucore_admin_directors', saveDirectorToFirestore);
     markRosterInactive('ucore_registered_directors_v2');
     markRosterInactive('ucore_registered_staff_v1', saveStaffToFirestore);
     markRosterInactive('ucore_dme_staff_list', saveDmeStaffToFirestore);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
+    }
 
     // 3. Update or terminate active user session in localStorage if matching
     const activeUserRaw = localStorage.getItem('ucore_active_user');
@@ -2471,10 +2539,30 @@ export async function rejectApplicationAsync(
             body: JSON.stringify({ application: updatedApp, ...(deactivatedUser ? { user: deactivatedUser } : {}) }),
             keepalive: true,
           }).catch(() => {}),
+          ...(updatedApp.type === 'professor'
+            ? [
+                (() => {
+                  try {
+                    const rawT = localStorage.getItem('ucore_admin_teachers');
+                    const teachersList = rawT ? JSON.parse(rawT) : [];
+                    if (Array.isArray(teachersList) && teachersList.length > 0) {
+                      return fetch('/api/network/sync', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ teachers: teachersList }),
+                        keepalive: true,
+                      }).catch(() => {});
+                    }
+                  } catch {}
+                  return Promise.resolve();
+                })(),
+              ]
+            : []),
         ]
       : []),
   ]);
   if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
     window.dispatchEvent(new CustomEvent('sigre-data-synced'));
   }
   return res;
@@ -2953,6 +3041,7 @@ export function resolveSchoolDirectorName(
       !low.includes('a designar') &&
       !low.includes('não informado') &&
       !low.includes('nao informado') &&
+      !low.includes('fert horlan') &&
       low !== 'direção geral da escola' &&
       low !== 'direcao geral da escola' &&
       low !== 'direcção escolar' &&
@@ -3164,6 +3253,146 @@ export function resolveSchoolDirectorName(
   }
 
   return 'Direção Geral da Escola';
+}
+
+/**
+ * Resolves the active Subdirector(a) Pedagógico(a) name for a given school from
+ * registered staff, approved applications, or active teacher/user rosters.
+ */
+export function resolveSchoolSubdirectorPedagogicoName(
+  school?: AdminSchool | null,
+  fallbackSchoolName?: string
+): string {
+  const rawTarget = school?.name || fallbackSchoolName || '';
+  const targetName = normalizeSchoolText(rawTarget);
+  const cleanTargetNoParens = normalizeSchoolText(rawTarget.replace(/\([^)]*\)/g, ''));
+
+  const isSubPedRole = (entry: any): boolean => {
+    if (!entry) return false;
+    const sr = String(entry.schoolRole || '').trim().toLowerCase();
+    if (sr === 'subdiretor_pedagogico') return true;
+    const cargoText = String(
+      entry.roleRequested ||
+        entry.cargoTitle ||
+        entry.roleTitle ||
+        entry.role ||
+        entry.funcao ||
+        entry.funcaoCategoria ||
+        entry.category ||
+        ''
+    )
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    return (
+      (cargoText.includes('subdirector') ||
+        cargoText.includes('subdiretor') ||
+        cargoText.includes('sub-director')) &&
+      cargoText.includes('pedagogic')
+    );
+  };
+
+  const isValidPersonName = (name?: string | null): name is string => {
+    if (!name || typeof name !== 'string') return false;
+    const trimmed = name.trim();
+    if (!trimmed) return false;
+    const low = trimmed.toLowerCase();
+    return (
+      !low.includes('a designar') &&
+      !low.includes('não informado') &&
+      !low.includes('nao informado') &&
+      !low.includes('fert horlan') &&
+      !low.includes('subdirecção pedagógica') &&
+      !low.includes('subdireção pedagógica') &&
+      !low.includes('sub-direcção pedagógica')
+    );
+  };
+
+  const matchesTargetSchool = (candidateName?: string, candidateId?: string) => {
+    if (schoolsMatch(candidateName, rawTarget, candidateId, school?.id)) return true;
+    const normCand = normalizeSchoolText(candidateName);
+    if (!normCand || !cleanTargetNoParens) return false;
+    return normCand === cleanTargetNoParens;
+  };
+
+  if (targetName) {
+    // 1. Check ucore_registered_staff_v1
+    try {
+      const rawStaff = localStorage.getItem('ucore_registered_staff_v1');
+      if (rawStaff) {
+        const list = JSON.parse(rawStaff);
+        if (Array.isArray(list)) {
+          const matched = list.find(
+            (s: any) =>
+              s &&
+              s.status !== 'Inativo' &&
+              isSubPedRole(s) &&
+              matchesTargetSchool(s.schoolName || s.nomeEscola, s.schoolId)
+          );
+          const candidateName = matched?.fullName || matched?.name;
+          if (isValidPersonName(candidateName)) return candidateName.trim();
+        }
+      }
+    } catch {}
+
+    // 2. Check approved applications
+    try {
+      const apps = getPendingApplications();
+      const matchedApp = apps.find(
+        (a) =>
+          a.status === 'aprovado' &&
+          isSubPedRole(a) &&
+          a.schoolName &&
+          matchesTargetSchool(a.schoolName, a.schoolId) &&
+          isValidPersonName(a.fullName)
+      );
+      if (matchedApp?.fullName) return matchedApp.fullName.trim();
+    } catch {}
+
+    // 3. Check registered teachers/staff entries
+    for (const key of ['ucore_registered_teachers_v2', 'ucore_admin_teachers']) {
+      try {
+        const raw = localStorage.getItem(key);
+        if (raw) {
+          const list = JSON.parse(raw);
+          if (Array.isArray(list)) {
+            const matched = list.find(
+              (t: any) =>
+                t &&
+                t.status !== 'Inativo' &&
+                isSubPedRole(t) &&
+                matchesTargetSchool(t.schoolName || t.nomeEscola, t.schoolId || t.escolaId)
+            );
+            const candidateName = matched?.nomeCompleto || matched?.name;
+            if (isValidPersonName(candidateName)) return candidateName.trim();
+          }
+        }
+      } catch {}
+    }
+
+    // 4. Check registered users
+    try {
+      const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
+      if (rawUsers) {
+        const usersList = JSON.parse(rawUsers);
+        if (Array.isArray(usersList)) {
+          const matchedUser = usersList.find(
+            (u: any) =>
+              u &&
+              u.status === 'ativo' &&
+              isSubPedRole(u) &&
+              matchesTargetSchool(u.schoolName, u.schoolId)
+          );
+          const uFull =
+            matchedUser?.fullName ||
+            `${matchedUser?.firstName || ''} ${matchedUser?.lastName || ''}`.trim();
+          if (isValidPersonName(uFull)) return uFull.trim();
+        }
+      }
+    } catch {}
+  }
+
+  return 'Subdirecção Pedagógica';
 }
 
 /**

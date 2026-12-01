@@ -21,7 +21,8 @@ import {
   formatGradeForClass,
   isPassingGradeForClass,
 } from '../../utils/miniPautaStorage';
-import { resolveSchoolDirectorName } from '../../utils/authApprovalStorage';
+import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from '../../utils/authApprovalStorage';
+import { isPlaceholderSchoolName, resolveCanonicalSchool } from '../../utils/schoolMatcher';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 
 export interface PautaPdfExportModalProps {
@@ -172,11 +173,54 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
       ? 'PAUTA FINAL (Iº, IIº E IIIº TRIMESTRE)'
       : `MINI-PAUTA DO ${selectedPeriodo}º TRIMESTRE`;
 
-  const resolvedSchoolName =
-    safeMetadata.escola && !safeMetadata.escola.toLowerCase().includes('luanda')
-      ? safeMetadata.escola
-      : 'Escola Primária do Quéssua';
+  const resolvedSchoolName = useMemo(() => {
+    const candidates = [
+      safeMetadata.escola,
+      consolidatedForModal.schoolName,
+      (students[0] as any)?.escola,
+      (students[0] as any)?.schoolName,
+    ];
+    const cleanCand = candidates.find(
+      (c): c is string =>
+        Boolean(c && c.trim() && !c.toLowerCase().includes('luanda') && !isPlaceholderSchoolName(c))
+    );
+    try {
+      const rawSchools = localStorage.getItem('ucore_admin_schools');
+      const parsedSchools = rawSchools ? JSON.parse(rawSchools) : [];
+      if (Array.isArray(parsedSchools) && parsedSchools.length > 0) {
+        const matched = cleanCand
+          ? resolveCanonicalSchool(parsedSchools, { schoolName: cleanCand })
+          : undefined;
+        if (matched?.name) return matched.name;
+        if (!cleanCand && parsedSchools[0]?.name) return parsedSchools[0].name;
+      }
+    } catch {}
+    return cleanCand || 'Unidade Escolar';
+  }, [safeMetadata.escola, consolidatedForModal.schoolName, students]);
+
+  const resolvedSala = safeMetadata.sala || consolidatedForModal.sala || 'Sala 01';
+  const resolvedTurno = safeMetadata.turno || consolidatedForModal.turno || 'Manhã';
+  const resolvedAnoLectivo = safeMetadata.anoLectivo || consolidatedForModal.anoLectivo || '2026/2027';
+
+  const resolvedProfessorName = useMemo(() => {
+    const cleanProp = (safeMetadata.professorTitular || '').trim();
+    const isFake =
+      !cleanProp ||
+      cleanProp.toLowerCase().includes('santar goes') ||
+      cleanProp.toLowerCase().includes('fert horlan');
+    if (!isFake) return cleanProp;
+    if (!isAllDisciplines && consolidatedForModal.teachersByDiscipline[selectedDisciplineFilter]) {
+      return consolidatedForModal.teachersByDiscipline[selectedDisciplineFilter];
+    }
+    return (
+      consolidatedForModal.responsibleTeacherName ||
+      consolidatedForModal.contributingTeachers[0]?.teacherName ||
+      ''
+    );
+  }, [safeMetadata.professorTitular, isAllDisciplines, consolidatedForModal, selectedDisciplineFilter]);
+
   const resolvedDirectorName = resolveSchoolDirectorName(null, resolvedSchoolName);
+  const resolvedSubDirectorName = resolveSchoolSubdirectorPedagogicoName(null, resolvedSchoolName);
 
   const handleDownload = async () => {
     setIsExporting(true);
@@ -190,12 +234,12 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
           escola: resolvedSchoolName,
           turma: safeMetadata.turma || 'Turma A',
           classe: selectedClasse,
-          turno: safeMetadata.turno || 'Manhã',
-          sala: safeMetadata.sala || 'Sala 04',
-          anoLectivo: safeMetadata.anoLectivo || '2025/2026',
+          turno: resolvedTurno,
+          sala: resolvedSala,
+          anoLectivo: resolvedAnoLectivo,
           trimestre: periodoFullTitle,
           periodo: selectedPeriodo,
-          professorTitular: safeMetadata.professorTitular || 'Santar Goes',
+          professorTitular: resolvedProfessorName,
         },
         mode: isAllDisciplines ? 'geral' : 'disciplina',
         periodo: selectedPeriodo,
@@ -437,7 +481,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
         {/* Modal Body: Documento Escolar Único (Folha de Mini-Pauta / Pauta) */}
         <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-200/80">
           <div className="bg-white w-full max-w-4xl mx-auto shadow-md border border-slate-300 p-4 sm:p-8 text-black overflow-hidden box-border">
-            {/* Cabeçalho Institucional Simples — Município do Quéssua */}
+            {/* Cabeçalho Institucional Oficial — Quêssua / Malanje */}
             <div className="text-center font-serif space-y-0.5 mb-4">
               {/* Insígnia da República de Angola */}
               <div className="flex justify-center mb-2.5">
@@ -447,36 +491,44 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                   className="w-16 sm:w-20 md:w-24 h-auto max-h-24 object-contain mx-auto"
                 />
               </div>
-              <p className="text-xs sm:text-sm font-normal uppercase tracking-wide text-black">
+              <p className="text-xs sm:text-sm font-bold uppercase tracking-wide text-black">
                 REPÚBLICA DE ANGOLA
               </p>
               <p className="text-xs sm:text-sm font-normal uppercase tracking-wide text-black">
-                ADMINISTRAÇÃO MUNICIPAL DO QUÉSSUA
+                GOVERNO PROVINCIAL DE MALANJE
               </p>
               <p className="text-xs sm:text-sm font-normal uppercase tracking-wide text-black">
-                DIRECÇÃO MUNICIPAL DA EDUCAÇÃO DO QUÉSSUA
+                ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO
               </p>
               <p className="text-xs sm:text-sm font-bold uppercase tracking-wide text-black pt-0.5">
-                {isFinal
-                  ? 'PAUTA FINAL'
-                  : isAllDisciplines
-                  ? `PAUTA FINAL DO ${selectedPeriodo}º TRIMESTRE`
-                  : `MINI-PAUTA DO ${selectedPeriodo}º TRIMESTRE`}
+                {resolvedSchoolName.toUpperCase()}
               </p>
               <p className="text-xs sm:text-sm font-bold uppercase tracking-wide text-black">
-                {resolvedSchoolName.toUpperCase()}
+                {isFinal
+                  ? `PAUTA FINAL — ESCALA ${classScale.shortScaleLabel.toUpperCase()}`
+                  : isAllDisciplines
+                  ? `PAUTA FINAL DO ${selectedPeriodo}º TRIMESTRE — ESCALA ${classScale.shortScaleLabel.toUpperCase()}`
+                  : `MINI-PAUTA DO ${selectedPeriodo}º TRIMESTRE — ESCALA ${classScale.shortScaleLabel.toUpperCase()}`}
               </p>
             </div>
 
             {/* Linha de Identificação Acima da Grelha */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs font-serif font-bold uppercase text-black mb-1.5">
-              <div className="truncate max-w-full">
-                <span>DISCIPLINA: </span>
-                <span className="font-normal">
-                  {isAllDisciplines ? 'TODAS AS DISCIPLINAS' : selectedDisciplineFilter.toUpperCase()}
-                </span>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs font-serif font-bold uppercase text-black mb-1.5 border-t border-slate-200 pt-2">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 max-w-full">
+                <div>
+                  <span>DISCIPLINA: </span>
+                  <span className="font-normal">
+                    {isAllDisciplines ? 'TODAS AS DISCIPLINAS' : selectedDisciplineFilter.toUpperCase()}
+                  </span>
+                </div>
+                {resolvedProfessorName && (
+                  <div>
+                    <span>PROFESSOR(A): </span>
+                    <span className="font-normal">{resolvedProfessorName}</span>
+                  </div>
+                )}
               </div>
-              <div className="flex flex-wrap items-center gap-3 sm:gap-5">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-4">
                 <div>
                   <span>CLASSE: </span>
                   <span className="font-normal">{selectedClasse.toUpperCase()}</span>
@@ -488,8 +540,16 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                   </span>
                 </div>
                 <div>
+                  <span>SALA: </span>
+                  <span className="font-normal">{resolvedSala.toUpperCase()}</span>
+                </div>
+                <div>
+                  <span>TURNO: </span>
+                  <span className="font-normal">{resolvedTurno.toUpperCase()}</span>
+                </div>
+                <div>
                   <span>ANO LECTIVO: </span>
-                  <span className="text-red-700 font-bold">{safeMetadata.anoLectivo || '2025/2026'}</span>
+                  <span className="text-red-700 font-bold">{resolvedAnoLectivo}</span>
                 </div>
               </div>
             </div>
@@ -805,10 +865,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                   <div>
                     <p className="font-bold mb-6">O(A) Professor(a)</p>
                     <div className="w-60 max-w-full mx-auto border-b border-black mb-1"></div>
-                    <p className="font-bold">{safeMetadata.professorTitular || ''}</p>
+                    <p className="font-bold">{resolvedProfessorName}</p>
                   </div>
                   <div>
-                    <p className="font-bold mb-6">O Director da Escola</p>
+                    <p className="font-bold mb-6">O(A) Director(a) da Escola</p>
                     <div className="w-60 max-w-full mx-auto border-b border-black mb-1"></div>
                     <p className="font-bold">{resolvedDirectorName}</p>
                   </div>
@@ -817,10 +877,11 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                 <>
                   <div>
                     <p className="font-bold mb-6">O(A) Subdirector(a) Pedagógico(a)</p>
-                    <div className="w-60 max-w-full mx-auto border-b border-black"></div>
+                    <div className="w-60 max-w-full mx-auto border-b border-black mb-1"></div>
+                    <p className="font-bold">{resolvedSubDirectorName}</p>
                   </div>
                   <div>
-                    <p className="font-bold mb-6">O Director da Escola</p>
+                    <p className="font-bold mb-6">O(A) Director(a) da Escola</p>
                     <div className="w-60 max-w-full mx-auto border-b border-black mb-1"></div>
                     <p className="font-bold">{resolvedDirectorName}</p>
                   </div>

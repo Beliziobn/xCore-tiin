@@ -58,6 +58,7 @@ import {
   OFFICIAL_DME_ADMIN_EMAIL
 } from '../../../utils/authApprovalStorage';
 import { buildInitialDirectorDossier, saveDirector } from '../../../utils/directorStorage';
+import { resolveCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
 import {
   isFirestoreReadQuotaExhausted,
   PAGINATION_PAGE_SIZE,
@@ -440,6 +441,16 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       ? nivelAcademicoOutro.trim()
       : nivelAcademico;
 
+    const matchedTargetSchool = resolveCanonicalSchool(schools, {
+      schoolId: appToApprove.schoolId,
+      schoolName: targetSchoolName || appToApprove.schoolName,
+    });
+    const canonicalSchoolName =
+      matchedTargetSchool?.name ||
+      (!isPlaceholderSchoolName(targetSchoolName) ? targetSchoolName : '') ||
+      appToApprove.schoolName;
+    const canonicalSchoolId = matchedTargetSchool?.id || appToApprove.schoolId;
+
     const compData: PendingApprovalComplementaryData = {
       nivelAcademico: finalNivelAcademico,
       nivelAcademicoOutro: nivelAcademicoOutro.trim(),
@@ -452,6 +463,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       documentosConferidosPresencialmente,
       dataInicioFuncoes,
       observacoesComplementares: `${dispatchNumber} - ${approvalNotes.trim() || 'Homologação e posse oficial concedidas.'}`,
+      targetSchoolId: canonicalSchoolId,
+      targetSchoolName: canonicalSchoolName,
     };
 
     try {
@@ -525,24 +538,48 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
           saveDirector(fullRegistrationData, adminName);
         }
 
-        // Add to global teachers state if Teacher
+        // Add to global teachers state if Teacher (using exact canonical stored entry so schoolId, BI, and registrationData never get lost)
         if (onAddTeacherGlobal && updated.type === 'professor') {
-          const teacherEntry: any = {
+          let storedMatch: any = null;
+          try {
+            const rawAdmins = localStorage.getItem('ucore_admin_teachers');
+            const list = rawAdmins ? JSON.parse(rawAdmins) : [];
+            if (Array.isArray(list)) {
+              const targetBi = String(updated.biNumber || '').trim().replace(/\s+/g, '').toUpperCase();
+              const targetEmail = String(updated.email || '').trim().toLowerCase();
+              storedMatch = list.find(
+                (t: any) =>
+                  t &&
+                  (t.id === updated.userId ||
+                    t.id === updated.id ||
+                    (targetBi.length >= 5 && String(t.biNif || '').trim().replace(/\s+/g, '').toUpperCase() === targetBi) ||
+                    (targetEmail && String(t.email || '').trim().toLowerCase() === targetEmail))
+              );
+            }
+          } catch {}
+
+          const teacherEntry: any = storedMatch || {
             id: updated.userId || updated.id,
             name: updated.fullName,
-            schoolName: targetSchoolName || updated.schoolName || 'Complexo Escolar do Quêssua',
-            subject: updated.subject || 'Língua Portuguesa',
-            classAssigned: updated.gradeClass || '4ª Classe',
-            gradeClass: updated.gradeClass || '4ª Classe',
-            room: 'Sala 01',
-            turma: 'Turma A',
-            shift: 'Manhã',
+            nomeCompleto: updated.fullName,
+            schoolName: canonicalSchoolName || updated.schoolName,
+            nomeEscola: canonicalSchoolName || updated.schoolName,
+            schoolId: canonicalSchoolId,
+            escolaId: canonicalSchoolId,
+            subject: compData?.especialidadeCurso || updated.subject || 'Língua Portuguesa',
+            classAssigned: updated.gradeClass || 'A atribuir',
+            gradeClass: updated.gradeClass || 'A atribuir',
+            room: updated.assignedRoom || 'A atribuir',
+            turma: updated.assignedTurma || 'A atribuir',
+            shift: updated.assignedShift || 'Manhã',
             directorName: adminName,
             status: 'Ativo',
             email: updated.email,
             phone: updated.phone,
+            biNif: updated.biNumber,
             qualification: compData?.nivelAcademico || 'Licenciado',
             gender: 'M',
+            assignedTurmas: [],
           };
           onAddTeacherGlobal(teacherEntry);
         }
