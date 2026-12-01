@@ -397,6 +397,8 @@ export interface TurmaDetail {
 export interface DirectorClass {
   id: string;
   name: string; // "1ª Classe", "4ª Classe", "Módulo 1", "PRAEER Etapa 1", etc.
+  schoolName?: string;
+  schoolId?: string;
   category?: 'regular' | 'modulo' | 'praeer';
   period: string; // "Manhã" | "Tarde" | "Manhã e Tarde"
   room: string; // "Sala 03"

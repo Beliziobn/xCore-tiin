@@ -528,19 +528,46 @@ export function getTurmaRosterAndTeacherInfo(
         if (Array.isArray(parsedClasses)) {
           const matchedClass = parsedClasses.find((c: any) => {
             if (!c) return false;
-            const cClasse = normalizeClasseName(c.gradeLevel || c.classe || '');
-            const cTurma = normalizeTurmaName(c.name || c.turma || '');
-            if (cClasse !== normClasse || cTurma !== normTurma) return false;
-            if (schoolName && c.schoolName && !isPlaceholderSchoolName(c.schoolName)) {
+            const cClasse = normalizeClasseName(c.name || c.gradeLevel || c.classe || '');
+            if (cClasse !== normClasse) return false;
+            if (
+              schoolName &&
+              !isPlaceholderSchoolName(schoolName) &&
+              c.schoolName &&
+              !isPlaceholderSchoolName(c.schoolName)
+            ) {
               return areSameCanonicalSchool({ name: c.schoolName }, { name: schoolName });
             }
             return true;
           });
           if (matchedClass) {
-            if (matchedClass.room && maxSalaCount <= 0) {
-              primarySala = normalizeSalaLabel(matchedClass.room);
+            const matchedDetail = Array.isArray(matchedClass.turmasDetails)
+              ? matchedClass.turmasDetails.find(
+                  (td: any) => td && normalizeTurmaName(td.name) === normTurma
+                )
+              : undefined;
+            const candidateRoom = matchedDetail?.room || matchedClass.room;
+            if (candidateRoom && maxSalaCount <= 0) {
+              primarySala = normalizeSalaLabel(candidateRoom);
             }
-            if (matchedClass.teacherName && !String(matchedClass.teacherName).toLowerCase().includes('sem professor')) {
+            if (matchedDetail?.shift && maxTurnoCount <= 0) {
+              primaryTurno =
+                matchedDetail.shift === 'Tarde' || matchedDetail.shift === 'Noite'
+                  ? matchedDetail.shift
+                  : 'Manhã';
+            }
+            if (matchedDetail?.responsibleTeacherId) {
+              responsibleTeacherId = matchedDetail.responsibleTeacherId;
+            }
+            if (
+              matchedDetail?.responsibleTeacherName &&
+              !String(matchedDetail.responsibleTeacherName).toLowerCase().includes('sem professor')
+            ) {
+              responsibleTeacherName = String(matchedDetail.responsibleTeacherName).trim();
+            } else if (
+              matchedClass.teacherName &&
+              !String(matchedClass.teacherName).toLowerCase().includes('sem professor')
+            ) {
               responsibleTeacherName = String(matchedClass.teacherName).trim();
             }
           }
@@ -554,33 +581,55 @@ export function getTurmaRosterAndTeacherInfo(
   try {
     const teachers = getStoredTeachers().filter((t) => {
       if (isSubdirectorOrNonTeachingRole(t)) return false;
-      const tSchool = (t as any).escola || (t as any).escolaNome || (t as any).school || '';
+      const tSchool =
+        t.nomeEscola || (t as any).schoolName || (t as any).escola || (t as any).escolaNome || '';
       if (schoolName && !isPlaceholderSchoolName(schoolName) && tSchool && !isPlaceholderSchoolName(tSchool)) {
         return areSameCanonicalSchool({ name: tSchool }, { name: schoolName });
       }
       return true;
     });
 
+    const matchedById =
+      responsibleTeacherId && responsibleTeacherId !== 'prof-titular'
+        ? teachers.find((t) => t.id === responsibleTeacherId)
+        : undefined;
+
     const matchedTeacher =
+      matchedById ||
       teachers.find((t) => {
+        if (Array.isArray(t.assignedTurmas) && t.assignedTurmas.length > 0) {
+          return t.assignedTurmas.some(
+            (a) =>
+              normalizeClasseName(a.gradeClass) === normClasse &&
+              normalizeTurmaName(a.turma) === normTurma
+          );
+        }
+        const primaryClasse = normalizeClasseName(
+          t.primaryGradeClass || (t as any).classe || t.niveisLecciona?.[0]?.nome || ''
+        );
+        const primaryTurma = normalizeTurmaName(t.primaryTurma || (t as any).turma || '');
+        if (primaryClasse === normClasse && primaryTurma === normTurma) return true;
         const rawClassesList = (t as any).classesLeccionadas || (t as any).classes || [];
         const tClasses = Array.isArray(rawClassesList)
           ? rawClassesList.map((c: string) => normalizeClasseName(c))
           : [];
-        const singleClasse = normalizeClasseName((t as any).classe || '');
-        const hasClasse = tClasses.includes(normClasse) || singleClasse === normClasse;
-        const tTurma = normalizeTurmaName((t as any).turma || '');
-        if (hasClasse && (!tTurma || tTurma === normTurma)) return true;
-        return false;
-      }) || teachers[0];
+        return tClasses.includes(normClasse) && primaryTurma === normTurma;
+      }) ||
+      teachers[0];
 
     if (matchedTeacher) {
       responsibleTeacherId = matchedTeacher.id || responsibleTeacherId;
       if (!responsibleTeacherName) {
         responsibleTeacherName = matchedTeacher.nomeCompleto || (matchedTeacher as any).name || '';
       }
-      if ((matchedTeacher as any).sala && maxSalaCount <= 0) {
-        primarySala = normalizeSalaLabel((matchedTeacher as any).sala);
+      const matchedAsg = matchedTeacher.assignedTurmas?.find(
+        (a) =>
+          normalizeClasseName(a.gradeClass) === normClasse &&
+          normalizeTurmaName(a.turma) === normTurma
+      );
+      const fallbackRoom = matchedAsg?.room || matchedTeacher.primaryRoom || (matchedTeacher as any).sala;
+      if (fallbackRoom && maxSalaCount <= 0) {
+        primarySala = normalizeSalaLabel(fallbackRoom);
       }
     }
   } catch {
@@ -1817,3 +1866,118 @@ export function exportConsolidatedPautaToPDF(options: {
     .toLowerCase();
   pdf.save(`${fileSlug}.pdf`);
 }
+
+function normalizeDisciplineToken(value: string = ''): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function getAssignedDisciplinasForTeacherTurma(
+  assignmentSubject: string | undefined,
+  teacherFallbackDisciplinas: string | undefined,
+  classe: string
+): string[] {
+  const official = getDisciplinasForClass(classe);
+  const raw = (assignmentSubject || teacherFallbackDisciplinas || '').trim();
+  const normRaw = normalizeDisciplineToken(raw);
+
+  if (
+    !normRaw ||
+    normRaw.includes('regente') ||
+    normRaw.includes('ensino geral') ||
+    normRaw.includes('todas') ||
+    normRaw.includes('monodocente') ||
+    normRaw.includes('geral')
+  ) {
+    return official;
+  }
+
+  const tokens = raw
+    .split(/[,;&/|]+/)
+    .map((t) => normalizeDisciplineToken(t))
+    .filter(Boolean);
+
+  if (tokens.length === 0) return official;
+
+  const aliases: Record<string, string[]> = {
+    'lingua portuguesa': ['portugues', 'lingua portuguesa', 'lp'],
+    'matematica': ['matematica', 'mat'],
+    'estudo do meio': ['estudo do meio', 'meio'],
+    'educacao manual e plastica': ['educacao manual', 'emp', 'manual e plastica'],
+    'educacao musical': ['musica', 'educacao musical'],
+    'educacao fisica': ['educacao fisica', 'ed fisica', 'ef'],
+    'ciencias da natureza': ['ciencias', 'ciencias da natureza', 'cn'],
+    'historia': ['historia', 'hist'],
+    'geografia': ['geografia', 'geo'],
+    'educacao moral e civica': ['moral', 'civica', 'emc', 'educacao moral'],
+    'educacao visual e plastica (evp)': ['evp', 'visual e plastica', 'educacao visual'],
+    'lingua estrangeira (ingles)': ['ingles', 'lingua estrangeira', 'english'],
+    'biologia': ['biologia', 'bio'],
+    'fisica': ['fisica', 'fis'],
+    'quimica': ['quimica', 'quim'],
+    'educacao laboral': ['laboral', 'educacao laboral'],
+    'historia e geografia': ['historia', 'geografia', 'historia e geografia'],
+  };
+
+  const matched = official.filter((disc) => {
+    const normDisc = normalizeDisciplineToken(disc);
+    const discAliases = aliases[normDisc] || [];
+    return tokens.some((tok) => {
+      if (tok === normDisc || normDisc.includes(tok) || tok.includes(normDisc)) return true;
+      return discAliases.some((al) => tok === al || tok.includes(al) || al.includes(tok));
+    });
+  });
+
+  if (matched.length > 0) return matched;
+  return [raw];
+}
+
+export function getExistingMiniPautaRecord(
+  schoolName: string,
+  classe: string,
+  turma: string,
+  disciplina: string
+): TeacherMiniPautaRecord | undefined {
+  const normC = normalizeClasseName(classe);
+  const normT = normalizeTurmaName(turma);
+  const normDisc = (disciplina || '').trim().toLowerCase();
+  const cleanSchool = (schoolName || '').trim();
+  const hasRealSchool = Boolean(cleanSchool && !isPlaceholderSchoolName(cleanSchool));
+
+  return getStoredMiniPautas().find((r) => {
+    if (normalizeClasseName(r.classe) !== normC) return false;
+    if (normalizeTurmaName(r.turma) !== normT) return false;
+    if ((r.disciplina || '').trim().toLowerCase() !== normDisc) return false;
+    if (!hasRealSchool) return true;
+    const recSchool = (r.schoolName || '').trim();
+    if (!recSchool || isPlaceholderSchoolName(recSchool)) return false;
+    return areSameCanonicalSchool({ name: recSchool }, { name: cleanSchool });
+  });
+}
+
+export function isTeacherOwnerOfMiniPautaRecord(
+  record: TeacherMiniPautaRecord | undefined,
+  teacherId: string,
+  teacherName: string
+): boolean {
+  if (!record) return true;
+  const recId = (record.teacherId || '').trim();
+  const userId = (teacherId || '').trim();
+  if (recId && userId && recId === userId) return true;
+
+  const normRecName = normalizeStudentMatchKey(record.teacherName || '');
+  const normUserName = normalizeStudentMatchKey(teacherName || '');
+  if (normRecName && normUserName && normRecName === normUserName) return true;
+
+  if (!recId || recId === 'prof-titular' || !normRecName || normRecName.includes('professor a titular')) {
+    return true;
+  }
+
+  return false;
+}
+

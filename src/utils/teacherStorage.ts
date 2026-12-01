@@ -5,6 +5,7 @@ import type {
   DirectorTeacher,
   TeacherRegistrationData,
   TeacherTurmaAssignment,
+  TurmaDetail,
   TeacherFaixaEtaria,
   TeacherNaturezaEscola,
   TeacherTipoInstituicao,
@@ -26,7 +27,15 @@ import {
 } from './firestoreSync';
 import { purgeDeletedAccountCredentials } from './authApprovalStorage';
 import { CANONICAL_TEACHERS } from '../data/canonicalNetworkSeed';
-import { doesTeacherBelongToSchool, resolveCanonicalSchool } from './schoolMatcher';
+import { directorClassesData } from '../data/directorData';
+import {
+  areSameCanonicalSchool,
+  doesTeacherBelongToSchool,
+  isPlaceholderSchoolName,
+  resolveCanonicalSchool,
+} from './schoolMatcher';
+import { normalizeClasseName, normalizeTurmaName } from './turmaStudentsService';
+import { getStoredStudents } from './studentStorage';
 
 export const STORAGE_KEY_TEACHERS = 'ucore_registered_teachers_v2';
 
@@ -1468,6 +1477,388 @@ export function getRegistrationDataFromDirectorTeacher(
   };
 }
 
+function slugifySchoolKey(name?: string): string {
+  return (name || 'escola')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'escola';
+}
+
+function buildNormalizedTurmasDetails(cls: DirectorClass): TurmaDetail[] {
+  const existingDetails = Array.isArray(cls.turmasDetails) ? cls.turmasDetails : [];
+  const turmaNames =
+    existingDetails.length > 0
+      ? existingDetails.map((td) => normalizeTurmaName(td.name))
+      : Array.isArray(cls.turmas) && cls.turmas.length > 0
+        ? cls.turmas.map((t) => normalizeTurmaName(t))
+        : ['Turma A'];
+
+  const uniqueNames = Array.from(new Set(turmaNames));
+  return uniqueNames.map((tName, idx) => {
+    const prev = existingDetails.find((td) => normalizeTurmaName(td.name) === tName);
+    const defaultShift =
+      cls.period === 'Tarde' ? 'Tarde' : cls.period === 'Noite' ? 'Noite' : idx % 2 === 0 ? 'Manhã' : 'Tarde';
+    return {
+      name: tName,
+      studentCount: prev?.studentCount ?? 0,
+      maxCapacity: prev?.maxCapacity ?? 45,
+      shift: prev?.shift || defaultShift,
+      room: prev?.room || cls.room || `Sala 0${idx + 1}`,
+      isFull: prev?.isFull ?? false,
+      responsibleTeacherId: prev?.responsibleTeacherId,
+      responsibleTeacherName: prev?.responsibleTeacherName,
+      responsibleSubject: prev?.responsibleSubject,
+    };
+  });
+}
+
+function doesClassBelongToSchool(cls: DirectorClass, targetSchoolName?: string): boolean {
+  const target = (targetSchoolName || '').trim();
+  if (!target || isPlaceholderSchoolName(target)) {
+    return !cls.schoolName || isPlaceholderSchoolName(cls.schoolName);
+  }
+  if (!cls.schoolName || isPlaceholderSchoolName(cls.schoolName)) {
+    return false;
+  }
+  return areSameCanonicalSchool({ name: cls.schoolName }, { name: target });
+}
+
+/**
+ * Obtém ou inicializa as classes reais e detalhes de turmas isolados por escola,
+ * cruzando alunos matriculados e professores registados da respetiva escola.
+ */
+export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass[] {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return directorClassesData;
+  }
+
+  const cleanSchool = (schoolName || '').trim();
+  const hasRealSchool = Boolean(cleanSchool && !isPlaceholderSchoolName(cleanSchool));
+
+  let allClasses: DirectorClass[] = [];
+  try {
+    const raw = localStorage.getItem('ucore_director_classes');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        allClasses = parsed.filter(Boolean);
+      }
+    }
+  } catch {
+    allClasses = [];
+  }
+
+  // Contar alunos reais desta escola por (classe, turma)
+  const studentCounts = new Map<string, number>();
+  const discoveredTurmas = new Map<string, { classe: string; turmas: Set<string>; sala?: string; turno?: string }>();
+
+  const collectStudent = (st: any) => {
+    if (!st) return;
+    const stSchool = (
+      st.escola ||
+      st.schoolName ||
+      st.nomeEscola ||
+      st.registrationData?.escola ||
+      ''
+    ).trim();
+    if (hasRealSchool) {
+      if (!stSchool || isPlaceholderSchoolName(stSchool)) return;
+      if (!areSameCanonicalSchool({ name: stSchool }, { name: cleanSchool })) return;
+    }
+    const clsName = normalizeClasseName(
+      st.classeEtapaModulo || st.classe || st.gradeClass || st.registrationData?.classeEtapaModulo || ''
+    );
+    const turmaName = normalizeTurmaName(st.turma || st.registrationData?.turma || 'Turma A');
+    if (!clsName) return;
+    const key = `${clsName.toLowerCase()}::${turmaName.toLowerCase()}`;
+    studentCounts.set(key, (studentCounts.get(key) || 0) + 1);
+    if (!discoveredTurmas.has(clsName)) {
+      discoveredTurmas.set(clsName, {
+        classe: clsName,
+        turmas: new Set([turmaName]),
+        sala: st.sala || st.room || st.registrationData?.sala,
+        turno: st.periodo || st.turno || st.registrationData?.periodo,
+      });
+    } else {
+      discoveredTurmas.get(clsName)!.turmas.add(turmaName);
+    }
+  };
+
+  try {
+    getStoredStudents().forEach(collectStudent);
+    const rawAdminStudents = localStorage.getItem('ucore_admin_students');
+    if (rawAdminStudents) {
+      const parsedAdmin = JSON.parse(rawAdminStudents);
+      if (Array.isArray(parsedAdmin)) {
+        // Only count admin students not already present in registered students by id
+        const registeredIds = new Set(getStoredStudents().map((s) => s.id));
+        parsedAdmin.forEach((ast: any) => {
+          if (ast && !registeredIds.has(ast.id)) {
+            collectStudent(ast);
+          }
+        });
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // Descobrir professores reais desta escola e as suas turmas atribuídas
+  const schoolTeachersMap = new Map<string, DirectorTeacher>();
+  const addTeacherCandidate = (t: any) => {
+    if (!t || !t.id || isSubdirectorOrNonTeachingRole(t)) return;
+    const tSchool = (t.schoolName || t.nomeEscola || t.registrationData?.nomeEscola || '').trim();
+    if (hasRealSchool) {
+      if (!tSchool || isPlaceholderSchoolName(tSchool)) return;
+      if (!areSameCanonicalSchool({ name: tSchool }, { name: cleanSchool })) return;
+    }
+    const existing = schoolTeachersMap.get(t.id);
+    const normalizedItem: DirectorTeacher = existing || {
+      id: t.id,
+      name: t.name || t.nomeCompleto,
+      schoolName: tSchool || cleanSchool,
+      gradeClass: t.gradeClass || t.primaryGradeClass || t.niveisLecciona?.[0]?.nome || '',
+      room: t.room || t.primaryRoom || 'Sala 01',
+      turma: t.turma || t.primaryTurma || 'Turma A',
+      directorName: t.directorName || 'Diretor de Escola',
+      location: t.location || t.municipioEscola || 'Quêssua',
+      subject: t.subject || t.disciplinas || 'Ensino Geral',
+      presenceRate: t.presenceRate ?? 99,
+      shift: t.shift || t.primaryShift || 'Manhã',
+      assignedTurmas: Array.isArray(t.assignedTurmas) ? t.assignedTurmas : undefined,
+      schedule: Array.isArray(t.schedule) ? t.schedule : [],
+    };
+    schoolTeachersMap.set(t.id, normalizedItem);
+  };
+
+  try {
+    const rawDirTeachers = localStorage.getItem('ucore_director_teachers_v1');
+    if (rawDirTeachers) {
+      const parsedDir = JSON.parse(rawDirTeachers);
+      if (Array.isArray(parsedDir)) parsedDir.forEach(addTeacherCandidate);
+    }
+    getStoredTeachers().forEach((dt) => addTeacherCandidate(dt));
+  } catch {
+    // ignore
+  }
+
+  const schoolTeachersList = Array.from(schoolTeachersMap.values());
+  schoolTeachersList.forEach((t) => {
+    const assignments =
+      Array.isArray(t.assignedTurmas) && t.assignedTurmas.length > 0
+        ? t.assignedTurmas
+        : t.gradeClass &&
+            t.gradeClass !== 'Sem turma atribuída' &&
+            t.turma &&
+            t.turma !== '---'
+          ? [
+              {
+                id: `asg-${t.id}`,
+                gradeClass: t.gradeClass,
+                turma: t.turma,
+                room: t.room || 'Sala 01',
+                shift: t.shift || 'Manhã',
+                subject: t.subject || 'Ensino Geral',
+                isClassRegent: true,
+              },
+            ]
+          : [];
+    assignments.forEach((a) => {
+      const cName = normalizeClasseName(a.gradeClass);
+      const tName = normalizeTurmaName(a.turma);
+      if (!cName || cName === 'Sem turma atribuída') return;
+      if (!discoveredTurmas.has(cName)) {
+        discoveredTurmas.set(cName, {
+          classe: cName,
+          turmas: new Set([tName]),
+          sala: a.room,
+          turno: a.shift,
+        });
+      } else {
+        discoveredTurmas.get(cName)!.turmas.add(tName);
+      }
+    });
+  });
+
+  let schoolClasses = hasRealSchool
+    ? allClasses.filter((c) => doesClassBelongToSchool(c, cleanSchool))
+    : allClasses.filter((c) => !c.schoolName || isPlaceholderSchoolName(c.schoolName));
+
+  let mutated = false;
+  const schoolSlug = hasRealSchool ? slugifySchoolKey(cleanSchool) : 'geral';
+
+  // Se ainda não há classes inicializadas para esta escola, semear catálogo limpo (sem professores fictícios)
+  if (schoolClasses.length === 0) {
+    schoolClasses = directorClassesData.map((template) => {
+      const normName = normalizeClasseName(template.name) || template.name;
+      const seeded: DirectorClass = {
+        ...template,
+        id: hasRealSchool ? `${schoolSlug}-${template.id}` : template.id,
+        name: normName,
+        schoolName: hasRealSchool ? cleanSchool : undefined,
+        teachers: [],
+        studentCount: 0,
+        turmas: (template.turmas || ['Turma A']).map((tn) => normalizeTurmaName(tn)),
+      };
+      seeded.turmasDetails = buildNormalizedTurmasDetails(seeded);
+      return seeded;
+    });
+    mutated = true;
+  }
+
+  // Garantir que classes/turmas descobertas nos alunos/professores reais existam no catálogo da escola
+  discoveredTurmas.forEach((info, clsName) => {
+    const existingClsIdx = schoolClasses.findIndex(
+      (c) => normalizeClasseName(c.name) === clsName
+    );
+    if (existingClsIdx < 0) {
+      const turmasArr = Array.from(info.turmas).sort();
+      const newCls: DirectorClass = {
+        id: `${schoolSlug}-cls-${slugifySchoolKey(clsName)}`,
+        name: clsName,
+        schoolName: hasRealSchool ? cleanSchool : undefined,
+        category: clsName.startsWith('Módulo')
+          ? 'modulo'
+          : clsName.startsWith('PRAEER')
+            ? 'praeer'
+            : 'regular',
+        period: info.turno || 'Manhã',
+        room: info.sala || 'Sala 01',
+        studentCount: 0,
+        teachers: [],
+        turmas: turmasArr,
+      };
+      newCls.turmasDetails = buildNormalizedTurmasDetails(newCls);
+      schoolClasses.push(newCls);
+      mutated = true;
+    } else {
+      const existing = schoolClasses[existingClsIdx];
+      const existingTurmaSet = new Set(
+        (existing.turmas || []).map((tn) => normalizeTurmaName(tn))
+      );
+      let addedTurma = false;
+      info.turmas.forEach((tn) => {
+        if (!existingTurmaSet.has(tn)) {
+          existingTurmaSet.add(tn);
+          addedTurma = true;
+        }
+      });
+      if (addedTurma) {
+        const nextTurmas = Array.from(existingTurmaSet).sort();
+        const details = buildNormalizedTurmasDetails({ ...existing, turmas: nextTurmas });
+        nextTurmas.forEach((tn) => {
+          if (!details.some((d) => normalizeTurmaName(d.name) === tn)) {
+            details.push({
+              name: tn,
+              studentCount: 0,
+              maxCapacity: 45,
+              shift: info.turno || 'Manhã',
+              room: info.sala || existing.room || 'Sala 01',
+              isFull: false,
+            });
+          }
+        });
+        schoolClasses[existingClsIdx] = {
+          ...existing,
+          turmas: nextTurmas,
+          turmasDetails: details,
+        };
+        mutated = true;
+      }
+    }
+  });
+
+  // Reconciliar contagens reais de alunos e regentes em cada TurmaDetail
+  const reconciledSchoolClasses = schoolClasses.map((cls) => {
+    const normClsName = normalizeClasseName(cls.name) || cls.name;
+    const baseDetails = buildNormalizedTurmasDetails(cls);
+    const teacherNamesSet = new Set<string>();
+
+    const nextDetails = baseDetails.map((td) => {
+      const normTurma = normalizeTurmaName(td.name);
+      const liveCount = studentCounts.get(`${normClsName.toLowerCase()}::${normTurma.toLowerCase()}`) || 0;
+
+      // Resolver professor responsável: prioridade para responsibleTeacherId válido na escola, senão pelo vínculo do docente
+      let matchedTeacher = td.responsibleTeacherId
+        ? schoolTeachersList.find((t) => t.id === td.responsibleTeacherId)
+        : undefined;
+
+      if (!matchedTeacher) {
+        matchedTeacher = schoolTeachersList.find((t) => {
+          if (Array.isArray(t.assignedTurmas) && t.assignedTurmas.length > 0) {
+            return t.assignedTurmas.some(
+              (a) =>
+                normalizeClasseName(a.gradeClass) === normClsName &&
+                normalizeTurmaName(a.turma) === normTurma
+            );
+          }
+          return (
+            t.gradeClass !== 'Sem turma atribuída' &&
+            t.turma !== '---' &&
+            normalizeClasseName(t.gradeClass) === normClsName &&
+            normalizeTurmaName(t.turma) === normTurma
+          );
+        });
+      }
+
+      if (matchedTeacher) {
+        teacherNamesSet.add(matchedTeacher.name);
+      }
+
+      return {
+        ...td,
+        name: normTurma,
+        studentCount: liveCount,
+        isFull: liveCount >= (td.maxCapacity || 45),
+        responsibleTeacherId: matchedTeacher?.id,
+        responsibleTeacherName: matchedTeacher?.name,
+        responsibleSubject: matchedTeacher
+          ? td.responsibleSubject || matchedTeacher.subject
+          : undefined,
+      };
+    });
+
+    const totalClassStudents = nextDetails.reduce((acc, d) => acc + (d.studentCount || 0), 0);
+    const nextTeachers = Array.from(teacherNamesSet);
+
+    const updated: DirectorClass = {
+      ...cls,
+      name: normClsName,
+      schoolName: hasRealSchool ? cleanSchool : cls.schoolName,
+      studentCount: totalClassStudents,
+      teachers: nextTeachers,
+      turmas: nextDetails.map((d) => d.name),
+      turmasDetails: nextDetails,
+    };
+
+    if (
+      JSON.stringify(cls.turmasDetails || []) !== JSON.stringify(updated.turmasDetails) ||
+      JSON.stringify(cls.teachers || []) !== JSON.stringify(updated.teachers) ||
+      cls.studentCount !== updated.studentCount
+    ) {
+      mutated = true;
+    }
+    return updated;
+  });
+
+  if (mutated) {
+    try {
+      const otherClasses = hasRealSchool
+        ? allClasses.filter((c) => !doesClassBelongToSchool(c, cleanSchool))
+        : allClasses.filter((c) => Boolean(c.schoolName && !isPlaceholderSchoolName(c.schoolName)));
+      const mergedAll = [...reconciledSchoolClasses, ...otherClasses];
+      localStorage.setItem('ucore_director_classes', JSON.stringify(mergedAll));
+      localStorage.setItem('sigre_director_classes', JSON.stringify(mergedAll));
+    } catch {
+      // ignore
+    }
+  }
+
+  return reconciledSchoolClasses;
+}
+
 /**
  * Sincroniza a distribuição/redefinição de turmas de um professor com todas as coleções:
  * - ucore_director_teachers_v1
@@ -1477,7 +1868,7 @@ export function getRegistrationDataFromDirectorTeacher(
  * - Firestore (teachers & classes)
  */
 export function distributeTeacherTurmas(
-  updatedTeacher: DirectorTeacher,
+  updatedTeacher: DirectorTeacher & { _clearAssignments?: boolean },
   authorName: string = 'Diretor de Escola'
 ): DirectorTeacher {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
@@ -1487,44 +1878,71 @@ export function distributeTeacherTurmas(
   const norm = (s?: string) => (s || '').trim().toLowerCase();
   const roleProfile = getSubdirectorRoleProfile(updatedTeacher);
   const isSubdirector = roleProfile.isNonTeaching;
+  const isExplicitlyUnassigned =
+    Boolean(updatedTeacher._clearAssignments) ||
+    updatedTeacher.gradeClass === 'Sem turma atribuída' ||
+    (Array.isArray(updatedTeacher.assignedTurmas) &&
+      updatedTeacher.assignedTurmas.length === 0 &&
+      updatedTeacher.turma === '---');
 
-  // Subdirectores de escola não podem ter turmas atribuídas
-  const normalizedAssignments: TeacherTurmaAssignment[] = isSubdirector
-    ? []
-    : Array.isArray(updatedTeacher.assignedTurmas) && updatedTeacher.assignedTurmas.length > 0
-      ? updatedTeacher.assignedTurmas
-      : [
-          {
-            id: `asg-${updatedTeacher.id}-primary`,
-            gradeClass: updatedTeacher.gradeClass || '4ª Classe',
-            turma: updatedTeacher.turma || 'Turma A',
-            room: updatedTeacher.room || 'Sala 01',
-            shift: updatedTeacher.shift || 'Manhã',
-            subject: updatedTeacher.subject || 'Regente (Todas as Disciplinas)',
-            isClassRegent: true,
-          },
-        ];
+  // Subdirectores de escola não podem ter turmas atribuídas; professores desvinculados ficam sem turmas
+  const rawAssignments: TeacherTurmaAssignment[] =
+    isSubdirector || isExplicitlyUnassigned
+      ? []
+      : Array.isArray(updatedTeacher.assignedTurmas) && updatedTeacher.assignedTurmas.length > 0
+        ? updatedTeacher.assignedTurmas
+        : [
+            {
+              id: `asg-${updatedTeacher.id}-primary`,
+              gradeClass: updatedTeacher.gradeClass || '4ª Classe',
+              turma: updatedTeacher.turma || 'Turma A',
+              room: updatedTeacher.room || 'Sala 01',
+              shift: updatedTeacher.shift || 'Manhã',
+              subject: updatedTeacher.subject || 'Regente (Todas as Disciplinas)',
+              isClassRegent: true,
+            },
+          ];
+
+  const normalizedAssignments: TeacherTurmaAssignment[] = rawAssignments.map((a) => ({
+    ...a,
+    gradeClass: normalizeClasseName(a.gradeClass) || a.gradeClass || '4ª Classe',
+    turma: normalizeTurmaName(a.turma || 'Turma A'),
+    room: (a.room || updatedTeacher.room || 'Sala 01').trim(),
+    shift: a.shift || updatedTeacher.shift || 'Manhã',
+    subject: (a.subject || updatedTeacher.subject || 'Regente (Todas as Disciplinas)').trim(),
+  }));
 
   const primaryAssignment = normalizedAssignments[0];
+  const { _clearAssignments: _ignoredFlag, ...cleanUpdatedTeacher } = updatedTeacher;
+
   const finalTeacher: DirectorTeacher = isSubdirector
     ? {
-        ...updatedTeacher,
+        ...cleanUpdatedTeacher,
         gradeClass: roleProfile.areaAtuacao,
         turma: roleProfile.turmaLabel,
         room: roleProfile.gabinete,
-        shift: updatedTeacher.shift || 'Manhã',
+        shift: cleanUpdatedTeacher.shift || 'Manhã',
         subject: roleProfile.cargoLabel,
         assignedTurmas: [],
       }
-    : {
-        ...updatedTeacher,
-        gradeClass: primaryAssignment.gradeClass || updatedTeacher.gradeClass,
-        turma: primaryAssignment.turma || updatedTeacher.turma,
-        room: primaryAssignment.room || updatedTeacher.room,
-        shift: primaryAssignment.shift || updatedTeacher.shift,
-        subject: updatedTeacher.subject || primaryAssignment.subject,
-        assignedTurmas: normalizedAssignments,
-      };
+    : normalizedAssignments.length === 0
+      ? {
+          ...cleanUpdatedTeacher,
+          gradeClass: 'Sem turma atribuída',
+          turma: '---',
+          room: 'A definir',
+          shift: cleanUpdatedTeacher.shift || 'Manhã',
+          assignedTurmas: [],
+        }
+      : {
+          ...cleanUpdatedTeacher,
+          gradeClass: primaryAssignment.gradeClass || cleanUpdatedTeacher.gradeClass,
+          turma: primaryAssignment.turma || cleanUpdatedTeacher.turma,
+          room: primaryAssignment.room || cleanUpdatedTeacher.room,
+          shift: primaryAssignment.shift || cleanUpdatedTeacher.shift,
+          subject: cleanUpdatedTeacher.subject || primaryAssignment.subject,
+          assignedTurmas: normalizedAssignments,
+        };
 
   try {
     // 1. Atualizar ucore_director_teachers_v1
@@ -1540,7 +1958,7 @@ export function distributeTeacherTurmas(
     }
     localStorage.setItem('ucore_director_teachers_v1', JSON.stringify(dirList));
 
-    // 2. Atualizar ucore_registered_teachers_v2 via saveTeacher
+    // 2. Atualizar ucore_registered_teachers_v2 & ucore_admin_teachers via saveTeacher
     const baseReg = getRegistrationDataFromDirectorTeacher(
       finalTeacher,
       finalTeacher.schoolName,
@@ -1580,36 +1998,98 @@ export function distributeTeacherTurmas(
       primaryShift: finalTeacher.shift,
       observacoes: isSubdirector
         ? roleProfile.funcoesResumo
-        : `Turmas atribuídas pelo Diretor: ${turmasSummary}.`,
+        : normalizedAssignments.length > 0
+          ? `Turmas atribuídas pela Direção: ${turmasSummary}.`
+          : 'Aguardando atribuição de turma pela Direção da Escola.',
     };
 
     saveTeacher(updatedReg, authorName);
 
-    // 3. Sincronizar com ucore_director_classes (Minhas Classes)
+    // 3. Garantir e sincronizar com ucore_director_classes (Minhas Classes) para a escola do docente
+    const teacherSchool = (finalTeacher.schoolName || updatedReg.nomeEscola || '').trim();
+    getOrInitializeSchoolClasses(teacherSchool);
+
     const rawClasses = localStorage.getItem('ucore_director_classes');
     if (rawClasses) {
       const classesList: DirectorClass[] = JSON.parse(rawClasses);
-      let classesChanged = false;
+      const schoolSlug = slugifySchoolKey(teacherSchool);
+      let anyGlobalChange = false;
+
+      // Garantir que todas as classes/turmas atribuídas ao professor existam na escola
+      normalizedAssignments.forEach((asg) => {
+        const existsCls = classesList.find(
+          (c) =>
+            doesClassBelongToSchool(c, teacherSchool) &&
+            normalizeClasseName(c.name) === normalizeClasseName(asg.gradeClass)
+        );
+        if (!existsCls) {
+          const newCls: DirectorClass = {
+            id: `${schoolSlug}-cls-${slugifySchoolKey(asg.gradeClass)}`,
+            name: normalizeClasseName(asg.gradeClass) || asg.gradeClass,
+            schoolName:
+              teacherSchool && !isPlaceholderSchoolName(teacherSchool) ? teacherSchool : undefined,
+            category: asg.gradeClass.startsWith('Módulo')
+              ? 'modulo'
+              : asg.gradeClass.startsWith('PRAEER')
+                ? 'praeer'
+                : 'regular',
+            period: asg.shift || 'Manhã',
+            room: asg.room || 'Sala 01',
+            studentCount: 0,
+            teachers: [],
+            turmas: [normalizeTurmaName(asg.turma)],
+            turmasDetails: [
+              {
+                name: normalizeTurmaName(asg.turma),
+                studentCount: 0,
+                maxCapacity: 45,
+                shift: asg.shift || 'Manhã',
+                room: asg.room || 'Sala 01',
+                isFull: false,
+              },
+            ],
+          };
+          classesList.unshift(newCls);
+          anyGlobalChange = true;
+        } else {
+          const baseDetails = buildNormalizedTurmasDetails(existsCls);
+          const normAsgTurma = normalizeTurmaName(asg.turma);
+          if (!baseDetails.some((td) => normalizeTurmaName(td.name) === normAsgTurma)) {
+            baseDetails.push({
+              name: normAsgTurma,
+              studentCount: 0,
+              maxCapacity: 45,
+              shift: asg.shift || 'Manhã',
+              room: asg.room || existsCls.room || 'Sala 01',
+              isFull: false,
+            });
+            existsCls.turmas = baseDetails.map((d) => d.name);
+            existsCls.turmasDetails = baseDetails;
+            anyGlobalChange = true;
+          }
+        }
+      });
 
       const updatedClasses = classesList.map((cls) => {
-        const matchesThisTeacherClass = normalizedAssignments.filter(
-          (a) => norm(a.gradeClass) === norm(cls.name)
-        );
-        const teacherSet = new Set(
-          (cls.teachers || []).filter((tName) => norm(tName) !== norm(finalTeacher.name))
-        );
-        if (matchesThisTeacherClass.length > 0) {
-          teacherSet.add(finalTeacher.name);
+        if (!doesClassBelongToSchool(cls, teacherSchool)) {
+          return cls;
         }
 
-        const nextTurmasDetails = (cls.turmasDetails || []).map((td) => {
+        const normClsName = normalizeClasseName(cls.name) || cls.name;
+        const matchesThisTeacherClass = normalizedAssignments.filter(
+          (a) => normalizeClasseName(a.gradeClass) === normClsName
+        );
+        const baseDetails = buildNormalizedTurmasDetails(cls);
+
+        const nextTurmasDetails = baseDetails.map((td) => {
+          const normTdName = normalizeTurmaName(td.name);
           const matchedTurma = matchesThisTeacherClass.find(
-            (a) => norm(a.turma) === norm(td.name)
+            (a) => normalizeTurmaName(a.turma) === normTdName
           );
           if (matchedTurma) {
-            classesChanged = true;
             return {
               ...td,
+              name: normTdName,
               room: matchedTurma.room || td.room,
               shift: matchedTurma.shift || td.shift,
               responsibleTeacherId: finalTeacher.id,
@@ -1622,35 +2102,53 @@ export function distributeTeacherTurmas(
             td.responsibleTeacherId === finalTeacher.id ||
             norm(td.responsibleTeacherName) === norm(finalTeacher.name)
           ) {
-            classesChanged = true;
             return {
               ...td,
+              name: normTdName,
               responsibleTeacherId: undefined,
               responsibleTeacherName: undefined,
               responsibleSubject: undefined,
             };
           }
-          return td;
+          return { ...td, name: normTdName };
+        });
+
+        const teacherSet = new Set(
+          (cls.teachers || []).filter((tName) => norm(tName) !== norm(finalTeacher.name))
+        );
+        if (matchesThisTeacherClass.length > 0) {
+          teacherSet.add(finalTeacher.name);
+        }
+        nextTurmasDetails.forEach((td) => {
+          if (td.responsibleTeacherName) {
+            teacherSet.add(td.responsibleTeacherName);
+          }
         });
 
         const nextTeachers = Array.from(teacherSet);
-        if (nextTeachers.length !== (cls.teachers || []).length) {
-          classesChanged = true;
-        }
+        const prevSorted = [...(cls.teachers || [])].sort().join('|');
+        const nextSorted = [...nextTeachers].sort().join('|');
+        const detailsChanged =
+          JSON.stringify(cls.turmasDetails || []) !== JSON.stringify(nextTurmasDetails);
+        const clsChanged = detailsChanged || prevSorted !== nextSorted;
 
         const updatedCls: DirectorClass = {
           ...cls,
+          name: normClsName,
           teachers: nextTeachers,
+          turmas: nextTurmasDetails.map((d) => d.name),
           turmasDetails: nextTurmasDetails,
         };
-        if (classesChanged) {
+        if (clsChanged) {
+          anyGlobalChange = true;
           saveClassToFirestore(updatedCls).catch(() => {});
         }
         return updatedCls;
       });
 
-      if (classesChanged) {
+      if (anyGlobalChange) {
         localStorage.setItem('ucore_director_classes', JSON.stringify(updatedClasses));
+        localStorage.setItem('sigre_director_classes', JSON.stringify(updatedClasses));
       }
     }
 
@@ -1688,92 +2186,136 @@ export function assignResponsibleTeacherToClassTurma(params: {
     authorName = 'Diretor de Escola',
   } = params;
 
-  const norm = (s?: string) => (s || '').trim().toLowerCase();
-  const updatedList: DirectorTeacher[] = [];
+  const targetTeacher = allSchoolTeachers.find((t) => t.id === newTeacherId);
+  if (!targetTeacher || isSubdirectorOrNonTeachingRole(targetTeacher)) {
+    return allSchoolTeachers;
+  }
 
+  const normTargetClasse = normalizeClasseName(gradeClass) || gradeClass.trim();
+  const normTargetTurma = normalizeTurmaName(turma);
+
+  const isSameTurma = (aGrade?: string, aTurma?: string) =>
+    normalizeClasseName(aGrade || '') === normTargetClasse &&
+    normalizeTurmaName(aTurma || '') === normTargetTurma;
+
+  const updatedById = new Map<string, DirectorTeacher>();
+
+  // 1. Primeiro remover esta turma de qualquer OUTRO professor que a detinha (mesmo se fosse a sua única turma!)
   for (const teacher of allSchoolTeachers) {
-    if (teacher.id === newTeacherId && isSubdirectorOrNonTeachingRole(teacher)) {
-      // Bloquear atribuição de turma a Subdirectores de Escola
-      updatedList.push(teacher);
+    if (teacher.id === newTeacherId) continue;
+
+    if (isSubdirectorOrNonTeachingRole(teacher)) {
+      updatedById.set(teacher.id, teacher);
       continue;
     }
 
     const currentAssignments: TeacherTurmaAssignment[] =
       Array.isArray(teacher.assignedTurmas) && teacher.assignedTurmas.length > 0
         ? [...teacher.assignedTurmas]
-        : [
-            {
-              id: `asg-${teacher.id}-init`,
-              gradeClass: teacher.gradeClass || '4ª Classe',
-              turma: teacher.turma || 'Turma A',
-              room: teacher.room || 'Sala 01',
-              shift: teacher.shift || 'Manhã',
-              subject: teacher.subject || 'Regente (Todas as Disciplinas)',
-              isClassRegent: true,
+        : teacher.gradeClass &&
+            teacher.gradeClass !== 'Sem turma atribuída' &&
+            teacher.turma &&
+            teacher.turma !== '---'
+          ? [
+              {
+                id: `asg-${teacher.id}-init`,
+                gradeClass: teacher.gradeClass,
+                turma: teacher.turma,
+                room: teacher.room || 'Sala 01',
+                shift: teacher.shift || 'Manhã',
+                subject: teacher.subject || 'Regente (Todas as Disciplinas)',
+                isClassRegent: true,
+              },
+            ]
+          : [];
+
+    const hadThisTurma = currentAssignments.some((a) => isSameTurma(a.gradeClass, a.turma));
+    if (hadThisTurma) {
+      const filtered = currentAssignments.filter((a) => !isSameTurma(a.gradeClass, a.turma));
+      const savedPrev = distributeTeacherTurmas(
+        filtered.length > 0
+          ? {
+              ...teacher,
+              gradeClass: filtered[0].gradeClass,
+              turma: filtered[0].turma,
+              room: filtered[0].room,
+              shift: filtered[0].shift,
+              assignedTurmas: filtered,
+            }
+          : {
+              ...teacher,
+              gradeClass: 'Sem turma atribuída',
+              turma: '---',
+              room: 'A definir',
+              assignedTurmas: [],
+              _clearAssignments: true,
             },
-          ];
-
-    if (teacher.id === newTeacherId) {
-      // Adicionar ou atualizar esta Classe + Turma nas turmas atribuídas deste professor
-      const existingIdx = currentAssignments.findIndex(
-        (a) => norm(a.gradeClass) === norm(gradeClass) && norm(a.turma) === norm(turma)
-      );
-      const newAssignment: TeacherTurmaAssignment = {
-        id: existingIdx >= 0 ? currentAssignments[existingIdx].id : `asg-${teacher.id}-${Date.now()}`,
-        gradeClass,
-        turma,
-        room: room || teacher.room || 'Sala 01',
-        shift: shift || teacher.shift || 'Manhã',
-        subject: subject || teacher.subject || 'Regente (Todas as Disciplinas)',
-        isClassRegent: true,
-      };
-
-      if (existingIdx >= 0) {
-        currentAssignments[existingIdx] = newAssignment;
-      } else {
-        currentAssignments.unshift(newAssignment);
-      }
-
-      const saved = distributeTeacherTurmas(
-        {
-          ...teacher,
-          gradeClass: currentAssignments[0].gradeClass,
-          turma: currentAssignments[0].turma,
-          room: currentAssignments[0].room,
-          shift: currentAssignments[0].shift,
-          assignedTurmas: currentAssignments,
-        },
         authorName
       );
-      updatedList.push(saved);
+      updatedById.set(teacher.id, savedPrev);
     } else {
-      // Se outro professor tinha regência exatamente desta Classe + Turma como única ou secundária
-      const hadThisTurma = currentAssignments.some(
-        (a) => norm(a.gradeClass) === norm(gradeClass) && norm(a.turma) === norm(turma) && a.isClassRegent !== false
-      );
-      if (hadThisTurma && currentAssignments.length > 1) {
-        const filtered = currentAssignments.filter(
-          (a) => !(norm(a.gradeClass) === norm(gradeClass) && norm(a.turma) === norm(turma))
-        );
-        const saved = distributeTeacherTurmas(
-          {
-            ...teacher,
-            gradeClass: filtered[0].gradeClass,
-            turma: filtered[0].turma,
-            room: filtered[0].room,
-            shift: filtered[0].shift,
-            assignedTurmas: filtered,
-          },
-          authorName
-        );
-        updatedList.push(saved);
-      } else {
-        updatedList.push(teacher);
-      }
+      updatedById.set(teacher.id, teacher);
     }
   }
 
-  return updatedList;
+  // 2. Depois atribuir esta Classe + Turma ao professor escolhido (garantindo que ele fica como responsável em ucore_director_classes)
+  const targetCurrentAssignments: TeacherTurmaAssignment[] =
+    Array.isArray(targetTeacher.assignedTurmas) && targetTeacher.assignedTurmas.length > 0
+      ? [...targetTeacher.assignedTurmas]
+      : targetTeacher.gradeClass &&
+          targetTeacher.gradeClass !== 'Sem turma atribuída' &&
+          targetTeacher.turma &&
+          targetTeacher.turma !== '---'
+        ? [
+            {
+              id: `asg-${targetTeacher.id}-init`,
+              gradeClass: targetTeacher.gradeClass,
+              turma: targetTeacher.turma,
+              room: targetTeacher.room || 'Sala 01',
+              shift: targetTeacher.shift || 'Manhã',
+              subject: targetTeacher.subject || 'Regente (Todas as Disciplinas)',
+              isClassRegent: true,
+            },
+          ]
+        : [];
+
+  const existingIdx = targetCurrentAssignments.findIndex((a) =>
+    isSameTurma(a.gradeClass, a.turma)
+  );
+  const newAssignment: TeacherTurmaAssignment = {
+    id:
+      existingIdx >= 0
+        ? targetCurrentAssignments[existingIdx].id
+        : `asg-${targetTeacher.id}-${Date.now()}`,
+    gradeClass: normTargetClasse,
+    turma: normTargetTurma,
+    room: room || targetTeacher.room || 'Sala 01',
+    shift: shift || targetTeacher.shift || 'Manhã',
+    subject: subject || targetTeacher.subject || 'Regente (Todas as Disciplinas)',
+    isClassRegent: true,
+  };
+
+  if (existingIdx >= 0) {
+    targetCurrentAssignments[existingIdx] = newAssignment;
+  } else {
+    targetCurrentAssignments.unshift(newAssignment);
+  }
+
+  const savedTarget = distributeTeacherTurmas(
+    {
+      ...targetTeacher,
+      gradeClass: targetCurrentAssignments[0].gradeClass,
+      turma: targetCurrentAssignments[0].turma,
+      room: targetCurrentAssignments[0].room,
+      shift: targetCurrentAssignments[0].shift,
+      assignedTurmas: targetCurrentAssignments,
+    },
+    authorName
+  );
+  updatedById.set(targetTeacher.id, savedTarget);
+
+  return allSchoolTeachers.map((t) => updatedById.get(t.id) || t);
 }
+
 
 

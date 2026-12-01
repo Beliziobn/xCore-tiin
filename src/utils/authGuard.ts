@@ -51,6 +51,7 @@ export const ALLOWED_VIEWS_BY_ROLE: Record<UserRole, string[]> = {
     'declaracao-efectividade',
     'servicos-sigre',
     'sigre-servicos',
+    'ficha-avaliacao',
     'cadastro-docente',
     'pedido-vaga',
     'pedidos-vaga',
@@ -83,6 +84,7 @@ export const ALLOWED_VIEWS_BY_ROLE: Record<UserRole, string[]> = {
     'diretor-servicos-rapidos',
     'servicos-rapidos',
     'pedidos-rapidos',
+    'ficha-avaliacao',
     'cadastro-docente',
     'pedido-vaga',
     'pedidos-vaga',
@@ -201,7 +203,6 @@ const FORBIDDEN_VIEWS_BY_SCHOOL_SUBROLE: Record<NormalizedSchoolSubRole, string[
     'guia-ferias',
     'guia-de-ferias',
     'guia-colocacao',
-    'ficha-avaliacao',
     'admin-servicos-rapidos',
   ],
   subdiretor_pedagogico: [
@@ -217,7 +218,6 @@ const FORBIDDEN_VIEWS_BY_SCHOOL_SUBROLE: Record<NormalizedSchoolSubRole, string[
     'guia-ferias',
     'guia-de-ferias',
     'guia-colocacao',
-    'ficha-avaliacao',
     'admin-servicos-rapidos',
     'diretor-salas',
     'diretor-aprovacoes',
@@ -239,7 +239,6 @@ const FORBIDDEN_VIEWS_BY_SCHOOL_SUBROLE: Record<NormalizedSchoolSubRole, string[
     'guia-ferias',
     'guia-de-ferias',
     'guia-colocacao',
-    'ficha-avaliacao',
     'admin-servicos-rapidos',
     'diretor-classes',
     'diretor-pautas',
@@ -265,7 +264,6 @@ const FORBIDDEN_VIEWS_BY_SCHOOL_SUBROLE: Record<NormalizedSchoolSubRole, string[
     'guia-ferias',
     'guia-de-ferias',
     'guia-colocacao',
-    'ficha-avaliacao',
     'admin-servicos-rapidos',
     'diretor-estatisticas',
     'diretor-professores',
@@ -329,6 +327,7 @@ export function getViewTitle(view: string): string {
     'diretor-classes': 'Classes & Níveis (Direção)',
     'diretor-pautas': 'Mini-Pautas Docentes & Pauta Final (Direção)',
     'diretor-presenca': 'Livro de Ponto Docente (Direção)',
+    'ficha-avaliacao': 'Ficha de Avaliação de Desempenho Docente (SIGRE)',
     'professor-estatisticas': 'Rendimento da Turma (Professor)',
     'estatisticas': 'Estatísticas & Rendimento (Professor)',
     'professor-turma': 'Minha Turma & Alunos (Professor)',
@@ -378,7 +377,6 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
     view === 'guia-ferias' ||
     view === 'guia-de-ferias' ||
     view === 'guia-colocacao' ||
-    view === 'ficha-avaliacao' ||
     view === 'admin-servicos-rapidos';
 
   const isMasterAdminUser =
@@ -390,7 +388,7 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
     return {
       allowed: false,
       reason:
-        'Acesso restrito: Os Serviços SIGRE são exclusivos da Direção Municipal da Educação. Para diretores, subdiretores, professores e restantes órgãos do ambiente escolar estão disponíveis apenas os Serviços Rápidos.',
+        'Acesso restrito: Declarações de Efectividade, Declarações de Serviço, Guias de Férias e Guias de Colocação são exclusivos da Direção Municipal da Educação. Na sua conta escolar estão disponíveis apenas a Ficha de Avaliação (SIGRE) e os Serviços Rápidos.',
       targetViewTitle: getViewTitle(view),
       userOwnProfileView: getOwnProfileViewForUser(user),
     };

@@ -37,7 +37,6 @@ import {
   BookOpen,
   Eye,
 } from 'lucide-react';
-import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import type { QuickServiceRequest, QuickServiceStatus, QuickServiceType, UserAccount } from '../../types';
 import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import {
@@ -57,7 +56,6 @@ import {
 } from '../../utils/quickServicesStorage';
 import { PAGINATION_PAGE_SIZE } from '../../utils/firestoreSync';
 import { getRegisteredSchoolsFromStorage, getStoredStudents } from '../../utils/studentStorage';
-import { formatAngolanDateExtenso } from '../../utils/efectividadeStorage';
 import { OfficialDocumentModal } from './OfficialDocumentModal';
 import { isFemaleFirstName } from '../../utils/genderGrammar';
 
@@ -986,24 +984,99 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Header Card */}
-      <div className="bg-white rounded-[14px] p-6 border border-[#e8e8ea] flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
+    <div className="space-y-5">
+      {/* Top Header Card — Clean two-row structure so title and buttons never squeeze */}
+      <div className="bg-white rounded-[14px] p-5 sm:p-6 border border-[#e8e8ea] space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="min-w-0">
             <h1 className="text-xl sm:text-2xl font-bold text-[#002133] tracking-tight">
               {isDirectorOnly
                 ? 'Serviços Rápidos da Direção Escolar'
-                : 'Serviços Rápidos & Despachos de Cidadãos'}
+                : 'Serviços Rápidos & Despachos'}
             </h1>
+            <p className="text-xs sm:text-sm text-[#52606d] mt-1">
+              {isDirectorOnly
+                ? 'Emissão rápida de boletins, matrículas, transferências e resposta às solicitações da escola.'
+                : 'Gestão centralizada de solicitações escolares, declarações e despachos administrativos.'}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenNewRequestModal && (
+              <button
+                type="button"
+                onClick={onOpenNewRequestModal}
+                className="btn--secondary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                title="Registar nova solicitação de cidadão/utente"
+              >
+                <span>+ Novo Pedido</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={loadRequests}
+              disabled={isLoading}
+              className="btn--secondary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+              <span>Actualizar</span>
+            </button>
+
+            {isMasterAdmin && onNavigateToDeclaracaoEfectividade && (
+              <button
+                type="button"
+                onClick={onNavigateToDeclaracaoEfectividade}
+                className="btn--secondary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <span>Emitir Efectividade</span>
+              </button>
+            )}
+
+            {isMasterAdmin && (
+              confirmClearAll ? (
+                <div className="inline-flex items-center gap-1.5 bg-[#fde8ed] border border-[#f5c2cf] px-2.5 py-1.5 rounded-[10px] whitespace-nowrap shrink-0">
+                  <span className="text-xs font-bold text-[#c8002f]">Zerar tudo?</span>
+                  <button
+                    type="button"
+                    onClick={handleClearAll}
+                    className="px-2 py-0.5 rounded bg-[#c8002f] text-white text-xs font-bold cursor-pointer"
+                  >
+                    Sim
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearAll(false)}
+                    className="px-2 py-0.5 rounded bg-white text-[#002133] text-xs font-bold cursor-pointer"
+                  >
+                    Não
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearAll(true)}
+                  disabled={isLoading}
+                  className="px-3.5 py-2 bg-[#fde8ed] hover:opacity-90 text-[#c8002f] font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                  title="Zerar e eliminar permanentemente todos os pedidos"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Zerar Pedidos</span>
+                </button>
+              )
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        {/* Direct Document Emission Action Bar */}
+        <div className="pt-4 border-t border-[#e8e8ea] flex flex-wrap items-center gap-2.5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#52606d] mr-1">
+            Emissão Direta:
+          </span>
           <button
             type="button"
             onClick={() => handleOpenDirectEmit('BOLETIM_NOTAS')}
-            className="btn--primary text-xs flex items-center gap-1.5"
+            className="btn--primary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Emitir Boletim de Notas</span>
@@ -1012,7 +1085,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           <button
             type="button"
             onClick={() => handleOpenDirectEmit('DECLARACAO_MATRICULA')}
-            className="btn--secondary text-xs flex items-center gap-1.5"
+            className="btn--secondary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <FileCheck className="w-3.5 h-3.5 text-[#002133]" />
             <span>Emitir Matrícula / Frequência</span>
@@ -1021,84 +1094,20 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           <button
             type="button"
             onClick={() => handleOpenDirectEmit('GUIA_TRANSFERENCIA')}
-            className="btn--secondary text-xs flex items-center gap-1.5"
+            className="btn--secondary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <ArrowRightLeft className="w-3.5 h-3.5 text-[#002133]" />
             <span>Nova Transferência / Vaga</span>
           </button>
-
-          {onOpenNewRequestModal && (
-            <button
-              type="button"
-              onClick={onOpenNewRequestModal}
-              className="btn--secondary text-xs flex items-center gap-2"
-              title="Registar nova solicitação de cidadão/utente"
-            >
-              <span>+ Novo Pedido</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={loadRequests}
-            disabled={isLoading}
-            className="btn--secondary text-xs flex items-center gap-2"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
-            <span>Actualizar</span>
-          </button>
-
-          {isMasterAdmin && onNavigateToDeclaracaoEfectividade && (
-            <button
-              type="button"
-              onClick={onNavigateToDeclaracaoEfectividade}
-              className="btn--secondary text-xs flex items-center gap-2"
-            >
-              <span>Emitir Efectividade</span>
-            </button>
-          )}
-
-          {isMasterAdmin && (
-            confirmClearAll ? (
-              <div className="inline-flex items-center gap-1.5 bg-[#fde8ed] border border-[#f5c2cf] px-2.5 py-1.5 rounded-[10px]">
-                <span className="text-xs font-bold text-[#c8002f]">Zerar tudo?</span>
-                <button
-                  type="button"
-                  onClick={handleClearAll}
-                  className="px-2 py-0.5 rounded bg-[#c8002f] text-white text-xs font-bold cursor-pointer"
-                >
-                  Sim
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmClearAll(false)}
-                  className="px-2 py-0.5 rounded bg-white text-[#002133] text-xs font-bold cursor-pointer"
-                >
-                  Não
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmClearAll(true)}
-                disabled={isLoading}
-                className="px-3.5 py-2 bg-[#fde8ed] hover:opacity-90 text-[#c8002f] font-semibold text-xs rounded-[10px] flex items-center gap-1.5 transition-all cursor-pointer"
-                title="Zerar e eliminar permanentemente todos os pedidos"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Zerar Pedidos</span>
-              </button>
-            )
-          )}
         </div>
       </div>
 
       {/* Mode Switcher: Origin School Requests vs Incoming Transfer Vacancy Consultations */}
-      <div className="bg-white rounded-[14px] p-2 border border-[#e8e8ea] flex flex-wrap items-center gap-2">
+      <div className="bg-white rounded-[14px] p-1.5 border border-[#e8e8ea] flex flex-wrap items-center gap-1.5 w-full sm:w-fit">
         <button
           type="button"
           onClick={() => setManagementTab('PEDIDOS_ORIGEM')}
-          className={`px-4 py-2.5 rounded-[10px] text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+          className={`px-4 py-2 rounded-[10px] text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             managementTab === 'PEDIDOS_ORIGEM'
               ? 'bg-[#002133] text-white shadow-xs'
               : 'text-[#52606d] hover:bg-[#f4f4f6] hover:text-[#002133]'
@@ -1111,24 +1120,24 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
         <button
           type="button"
           onClick={() => setManagementTab('CONSULTAS_VAGA_DESTINO')}
-          className={`px-4 py-2.5 rounded-[10px] text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+          className={`px-4 py-2 rounded-[10px] text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
             managementTab === 'CONSULTAS_VAGA_DESTINO'
               ? 'bg-[#002133] text-white shadow-xs'
               : 'text-[#52606d] hover:bg-[#f4f4f6] hover:text-[#002133]'
           }`}
         >
           <ArrowRightLeft className="w-4 h-4" />
-          <span>Consultas de Vaga Recebidas — Escola de Destino ({destinationVacancyRequests.length})</span>
+          <span>Vagas Solicitadas — Destino ({destinationVacancyRequests.length})</span>
           {pendingIncomingVacancyCount > 0 && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-slate-950">
-              {pendingIncomingVacancyCount} {pendingIncomingVacancyCount === 1 ? 'Pedido de Vaga' : 'Pedidos de Vaga'}
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-slate-950 tabular-nums">
+              {pendingIncomingVacancyCount}
             </span>
           )}
         </button>
       </div>
 
-      {/* Metric Stat Cards — Masakula v2.0: 1 Featured Anchor Card + 3 White Surface Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      {/* Metric Stat Cards — 4 clean KPI cards with tabular-nums */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div
           onClick={() => {
             setStatusFilter('TODOS');
@@ -1137,7 +1146,9 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           className="kpi kpi--featured cursor-pointer"
         >
           <span className="kpi__label text-xs font-medium">Total de Pedidos</span>
-          <span className="kpi__value numeric text-3xl font-bold tracking-tight mt-1">{counts.total}</span>
+          <span className="kpi__value numeric tabular-nums text-3xl font-bold tracking-tight mt-1">
+            {counts.total}
+          </span>
         </div>
 
         <div
@@ -1147,7 +1158,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           }`}
         >
           <span className="kpi__label text-xs font-medium text-[#52606d]">Pendentes</span>
-          <span className="kpi__value numeric text-3xl font-bold text-[#002133] tracking-tight mt-1">
+          <span className="kpi__value numeric tabular-nums text-3xl font-bold text-[#002133] tracking-tight mt-1">
             {counts.pendentes}
           </span>
         </div>
@@ -1158,8 +1169,8 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
             statusFilter === 'EM_ANALISE' ? 'ring-2 ring-[#002133]' : ''
           }`}
         >
-          <span className="kpi__label text-xs font-medium text-[#52606d]">Em Análise / Consulta Vaga</span>
-          <span className="kpi__value numeric text-3xl font-bold text-[#002133] tracking-tight mt-1">
+          <span className="kpi__label text-xs font-medium text-[#52606d]">Em Análise / Vagas</span>
+          <span className="kpi__value numeric tabular-nums text-3xl font-bold text-[#002133] tracking-tight mt-1">
             {counts.emAnalise}
           </span>
         </div>
@@ -1171,151 +1182,158 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           }`}
         >
           <span className="kpi__label text-xs font-medium text-[#52606d]">Concluídos / Emitidos</span>
-          <span className="kpi__value numeric text-3xl font-bold text-[#002133] tracking-tight mt-1">
+          <span className="kpi__value numeric tabular-nums text-3xl font-bold text-[#002133] tracking-tight mt-1">
             {counts.concluidos}
           </span>
         </div>
       </div>
 
-      {/* Service Type Filter Tabs — Only on Origin School tab */}
-      {managementTab === 'PEDIDOS_ORIGEM' && (
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <button
-            type="button"
-            onClick={() => setTypeFilter('TODOS')}
-            className={`filter-chip whitespace-nowrap ${typeFilter === 'TODOS' ? 'is-active' : ''}`}
-          >
-            Todos os Serviços ({counts.total})
-          </button>
-
-          {!isDirectorOnly && (
-            <>
+      {/* Unified Search, Status Select & Service Type Filter Toolbar */}
+      <div className="bg-white rounded-[14px] p-4 border border-[#e8e8ea] space-y-3">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+          <div className="relative flex-1 min-w-0">
+            <Search className="w-4 h-4 text-[#52606d] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Pesquisar protocolo, nome, telefone, aluno, escola ou BI..."
+              className="w-full pl-9 pr-8 py-2.5 bg-[#FAFAFA] border border-[#e8e8ea] rounded-[10px] text-xs sm:text-sm text-[#002133] focus:bg-white focus:border-[#002133] outline-none transition-all"
+            />
+            {searchQuery && (
               <button
                 type="button"
-                onClick={() => setTypeFilter('DECLARACAO_EFECTIVIDADE')}
-                className={`filter-chip whitespace-nowrap ${
-                  typeFilter === 'DECLARACAO_EFECTIVIDADE' ? 'is-active' : ''
-                }`}
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#52606d] hover:text-[#002133] cursor-pointer"
+                aria-label="Limpar pesquisa"
               >
-                Efectividade ({counts.efectividade})
+                <X className="w-4 h-4" />
               </button>
+            )}
+          </div>
 
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 bg-[#FAFAFA] border border-[#e8e8ea] rounded-[10px] px-3 py-2">
+              <Filter className="w-3.5 h-3.5 text-[#52606d] shrink-0" />
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as any)}
+                aria-label="Filtrar por estado"
+                className="bg-transparent text-xs font-semibold text-[#002133] outline-none cursor-pointer pr-1"
+              >
+                <option value="TODOS">Todos os Estados</option>
+                <option value="PENDENTE">Pendentes</option>
+                <option value="EM_ANALISE">Em Análise</option>
+                <option value="AGUARDANDO_VAGA_DESTINO">Aguardando Vaga</option>
+                <option value="VAGA_CONFIRMADA">Vaga Confirmada</option>
+                <option value="SEM_VAGA_DESTINO">Sem Vaga</option>
+                <option value="CONCLUIDO">Concluídos</option>
+                <option value="REJEITADO">Indeferidos</option>
+                <option value="CANCELADO">Cancelados</option>
+              </select>
+            </div>
+
+            {(searchQuery || statusFilter !== 'TODOS' || typeFilter !== 'TODOS') && (
               <button
                 type="button"
-                onClick={() => setTypeFilter('DECLARACAO_SERVICO')}
-                className={`filter-chip whitespace-nowrap ${
-                  typeFilter === 'DECLARACAO_SERVICO' ? 'is-active' : ''
-                }`}
+                onClick={() => {
+                  setSearchQuery('');
+                  setStatusFilter('TODOS');
+                  setTypeFilter('TODOS');
+                }}
+                className="px-3 py-2 rounded-[10px] border border-[#e8e8ea] bg-white hover:bg-slate-50 text-xs font-semibold text-[#52606d] hover:text-[#002133] cursor-pointer whitespace-nowrap shrink-0"
               >
-                Declaração de Serviço ({counts.servico})
+                Limpar
               </button>
-
-              <button
-                type="button"
-                onClick={() => setTypeFilter('GUIA_FERIAS')}
-                className={`filter-chip whitespace-nowrap ${
-                  typeFilter === 'GUIA_FERIAS' ? 'is-active' : ''
-                }`}
-              >
-                Guia de Férias ({counts.ferias})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setTypeFilter('GUIA_COLOCACAO')}
-                className={`filter-chip whitespace-nowrap ${
-                  typeFilter === 'GUIA_COLOCACAO' ? 'is-active' : ''
-                }`}
-              >
-                Guia de Colocação ({counts.colocacao})
-              </button>
-            </>
-          )}
-
-          <button
-            type="button"
-            onClick={() => setTypeFilter('BOLETIM_NOTAS')}
-            className={`filter-chip whitespace-nowrap ${
-              typeFilter === 'BOLETIM_NOTAS' ? 'is-active' : ''
-            }`}
-          >
-            Boletins de Notas ({counts.boletins})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTypeFilter('DECLARACAO_MATRICULA')}
-            className={`filter-chip whitespace-nowrap ${
-              typeFilter === 'DECLARACAO_MATRICULA' ? 'is-active' : ''
-            }`}
-          >
-            Matrículas & Frequência ({counts.matriculas})
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTypeFilter('GUIA_TRANSFERENCIA')}
-            className={`filter-chip whitespace-nowrap ${
-              typeFilter === 'GUIA_TRANSFERENCIA' ? 'is-active' : ''
-            }`}
-          >
-            Transferências ({counts.transferencias})
-          </button>
+            )}
+          </div>
         </div>
-      )}
 
-      {/* Search and Status Toolbar */}
-      <div className="bg-white rounded-[14px] p-4 border border-[#e8e8ea] flex flex-col md:flex-row items-center justify-between gap-3">
-        <div className="relative w-full md:w-96">
-          <Search className="w-4 h-4 text-[#52606d] absolute left-3 top-3" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Pesquisar protocolo, nome, telefone, aluno, escola ou BI..."
-            className="w-full pl-9 pr-3.5 py-2 bg-white border border-[#e8e8ea] rounded-[10px] text-xs sm:text-sm text-[#002133] focus:border-[#002133] outline-none transition-all"
-          />
-          {searchQuery && (
+        {managementTab === 'PEDIDOS_ORIGEM' && (
+          <div className="flex items-center gap-2 overflow-x-auto pt-2 border-t border-[#e8e8ea] no-scrollbar">
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2.5 top-2.5 text-[#52606d] hover:text-[#002133]"
+              onClick={() => setTypeFilter('TODOS')}
+              className={`filter-chip whitespace-nowrap shrink-0 ${typeFilter === 'TODOS' ? 'is-active' : ''}`}
             >
-              <X className="w-4 h-4" />
+              Todos os Serviços ({counts.total})
             </button>
-          )}
-        </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 w-full md:w-auto">
-          {(
-            [
-              'TODOS',
-              'PENDENTE',
-              'AGUARDANDO_VAGA_DESTINO',
-              'VAGA_CONFIRMADA',
-              'SEM_VAGA_DESTINO',
-              'CONCLUIDO',
-              'REJEITADO',
-              'CANCELADO',
-            ] as const
-          ).map((st) => (
+            {!isDirectorOnly && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setTypeFilter('DECLARACAO_EFECTIVIDADE')}
+                  className={`filter-chip whitespace-nowrap shrink-0 ${
+                    typeFilter === 'DECLARACAO_EFECTIVIDADE' ? 'is-active' : ''
+                  }`}
+                >
+                  Efectividade ({counts.efectividade})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTypeFilter('DECLARACAO_SERVICO')}
+                  className={`filter-chip whitespace-nowrap shrink-0 ${
+                    typeFilter === 'DECLARACAO_SERVICO' ? 'is-active' : ''
+                  }`}
+                >
+                  Declaração de Serviço ({counts.servico})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTypeFilter('GUIA_FERIAS')}
+                  className={`filter-chip whitespace-nowrap shrink-0 ${
+                    typeFilter === 'GUIA_FERIAS' ? 'is-active' : ''
+                  }`}
+                >
+                  Guia de Férias ({counts.ferias})
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setTypeFilter('GUIA_COLOCACAO')}
+                  className={`filter-chip whitespace-nowrap shrink-0 ${
+                    typeFilter === 'GUIA_COLOCACAO' ? 'is-active' : ''
+                  }`}
+                >
+                  Guia de Colocação ({counts.colocacao})
+                </button>
+              </>
+            )}
+
             <button
-              key={st}
               type="button"
-              onClick={() => setStatusFilter(st)}
-              className={`filter-chip ${statusFilter === st ? 'is-active' : ''}`}
+              onClick={() => setTypeFilter('BOLETIM_NOTAS')}
+              className={`filter-chip whitespace-nowrap shrink-0 ${
+                typeFilter === 'BOLETIM_NOTAS' ? 'is-active' : ''
+              }`}
             >
-              {st === 'TODOS' && 'Todos os Estados'}
-              {st === 'PENDENTE' && 'Pendentes'}
-              {st === 'AGUARDANDO_VAGA_DESTINO' && 'Aguardando Vaga'}
-              {st === 'VAGA_CONFIRMADA' && 'Vaga Confirmada'}
-              {st === 'SEM_VAGA_DESTINO' && 'Sem Vaga'}
-              {st === 'CONCLUIDO' && 'Concluídos'}
-              {st === 'REJEITADO' && 'Indeferidos'}
-              {st === 'CANCELADO' && 'Cancelados'}
+              Boletins de Notas ({counts.boletins})
             </button>
-          ))}
-        </div>
+
+            <button
+              type="button"
+              onClick={() => setTypeFilter('DECLARACAO_MATRICULA')}
+              className={`filter-chip whitespace-nowrap shrink-0 ${
+                typeFilter === 'DECLARACAO_MATRICULA' ? 'is-active' : ''
+              }`}
+            >
+              Matrículas & Frequência ({counts.matriculas})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setTypeFilter('GUIA_TRANSFERENCIA')}
+              className={`filter-chip whitespace-nowrap shrink-0 ${
+                typeFilter === 'GUIA_TRANSFERENCIA' ? 'is-active' : ''
+              }`}
+            >
+              Transferências ({counts.transferencias})
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Requests List */}
@@ -1420,14 +1438,14 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   isCancelled ? 'border-red-200 bg-red-50/15' : 'border-[#e8e8ea] hover:border-[#d1d1d6]'
                 }`}
               >
-                {/* Zona 1: Header — Protocolo, Título e Badge Semântico */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#e8e8ea]">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2.5">
+                {/* Zona 1: Header Limpo — Protocolo, Título, Badge Semântico e Metadados */}
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3.5 border-b border-[#e8e8ea]">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => handleCopyProtocol(req.protocol)}
-                        className="font-mono font-semibold text-xs bg-[#f4f4f6] hover:bg-[#e8e8ea] text-[#002133] px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-colors cursor-pointer"
+                        className="font-mono font-semibold text-xs bg-[#f4f4f6] hover:bg-[#e8e8ea] text-[#002133] px-2.5 py-1 rounded-md inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                         title="Clique para copiar protocolo"
                       >
                         <span>{req.protocol}</span>
@@ -1437,49 +1455,49 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                       <h3 className="text-base font-semibold text-[#002133]">{req.title}</h3>
 
                       {req.status === 'PENDENTE' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold badge--warning">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold badge--warning whitespace-nowrap">
                           Pendente
                         </span>
                       )}
                       {req.status === 'EM_ANALISE' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold badge--neutral">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold badge--neutral whitespace-nowrap">
                           Em Análise
                         </span>
                       )}
                       {req.status === 'AGUARDANDO_VAGA_DESTINO' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-300">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap">
                           Aguardando Vaga na Escola Destino
                         </span>
                       )}
                       {req.status === 'VAGA_CONFIRMADA' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-900 border border-emerald-300">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-900 border border-emerald-300 whitespace-nowrap">
                           Vaga Confirmada ({details.reservedTurma || 'Turma Reservada'})
                         </span>
                       )}
                       {req.status === 'SEM_VAGA_DESTINO' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-900 border border-red-300">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-900 border border-red-300 whitespace-nowrap">
                           Sem Vaga na Escola Destino
                         </span>
                       )}
                       {req.status === 'CONCLUIDO' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold badge--success">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold badge--success whitespace-nowrap">
                           Concluído / Emitido
                         </span>
                       )}
                       {req.status === 'REJEITADO' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold badge--danger">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold badge--danger whitespace-nowrap">
                           Indeferido / Rejeitado
                         </span>
                       )}
                       {req.status === 'CANCELADO' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-900 border border-red-300">
+                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-900 border border-red-300 whitespace-nowrap">
                           Cancelado pelo Requerente
                         </span>
                       )}
                     </div>
 
-                    <div className="text-xs text-[#52606d] mt-1.5 flex flex-wrap items-center gap-3">
-                      <span className="numeric">
+                    <div className="text-xs text-[#52606d] mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <span className="numeric tabular-nums">
                         Submetido: {new Date(req.createdAt).toLocaleDateString('pt-PT')} às{' '}
                         {new Date(req.createdAt).toLocaleTimeString('pt-PT', {
                           hour: '2-digit',
@@ -1488,108 +1506,15 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                       </span>
                       {req.targetSchoolName && (
                         <span className="font-medium text-[#002133]">
-                          • Escola de Origem: {req.targetSchoolName}
+                          • Origem: {req.targetSchoolName}
                         </span>
                       )}
                       {destSchoolName && req.serviceType === 'GUIA_TRANSFERENCIA' && (
                         <span className="font-semibold text-indigo-950">
-                          • Escola de Destino: {destSchoolName}
+                          • Destino: {destSchoolName}
                         </span>
                       )}
                     </div>
-                  </div>
-
-                  {/* Zona de Ações Contextuais */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    {/* Botão Sempre Disponível: Visualizar Documento Formal Recebido com Insígnia */}
-                    <button
-                      type="button"
-                      onClick={() => handleOpenIncomingFormalDocument(req)}
-                      className="px-3.5 py-2 bg-[#002133] hover:bg-[#00314a] text-white font-semibold text-xs rounded-[10px] flex items-center gap-1.5 transition-all cursor-pointer"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>Visualizar Documento Formal (Insígnia)</span>
-                    </button>
-
-                    {/* Botão de Consulta de Vaga (Diretor da Escola de Origem) */}
-                    {!isCancelled &&
-                      req.serviceType === 'GUIA_TRANSFERENCIA' &&
-                      enrollmentCheck?.isEnrolled &&
-                      (req.status === 'PENDENTE' || req.status === 'EM_ANALISE') && (
-                        <button
-                          type="button"
-                          onClick={() => handleRequestVacancyFromDestination(req, enrollmentCheck)}
-                          className="px-3.5 py-2 bg-indigo-950 hover:bg-indigo-900 text-white font-semibold text-xs rounded-[10px] flex items-center gap-1.5 transition-all cursor-pointer"
-                        >
-                          <ArrowRightLeft className="w-3.5 h-3.5" />
-                          <span>Solicitar Vaga à Escola Destino</span>
-                        </button>
-                      )}
-
-                    {/* Botão de Validar Vagas por Turma (Diretor da Escola de Destino ou Admin) */}
-                    {!isCancelled &&
-                      req.serviceType === 'GUIA_TRANSFERENCIA' &&
-                      isDestinationDirectorForThisRequest &&
-                      req.status !== 'CONCLUIDO' && (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenVacancyValidationModal(req)}
-                          className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs rounded-[10px] flex items-center gap-1.5 transition-all cursor-pointer"
-                        >
-                          <Users className="w-3.5 h-3.5" />
-                          <span>Validar Vagas por Turma & Reservar Lugar</span>
-                        </button>
-                      )}
-
-                    {/* Botão de Emissão Oficial (Bloqueado se cancelado, não matriculado ou se transferência sem vaga confirmada) */}
-                    <button
-                      type="button"
-                      disabled={Boolean(isEmissionBlocked)}
-                      onClick={() =>
-                        handleOpenOfficialDocumentWithVerification(req, enrollmentCheck || undefined)
-                      }
-                      title={
-                        isCancelled
-                          ? 'Pedido cancelado pelo requerente'
-                          : !enrollmentCheck?.isEnrolled && isStudentService
-                          ? 'Emissão bloqueada: Aluno não matriculado nesta escola'
-                          : isTransferAwaitingVacancy
-                          ? 'Aguarde a confirmação de vaga e reserva de turma pela Escola de Destino antes de emitir a Guia de Transferência'
-                          : 'Emitir Documento Oficial A4'
-                      }
-                      className={`btn--secondary text-xs flex items-center gap-1.5 ${
-                        isEmissionBlocked ? 'opacity-45 cursor-not-allowed' : ''
-                      }`}
-                    >
-                      <Printer className="w-3.5 h-3.5 text-[#52606d]" />
-                      <span>
-                        {req.serviceType === 'BOLETIM_NOTAS'
-                          ? 'Emitir Boletim Oficial'
-                          : req.serviceType === 'GUIA_TRANSFERENCIA'
-                          ? 'Emitir Guia de Transferência'
-                          : 'Emitir Documento Oficial'}
-                      </span>
-                    </button>
-
-                    {!isCancelled && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleOpenNotifyModal(
-                            req,
-                            req.serviceType === 'GUIA_TRANSFERENCIA' && req.status === 'VAGA_CONFIRMADA'
-                              ? 'TRANSFERENCIA_ACEITE'
-                              : req.serviceType === 'GUIA_TRANSFERENCIA' && req.status === 'SEM_VAGA_DESTINO'
-                              ? 'TRANSFERENCIA_NEGADA'
-                              : 'LEVANTAMENTO'
-                          )
-                        }
-                        className="btn--secondary text-xs flex items-center gap-1.5"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5 text-[#52606d]" />
-                        <span>Responder ao Encarregado</span>
-                      </button>
-                    )}
                   </div>
                 </div>
 
@@ -1736,58 +1661,61 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   </div>
                 )}
 
-                {/* Documento Formal Recebido (Com Insígnia da República de Angola e Quadro Oficial) */}
+                {/* Resumo Estruturado do Pedido + Barra de Ações */}
                 {(() => {
-                  const createdIso = (req.createdAt || new Date().toISOString()).slice(0, 10);
                   const recipientLabel =
                     req.targetRole === 'ADMIN'
                       ? 'Direcção Municipal da Educação do Quêssua'
                       : req.targetSchoolName || activeDirectorSchoolName;
-                  const formalDocRows: Array<{ label: string; value: string; tone?: 'red' | 'blue' | 'bold' }> = [
-                    { label: 'Protocolo Oficial', value: req.protocol, tone: 'blue' },
+                  const summaryFields: Array<{ label: string; value: string; tone?: 'red' | 'blue' | 'bold' }> = [
                     {
                       label: 'Requerente',
                       value: `${details.tratamento ? `${details.tratamento} ` : ''}${req.requesterName}`,
-                      tone: 'red',
+                      tone: 'bold',
                     },
                     {
                       label: 'Contacto',
                       value: [req.requesterPhone, req.requesterEmail].filter(Boolean).join(' · ') || '—',
                     },
+                    {
+                      label: 'Entidade Destino',
+                      value: recipientLabel,
+                    },
                   ];
 
                   if (isStudentService) {
-                    formalDocRows.push({
+                    summaryFields.push({
                       label: 'Aluno(a)',
                       value: details.studentName || req.requesterName,
-                      tone: 'red',
+                      tone: 'bold',
                     });
-                    formalDocRows.push({
+                    summaryFields.push({
                       label: 'Classe / Turma / Matrícula',
-                      value: [
-                        enrollmentCheck?.classe || details.studentClasse,
-                        enrollmentCheck?.turma || details.studentTurma,
-                        enrollmentCheck?.codigoMatricula || details.studentBiOrProcesso,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ') || '—',
+                      value:
+                        [
+                          enrollmentCheck?.classe || details.studentClasse,
+                          enrollmentCheck?.turma || details.studentTurma,
+                          enrollmentCheck?.codigoMatricula || details.studentBiOrProcesso,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || '—',
                     });
                     if (req.serviceType === 'BOLETIM_NOTAS' && details.trimestre) {
-                      formalDocRows.push({ label: 'Trimestre Solicitado', value: details.trimestre });
+                      summaryFields.push({ label: 'Trimestre', value: details.trimestre });
                     }
                     if (req.serviceType === 'GUIA_TRANSFERENCIA') {
-                      formalDocRows.push({
-                        label: 'Escola de Destino / Vaga',
+                      summaryFields.push({
+                        label: 'Escola Destino / Vaga',
                         value: `${destSchoolName || 'Instituição pretendida'}${
                           details.reservedTurma
-                            ? ` (Vaga: ${details.reservedTurma} · ${details.reservedTurno || 'Manhã'})`
+                            ? ` (${details.reservedTurma} · ${details.reservedTurno || 'Manhã'})`
                             : ''
                         }`,
                       });
                     }
                   } else {
                     if (details.employeeBi || details.employeeAgente) {
-                      formalDocRows.push({
+                      summaryFields.push({
                         label: 'N.º Agente / B.I.',
                         value: [
                           details.employeeAgente ? `Ag. ${details.employeeAgente}` : '',
@@ -1798,7 +1726,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                       });
                     }
                     if (details.funcao || details.employeeCategory || details.grau) {
-                      formalDocRows.push({
+                      summaryFields.push({
                         label: 'Função / Categoria / Grau',
                         value: [
                           details.funcao || details.sigreServico?.profissao || details.sigreGuiaFerias?.funcao,
@@ -1810,13 +1738,14 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                       });
                     }
                     if (details.employeeSchoolOrDepartment || req.targetSchoolName) {
-                      formalDocRows.push({
-                        label: 'Escola / Local de Serviço',
-                        value: details.employeeSchoolOrDepartment || req.targetSchoolName || 'Direcção Municipal',
+                      summaryFields.push({
+                        label: 'Local de Serviço',
+                        value:
+                          details.employeeSchoolOrDepartment || req.targetSchoolName || 'Direcção Municipal',
                       });
                     }
                     if (req.serviceType === 'DECLARACAO_SERVICO' && details.sigreServico) {
-                      formalDocRows.push({
+                      summaryFields.push({
                         label: 'Banco / Conta / Salário',
                         value: [
                           details.sigreServico.bancoFinal || details.sigreServico.banco,
@@ -1830,7 +1759,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                       });
                     }
                     if (req.serviceType === 'GUIA_FERIAS' && details.sigreGuiaFerias) {
-                      formalDocRows.push({
+                      summaryFields.push({
                         label: 'Licença / Período',
                         value: `${details.sigreGuiaFerias.tipolic} (${details.sigreGuiaFerias.dias} dias · ${details.sigreGuiaFerias.ini} a ${details.sigreGuiaFerias.fim})`,
                       });
@@ -1838,106 +1767,142 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   }
 
                   if (details.purpose && req.serviceType !== 'GUIA_TRANSFERENCIA') {
-                    formalDocRows.push({ label: 'Finalidade Declarada', value: details.purpose });
+                    summaryFields.push({ label: 'Finalidade', value: details.purpose });
                   }
                   if (details.notes) {
-                    formalDocRows.push({ label: 'Observações', value: details.notes });
+                    summaryFields.push({ label: 'Observações', value: details.notes });
                   }
 
                   return (
-                    <div
-                      className="rounded-xl border border-[#cfd6d2] bg-[#fcfdfc] p-4 sm:p-6 shadow-xs space-y-3"
-                      style={{ fontFamily: "'Times New Roman', Times, Georgia, serif" }}
-                    >
-                      <div className="text-center border-b border-black/15 pb-3 space-y-0.5 text-black">
-                        <img
-                          src={emblemAngolaImg}
-                          alt="Insígnia da República de Angola"
-                          className="w-10 h-10 object-contain mx-auto mb-1"
-                        />
-                        <p className="text-[11px] font-bold uppercase tracking-wide m-0">
-                          REPÚBLICA DE ANGOLA · GOVERNO PROVINCIAL DE MALANJE
-                        </p>
-                        <p className="text-[11px] font-bold uppercase m-0">
-                          ADMINISTRAÇÃO MUNICIPAL DO QUÊSSUA · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO
-                        </p>
-                        <p className="text-xs font-bold uppercase underline underline-offset-4 pt-1.5 m-0">
-                          REQUERIMENTO OFICIAL DE SERVIÇO — {req.title.toUpperCase()}
-                        </p>
-                      </div>
+                    <>
+                      <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 bg-[#FAFAFA] border border-[#e8e8ea] rounded-xl p-4 m-0">
+                        {summaryFields.map((field) => (
+                          <div key={field.label} className="min-w-0">
+                            <dt className="text-[11px] font-bold uppercase tracking-wider text-[#52606d]">
+                              {field.label}
+                            </dt>
+                            <dd
+                              className={`m-0 mt-0.5 text-xs sm:text-sm break-words ${
+                                field.tone === 'bold'
+                                  ? 'font-bold text-[#002133]'
+                                  : 'font-medium text-[#1e293b]'
+                              }`}
+                            >
+                              {field.value}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
 
-                      <p className="text-xs leading-relaxed text-justify text-black m-0">
-                        Excelentíssimo(a) Senhor(a) Responsável da <strong>{recipientLabel}</strong>, o(a) cidadão(ã){' '}
-                        <strong style={{ color: '#c00000' }}>
-                          {details.tratamento ? `${details.tratamento} ` : ''}
-                          {req.requesterName}
-                        </strong>
-                        {details.studentName ? (
-                          <>
-                            , em representação do(a) aluno(a){' '}
-                            <strong style={{ color: '#c00000' }}>{details.studentName}</strong>
-                          </>
-                        ) : null}
-                        , submeteu formalmente este pedido sob o protocolo{' '}
-                        <strong style={{ color: '#0044cc' }}>{req.protocol}</strong> em{' '}
-                        <strong>{formatAngolanDateExtenso(createdIso)}</strong>, requerendo o expediente acima
-                        identificado conforme os dados oficiais discriminados:
-                      </p>
-
-                      <div className="overflow-x-auto">
-                        <table className="w-full border-collapse text-xs text-black">
-                          <tbody>
-                            {formalDocRows.map((row) => (
-                              <tr key={row.label}>
-                                <th
-                                  scope="row"
-                                  className="w-1/3 border border-slate-300 bg-slate-100/80 px-2.5 py-1.5 text-left font-bold align-top"
-                                >
-                                  {row.label}
-                                </th>
-                                <td
-                                  className="w-2/3 border border-slate-300 px-2.5 py-1.5 text-left align-top"
-                                  style={{
-                                    color:
-                                      row.tone === 'red'
-                                        ? '#c00000'
-                                        : row.tone === 'blue'
-                                        ? '#0044cc'
-                                        : '#000000',
-                                    fontWeight: row.tone ? 700 : 400,
-                                  }}
-                                >
-                                  {row.value}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600">
-                        <div className="flex flex-wrap items-center gap-3">
+                      {/* Card Footer Action Bar */}
+                      <div className="pt-3 border-t border-[#e8e8ea] flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-[#52606d]">
                           <a
                             href={`https://wa.me/${fullPhone}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="hover:text-[#002133] underline font-semibold"
+                            className="inline-flex items-center gap-1.5 text-emerald-700 hover:text-emerald-800 font-semibold hover:underline"
                           >
-                            WhatsApp: {req.requesterPhone}
+                            <Phone className="w-3.5 h-3.5" />
+                            <span>WhatsApp: {req.requesterPhone}</span>
                           </a>
-                          {req.requesterEmail && <span>{req.requesterEmail}</span>}
+                          {req.requesterEmail && (
+                            <span className="inline-flex items-center gap-1">
+                              <Mail className="w-3.5 h-3.5" />
+                              <span>{req.requesterEmail}</span>
+                            </span>
+                          )}
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleOpenIncomingFormalDocument(req)}
-                          className="text-xs font-bold text-[#0044cc] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span>Abrir Folha A4 Completa (PDF / Impressão)</span>
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenIncomingFormalDocument(req)}
+                            className="px-3 py-2 bg-[#002133] hover:bg-[#00314a] text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Documento Formal</span>
+                          </button>
+
+                          {!isCancelled &&
+                            req.serviceType === 'GUIA_TRANSFERENCIA' &&
+                            enrollmentCheck?.isEnrolled &&
+                            (req.status === 'PENDENTE' || req.status === 'EM_ANALISE') && (
+                              <button
+                                type="button"
+                                onClick={() => handleRequestVacancyFromDestination(req, enrollmentCheck)}
+                                className="px-3 py-2 bg-indigo-950 hover:bg-indigo-900 text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                <ArrowRightLeft className="w-3.5 h-3.5" />
+                                <span>Solicitar Vaga</span>
+                              </button>
+                            )}
+
+                          {!isCancelled &&
+                            req.serviceType === 'GUIA_TRANSFERENCIA' &&
+                            isDestinationDirectorForThisRequest &&
+                            req.status !== 'CONCLUIDO' && (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenVacancyValidationModal(req)}
+                                className="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                <Users className="w-3.5 h-3.5" />
+                                <span>Validar Vagas</span>
+                              </button>
+                            )}
+
+                          <button
+                            type="button"
+                            disabled={Boolean(isEmissionBlocked)}
+                            onClick={() =>
+                              handleOpenOfficialDocumentWithVerification(req, enrollmentCheck || undefined)
+                            }
+                            title={
+                              isCancelled
+                                ? 'Pedido cancelado pelo requerente'
+                                : !enrollmentCheck?.isEnrolled && isStudentService
+                                ? 'Emissão bloqueada: Aluno não matriculado nesta escola'
+                                : isTransferAwaitingVacancy
+                                ? 'Aguarde a confirmação de vaga pela Escola de Destino antes de emitir a Guia'
+                                : 'Emitir Documento Oficial A4'
+                            }
+                            className={`btn--secondary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                              isEmissionBlocked ? 'opacity-45 cursor-not-allowed' : ''
+                            }`}
+                          >
+                            <Printer className="w-3.5 h-3.5 text-[#52606d]" />
+                            <span>
+                              {req.serviceType === 'BOLETIM_NOTAS'
+                                ? 'Emitir Boletim'
+                                : req.serviceType === 'GUIA_TRANSFERENCIA'
+                                ? 'Emitir Guia'
+                                : 'Emitir Documento'}
+                            </span>
+                          </button>
+
+                          {!isCancelled && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleOpenNotifyModal(
+                                  req,
+                                  req.serviceType === 'GUIA_TRANSFERENCIA' && req.status === 'VAGA_CONFIRMADA'
+                                    ? 'TRANSFERENCIA_ACEITE'
+                                    : req.serviceType === 'GUIA_TRANSFERENCIA' && req.status === 'SEM_VAGA_DESTINO'
+                                    ? 'TRANSFERENCIA_NEGADA'
+                                    : 'LEVANTAMENTO'
+                                )
+                              }
+                              className="btn--secondary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                            >
+                              <MessageSquare className="w-3.5 h-3.5 text-[#52606d]" />
+                              <span>Responder</span>
+                            </button>
+                          )}
+                        </div>
                       </div>
-                    </div>
+                    </>
                   );
                 })()}
               </div>

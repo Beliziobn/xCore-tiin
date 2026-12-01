@@ -4,18 +4,25 @@ import { Hero } from '../../Hero';
 import { directorClassesData as initialClasses, directorTeachersData as initialTeachers } from '../../../data/directorData';
 import { DirectorRegistrationModal } from './DirectorRegistrationModal';
 import { TurmaStudentListPdfModal } from '../../modals/TurmaStudentListPdfModal';
-import type { DirectorClass, DirectorTeacher } from '../../../types';
+import type { AdminTeacher, DirectorClass, DirectorTeacher } from '../../../types';
 import { StatCardItem } from '../../StatCardItem';
 import { MAX_TURMA_CAPACITY } from '../../../data/classesConfig';
 import { getDisciplinasForClass, getGradingScaleForClass } from '../../../utils/miniPautaStorage';
 import { saveClassToFirestore } from '../../../utils/firestoreSync';
-import { assignResponsibleTeacherToClassTurma, getStoredTeachers, isSubdirectorOrNonTeachingRole } from '../../../utils/teacherStorage';
+import {
+  assignResponsibleTeacherToClassTurma,
+  getOrInitializeSchoolClasses,
+  getStoredTeachers,
+  isSubdirectorOrNonTeachingRole,
+} from '../../../utils/teacherStorage';
+import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
 
 interface DirectorClassesPageProps {
   onOpenGetStarted: () => void;
   isLoggedIn?: boolean;
   onNavigateToPautas?: (classe?: string, turma?: string) => void;
+  onTeacherUpdated?: (teacher: AdminTeacher) => void;
   schoolName?: string;
 }
 
@@ -23,18 +30,12 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
   onOpenGetStarted,
   isLoggedIn,
   onNavigateToPautas,
+  onTeacherUpdated,
   schoolName = '',
 }) => {
-  const [classesList, setClassesList] = useState<DirectorClass[]>(() => {
-    try {
-      const saved = localStorage.getItem('ucore_director_classes');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-    } catch {}
-    return initialClasses;
-  });
+  const [classesList, setClassesList] = useState<DirectorClass[]>(() =>
+    getOrInitializeSchoolClasses(schoolName)
+  );
   const [selectedClassId, setSelectedClassId] = useState<string>(classesList[0]?.id || '');
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCycle, setFilterCycle] = useState<string>('all');
@@ -57,13 +58,14 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
   });
 
   useEffect(() => {
+    const nextClasses = getOrInitializeSchoolClasses(schoolName);
+    setClassesList(nextClasses);
+    setSelectedClassId((prev) =>
+      nextClasses.some((c) => c.id === prev) ? prev : nextClasses[0]?.id || ''
+    );
     const handleSync = () => {
+      setClassesList(getOrInitializeSchoolClasses(schoolName));
       try {
-        const saved = localStorage.getItem('ucore_director_classes');
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (Array.isArray(parsed) && parsed.length > 0) setClassesList(parsed);
-        }
         const savedTeachers = localStorage.getItem('ucore_director_teachers_v1');
         if (savedTeachers) {
           const parsedTeachers = JSON.parse(savedTeachers);
@@ -75,11 +77,13 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
     };
     window.addEventListener('sigre-data-synced', handleSync);
     window.addEventListener('ucore-teachers-updated', handleSync);
+    window.addEventListener('ucore-students-updated', handleSync);
     return () => {
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('ucore-teachers-updated', handleSync);
+      window.removeEventListener('ucore-students-updated', handleSync);
     };
-  }, []);
+  }, [schoolName]);
 
   const schoolTeachers = useMemo(() => {
     const targetSchoolName = (schoolName || '').trim();
@@ -152,14 +156,35 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       authorName: 'Diretor de Escola',
     });
 
-    setRawTeachers(updatedTeachers);
-    try {
-      const saved = localStorage.getItem('ucore_director_classes');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) setClassesList(parsed);
-      }
-    } catch {}
+    setRawTeachers((prev) => {
+      const byId = new Map<string, DirectorTeacher>();
+      prev.forEach((t) => {
+        if (t && t.id) byId.set(t.id, t);
+      });
+      updatedTeachers.forEach((t) => {
+        if (t && t.id) byId.set(t.id, t);
+      });
+      return Array.from(byId.values());
+    });
+    setClassesList(getOrInitializeSchoolClasses(schoolName));
+
+    const refreshedTarget = updatedTeachers.find((t) => t.id === params.newTeacherId);
+    if (onTeacherUpdated && refreshedTarget) {
+      onTeacherUpdated({
+        id: refreshedTarget.id,
+        name: refreshedTarget.name,
+        phone: refreshedTarget.phone || '+244 923 000 000',
+        subject: refreshedTarget.subject,
+        gradeClass: refreshedTarget.gradeClass,
+        room: refreshedTarget.room,
+        schoolName: refreshedTarget.schoolName || schoolName,
+        location: refreshedTarget.location || 'Quêssua',
+        turma: refreshedTarget.turma,
+        category: 'Professor Primário Efetivo',
+        presenceRate: refreshedTarget.presenceRate,
+        assignedTurmas: refreshedTarget.assignedTurmas,
+      });
+    }
 
     setRedefineToast(
       `Turma ${params.gradeClass} (${params.turma}) atribuída à responsabilidade do(a) Prof. ${chosenTeacher.name}!`
@@ -194,26 +219,45 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
     classesList.find((c) => c.id === selectedClassId) || filteredClasses[0] || classesList[0] || null;
 
   const handleCreateSuccess = (newClass: any) => {
+    const normClassName = normalizeClasseName(newClass.gradeClass) || newClass.gradeClass;
+    const normTurma = normalizeTurmaName(newClass.turma || 'Turma A');
+    const cleanSchool = (schoolName || '').trim();
     const formatted: DirectorClass = {
       id: newClass.id,
-      name: newClass.gradeClass,
-      category: newClass.gradeClass?.startsWith('Módulo') ? 'modulo' : newClass.gradeClass?.startsWith('PRAEER') ? 'praeer' : 'regular',
+      name: normClassName,
+      schoolName: cleanSchool && !isPlaceholderSchoolName(cleanSchool) ? cleanSchool : undefined,
+      category: normClassName?.startsWith('Módulo') ? 'modulo' : normClassName?.startsWith('PRAEER') ? 'praeer' : 'regular',
       period: newClass.period === 'Tarde' ? 'Tarde' : 'Manhã e Tarde',
       room: newClass.room || 'A definir',
       studentCount: newClass.studentCount || 0,
       teachers: [],
-      turmas: newClass.turma ? [`Turma ${newClass.turma}`] : ['Turma A'],
+      turmas: [normTurma],
       turmasDetails: [
-        { name: 'Turma A', studentCount: 0, maxCapacity: 45, shift: 'Manhã', room: newClass.room || 'A definir', isFull: false },
+        { name: normTurma, studentCount: 0, maxCapacity: 45, shift: newClass.period === 'Tarde' ? 'Tarde' : 'Manhã', room: newClass.room || 'A definir', isFull: false },
       ],
     };
     setClassesList((prev) => {
-      const next = [formatted, ...prev];
+      const nextSchool = [formatted, ...prev.filter((c) => c.id !== formatted.id)];
       try {
-        localStorage.setItem('ucore_director_classes', JSON.stringify(next));
-        localStorage.setItem('sigre_director_classes', JSON.stringify(next));
+        const rawAll = localStorage.getItem('ucore_director_classes');
+        const parsedAll: DirectorClass[] = rawAll ? JSON.parse(rawAll) : [];
+        const otherSchools = Array.isArray(parsedAll)
+          ? parsedAll.filter(
+              (c) =>
+                c &&
+                c.id !== formatted.id &&
+                !(
+                  formatted.schoolName &&
+                  c.schoolName &&
+                  areSameCanonicalSchool({ name: c.schoolName }, { name: formatted.schoolName })
+                )
+            )
+          : [];
+        const mergedAll = [...nextSchool, ...otherSchools];
+        localStorage.setItem('ucore_director_classes', JSON.stringify(mergedAll));
+        localStorage.setItem('sigre_director_classes', JSON.stringify(mergedAll));
       } catch {}
-      return next;
+      return nextSchool;
     });
     saveClassToFirestore(formatted).catch(() => {});
     setSelectedClassId(formatted.id);
@@ -610,26 +654,32 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
 
                         {/* Distribuição e Redefinição do Professor Responsável da Turma */}
                         {(() => {
-                          const norm = (s?: string) => (s || '').trim().toLowerCase();
-                          const responsibleTeacher = schoolTeachers.find((t) => {
-                            if (turmaItem.responsibleTeacherId && t.id === turmaItem.responsibleTeacherId) {
-                              return true;
-                            }
-                            if (
-                              Array.isArray(t.assignedTurmas) &&
-                              t.assignedTurmas.some(
-                                (a) =>
-                                  norm(a.gradeClass) === norm(currentClass.name) &&
-                                  norm(a.turma) === norm(turmaItem.name)
-                              )
-                            ) {
-                              return true;
-                            }
-                            return (
-                              norm(t.gradeClass) === norm(currentClass.name) &&
-                              norm(t.turma) === norm(turmaItem.name)
-                            );
-                          });
+                          const targetClsNorm = normalizeClasseName(currentClass.name);
+                          const targetTurmaNorm = normalizeTurmaName(turmaItem.name);
+                          const responsibleTeacher =
+                            (turmaItem.responsibleTeacherId
+                              ? schoolTeachers.find(
+                                  (t) =>
+                                    !isSubdirectorOrNonTeachingRole(t) &&
+                                    t.id === turmaItem.responsibleTeacherId
+                                )
+                              : undefined) ||
+                            schoolTeachers.find((t) => {
+                              if (isSubdirectorOrNonTeachingRole(t)) return false;
+                              if (Array.isArray(t.assignedTurmas) && t.assignedTurmas.length > 0) {
+                                return t.assignedTurmas.some(
+                                  (a) =>
+                                    normalizeClasseName(a.gradeClass) === targetClsNorm &&
+                                    normalizeTurmaName(a.turma) === targetTurmaNorm
+                                );
+                              }
+                              return (
+                                t.gradeClass !== 'Sem turma atribuída' &&
+                                t.turma !== '---' &&
+                                normalizeClasseName(t.gradeClass) === targetClsNorm &&
+                                normalizeTurmaName(t.turma) === targetTurmaNorm
+                              );
+                            });
                           const shiftVal = (
                             turmaItem.shift === 'Tarde' ? 'Tarde' : 'Manhã'
                           ) as 'Manhã' | 'Tarde';

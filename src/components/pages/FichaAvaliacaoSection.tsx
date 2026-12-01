@@ -103,12 +103,16 @@ const VALIDATION_MESSAGES: Record<string, string> = {
   dataAval: 'Indique a data de avaliação.',
 };
 
-function getInitialAvaliacaoFormState(): FichaAvaliacaoFormState {
+function getInitialAvaliacaoFormState(currentUser?: UserAccount | null): FichaAvaliacaoFormState {
   const today = getTodayIsoAvaliacao();
+  const isDirectorUser = Boolean(currentUser && currentUser.role === 'diretor');
+  const fullUserName = currentUser
+    ? `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim()
+    : '';
   return {
     provincia: 'Malanje',
     municipio: 'Quêssua',
-    escola: '',
+    escola: isDirectorUser ? (currentUser?.schoolName || '') : '',
     nome: '',
     categoria: 'P.E.P.E.S. Auxiliar do 3º Grau',
     agente: '',
@@ -122,8 +126,10 @@ function getInitialAvaliacaoFormState(): FichaAvaliacaoFormState {
     c2: '',
     c3: '',
     cf: '',
-    avNome: 'Belízio Miguel dos Santos António',
-    avFuncao: 'Director Municipal da Educação',
+    avNome: isDirectorUser && fullUserName ? fullUserName : 'Belízio Miguel dos Santos António',
+    avFuncao: isDirectorUser
+      ? currentUser?.cargoTitle || 'Director(a) de Escola'
+      : 'Director Municipal da Educação',
     avData: today,
     conc: 'Sim',
     avdData: today,
@@ -157,7 +163,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
     getStoredFichaAvaliacaoRecords()
   );
   const [formData, setFormData] = useState<FichaAvaliacaoFormState>(() =>
-    getInitialAvaliacaoFormState()
+    getInitialAvaliacaoFormState(currentUser)
   );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
@@ -376,7 +382,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
   };
 
   const handleResetForm = () => {
-    setFormData(getInitialAvaliacaoFormState());
+    setFormData(getInitialAvaliacaoFormState(currentUser));
     setErrors({});
     setTouched({});
     setFormErrorBanner(null);
@@ -509,7 +515,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
   };
 
   const handleExportCsv = () => {
-    if (!records.length) {
+    if (!filteredRecords.length) {
       showToast('Não há fichas de avaliação para exportar.');
       return;
     }
@@ -534,7 +540,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
       const s = v == null ? '' : String(v);
       return `"${s.replace(/"/g, '""')}"`;
     };
-    const rows = records.map((r) => {
+    const rows = filteredRecords.map((r) => {
       const m = computeFichaAvaliacaoMetrics(r.notas);
       return [
         r.nome,
@@ -676,7 +682,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             }`}
           >
             <Database className="w-4 h-4 shrink-0" />
-            <span>Base de Dados ({records.length})</span>
+            <span>Base de Dados ({filteredRecords.length})</span>
           </button>
 
           <button
@@ -722,7 +728,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
               </div>
               <div>
                 <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                  Base de Dados — Fichas de Avaliação Docente ({records.length})
+                  Base de Dados — Fichas de Avaliação Docente ({filteredRecords.length})
                 </h2>
                 <p className="text-xs text-slate-500">
                   Consulte, edite ou imprima qualquer ficha de avaliação de desempenho docente cadastrada
@@ -743,7 +749,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                 />
               </div>
 
-              {records.length > 0 && (
+              {filteredRecords.length > 0 && (
                 <button
                   type="button"
                   onClick={handleExportCsv}

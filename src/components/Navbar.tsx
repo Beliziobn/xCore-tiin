@@ -826,6 +826,28 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   )}
 
+                  {/* Serviço SIGRE Exclusivo Escolar: Ficha de Avaliação de Desempenho */}
+                  {currentUser &&
+                    activeRole === 'diretor' &&
+                    canUserAccessView(currentUser, 'ficha-avaliacao').allowed && (
+                      <button
+                        id="dropdown-sigre-ficha-avaliacao-btn"
+                        onClick={() => {
+                          onSelectPage('ficha-avaliacao');
+                          setShowPagesDropdown(false);
+                        }}
+                        className="w-full text-left px-4 py-2.5 text-xs text-slate-900 hover:bg-emerald-50 hover:text-emerald-950 transition-colors border-t border-slate-100 mt-1 uppercase tracking-wider font-bold cursor-pointer flex items-center justify-between"
+                      >
+                        <span className="flex items-center gap-2">
+                          <ClipboardCheck className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Ficha de Avaliação</span>
+                        </span>
+                        <span className="text-[9px] bg-emerald-100 text-emerald-900 font-bold px-1.5 py-0.5 rounded">
+                          SIGRE
+                        </span>
+                      </button>
+                    )}
+
                   {/* Serviços Rápidos (Para Diretores, Subdiretores, Professores e outros órgãos escolares) */}
                   {(!currentUser || activeRole !== 'admin' || currentUser.role !== 'admin') && (
                     <button
@@ -1495,6 +1517,26 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             </button>
           )}
+          {currentUser &&
+            activeRole === 'diretor' &&
+            canUserAccessView(currentUser, 'ficha-avaliacao').allowed && (
+              <button
+                id="mobile-menu-sigre-ficha-avaliacao-btn"
+                onClick={() => {
+                  onSelectPage('ficha-avaliacao');
+                  setMobileMenuOpen(false);
+                }}
+                className="text-left py-2 px-3 text-slate-800 hover:bg-emerald-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
+              >
+                <div className="flex items-center gap-2">
+                  <ClipboardCheck className="w-4 h-4 text-emerald-600" />
+                  <span>Ficha de Avaliação</span>
+                </div>
+                <span className="text-[9px] bg-emerald-100 text-emerald-900 font-bold px-1.5 py-0.5 rounded">
+                  SIGRE
+                </span>
+              </button>
+            )}
 
           {(!currentUser || activeRole !== 'admin' || currentUser.role !== 'admin') && (
             <button

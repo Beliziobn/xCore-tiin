@@ -126,44 +126,57 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+      setErrorMsg(null);
+    }
     if (teacher) {
       setName(teacher.name);
       setPhone(teacher.phone || '+244 923 000 000');
       setEmail(teacher.email || '');
       setTargetSchool(teacher.schoolName || schoolName);
-      setGradeClass(teacher.gradeClass || '4ª Classe');
-      setRoom(teacher.room || 'Sala 03');
-      setTurma(teacher.turma || 'Turma A');
+      const hasValidTurma =
+        Boolean(teacher.gradeClass && teacher.gradeClass !== 'Sem turma atribuída') &&
+        Boolean(teacher.turma && teacher.turma !== '---');
+      setGradeClass(hasValidTurma ? teacher.gradeClass : '4ª Classe');
+      setRoom(teacher.room && teacher.room !== 'A definir' ? teacher.room : 'Sala 03');
+      setTurma(hasValidTurma ? teacher.turma : 'Turma A');
       setShift(teacher.shift || 'Manhã');
       setSubject(teacher.subject || 'Língua Portuguesa');
       setLocation(teacher.location || 'Pavilhão 1 - Bloco B');
       setPresenceRate(teacher.presenceRate ?? 98.5);
       setSchedule(teacher.schedule ? [...teacher.schedule] : []);
       setNewSubject(teacher.subject || 'Língua Portuguesa');
-      setNewRoom(teacher.room || 'Sala 03');
+      setNewRoom(teacher.room && teacher.room !== 'A definir' ? teacher.room : 'Sala 03');
 
       const isSubdirector = isSubdirectorOrNonTeachingRole(teacher);
-      const initialAssignments: TeacherTurmaAssignment[] = isSubdirector
-        ? []
-        : Array.isArray(teacher.assignedTurmas) && teacher.assignedTurmas.length > 0
-          ? teacher.assignedTurmas.map((a) => ({ ...a }))
-          : [
-              {
-                id: `asg-${teacher.id}-primary`,
-                gradeClass: teacher.gradeClass || '4ª Classe',
-                turma: teacher.turma || 'Turma A',
-                room: teacher.room || 'Sala 03',
-                shift: teacher.shift || 'Manhã',
-                subject: teacher.subject || 'Regente (Todas as Disciplinas)',
-                isClassRegent: true,
-              },
-            ];
+      const isExplicitlyEmpty =
+        Array.isArray(teacher.assignedTurmas) &&
+        teacher.assignedTurmas.length === 0 &&
+        !hasValidTurma;
+
+      const initialAssignments: TeacherTurmaAssignment[] =
+        isSubdirector || isExplicitlyEmpty
+          ? []
+          : Array.isArray(teacher.assignedTurmas) && teacher.assignedTurmas.length > 0
+            ? teacher.assignedTurmas.map((a) => ({ ...a }))
+            : [
+                {
+                  id: `asg-${teacher.id}-primary`,
+                  gradeClass: teacher.gradeClass || '4ª Classe',
+                  turma: teacher.turma || 'Turma A',
+                  room: teacher.room || 'Sala 03',
+                  shift: teacher.shift || 'Manhã',
+                  subject: teacher.subject || 'Regente (Todas as Disciplinas)',
+                  isClassRegent: true,
+                },
+              ];
       setAssignedTurmas(initialAssignments);
-      setNewTurmaGrade(teacher.gradeClass || '4ª Classe');
+      setNewTurmaGrade(hasValidTurma ? teacher.gradeClass : '4ª Classe');
       setNewTurmaSubject(teacher.subject || 'Língua Portuguesa');
       setNewTurmaShift(teacher.shift || 'Manhã');
     }
-  }, [teacher, schoolName]);
+  }, [teacher, schoolName, isOpen, initialTab]);
 
   // Unconditional hook declarations complete. Guard render if not open or no teacher.
   if (!isOpen || !teacher) return null;

@@ -207,8 +207,14 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
   const canAccessCadastroDocente = Boolean(
     currentUser && canUserAccessView(currentUser, 'cadastro-docente').allowed
   );
+  const canAccessFichaAvaliacao = Boolean(
+    isLoggedIn && currentUser && canUserAccessView(currentUser, 'ficha-avaliacao').allowed
+  );
   const resolveAllowedTab = (requestedTab?: ActiveTab | string): ActiveTab => {
     if (isAdmin) return (requestedTab as ActiveTab) || 'form';
+    if (requestedTab === 'ficha-avaliacao' && canAccessFichaAvaliacao) {
+      return 'ficha-avaliacao';
+    }
     if (requestedTab === 'cadastro-docente' && canAccessCadastroDocente) {
       return 'cadastro-docente';
     }
@@ -224,7 +230,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
   useEffect(() => {
     setActiveTab(resolveAllowedTab(initialTab));
-  }, [initialTab, isAdmin, isDirector, canAccessCadastroDocente]);
+  }, [initialTab, isAdmin, isDirector, canAccessCadastroDocente, canAccessFichaAvaliacao]);
 
   const [quickRequestsCount, setQuickRequestsCount] = useState<number>(0);
   const [records, setRecords] = useState<CadastramentoEfectividadeRecord[]>(() =>
@@ -2627,7 +2633,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 5: FICHA DE AVALIAÇÃO DE DESEMPENHO DOCENTE            */}
             {/* ============================================================== */}
-            {isAdmin && activeTab === 'ficha-avaliacao' && (
+            {(isAdmin || canAccessFichaAvaliacao) && activeTab === 'ficha-avaliacao' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <FichaAvaliacaoSection
                   isLoggedIn={isLoggedIn}

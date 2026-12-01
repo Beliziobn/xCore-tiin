@@ -10,9 +10,17 @@ import { StudentProfile, defaultDisciplinasList } from '../../data/teacherData';
 import { StudentRegistrationModal } from '../modals/StudentRegistrationModal';
 import { TurmaStudentListPdfModal } from '../modals/TurmaStudentListPdfModal';
 import { PautaPdfExportModal } from '../modals/PautaPdfExportModal';
-import type { StudentRegistrationData, SchoolAnnouncement, AdminSchool, UserAccount } from '../../types';
+import type {
+  StudentRegistrationData,
+  SchoolAnnouncement,
+  AdminSchool,
+  UserAccount,
+  TeacherTurmaAssignment,
+} from '../../types';
 import { getStoredAnnouncements, isAnnouncementExpired } from '../../utils/announcementStorage';
 import { deleteStudent } from '../../utils/studentStorage';
+import { getStoredTeachers } from '../../utils/teacherStorage';
+import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
 import {
   saveTeacherMiniPauta,
   consolidateTurmaPauta,
@@ -23,6 +31,9 @@ import {
   calcMFD,
   getGradingScaleForClass,
   getDisciplinasForClass,
+  getAssignedDisciplinasForTeacherTurma,
+  getExistingMiniPautaRecord,
+  isTeacherOwnerOfMiniPautaRecord,
   formatGradeForClass,
   isPassingGradeForClass,
   QUALITATIVE_SCALE_OPTIONS,
@@ -31,7 +42,6 @@ import {
   QualitativeRatingLabel,
 } from '../../utils/miniPautaStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
-import { SCHOOL_TURMA_LETTERS } from '../../data/classesConfig';
 
 interface TeacherClassPageProps {
   onBackToStats: () => void;
@@ -71,13 +81,103 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
   const [isAnnouncementsModalOpen, setIsAnnouncementsModalOpen] = useState(false);
   const [isGradeModalOpen, setIsGradeModalOpen] = useState(false);
 
-  // Detectar a classe, turma e sala inicial a partir dos alunos já matriculados nesta escola
+  const [teacherVersion, setTeacherVersion] = useState(0);
+
+  // Resolver turmas oficialmente atribuídas ao professor autenticado pela Direção/Subdireção Pedagógica
+  const teacherAssignedTurmas: TeacherTurmaAssignment[] = useMemo(() => {
+    if (!currentUser || currentUser.role !== 'professor') return [];
+    const uEmail = (currentUser.email || '').trim().toLowerCase();
+    const uName = `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim().toLowerCase();
+    const cleanSchool = (schoolName || currentUser.schoolName || '').trim();
+
+    const matchesUser = (tSchool?: string, tId?: string, tEmail?: string, tName?: string) => {
+      if (
+        cleanSchool &&
+        !isPlaceholderSchoolName(cleanSchool) &&
+        tSchool &&
+        !isPlaceholderSchoolName(tSchool) &&
+        !areSameCanonicalSchool({ name: tSchool }, { name: cleanSchool })
+      ) {
+        return false;
+      }
+      if (tId && currentUser.id && tId === currentUser.id) return true;
+      if (uEmail && tEmail && uEmail === tEmail.trim().toLowerCase()) return true;
+      if (uName && tName && uName === tName.trim().toLowerCase()) return true;
+      return false;
+    };
+
+    try {
+      const regTeachers = getStoredTeachers();
+      const matchedReg = regTeachers.find((t) =>
+        matchesUser(t.nomeEscola, t.id, t.email, t.nomeCompleto)
+      );
+      if (matchedReg) {
+        if (Array.isArray(matchedReg.assignedTurmas)) {
+          return matchedReg.assignedTurmas;
+        }
+        if (
+          matchedReg.primaryGradeClass &&
+          matchedReg.primaryGradeClass !== 'Sem turma atribuída' &&
+          matchedReg.primaryTurma &&
+          matchedReg.primaryTurma !== '---'
+        ) {
+          return [
+            {
+              id: `primary-${matchedReg.id}`,
+              gradeClass: matchedReg.primaryGradeClass,
+              turma: matchedReg.primaryTurma,
+              room: matchedReg.primaryRoom || 'Sala 01',
+              shift: matchedReg.primaryShift || 'Manhã',
+              subject: matchedReg.disciplinas || 'Ensino Geral',
+              isClassRegent: true,
+            },
+          ];
+        }
+      }
+      const rawDir = localStorage.getItem('ucore_director_teachers_v1');
+      if (rawDir) {
+        const parsedDir = JSON.parse(rawDir);
+        if (Array.isArray(parsedDir)) {
+          const matchedDir = parsedDir.find((t: any) =>
+            matchesUser(t.schoolName, t.id, t.email, t.name)
+          );
+          if (matchedDir) {
+            if (Array.isArray(matchedDir.assignedTurmas)) {
+              return matchedDir.assignedTurmas;
+            }
+            if (
+              matchedDir.gradeClass &&
+              matchedDir.gradeClass !== 'Sem turma atribuída' &&
+              matchedDir.turma &&
+              matchedDir.turma !== '---'
+            ) {
+              return [
+                {
+                  id: `dir-${matchedDir.id}`,
+                  gradeClass: matchedDir.gradeClass,
+                  turma: matchedDir.turma,
+                  room: matchedDir.room || 'Sala 01',
+                  shift: matchedDir.shift || 'Manhã',
+                  subject: matchedDir.subject || 'Ensino Geral',
+                  isClassRegent: true,
+                },
+              ];
+            }
+          }
+        }
+      }
+    } catch {}
+    return [];
+  }, [currentUser, schoolName, teacherVersion]);
+
+  // Detectar a classe, turma e sala inicial a partir da turma atribuída ao professor ou dos alunos da escola
   const initialStudent = students[0];
+  const primaryAssigned = teacherAssignedTurmas[0];
   const [selectedMiniPautaClasse, setSelectedMiniPautaClasse] = useState<string>(() =>
-    normalizeClasseName(initialStudent?.classe || '4ª Classe')
+    normalizeClasseName(primaryAssigned?.gradeClass || initialStudent?.classe || '4ª Classe')
   );
   const [selectedMiniPautaTurma, setSelectedMiniPautaTurma] = useState<string>(() =>
-    normalizeTurmaName(initialStudent?.turma || 'Turma A')
+    normalizeTurmaName(primaryAssigned?.turma || initialStudent?.turma || 'Turma A')
   );
   const [selectedMiniPautaSala, setSelectedMiniPautaSala] = useState<string>('Todas as Salas');
   const [selectedTrimestre, setSelectedTrimestre] = useState<'I' | 'II' | 'III'>('I');
@@ -89,16 +189,44 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
 
   useEffect(() => {
     const onUpdated = () => setMiniPautasVersion((v) => v + 1);
+    const onTeachersUpdated = () => setTeacherVersion((v) => v + 1);
     window.addEventListener('sigre-minipautas-updated', onUpdated);
     window.addEventListener('sigre-data-synced', onUpdated);
+    window.addEventListener('sigre-data-synced', onTeachersUpdated);
+    window.addEventListener('ucore-teachers-updated', onTeachersUpdated);
     return () => {
       window.removeEventListener('sigre-minipautas-updated', onUpdated);
       window.removeEventListener('sigre-data-synced', onUpdated);
+      window.removeEventListener('sigre-data-synced', onTeachersUpdated);
+      window.removeEventListener('ucore-teachers-updated', onTeachersUpdated);
     };
   }, []);
 
-  // Se a turma selecionada inicialmente estiver vazia mas existirem alunos matriculados noutra Classe/Turma da escola, selecionar automaticamente a Classe/Turma com alunos
+  const isTeacherUser = currentUser?.role === 'professor';
+
+  // Sincronizar a seleção inicial com a turma atribuída ao professor
   useEffect(() => {
+    if (teacherAssignedTurmas.length > 0) {
+      const stillAssigned = teacherAssignedTurmas.some(
+        (a) =>
+          normalizeClasseName(a.gradeClass) === normalizeClasseName(selectedMiniPautaClasse) &&
+          normalizeTurmaName(a.turma) === normalizeTurmaName(selectedMiniPautaTurma)
+      );
+      if (!stillAssigned) {
+        const firstAsg = teacherAssignedTurmas[0];
+        const nextC = normalizeClasseName(firstAsg.gradeClass || '4ª Classe');
+        const nextT = normalizeTurmaName(firstAsg.turma || 'Turma A');
+        setSelectedMiniPautaClasse(nextC);
+        setSelectedMiniPautaTurma(nextT);
+        const nextDiscs = getAssignedDisciplinasForTeacherTurma(firstAsg.subject, undefined, nextC);
+        if (!nextDiscs.includes(selectedDiscipline)) {
+          setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
+        }
+      }
+      return;
+    }
+
+    if (isTeacherUser) return;
     if (students.length === 0) return;
     const hasMatchInCurrent = students.some(
       (s) =>
@@ -115,7 +243,20 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
       }
     }
-  }, [students]);
+  }, [students, teacherAssignedTurmas, isTeacherUser]);
+
+  // Alunos filtrados exclusivamente pelas turmas atribuídas ao professor autenticado
+  const activeTurmaStudents = useMemo(() => {
+    if (isTeacherUser && teacherAssignedTurmas.length === 0) return [];
+    if (teacherAssignedTurmas.length === 0) return students;
+    const targetC = normalizeClasseName(selectedMiniPautaClasse);
+    const targetT = normalizeTurmaName(selectedMiniPautaTurma);
+    return students.filter(
+      (s) =>
+        normalizeClasseName(s.classe || '4ª Classe') === targetC &&
+        normalizeTurmaName(s.turma || 'Turma A') === targetT
+    );
+  }, [students, teacherAssignedTurmas, isTeacherUser, selectedMiniPautaClasse, selectedMiniPautaTurma]);
 
   const activeTurmaInfo = useMemo(() => {
     return getTurmaRosterAndTeacherInfo(
@@ -148,6 +289,83 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
     }
     return activeTurmaInfo.responsibleTeacherId || 'prof-titular';
   }, [currentUser, activeTurmaInfo.responsibleTeacherId]);
+
+  const activeAssignment = useMemo(() => {
+    return teacherAssignedTurmas.find(
+      (a) =>
+        normalizeClasseName(a.gradeClass) === normalizeClasseName(selectedMiniPautaClasse) &&
+        normalizeTurmaName(a.turma) === normalizeTurmaName(selectedMiniPautaTurma)
+    );
+  }, [teacherAssignedTurmas, selectedMiniPautaClasse, selectedMiniPautaTurma]);
+
+  const allowedModalClasses = useMemo(() => {
+    return Array.from(
+      new Set(teacherAssignedTurmas.map((a) => normalizeClasseName(a.gradeClass)))
+    );
+  }, [teacherAssignedTurmas]);
+
+  const allowedModalTurmas = useMemo(() => {
+    const normC = normalizeClasseName(selectedMiniPautaClasse);
+    return Array.from(
+      new Set(
+        teacherAssignedTurmas
+          .filter((a) => normalizeClasseName(a.gradeClass) === normC)
+          .map((a) => normalizeTurmaName(a.turma))
+      )
+    );
+  }, [teacherAssignedTurmas, selectedMiniPautaClasse]);
+
+  const allowedModalDisciplines = useMemo(() => {
+    if (!activeAssignment) return [];
+    const matchingAssignments = teacherAssignedTurmas.filter(
+      (a) =>
+        normalizeClasseName(a.gradeClass) === normalizeClasseName(selectedMiniPautaClasse) &&
+        normalizeTurmaName(a.turma) === normalizeTurmaName(selectedMiniPautaTurma)
+    );
+    const merged = matchingAssignments.flatMap((asg) =>
+      getAssignedDisciplinasForTeacherTurma(asg.subject, undefined, selectedMiniPautaClasse)
+    );
+    return Array.from(new Set(merged));
+  }, [activeAssignment, teacherAssignedTurmas, selectedMiniPautaClasse, selectedMiniPautaTurma]);
+
+  useEffect(() => {
+    if (
+      allowedModalDisciplines.length > 0 &&
+      !allowedModalDisciplines.includes(selectedDiscipline)
+    ) {
+      setSelectedDiscipline(allowedModalDisciplines[0]);
+    }
+  }, [allowedModalDisciplines, selectedDiscipline]);
+
+  const existingMiniPautaForTarget = useMemo(() => {
+    return getExistingMiniPautaRecord(
+      schoolName,
+      selectedMiniPautaClasse,
+      selectedMiniPautaTurma,
+      selectedDiscipline
+    );
+  }, [
+    schoolName,
+    selectedMiniPautaClasse,
+    selectedMiniPautaTurma,
+    selectedDiscipline,
+    miniPautasVersion,
+  ]);
+
+  const isOwnMiniPauta = useMemo(() => {
+    return isTeacherOwnerOfMiniPautaRecord(
+      existingMiniPautaForTarget,
+      activeTeacherId,
+      activeTeacherName
+    );
+  }, [existingMiniPautaForTarget, activeTeacherId, activeTeacherName]);
+
+  const canLaunchGrades = isTeacherUser && teacherAssignedTurmas.length > 0;
+  const canEditCurrentMiniPauta =
+    canLaunchGrades &&
+    Boolean(activeAssignment) &&
+    allowedModalDisciplines.includes(selectedDiscipline) &&
+    isOwnMiniPauta;
 
   const handleConfirmDeleteStudent = () => {
     if (!studentToDelete) return;
@@ -257,12 +475,12 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
     };
   };
 
-  // Quick statistics calculated dynamically with the class data (4ª Classe = 0 a 10)
+  // Quick statistics calculated dynamically with the active turma data
   const stats = useMemo(() => {
-    const total = students.length;
-    const meninas = students.filter((s) => s.genero === 'F').length;
-    const meninos = students.filter((s) => s.genero === 'M').length;
-    const comDoc = students.filter((s) => s.temDocumentos).length;
+    const total = activeTurmaStudents.length;
+    const meninas = activeTurmaStudents.filter((s) => s.genero === 'F').length;
+    const meninos = activeTurmaStudents.filter((s) => s.genero === 'M').length;
+    const comDoc = activeTurmaStudents.filter((s) => s.temDocumentos).length;
     const semDoc = total - comDoc;
 
     let aprovadosCount = 0;
@@ -276,7 +494,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
     let regularPresencaCount = 0;
     let criticaPresencaCount = 0;
 
-    students.forEach((s) => {
+    activeTurmaStudents.forEach((s) => {
       const scale = getGradingScaleForClass(s.classe || '4ª Classe');
       const rawM = s.grades && s.grades.length > 0
         ? s.grades.reduce((acc, g) => acc + g.media, 0) / s.grades.length
@@ -309,12 +527,12 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
     });
 
     const avgPresencaRaw = total > 0
-      ? students.reduce((acc, s) => acc + (s.presencaPercent ?? 0), 0) / total
+      ? activeTurmaStudents.reduce((acc, s) => acc + (s.presencaPercent ?? 0), 0) / total
       : 0;
     const avgPresencaFormatted = avgPresencaRaw.toFixed(1).replace('.', ',');
 
     const avgGeralRaw = total > 0
-      ? students.reduce((acc, s) => {
+      ? activeTurmaStudents.reduce((acc, s) => {
           const scale = getGradingScaleForClass(s.classe || '4ª Classe');
           const rawAvg = s.grades && s.grades.length > 0
             ? s.grades.reduce((a, g) => a + g.media, 0) / s.grades.length
@@ -345,7 +563,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       avgPresencaFormatted, 
       avgGeralFormatted 
     };
-  }, [students]);
+  }, [activeTurmaStudents]);
 
   // Aplicação do filtro rápido com predefinições em 1 clique
   const handleQuickPreset = (preset: 'all' | 'aprovados' | 'risco' | 'reprovados' | 'alta_presenca' | 'critica_presenca' | 'excelente') => {
@@ -410,7 +628,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
 
   const filteredAndSortedStudents = useMemo(() => {
     const term = searchTerm.trim().toLowerCase();
-    const result = students.filter((s) => {
+    const result = activeTurmaStudents.filter((s) => {
       const matchesSearch =
         term === '' ||
         String(s.name || '').toLowerCase().includes(term) ||
@@ -497,7 +715,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
     });
 
     return result;
-  }, [students, searchTerm, filterDoc, filterGender, filterApproval, filterGradeRange, filterAttendance, sortBy]);
+  }, [activeTurmaStudents, searchTerm, filterDoc, filterGender, filterApproval, filterGradeRange, filterAttendance, sortBy]);
 
   const handleSuccessRegistration = (data: StudentRegistrationData) => {
     if (onAddStudent) {
@@ -545,19 +763,82 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           <p className="text-xs text-slate-500 font-semibold mt-0.5">
             Docente titular: <span className="text-slate-800 font-bold">{activeTeacherName}</span>
           </p>
+          {teacherAssignedTurmas.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
+                Turmas Atribuídas ({teacherAssignedTurmas.length}):
+              </span>
+              {teacherAssignedTurmas.map((asg, idx) => {
+                const isCurrent =
+                  normalizeClasseName(asg.gradeClass) === normalizeClasseName(selectedMiniPautaClasse) &&
+                  normalizeTurmaName(asg.turma) === normalizeTurmaName(selectedMiniPautaTurma);
+                return (
+                  <button
+                    key={asg.id || `${asg.gradeClass}-${asg.turma}-${idx}`}
+                    type="button"
+                    onClick={() => {
+                      const nextC = normalizeClasseName(asg.gradeClass || '4ª Classe');
+                      const nextT = normalizeTurmaName(asg.turma || 'Turma A');
+                      setSelectedMiniPautaClasse(nextC);
+                      setSelectedMiniPautaTurma(nextT);
+                      setSelectedMiniPautaSala('Todas as Salas');
+                      const nextAsg = teacherAssignedTurmas.find(
+                        (a) =>
+                          normalizeClasseName(a.gradeClass) === nextC &&
+                          normalizeTurmaName(a.turma) === nextT
+                      );
+                      const nextDiscs = getAssignedDisciplinasForTeacherTurma(
+                        nextAsg?.subject,
+                        undefined,
+                        nextC
+                      );
+                      if (!nextDiscs.includes(selectedDiscipline)) {
+                        setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
+                      }
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer border ${
+                      isCurrent
+                        ? 'bg-[#002133] text-white border-[#002133] shadow-2xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {normalizeClasseName(asg.gradeClass)} · {normalizeTurmaName(asg.turma)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {isTeacherUser && teacherAssignedTurmas.length === 0 && (
+            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-center gap-2">
+              <Lock className="w-4 h-4 text-amber-700 shrink-0" />
+              <span>
+                Ainda não possui nenhuma turma atribuída pela Direcção da Escola. Apenas pode lançar notas após a atribuição oficial da sua turma.
+              </span>
+            </div>
+          )}
         </div>
 
         {/* Ações principais à direita */}
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto shrink-0">
-          <button
-            id="btn-lancar-notas-teacher-header"
-            onClick={() => setIsGradeModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 text-xs font-bold text-white bg-[#f75142] hover:bg-[#e03e2f] px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95 flex-1 md:flex-initial"
-            title="Lançar notas dos alunos matriculados na turma e sala selecionada"
-          >
-            <Award className="w-4 h-4 text-white" />
-            <span>Lançar Notas</span>
-          </button>
+          {isTeacherUser && (
+            <button
+              id="btn-lancar-notas-teacher-header"
+              type="button"
+              disabled={!canLaunchGrades}
+              onClick={() => {
+                if (canLaunchGrades) setIsGradeModalOpen(true);
+              }}
+              className="inline-flex items-center justify-center gap-2 text-xs font-bold text-white bg-[#f75142] hover:bg-[#e03e2f] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95 flex-1 md:flex-initial whitespace-nowrap"
+              title={
+                canLaunchGrades
+                  ? 'Lançar notas dos alunos matriculados nas suas turmas atribuídas'
+                  : 'Solicite a atribuição de turma à Direcção para lançar notas'
+              }
+            >
+              <Award className="w-4 h-4 text-white" />
+              <span>Lançar Notas</span>
+            </button>
+          )}
 
           <button
             id="btn-exportar-pauta-teacher"
@@ -682,15 +963,21 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         </div>
 
         <div className="flex items-center gap-3 text-xs self-end sm:self-center">
+          {canLaunchGrades && (
+            <>
+              <button
+                type="button"
+                onClick={() => setIsGradeModalOpen(true)}
+                className="font-bold text-[#f75142] hover:text-[#d93f31] inline-flex items-center gap-1 cursor-pointer transition-colors"
+              >
+                <span>Lançar notas</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-slate-300">·</span>
+            </>
+          )}
           <button
-            onClick={() => setIsGradeModalOpen(true)}
-            className="font-bold text-[#f75142] hover:text-[#d93f31] inline-flex items-center gap-1 cursor-pointer transition-colors"
-          >
-            <span>Lançar notas</span>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-          <span className="text-slate-300">·</span>
-          <button
+            type="button"
             onClick={() => setIsAnnouncementsModalOpen(true)}
             className="font-semibold text-slate-600 hover:text-slate-900 cursor-pointer transition-colors hover:underline"
           >
@@ -707,7 +994,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             <h2 className="text-lg font-black text-slate-900 tracking-tight">
               Alunos da turma · {stats.total}
             </h2>
-            {filteredAndSortedStudents.length !== students.length && (
+            {filteredAndSortedStudents.length !== activeTurmaStudents.length && (
               <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
                 {filteredAndSortedStudents.length} filtrados
               </span>
@@ -1445,7 +1732,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
               </button>
             </div>
 
-            {/* Controles de Classe, Turma, Sala, Disciplina e Trimestre */}
+            {/* Controles restritos às Turmas, Salas e Disciplinas atribuídas ao Professor */}
             <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5">
                 <div className="flex items-center gap-1.5">
@@ -1456,35 +1743,32 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                       const nextC = normalizeClasseName(e.target.value);
                       setSelectedMiniPautaClasse(nextC);
                       setSelectedMiniPautaSala('Todas as Salas');
-                      const nextDiscs = getDisciplinasForClass(nextC);
+                      const nextTurmas = teacherAssignedTurmas
+                        .filter((a) => normalizeClasseName(a.gradeClass) === nextC)
+                        .map((a) => normalizeTurmaName(a.turma));
+                      const nextT = nextTurmas[0] || selectedMiniPautaTurma;
+                      setSelectedMiniPautaTurma(nextT);
+                      const nextAsg = teacherAssignedTurmas.find(
+                        (a) =>
+                          normalizeClasseName(a.gradeClass) === nextC &&
+                          normalizeTurmaName(a.turma) === nextT
+                      );
+                      const nextDiscs = getAssignedDisciplinasForTeacherTurma(
+                        nextAsg?.subject,
+                        undefined,
+                        nextC
+                      );
                       if (!nextDiscs.includes(selectedDiscipline)) {
                         setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
                       }
                     }}
                     className="text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs outline-none cursor-pointer"
                   >
-                    <optgroup label="Qualitativa (Muito Bom a Péssimo)">
-                      <option value="Iniciação">Iniciação</option>
-                      <option value="1ª Classe">1ª Classe</option>
-                      <option value="2ª Classe">2ª Classe</option>
-                    </optgroup>
-                    <optgroup label="Escala de 0 até 10 valores">
-                      <option value="3ª Classe">3ª Classe</option>
-                      <option value="4ª Classe">4ª Classe</option>
-                      <option value="5ª Classe">5ª Classe</option>
-                      <option value="6ª Classe">6ª Classe</option>
-                      <option value="PRAEER - Etapa 1">PRAEER - Etapa 1</option>
-                      <option value="PRAEER - Etapa 2">PRAEER - Etapa 2</option>
-                      <option value="PRAEER - Etapa 3">PRAEER - Etapa 3</option>
-                    </optgroup>
-                    <optgroup label="Escala de 0 até 20 valores">
-                      <option value="7ª Classe">7ª Classe</option>
-                      <option value="8ª Classe">8ª Classe</option>
-                      <option value="9ª Classe">9ª Classe</option>
-                      <option value="Módulo 1">Módulo 1</option>
-                      <option value="Módulo 2">Módulo 2</option>
-                      <option value="Módulo 3">Módulo 3</option>
-                    </optgroup>
+                    {allowedModalClasses.map((c) => (
+                      <option key={c} value={c}>
+                        {c} ({getGradingScaleForClass(c).shortScaleLabel})
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -1493,13 +1777,29 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                   <select
                     value={selectedMiniPautaTurma}
                     onChange={(e) => {
-                      setSelectedMiniPautaTurma(normalizeTurmaName(e.target.value));
+                      const nextT = normalizeTurmaName(e.target.value);
+                      setSelectedMiniPautaTurma(nextT);
                       setSelectedMiniPautaSala('Todas as Salas');
+                      const nextAsg = teacherAssignedTurmas.find(
+                        (a) =>
+                          normalizeClasseName(a.gradeClass) === normalizeClasseName(selectedMiniPautaClasse) &&
+                          normalizeTurmaName(a.turma) === nextT
+                      );
+                      const nextDiscs = getAssignedDisciplinasForTeacherTurma(
+                        nextAsg?.subject,
+                        undefined,
+                        selectedMiniPautaClasse
+                      );
+                      if (!nextDiscs.includes(selectedDiscipline)) {
+                        setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
+                      }
                     }}
                     className="text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs outline-none cursor-pointer"
                   >
-                    {SCHOOL_TURMA_LETTERS.map((l) => (
-                      <option key={l} value={`Turma ${l}`}>Turma {l}</option>
+                    {allowedModalTurmas.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
                     ))}
                   </select>
                 </div>
@@ -1530,7 +1830,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                     onChange={(e) => setSelectedDiscipline(e.target.value)}
                     className="text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs outline-none cursor-pointer"
                   >
-                    {getDisciplinasForClass(selectedMiniPautaClasse).map((d) => (
+                    {allowedModalDisciplines.map((d) => (
                       <option key={d} value={d}>{d}</option>
                     ))}
                   </select>
@@ -1574,6 +1874,17 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                 </div>
               );
             })()}
+
+            {!canEditCurrentMiniPauta && (
+              <div className="px-5 py-2.5 bg-rose-50 border-b border-rose-200 text-xs font-bold text-rose-800 flex items-center gap-2">
+                <Lock className="w-4 h-4 shrink-0 text-rose-600" />
+                <span>
+                  {!isOwnMiniPauta && existingMiniPautaForTarget
+                    ? `Edição bloqueada: esta mini-pauta pertence ao(à) professor(a) ${existingMiniPautaForTarget.teacherName}. Apenas o docente titular pode editar as suas próprias notas.`
+                    : 'Apenas o professor titular desta turma e disciplina pode lançar ou editar estas notas.'}
+                </span>
+              </div>
+            )}
 
             {gradeSaveNotification && (
               <div className="px-5 py-2.5 bg-emerald-50 border-b border-emerald-100 text-xs font-bold text-emerald-700 flex items-center gap-2">
@@ -1662,15 +1973,17 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                               <td key={field} className="py-2 px-2 text-center">
                                 {modalScale.scaleType === 'qualitativo' ? (
                                   <select
+                                    disabled={!canEditCurrentMiniPauta}
                                     value={numericToQualitativeLabel(currentEntry[field], 5)}
                                     onChange={(e) => {
+                                      if (!canEditCurrentMiniPauta) return;
                                       const num = qualitativeLabelToNumeric(
                                         e.target.value as QualitativeRatingLabel,
                                         5
                                       );
                                       updateScore(field, num);
                                     }}
-                                    className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#002133]"
+                                    className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#002133] disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                                   >
                                     {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
                                       <option key={opt.label} value={opt.label}>
@@ -1684,9 +1997,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                                     min="0"
                                     max={modalScale.maxNumeric}
                                     step="0.5"
+                                    disabled={!canEditCurrentMiniPauta}
                                     value={currentEntry[field]}
-                                    onChange={(e) => updateScore(field, Number(e.target.value))}
-                                    className="w-20 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 focus:border-[#002133]"
+                                    onChange={(e) => {
+                                      if (!canEditCurrentMiniPauta) return;
+                                      updateScore(field, Number(e.target.value));
+                                    }}
+                                    className="w-20 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 focus:border-[#002133] disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                                   />
                                 )}
                               </td>
@@ -1725,9 +2042,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                 Cancelar
               </button>
               <button
-                disabled={activeConsolidatedPauta.students.length === 0}
+                disabled={!canEditCurrentMiniPauta || activeConsolidatedPauta.students.length === 0}
                 onClick={() => {
-                  if (activeConsolidatedPauta.students.length === 0) return;
+                  if (!canEditCurrentMiniPauta || activeConsolidatedPauta.students.length === 0) return;
                   const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
                   const resolvedSchoolName =
                     schoolName ||
@@ -1854,7 +2171,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       <PautaPdfExportModal
         isOpen={isPautaPdfModalOpen}
         onClose={() => setIsPautaPdfModalOpen(false)}
-        students={students}
+        students={activeTurmaStudents}
         metadata={{
           escola: schoolName || 'Unidade Escolar Municipal de Quêssua',
           turma: selectedMiniPautaTurma,

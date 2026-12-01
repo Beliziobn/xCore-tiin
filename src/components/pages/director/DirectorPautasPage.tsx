@@ -1,46 +1,25 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Award,
-  BookOpen,
   CheckCircle2,
-  ChevronRight,
-  ClipboardCheck,
+  Eye,
   FileDown,
-  Plus,
-  Save,
   Search,
-  ShieldCheck,
-  Users,
   X,
 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import emblemAngolaImg from '../../../assets/images/Emblem_of_Angola.svg.webp';
 import {
-  calcMFD,
-  calcMT,
   ConsolidatedTurmaPauta,
   consolidateTurmaPauta,
   exportConsolidatedPautaToPDF,
   formatGradeForClass,
-  getDisciplinasForClass,
-  getGradingScaleForClass,
   getStoredMiniPautas,
-  getTurmaRosterAndTeacherInfo,
   isPassingGradeForClass,
   numericToQualitativeLabel,
   numericToQualitativeSigla,
-  QUALITATIVE_SCALE_OPTIONS,
-  qualitativeLabelToNumeric,
-  QualitativeRatingLabel,
-  saveTeacherMiniPauta,
-  StudentMiniPautaRow,
   TeacherMiniPautaRecord,
 } from '../../../utils/miniPautaStorage';
-import {
-  ALL_SCHOOL_CLASSES,
-  SCHOOL_TURMA_LETTERS,
-  SCHOOL_ROOM_NUMBERS,
-} from '../../../data/classesConfig';
+import { SCHOOL_TURMA_LETTERS } from '../../../data/classesConfig';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
 
@@ -76,21 +55,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     'TODAS'
   );
 
-  const [filterRegime, setFilterRegime] = useState<'all' | 'monodocente' | 'pluridocente'>('all');
+  const [filterRegime] = useState<'all' | 'monodocente' | 'pluridocente'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [toastBanner, setToastBanner] = useState<string | null>(null);
-  const [homologatedTurmas, setHomologatedTurmas] = useState<Record<string, boolean>>({});
-
-  // Modal state to let a teacher or director add/update a Mini-Pauta for any class/turma/subject
-  const [isAddMiniPautaOpen, setIsAddMiniPautaOpen] = useState(false);
-  const [newMpTeacherName, setNewMpTeacherName] = useState('Professor(a) Titular');
-  const [newMpClasse, setNewMpClasse] = useState('4ª Classe');
-  const [newMpTurma, setNewMpTurma] = useState('Turma A');
-  const [newMpSala, setNewMpSala] = useState('Sala 01');
-  const [newMpRegime, setNewMpRegime] = useState<'monodocente' | 'pluridocente'>('monodocente');
-  const [newMpDisciplina, setNewMpDisciplina] = useState('Língua Portuguesa');
-  const [newMpTrimestreModal, setNewMpTrimestreModal] = useState<'I' | 'II' | 'III' | 'TODOS'>('I');
-  const [editableStudentRows, setEditableStudentRows] = useState<StudentMiniPautaRow[]>([]);
+  const [homologatedTurmas] = useState<Record<string, boolean>>({});
 
   const reloadMiniPautas = () => {
     setAllMiniPautas(getStoredMiniPautas());
@@ -301,130 +269,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     );
   };
 
-  const loadEditableRowsForModal = (
-    targetClasse: string,
-    targetTurma: string,
-    targetDisciplina?: string,
-    targetSala?: string
-  ) => {
-    const normC = normalizeClasseName(targetClasse);
-    const normT = normalizeTurmaName(targetTurma);
-    const activeDisc =
-      targetDisciplina ||
-      (getDisciplinasForClass(normC).includes(newMpDisciplina)
-        ? newMpDisciplina
-        : getDisciplinasForClass(normC)[0] || 'Língua Portuguesa');
-
-    const rosterInfo = getTurmaRosterAndTeacherInfo(schoolName, normC, normT, targetSala);
-    const baseTurma = consolidateTurmaPauta(normC, normT, schoolName, targetSala);
-
-    const existingTeacherForDisc =
-      baseTurma.teachersByDiscipline[activeDisc] || rosterInfo.responsibleTeacherName;
-    if (existingTeacherForDisc) {
-      setNewMpTeacherName(existingTeacherForDisc);
-    }
-    if (!targetSala && baseTurma.sala) {
-      setNewMpSala(baseTurma.sala);
-    }
-
-    if (baseTurma.students.length === 0) {
-      // Sem alunos matriculados nesta Classe/Turma: NÃO criar campos de texto para digitar nomes!
-      setEditableStudentRows([]);
-      return;
-    }
-
-    setEditableStudentRows(
-      baseTurma.students.map((st, idx) => {
-        const discGrades = st.byDiscipline[activeDisc];
-        const t1 = discGrades?.t1 || { mac: 0, npp: 0, npt: 0, mt: 0 };
-        const t2 = discGrades?.t2 || { mac: 0, npp: 0, npt: 0, mt: 0 };
-        const t3 = discGrades?.t3 || { mac: 0, npp: 0, npt: 0, mt: 0 };
-        const mfd = discGrades?.mfd ?? calcMFD(t1.mt, t2.mt, t3.mt, discGrades?.trimestresSubmetidos);
-        return {
-          studentId: st.studentId,
-          numero: idx + 1,
-          codigo: st.codigo,
-          nomeCompleto: st.nomeCompleto,
-          genero: st.genero,
-          sala: st.sala || baseTurma.sala,
-          t1: { ...t1 },
-          t2: { ...t2 },
-          t3: { ...t3 },
-          mfd,
-          observacao: isPassingGradeForClass(mfd, normC)
-            ? 'Transita'
-            : 'Não Transita',
-        };
-      })
-    );
-  };
-
-  const handleOpenAddMiniPautaModal = () => {
-    const targetC = normalizeClasseName(selectedClasse);
-    const targetT = normalizeTurmaName(selectedTurma);
-    const targetDisc =
-      selectedDisciplinaFilter !== 'TODAS'
-        ? selectedDisciplinaFilter
-        : getDisciplinasForClass(targetC)[0] || 'Língua Portuguesa';
-
-    setNewMpClasse(targetC);
-    setNewMpTurma(targetT);
-    setNewMpSala(consolidated.sala || 'Sala 01');
-    setNewMpRegime(consolidated.regimeClasse);
-    setNewMpDisciplina(targetDisc);
-    setNewMpTrimestreModal(selectedPeriodo === 'FINAL' ? 'TODOS' : selectedPeriodo);
-    loadEditableRowsForModal(targetC, targetT, targetDisc, consolidated.sala);
-    setIsAddMiniPautaOpen(true);
-  };
-
-  const handleSaveNewTeacherMiniPauta = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newMpTeacherName.trim() || !newMpDisciplina.trim()) return;
-
-    const validRows = editableStudentRows.filter((r) => r.nomeCompleto.trim().length > 0);
-    if (validRows.length === 0) return;
-
-    const trimSubmetidos: ('I' | 'II' | 'III')[] =
-      newMpTrimestreModal === 'TODOS' ? ['I', 'II', 'III'] : [newMpTrimestreModal];
-
-    const record: TeacherMiniPautaRecord = {
-      id: `mp-${newMpClasse}-${newMpTurma}-${newMpDisciplina}`
-        .toLowerCase()
-        .replace(/[^a-z0-9_-]+/g, '-'),
-      teacherId: `prof-${Date.now()}`,
-      teacherName: newMpTeacherName.trim(),
-      schoolName,
-      classe: newMpClasse,
-      turma: newMpTurma,
-      sala: newMpSala,
-      turno: consolidated.turno,
-      anoLectivo: '2026/2027',
-      regimeClasse: newMpRegime,
-      disciplina: newMpDisciplina.trim(),
-      trimestresSubmetidos: trimSubmetidos,
-      status: 'submetida',
-      updatedAt: new Date().toLocaleString('pt-AO'),
-      rows: validRows,
-    };
-
-    const updated = saveTeacherMiniPauta(record, { activeTrimestre: newMpTrimestreModal });
-    setAllMiniPautas(updated);
-    setSelectedClasse(normalizeClasseName(newMpClasse));
-    setSelectedTurma(normalizeTurmaName(newMpTurma));
-    setSelectedDisciplinaFilter(newMpDisciplina.trim());
-    setIsAddMiniPautaOpen(false);
-    showQuickNotification(
-      `Notas de "${newMpDisciplina}" (${
-        newMpTrimestreModal === 'TODOS' ? 'Iº, IIº e IIIº Trimestres' : `${newMpTrimestreModal}º Trimestre`
-      } • ${newMpTeacherName}) gravadas na ${newMpClasse} - ${newMpTurma} (${newMpSala}) sem perder notas anteriores!`
-    );
-  };
-
   const isCurrentTurmaHomologated = Boolean(
     homologatedTurmas[`${selectedClasse}::${selectedTurma}`]
   );
-
-  const modalScale = getGradingScaleForClass(newMpClasse);
 
   const activePeriodLabel =
     selectedPeriodo === 'FINAL'
@@ -469,21 +316,17 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                Mini-Pautas Recebidas dos Professores ({submittedTurmaCards.length} turmas)
+                Mini-Pautas Submetidas pelos Professores ({submittedTurmaCards.length} turmas)
               </h2>
               <p className="text-xs text-slate-500">
-                Selecione uma turma abaixo para carregar os dados consolidados ou registe uma nova mini-pauta docente.
+                Consulte as mini-pautas enviadas pelos docentes, filtre por trimestre ou disciplina e exporte os mapas e pautas oficiais em PDF. Apenas os professores titulares podem lançar ou editar notas.
               </p>
             </div>
 
-            <button
-              id="btn-lancar-minipauta-docente"
-              onClick={handleOpenAddMiniPautaModal}
-              className="inline-flex items-center gap-1.5 bg-[#f75142] hover:bg-[#d93f31] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-all cursor-pointer shrink-0 self-start sm:self-auto"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Lançar Mini-Pauta</span>
-            </button>
+            <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg shrink-0 self-start sm:self-auto whitespace-nowrap">
+              <Eye className="w-3.5 h-3.5 text-[#002133]" />
+              <span>Consulta Pedagógica (Somente Leitura)</span>
+            </span>
           </div>
 
           {/* Lista horizontal simples e limpa das turmas submetidas */}
@@ -1483,477 +1326,6 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
         </section>
       </div>
 
-      {/* MODAL PARA SIMULAR / INSERIR MINI-PAUTA DE PROFESSOR RESPEITANDO A ESCALA E O TRIMESTRE */}
-      {isAddMiniPautaOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="bg-[#002133] text-white px-6 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#f75142] flex items-center justify-center font-black">
-                  <ClipboardCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-black">
-                    Lançar / Atualizar Mini-Pauta de Professor no Sistema
-                  </h3>
-                  <p className="text-xs text-slate-300">
-                    Escala automática de acordo com a classe selecionada: {modalScale.badgeLabel}
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsAddMiniPautaOpen(false)}
-                className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleSaveNewTeacherMiniPauta}
-              className="flex-1 overflow-y-auto p-6 space-y-5"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nome do Professor(a)
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newMpTeacherName}
-                    onChange={(e) => setNewMpTeacherName(e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Classe / Etapa / Módulo
-                  </label>
-                  <select
-                    value={newMpClasse}
-                    onChange={(e) => {
-                      const nextC = normalizeClasseName(e.target.value);
-                      setNewMpClasse(nextC);
-                      const nextDiscs = getDisciplinasForClass(nextC);
-                      const nextDisc = nextDiscs.includes(newMpDisciplina)
-                        ? newMpDisciplina
-                        : nextDiscs[0] || 'Língua Portuguesa';
-                      setNewMpDisciplina(nextDisc);
-                      loadEditableRowsForModal(nextC, newMpTurma, nextDisc);
-                    }}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900"
-                  >
-                    {ALL_SCHOOL_CLASSES.map((c) => (
-                      <option key={c} value={c}>
-                        {c} ({getGradingScaleForClass(c).shortScaleLabel})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Turma (A até F)
-                  </label>
-                  <select
-                    value={newMpTurma}
-                    onChange={(e) => {
-                      const nextT = normalizeTurmaName(e.target.value);
-                      setNewMpTurma(nextT);
-                      loadEditableRowsForModal(newMpClasse, nextT, newMpDisciplina);
-                    }}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900"
-                  >
-                    {SCHOOL_TURMA_LETTERS.map((l) => (
-                      <option key={l} value={`Turma ${l}`}>
-                        Turma {l}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Sala Vinculada à Turma
-                  </label>
-                  <select
-                    value={newMpSala}
-                    onChange={(e) => {
-                      const nextSala = e.target.value;
-                      setNewMpSala(nextSala);
-                      loadEditableRowsForModal(newMpClasse, newMpTurma, newMpDisciplina, nextSala);
-                    }}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900"
-                  >
-                    {SCHOOL_ROOM_NUMBERS.map((n) => {
-                      const label = `Sala ${String(n).padStart(2, '0')}`;
-                      return (
-                        <option key={n} value={label}>
-                          {label}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Disciplina da Mini-Pauta
-                  </label>
-                  <select
-                    value={newMpDisciplina}
-                    onChange={(e) => {
-                      const nextDisc = e.target.value;
-                      setNewMpDisciplina(nextDisc);
-                      loadEditableRowsForModal(newMpClasse, newMpTurma, nextDisc, newMpSala);
-                    }}
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900"
-                  >
-                    {getDisciplinasForClass(newMpClasse).map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Trimestre a Preencher
-                  </label>
-                  <select
-                    value={newMpTrimestreModal}
-                    onChange={(e) =>
-                      setNewMpTrimestreModal(e.target.value as 'I' | 'II' | 'III' | 'TODOS')
-                    }
-                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900"
-                  >
-                    <option value="I">Apenas Iº Trimestre</option>
-                    <option value="II">Apenas IIº Trimestre</option>
-                    <option value="III">Apenas IIIº Trimestre</option>
-                    <option value="TODOS">Todos os Trimestres (Iº, IIº e IIIº)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="border border-slate-200 rounded-2xl overflow-hidden">
-                <div className="bg-slate-100 px-4 py-2.5 text-xs font-black text-slate-800 flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    Notas de {newMpDisciplina} ({newMpClasse} • {newMpTurma} • {newMpSala}) —{' '}
-                    {newMpTrimestreModal === 'TODOS'
-                      ? 'Iº, IIº e IIIº Trimestres'
-                      : `Apenas ${newMpTrimestreModal}º Trimestre`}
-                  </span>
-                  <span className="text-[11px] font-black text-[#f75142] bg-white px-2.5 py-0.5 rounded-full border border-slate-200">
-                    {modalScale.badgeLabel}
-                  </span>
-                </div>
-                {editableStudentRows.length === 0 ? (
-                  <div className="p-8 text-center bg-slate-50">
-                    <Users className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                    <p className="text-xs font-bold text-slate-800 mb-1">
-                      Nenhum aluno matriculado em {newMpClasse} · {newMpTurma} ({newMpSala})
-                    </p>
-                    <p className="text-[11px] text-slate-500 max-w-md mx-auto">
-                      Os alunos não são digitados manualmente na pauta: são selecionados automaticamente a partir dos alunos matriculados na escola de acordo com a sua Classe, Turma e Sala.
-                    </p>
-                  </div>
-                ) : (
-                <div className="max-h-72 overflow-y-auto">
-                  <table className="w-full text-xs border-collapse">
-                    <thead className="bg-slate-50 sticky top-0 border-b border-slate-200 text-[10px] font-black uppercase text-slate-600">
-                      <tr>
-                        <th className="p-2 text-left">Aluno Matriculado (Turma / Sala)</th>
-                        {(newMpTrimestreModal === 'I' || newMpTrimestreModal === 'TODOS') && (
-                          <>
-                            <th className="p-2 text-center">Iº Trim (MAC)</th>
-                            <th className="p-2 text-center">Iº Trim (NPP)</th>
-                            <th className="p-2 text-center">Iº Trim (NPT)</th>
-                            <th className="p-2 text-center bg-emerald-50">MT1</th>
-                          </>
-                        )}
-                        {(newMpTrimestreModal === 'II' || newMpTrimestreModal === 'TODOS') && (
-                          <>
-                            <th className="p-2 text-center">IIº Trim (MAC)</th>
-                            <th className="p-2 text-center">IIº Trim (NPP)</th>
-                            <th className="p-2 text-center">IIº Trim (NPT)</th>
-                            <th className="p-2 text-center bg-amber-50">MT2</th>
-                          </>
-                        )}
-                        {(newMpTrimestreModal === 'III' || newMpTrimestreModal === 'TODOS') && (
-                          <>
-                            <th className="p-2 text-center">IIIº Trim (MAC)</th>
-                            <th className="p-2 text-center">IIIº Trim (NPP)</th>
-                            <th className="p-2 text-center">IIIº Trim (NPT)</th>
-                            <th className="p-2 text-center bg-sky-50">MT3</th>
-                          </>
-                        )}
-                        {newMpTrimestreModal === 'TODOS' && (
-                          <th className="p-2 text-center bg-yellow-100">MFD</th>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {editableStudentRows.map((row, idx) => {
-                        const renderGradeControl = (
-                          currentVal: number,
-                          onChangeVal: (val: number) => void
-                        ) => {
-                          if (modalScale.type === 'qualitativo') {
-                            const qualLabel = numericToQualitativeLabel(currentVal);
-                            return (
-                              <select
-                                value={qualLabel}
-                                onChange={(e) =>
-                                  onChangeVal(
-                                    qualitativeLabelToNumeric(
-                                      e.target.value as QualitativeRatingLabel
-                                    )
-                                  )
-                                }
-                                className="border border-slate-200 rounded px-1.5 py-0.5 text-[11px] font-bold bg-white"
-                              >
-                                {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
-                                  <option key={opt.label} value={opt.label}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
-                            );
-                          }
-                          return (
-                            <input
-                              type="number"
-                              min={modalScale.min}
-                              max={modalScale.max}
-                              step={0.5}
-                              value={currentVal}
-                              onChange={(e) => onChangeVal(Number(e.target.value))}
-                              className="w-14 text-center border border-slate-200 rounded py-0.5 font-bold"
-                            />
-                          );
-                        };
-
-                        return (
-                          <tr key={row.studentId} className="hover:bg-slate-50/80">
-                            <td className="p-2 font-bold text-slate-800">
-                              <div className="flex items-center gap-2">
-                                <span className="text-slate-400 font-black">{row.numero}.</span>
-                                <div>
-                                  <div className="text-xs font-bold text-slate-900">
-                                    {row.nomeCompleto}
-                                  </div>
-                                  <div className="text-[10px] font-semibold text-slate-500">
-                                    {row.codigo} · {row.sala || newMpSala}
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
-                            {(newMpTrimestreModal === 'I' || newMpTrimestreModal === 'TODOS') && (
-                              <>
-                                <td className="p-1 text-center">
-                                  {renderGradeControl(row.t1.mac, (val) => {
-                                    setEditableStudentRows((prev) =>
-                                      prev.map((r, i) => {
-                                        if (i !== idx) return r;
-                                        const mt1 = calcMT(val, r.t1.npp, r.t1.npt);
-                                        const mfd = calcMFD(mt1, r.t2.mt, r.t3.mt);
-                                        return {
-                                          ...r,
-                                          t1: { ...r.t1, mac: val, mt: mt1 },
-                                          mfd,
-                                        };
-                                      })
-                                    );
-                                  })}
-                                </td>
-                                <td className="p-1 text-center">
-                                  {renderGradeControl(row.t1.npp, (val) => {
-                                    setEditableStudentRows((prev) =>
-                                      prev.map((r, i) => {
-                                        if (i !== idx) return r;
-                                        const mt1 = calcMT(r.t1.mac, val, r.t1.npt);
-                                        const mfd = calcMFD(mt1, r.t2.mt, r.t3.mt);
-                                        return {
-                                          ...r,
-                                          t1: { ...r.t1, npp: val, mt: mt1 },
-                                          mfd,
-                                        };
-                                      })
-                                    );
-                                  })}
-                                </td>
-                                <td className="p-1 text-center">
-                                  {renderGradeControl(row.t1.npt, (val) => {
-                                    setEditableStudentRows((prev) =>
-                                      prev.map((r, i) => {
-                                        if (i !== idx) return r;
-                                        const mt1 = calcMT(r.t1.mac, r.t1.npp, val);
-                                        const mfd = calcMFD(mt1, r.t2.mt, r.t3.mt);
-                                        return {
-                                          ...r,
-                                          t1: { ...r.t1, npt: val, mt: mt1 },
-                                          mfd,
-                                        };
-                                      })
-                                    );
-                                  })}
-                                </td>
-                                <td className="p-2 text-center font-black bg-emerald-50/60">
-                                  {formatGradeForClass(row.t1.mt, newMpClasse)}
-                                </td>
-                              </>
-                            )}
-
-                            {(newMpTrimestreModal === 'II' || newMpTrimestreModal === 'TODOS') && (
-                              <>
-                                <td className="p-1 text-center">
-                                  {renderGradeControl(row.t2.mac, (val) => {
-                                    setEditableStudentRows((prev) =>
-                                      prev.map((r, i) => {
-                                        if (i !== idx) return r;
-                                        const mt2 = calcMT(val, r.t2.npp, r.t2.npt);
-                                        const mfd = calcMFD(r.t1.mt, mt2, r.t3.mt);
-                                        return {
-                                          ...r,
-                                          t2: { ...r.t2, mac: val, mt: mt2 },
-                                          mfd,
-                                        };
-                                      })
-                                    );
-                                  })}
-                                </td>
-                                <td className="p-1 text-center">
-                                  {renderGradeControl(row.t2.npp, (val) => {
-                                    setEditableStudentRows((prev) =>
-                                      prev.map((r, i) => {
-                                        if (i !== idx) return r;
-                                        const mt2 = calcMT(r.t2.mac, val, r.t2.npt);
-                                        const mfd = calcMFD(r.t1.mt, mt2, r.t3.mt);
-                                        return {
-                                          ...r,
-                                          t2: { ...r.t2, npp: val, mt: mt2 },
-                                          mfd,
-                                        };
-                                      })
-                                    );
-                                  })}
-                                </td>
-                                <td className="p-1 text-center">
-                                  {renderGradeControl(row.t2.npt, (val) => {
-                                    setEditableStudentRows((prev) =>
-                                      prev.map((r, i) => {
-                                        if (i !== idx) return r;
-                                        const mt2 = calcMT(r.t2.mac, r.t2.npp, val);
-                                        const mfd = calcMFD(r.t1.mt, mt2, r.t3.mt);
-                                        return {
-                                          ...r,
-                                          t2: { ...r.t2, npt: val, mt: mt2 },
-                                          mfd,
-                                        };
-                                      })
-                                    );
-                                  })}
-                                </td>
-                                <td className="p-2 text-center font-black bg-amber-50/60">
-                                  {formatGradeForClass(row.t2.mt, newMpClasse)}
-                                </td>
-                              </>
-                            )}
-
-                            {(newMpTrimestreModal === 'III' || newMpTrimestreModal === 'TODOS') && (
-                              <>
-                                <td className="p-1 text-center">
-                                  {renderGradeControl(row.t3.mac, (val) => {
-                                    setEditableStudentRows((prev) =>
-                                      prev.map((r, i) => {
-                                        if (i !== idx) return r;
-                                        const mt3 = calcMT(val, r.t3.npp, r.t3.npt);
-                                        const mfd = calcMFD(r.t1.mt, r.t2.mt, mt3);
-                                        return {
-                                          ...r,
-                                          t3: { ...r.t3, mac: val, mt: mt3 },
-                                          mfd,
-                                        };
-                                      })
-                                    );
-                                  })}
-                                </td>
-                                <td className="p-1 text-center">
-                                  {renderGradeControl(row.t3.npp, (val) => {
-                                    setEditableStudentRows((prev) =>
-                                      prev.map((r, i) => {
-                                        if (i !== idx) return r;
-                                        const mt3 = calcMT(r.t3.mac, val, r.t3.npt);
-                                        const mfd = calcMFD(r.t1.mt, r.t2.mt, mt3);
-                                        return {
-                                          ...r,
-                                          t3: { ...r.t3, npp: val, mt: mt3 },
-                                          mfd,
-                                        };
-                                      })
-                                    );
-                                  })}
-                                </td>
-                                <td className="p-1 text-center">
-                                  {renderGradeControl(row.t3.npt, (val) => {
-                                    setEditableStudentRows((prev) =>
-                                      prev.map((r, i) => {
-                                        if (i !== idx) return r;
-                                        const mt3 = calcMT(r.t3.mac, r.t3.npp, val);
-                                        const mfd = calcMFD(r.t1.mt, r.t2.mt, mt3);
-                                        return {
-                                          ...r,
-                                          t3: { ...r.t3, npt: val, mt: mt3 },
-                                          mfd,
-                                        };
-                                      })
-                                    );
-                                  })}
-                                </td>
-                                <td className="p-2 text-center font-black bg-sky-50/60">
-                                  {formatGradeForClass(row.t3.mt, newMpClasse)}
-                                </td>
-                              </>
-                            )}
-
-                            {newMpTrimestreModal === 'TODOS' && (
-                              <td className="p-2 text-center font-black bg-yellow-100">
-                                {formatGradeForClass(row.mfd, newMpClasse)}
-                              </td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddMiniPautaOpen(false)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={editableStudentRows.length === 0}
-                  className="inline-flex items-center gap-2 bg-[#f75142] hover:bg-[#d93f31] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-black uppercase tracking-wider px-5 py-2.5 rounded-xl shadow-md cursor-pointer"
-                >
-                  <Save className="w-4 h-4" />
-                  <span>Guardar Mini-Pauta e Reunir na Turma</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

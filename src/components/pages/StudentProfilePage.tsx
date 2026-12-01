@@ -27,7 +27,11 @@ import { getDemandStatus, getStoredAnnouncements, isAnnouncementExpired } from '
 import { ProfilePhotoUploader } from '../ProfilePhotoUploader';
 import { AnnouncementDetailModal } from '../announcements/AnnouncementDetailModal';
 import { StudentGradeHistoryChart } from '../charts/StudentGradeHistoryChart';
-import { SchoolAnnouncement } from '../../types';
+import { SchoolAnnouncement, TeacherTurmaAssignment, UserAccount } from '../../types';
+import { getStoredTeachers } from '../../utils/teacherStorage';
+import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
+import { getAssignedDisciplinasForTeacherTurma } from '../../utils/miniPautaStorage';
+import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 
 export type EducationalRegime = 'iniciacao' | 'primario_1_6' | 'secundario_7_9';
 
@@ -131,6 +135,7 @@ interface StudentProfilePageProps {
   onSaveStudent: (updatedStudent: StudentProfile) => void;
   allStudents?: StudentProfile[];
   onSelectAnotherStudent?: (student: StudentProfile) => void;
+  currentUser?: UserAccount | null;
 }
 
 export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
@@ -140,6 +145,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   onSaveStudent,
   allStudents = [],
   onSelectAnotherStudent,
+  currentUser,
 }) => {
   // Fallback neutro caso student não seja fornecido
   const currentStudent: StudentProfile = student || {
@@ -178,9 +184,145 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const [isMuralExpanded, setIsMuralExpanded] = useState(false);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<SchoolAnnouncement | null>(null);
 
-  // Status oficial de lançamento de notas
+  // Status oficial de lançamento de notas e permissão exclusiva do professor titular
   const demandStatus = useMemo(() => getDemandStatus('notas'), []);
   const isGradeEntryLocked = !demandStatus.isAllowed;
+  const isProfessorUser = currentUser?.role === 'professor';
+
+  const teacherAssignmentScope = useMemo(() => {
+    if (!isProfessorUser || !currentUser) {
+      return { assignedTurmas: [] as TeacherTurmaAssignment[], fallbackDisciplinas: '' };
+    }
+    const uEmail = (currentUser.email || '').trim().toLowerCase();
+    const uName = `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim().toLowerCase();
+    const cleanSchool = (currentUser.schoolName || '').trim();
+
+    const matchesUser = (tSchool?: string, tId?: string, tEmail?: string, tName?: string) => {
+      if (
+        cleanSchool &&
+        !isPlaceholderSchoolName(cleanSchool) &&
+        tSchool &&
+        !isPlaceholderSchoolName(tSchool) &&
+        !areSameCanonicalSchool({ name: tSchool }, { name: cleanSchool })
+      ) {
+        return false;
+      }
+      if (tId && currentUser.id && tId === currentUser.id) return true;
+      if (uEmail && tEmail && uEmail === tEmail.trim().toLowerCase()) return true;
+      if (uName && tName && uName === tName.trim().toLowerCase()) return true;
+      return false;
+    };
+
+    try {
+      const regTeachers = getStoredTeachers();
+      const matchedReg = regTeachers.find((t) =>
+        matchesUser(t.nomeEscola, t.id, t.email, t.nomeCompleto)
+      );
+      if (matchedReg) {
+        if (Array.isArray(matchedReg.assignedTurmas) && matchedReg.assignedTurmas.length > 0) {
+          return {
+            assignedTurmas: matchedReg.assignedTurmas,
+            fallbackDisciplinas: matchedReg.disciplinas || '',
+          };
+        }
+        if (
+          matchedReg.primaryGradeClass &&
+          matchedReg.primaryGradeClass !== 'Sem turma atribuída' &&
+          matchedReg.primaryTurma &&
+          matchedReg.primaryTurma !== '---'
+        ) {
+          return {
+            assignedTurmas: [
+              {
+                id: `primary-${matchedReg.id}`,
+                gradeClass: matchedReg.primaryGradeClass,
+                turma: matchedReg.primaryTurma,
+                room: matchedReg.primaryRoom || 'Sala 01',
+                shift: matchedReg.primaryShift || 'Manhã',
+                subject: matchedReg.disciplinas || 'Ensino Geral',
+                isClassRegent: true,
+              },
+            ],
+            fallbackDisciplinas: matchedReg.disciplinas || '',
+          };
+        }
+      }
+
+      const rawDir = localStorage.getItem('ucore_director_teachers_v1');
+      if (rawDir) {
+        const parsedDir = JSON.parse(rawDir);
+        if (Array.isArray(parsedDir)) {
+          const matchedDir = parsedDir.find((t: any) =>
+            matchesUser(t.schoolName, t.id, t.email, t.name)
+          );
+          if (matchedDir) {
+            if (Array.isArray(matchedDir.assignedTurmas) && matchedDir.assignedTurmas.length > 0) {
+              return {
+                assignedTurmas: matchedDir.assignedTurmas as TeacherTurmaAssignment[],
+                fallbackDisciplinas: matchedDir.subject || '',
+              };
+            }
+            if (
+              matchedDir.gradeClass &&
+              matchedDir.gradeClass !== 'Sem turma atribuída' &&
+              matchedDir.turma &&
+              matchedDir.turma !== '---'
+            ) {
+              return {
+                assignedTurmas: [
+                  {
+                    id: `dir-${matchedDir.id}`,
+                    gradeClass: matchedDir.gradeClass,
+                    turma: matchedDir.turma,
+                    room: matchedDir.room || 'Sala 01',
+                    shift: matchedDir.shift || 'Manhã',
+                    subject: matchedDir.subject || 'Ensino Geral',
+                    isClassRegent: true,
+                  },
+                ],
+                fallbackDisciplinas: matchedDir.subject || '',
+              };
+            }
+          }
+        }
+      }
+    } catch {}
+    return { assignedTurmas: [] as TeacherTurmaAssignment[], fallbackDisciplinas: '' };
+  }, [isProfessorUser, currentUser]);
+
+  const matchingAssignmentsForStudent = useMemo(() => {
+    const stuC = normalizeClasseName(currentStudent.classe || '');
+    const stuT = normalizeTurmaName(currentStudent.turma || '');
+    return teacherAssignmentScope.assignedTurmas.filter(
+      (a) => normalizeClasseName(a.gradeClass) === stuC && normalizeTurmaName(a.turma) === stuT
+    );
+  }, [teacherAssignmentScope.assignedTurmas, currentStudent.classe, currentStudent.turma]);
+
+  const allowedSubjectsForStudent = useMemo(() => {
+    if (!isProfessorUser || matchingAssignmentsForStudent.length === 0) return [] as string[];
+    const merged = matchingAssignmentsForStudent.flatMap((asg) =>
+      getAssignedDisciplinasForTeacherTurma(
+        asg.subject,
+        teacherAssignmentScope.fallbackDisciplinas,
+        currentStudent.classe
+      )
+    );
+    return Array.from(new Set(merged));
+  }, [
+    isProfessorUser,
+    matchingAssignmentsForStudent,
+    teacherAssignmentScope.fallbackDisciplinas,
+    currentStudent.classe,
+  ]);
+
+  const canEditAnyGrade =
+    isProfessorUser && !isGradeEntryLocked && matchingAssignmentsForStudent.length > 0;
+
+  const canEditSubjectGrade = (subjectName: string) => {
+    if (!canEditAnyGrade) return false;
+    const normSubj = subjectName.trim().toLowerCase();
+    return allowedSubjectsForStudent.some((d) => d.trim().toLowerCase() === normSubj);
+  };
 
   // Carregar comunicados pertinentes
   const allAnnouncements = useMemo(() => getStoredAnnouncements(), []);
@@ -232,6 +374,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
   // Troca de Regime Avaliativo
   const handleRegimeChange = (newRegime: EducationalRegime) => {
+    if (!canEditAnyGrade) return;
     setActiveRegime(newRegime);
     setGrades((prev) => {
       if (newRegime === 'primario_1_6') {
@@ -271,7 +414,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
   // Edição numérica de notas
   const handleNumericGradeChange = (index: number, field: 'p1' | 'p2' | 'trabalho', rawValue: number) => {
-    if (isGradeEntryLocked) return;
+    const targetSubject = grades[index]?.subject || '';
+    if (!canEditSubjectGrade(targetSubject)) return;
 
     const maxLimit = activeRegime === 'primario_1_6' ? 10 : 20;
     const passingThreshold = activeRegime === 'primario_1_6' ? 5.0 : 10.0;
@@ -290,7 +434,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
   // Edição qualitativa para Iniciação
   const handleQualitativeGradeChange = (index: number, field: 'p1' | 'p2' | 'trabalho', qualVal: QualitativeGrade) => {
-    if (isGradeEntryLocked) return;
+    const targetSubject = grades[index]?.subject || '';
+    if (!canEditSubjectGrade(targetSubject)) return;
 
     const numScore = qualitativeGradeToNumber(qualVal, 10);
 
@@ -317,13 +462,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
   // Salvar ficha e notas do aluno
   const handleSave = () => {
-    if (isGradeEntryLocked) return;
-
     const updated: StudentProfile = {
       ...currentStudent,
       encarregado,
       telefone,
-      grades,
+      grades: canEditAnyGrade ? grades : currentStudent.grades,
       foto: studentPhoto || undefined,
     };
     onSaveStudent(updated);
@@ -338,7 +481,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       foto: newPhoto || undefined,
       encarregado,
       telefone,
-      grades,
+      grades: canEditAnyGrade ? grades : currentStudent.grades,
     };
     onSaveStudent(updated);
   };
@@ -692,7 +835,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           5. Conteúdo das Abas
           ------------------------------------------------------------- */}
 
-      {/* Alerta se lançamento de notas estiver bloqueado */}
+      {/* Alerta se lançamento de notas estiver bloqueado ou em modo consulta */}
       {isGradeEntryLocked && (activeTab === 'resumo' || activeTab === 'desempenho') && (
         <div className="mb-6 p-4 rounded-2xl bg-white border border-rose-200 shadow-2xs flex items-start gap-3 text-xs text-[#18364a]">
           <div className="w-8 h-8 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
@@ -704,6 +847,24 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             </p>
             <p className="mt-0.5 text-[#5c7285] leading-relaxed">
               {demandStatus.message || `O período para inserção e edição de notas encerrou em ${demandStatus.formattedExpirationDate}. O sistema bloqueou a gravação de novas notas nas pautas em conformidade com o edital regimental.`}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {!isGradeEntryLocked && !canEditAnyGrade && (activeTab === 'resumo' || activeTab === 'desempenho') && (
+        <div className="mb-6 p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-start gap-3 text-xs text-[#18364a]">
+          <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
+            <Lock className="w-4 h-4 text-[#06283a]" />
+          </div>
+          <div className="flex-1">
+            <p className="font-bold text-[#06283a] text-sm">
+              Consulta de Notas (Somente Leitura)
+            </p>
+            <p className="mt-0.5 text-[#5c7285] leading-relaxed">
+              {!isProfessorUser
+                ? 'Apenas o professor titular da turma e disciplina pode lançar ou editar notas. A direcção escolar e o subdirector pedagógico têm acesso exclusivo para consulta.'
+                : `Este aluno pertence à ${currentStudent.classe} · ${currentStudent.turma}, que não faz parte das suas turmas atribuídas para edição de notas.`}
             </p>
           </div>
         </div>
@@ -744,8 +905,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[#7c8fa3]">Escala:</span>
                   <select
                     value={activeRegime}
+                    disabled={!canEditAnyGrade}
                     onChange={(e) => handleRegimeChange(e.target.value as EducationalRegime)}
-                    className="text-xs font-bold text-[#06283a] bg-transparent border-none focus:outline-none cursor-pointer py-0.5 pr-1"
+                    className="text-xs font-bold text-[#06283a] bg-transparent border-none focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 py-0.5 pr-1"
                     title="Alterar regime avaliativo"
                   >
                     <option value="iniciacao">Iniciação, 1ª e 2ª Classe (Muito Bom a Péssimo)</option>
@@ -820,9 +982,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                           <td className="py-2.5 px-3 text-center">
                             <select
                               value={qP1}
-                              disabled={isGradeEntryLocked}
+                              disabled={!canEditSubjectGrade(grade.subject)}
                               onChange={(e) => handleQualitativeGradeChange(idx, 'p1', e.target.value as QualitativeGrade)}
-                              className="text-xs font-bold py-1 px-2 rounded-lg border border-[#e1e8ef] bg-white text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 cursor-pointer"
+                              className="text-xs font-bold py-1 px-2 rounded-lg border border-[#e1e8ef] bg-white text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed cursor-pointer"
                             >
                               {QUALITATIVE_RATINGS.map((item) => (
                                 <option key={item.label} value={item.label}>{item.label}</option>
@@ -832,9 +994,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                           <td className="py-2.5 px-3 text-center">
                             <select
                               value={qP2}
-                              disabled={isGradeEntryLocked}
+                              disabled={!canEditSubjectGrade(grade.subject)}
                               onChange={(e) => handleQualitativeGradeChange(idx, 'p2', e.target.value as QualitativeGrade)}
-                              className="text-xs font-bold py-1 px-2 rounded-lg border border-[#e1e8ef] bg-white text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 cursor-pointer"
+                              className="text-xs font-bold py-1 px-2 rounded-lg border border-[#e1e8ef] bg-white text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed cursor-pointer"
                             >
                               {QUALITATIVE_RATINGS.map((item) => (
                                 <option key={item.label} value={item.label}>{item.label}</option>
@@ -844,9 +1006,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                           <td className="py-2.5 px-3 text-center">
                             <select
                               value={qTrab}
-                              disabled={isGradeEntryLocked}
+                              disabled={!canEditSubjectGrade(grade.subject)}
                               onChange={(e) => handleQualitativeGradeChange(idx, 'trabalho', e.target.value as QualitativeGrade)}
-                              className="text-xs font-bold py-1 px-2 rounded-lg border border-[#e1e8ef] bg-white text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 cursor-pointer"
+                              className="text-xs font-bold py-1 px-2 rounded-lg border border-[#e1e8ef] bg-white text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed cursor-pointer"
                             >
                               {QUALITATIVE_RATINGS.map((item) => (
                                 <option key={item.label} value={item.label}>{item.label}</option>
@@ -896,9 +1058,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             max={maxVal}
                             step="0.1"
                             value={grade.p1}
-                            disabled={isGradeEntryLocked}
+                            disabled={!canEditSubjectGrade(grade.subject)}
                             onChange={(e) => handleNumericGradeChange(idx, 'p1', parseFloat(e.target.value))}
-                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-[#e1e8ef] text-xs text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 transition-colors"
+                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-[#e1e8ef] text-xs text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
                           />
                         </td>
                         <td className="py-2.5 px-3 text-center">
@@ -908,9 +1070,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             max={maxVal}
                             step="0.1"
                             value={grade.p2}
-                            disabled={isGradeEntryLocked}
+                            disabled={!canEditSubjectGrade(grade.subject)}
                             onChange={(e) => handleNumericGradeChange(idx, 'p2', parseFloat(e.target.value))}
-                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-[#e1e8ef] text-xs text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 transition-colors"
+                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-[#e1e8ef] text-xs text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
                           />
                         </td>
                         <td className="py-2.5 px-3 text-center">
@@ -920,9 +1082,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             max={maxVal}
                             step="0.1"
                             value={grade.trabalho}
-                            disabled={isGradeEntryLocked}
+                            disabled={!canEditSubjectGrade(grade.subject)}
                             onChange={(e) => handleNumericGradeChange(idx, 'trabalho', parseFloat(e.target.value))}
-                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-[#e1e8ef] text-xs text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 transition-colors"
+                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-[#e1e8ef] text-xs text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
                           />
                         </td>
                         <td className="py-2.5 px-3 text-center">
@@ -967,18 +1129,20 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     <span>Notas salvas com sucesso!</span>
                   </div>
                 )}
-                <button
-                  onClick={handleSave}
-                  disabled={isGradeEntryLocked}
-                  className={`px-6 py-2 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs ${
-                    isGradeEntryLocked
-                      ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                      : 'bg-[#ff5148] hover:bg-[#e04436] text-white cursor-pointer active:scale-95'
-                  }`}
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Guarda</span>
-                </button>
+                {canEditAnyGrade ? (
+                  <button
+                    onClick={handleSave}
+                    className="px-6 py-2 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs bg-[#ff5148] hover:bg-[#e04436] text-white cursor-pointer active:scale-95"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>Guarda</span>
+                  </button>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-200/80 text-slate-600">
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Modo Consulta</span>
+                  </span>
+                )}
               </div>
             </div>
           </div>

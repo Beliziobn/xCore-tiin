@@ -1378,6 +1378,7 @@ export default function App() {
       'perfil-professor': 'Perfil do Docente',
       'aluno-perfil': 'Ficha Individual do Aluno',
       'declaracao-efectividade': 'Declaração de Efectividade Oficial',
+      'ficha-avaliacao': 'Ficha de Avaliação de Desempenho Docente',
       efectividade: 'Declaração de Efectividade Oficial',
       sobre: 'Sobre a Plataforma Sigre',
       termos: 'Termos de Utilização',
@@ -2301,6 +2302,13 @@ export default function App() {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
+    if (pageId === 'ficha-avaliacao') {
+      if (canUserAccessView(currentUser ?? null, 'ficha-avaliacao').allowed) {
+        setCurrentView('ficha-avaliacao');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
     if (
       pageId === 'declaracao-efectividade' ||
       pageId === 'servicos-sigre' ||
@@ -2313,8 +2321,7 @@ export default function App() {
       pageId === 'servico' ||
       pageId === 'guia-ferias' ||
       pageId === 'guia-de-ferias' ||
-      pageId === 'guia-colocacao' ||
-      pageId === 'ficha-avaliacao'
+      pageId === 'guia-colocacao'
     ) {
       if (currentUser?.role === 'admin' && activeRole === 'admin') {
         setCurrentView('declaracao-efectividade');
@@ -2797,6 +2804,7 @@ export default function App() {
             const enrichedTeacher = {
               ...teacher,
               school: teacher.school || directorSchoolName,
+              schoolName: teacher.schoolName || directorSchoolName,
             };
             setAdminTeachers((prev) => [
               enrichedTeacher,
@@ -2804,7 +2812,7 @@ export default function App() {
             ]);
             void saveTeacherToFirestore(enrichedTeacher);
             showToast(
-              `Professor(a) "${enrichedTeacher.name}" cadastrado(a) e sincronizado(a) no relatório SIGE da escola e da Direção Municipal!`
+              `Professor(a) "${enrichedTeacher.name}" sincronizado(a) no relatório SIGE da escola e da Direção Municipal!`
             );
           }}
         />
@@ -2848,16 +2856,28 @@ export default function App() {
         currentUser?.schoolId,
         currentUser?.role !== 'admin'
       );
+      const classesSchoolName =
+        activeDirectorSchool?.name ||
+        currentUser?.schoolName ||
+        (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
+        '';
       return (
         <DirectorClassesPage
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
-          schoolName={
-            activeDirectorSchool?.name ||
-            currentUser?.schoolName ||
-            (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
-            ''
-          }
+          schoolName={classesSchoolName}
+          onTeacherUpdated={(updatedTeacher) => {
+            const enrichedTeacher = {
+              ...updatedTeacher,
+              school: updatedTeacher.school || classesSchoolName,
+              schoolName: updatedTeacher.schoolName || classesSchoolName,
+            };
+            setAdminTeachers((prev) => [
+              enrichedTeacher,
+              ...prev.filter((t) => t.id !== enrichedTeacher.id),
+            ]);
+            void saveTeacherToFirestore(enrichedTeacher);
+          }}
           onNavigateToPautas={(classe, turma) => {
             if (classe || turma) {
               setDirectorPautaTarget({
@@ -3298,6 +3318,7 @@ export default function App() {
           <StudentProfilePage
             student={selectedStudent}
             allStudents={scopedTeacherStudents}
+            currentUser={currentUser}
             onBack={() => {
               setCurrentView('professor-turma');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3306,10 +3327,18 @@ export default function App() {
               setSelectedStudent(st);
             }}
             onSaveStudent={(updated) => {
+              const isProfessorUser = currentUser?.role === 'professor';
               setTeacherStudents((prev) =>
-                prev.map((s) => (s.id === updated.id ? updated : s))
+                prev.map((s) => {
+                  if (s.id !== updated.id) return s;
+                  return isProfessorUser ? updated : { ...updated, grades: s.grades };
+                })
               );
-              setSelectedStudent(updated);
+              setSelectedStudent((prev) =>
+                isProfessorUser
+                  ? updated
+                  : { ...updated, grades: prev?.grades || updated.grades }
+              );
               showToast(`Ficha de ${updated.name} atualizada com sucesso!`);
             }}
           />
@@ -3350,7 +3379,48 @@ export default function App() {
       );
     }
 
-    // Declaração de Efectividade / Serviços SIGRE (Exclusivo para Administração Municipal)
+    // Ficha de Avaliação de Desempenho Docente (Serviço SIGRE permitido à Direção Escolar e Admin)
+    if (currentView === 'ficha-avaliacao') {
+      const accessCheck = canUserAccessView(currentUser ?? null, 'ficha-avaliacao');
+      if (!accessCheck.allowed) {
+        return (
+          <AccessDeniedGuard
+            currentUser={currentUser}
+            attemptedView={currentView}
+            reason={
+              accessCheck.reason ||
+              'A Ficha de Avaliação de Desempenho Docente é acessível apenas à Direção Escolar e à Direcção Municipal da Educação.'
+            }
+            onReturnToAllowedArea={() => {
+              const own = getOwnProfileViewForUser(currentUser);
+              setCurrentView(own);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onReturnHome={() => {
+              setCurrentView('home');
+              setCurrentPage('home');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        );
+      }
+
+      return (
+        <DeclaracaoEfectividadePage
+          onOpenGetStarted={() => handleOpenAuth('login')}
+          isLoggedIn={isSessionStarted}
+          currentUser={currentUser}
+          initialTab="ficha-avaliacao"
+          onNavigateHome={() => {
+            setCurrentView('home');
+            setCurrentPage('home');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      );
+    }
+
+    // Declaração de Efectividade / Serviços SIGRE Municipais (Exclusivo para Administração Municipal)
     if (
       currentView === 'declaracao-efectividade' ||
       currentView === 'servicos-sigre' ||
@@ -3362,8 +3432,7 @@ export default function App() {
       currentView === 'declaracao-servico' ||
       currentView === 'declaracao-de-servico' ||
       currentView === 'servico' ||
-      currentView === 'guia-colocacao' ||
-      currentView === 'ficha-avaliacao'
+      currentView === 'guia-colocacao'
     ) {
       const isAdmin = Boolean(isSessionStarted && currentUser && currentUser.role === 'admin');
 
@@ -3372,7 +3441,7 @@ export default function App() {
           <AccessDeniedGuard
             currentUser={currentUser}
             attemptedView={currentView}
-            reason="Os Serviços SIGRE (Declaração de Efectividade, Declaração de Serviço, Guia de Férias, Guia de Colocação e Ficha de Avaliação) são de competência exclusiva da Direcção Municipal da Educação."
+            reason="Os Serviços SIGRE de Recursos Humanos (Declaração de Efectividade, Declaração de Serviço, Guia de Férias e Guia de Colocação) são de competência exclusiva da Direcção Municipal da Educação."
             onReturnToAllowedArea={() => {
               const own = getOwnProfileViewForUser(currentUser);
               setCurrentView(own);
@@ -3396,8 +3465,6 @@ export default function App() {
           ? 'declaracao-servico'
           : currentView === 'guia-colocacao'
           ? 'guia-colocacao'
-          : currentView === 'ficha-avaliacao'
-          ? 'ficha-avaliacao'
           : 'form';
 
       return (

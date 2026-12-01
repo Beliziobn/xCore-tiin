@@ -1491,7 +1491,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
   const totalSavedCount = drafts.length + myRequests.length;
 
   return (
-    <div className="min-h-screen bg-[#f5f7f5] text-[#1c2927] border-t-[5px] border-[#c8443e] pb-16">
+    <div className="min-h-screen bg-[#FAFAFA] text-[#002133] pb-16">
       {/* Formal SIGRE A4 Document CSS for Comprovativo Oficial */}
       <style>{`
         #quick-service-official-receipt,
@@ -1644,11 +1644,36 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       `}</style>
 
       {/* =====================================================================
-          HEADER
+          IN-FLOW HEADER (Evita sobreposição com o Navbar fixo)
           ===================================================================== */}
-      <header className="no-print sticky top-0 z-20 bg-[#f5f7f5]/92 backdrop-blur-md border-b border-[#dce4df]">
-        <div className="max-w-[980px] mx-auto px-4 sm:px-6 min-h-[64px] py-2.5 flex flex-wrap items-center justify-between gap-4">
-          <nav className="flex flex-wrap items-center gap-2" aria-label="Navegação principal">
+      <div className="no-print max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
+        <div className="bg-white border border-[#e8e8ea] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={onNavigateHome}
+              className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 border border-[#e8e8ea] bg-[#FAFAFA] text-[#002133] hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <ArrowLeft className="w-4 h-4 text-[#f75142]" />
+              <span>Voltar ao Portal</span>
+            </button>
+
+            <div className="hidden sm:block h-6 w-px bg-[#e8e8ea]" />
+
+            <div>
+              <h2 className="m-0 text-sm sm:text-base font-extrabold text-[#002133] leading-tight">
+                Serviços Rápidos SIGRE
+              </h2>
+              <p className="m-0 text-xs text-[#52606d]">
+                Solicitação de documentos escolares e administrativos online
+              </p>
+            </div>
+          </div>
+
+          <nav
+            className="inline-flex items-center gap-1 bg-[#FAFAFA] border border-[#e8e8ea] p-1 rounded-xl self-start sm:self-auto"
+            aria-label="Navegação de serviços rápidos"
+          >
             <button
               id="btn-quick-catalogo"
               type="button"
@@ -1656,10 +1681,10 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                 setActiveTab('catalog');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`min-h-[40px] px-3.5 py-2 rounded-lg text-sm font-bold inline-flex items-center gap-2 border transition-colors cursor-pointer ${
+              className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'catalog'
-                  ? 'bg-[#ffffff] border-[#dce4df] text-[#1c2927]'
-                  : 'border-transparent text-[#64736f] hover:text-[#1c2927]'
+                  ? 'bg-[#002133] text-white shadow-2xs'
+                  : 'text-[#52606d] hover:text-[#002133]'
               }`}
             >
               <span>Catálogo</span>
@@ -1672,34 +1697,31 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                 setActiveTab('requests');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`min-h-[40px] px-3.5 py-2 rounded-lg text-sm font-bold inline-flex items-center gap-2 border transition-colors cursor-pointer ${
+              className={`min-h-[36px] px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeTab === 'requests'
-                  ? 'bg-[#ffffff] border-[#dce4df] text-[#1c2927]'
-                  : 'border-transparent text-[#64736f] hover:text-[#1c2927]'
+                  ? 'bg-[#002133] text-white shadow-2xs'
+                  : 'text-[#52606d] hover:text-[#002133]'
               }`}
             >
               <span>Meus pedidos</span>
-              <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#e8f4ef] text-[#115348] text-xs font-extrabold inline-grid place-items-center tabular-nums">
+              <span
+                className={`min-w-[20px] h-[20px] px-1.5 rounded-full text-[11px] font-extrabold inline-grid place-items-center tabular-nums ${
+                  activeTab === 'requests'
+                    ? 'bg-[#f75142] text-white'
+                    : 'bg-slate-200 text-[#002133]'
+                }`}
+              >
                 {totalSavedCount}
               </span>
             </button>
           </nav>
-
-          <button
-            type="button"
-            onClick={onNavigateHome}
-            className="min-h-[40px] px-3.5 py-2 rounded-lg text-sm font-bold inline-flex items-center gap-1.5 border border-[#dce4df] bg-white text-[#1c2927] hover:border-[#b9c8c0] transition-colors cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4 text-[#64736f]" />
-            <span>Voltar ao Portal</span>
-          </button>
         </div>
-      </header>
+      </div>
 
       {/* =====================================================================
           MAIN CONTENT
           ===================================================================== */}
-      <main className="max-w-[980px] mx-auto px-4 sm:px-6 pt-8">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6">
         {/* ===================================================================
             VIEW 1: CATÁLOGO DE SERVIÇOS
             =================================================================== */}
@@ -1708,22 +1730,25 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             <div className="mb-5">
               <h1
                 id="catalogTitle"
-                className="m-0 text-[clamp(1.75rem,3vw,2.35rem)] font-extrabold leading-[1.15] tracking-[-0.02em] text-[#1c2927]"
+                className="m-0 text-2xl sm:text-3xl font-extrabold leading-[1.15] tracking-[-0.02em] text-[#002133]"
               >
                 Catálogo de serviços
               </h1>
+              <p className="mt-1.5 mb-0 text-sm text-[#52606d]">
+                Escolha o serviço pretendido para preencher a ficha oficial e obter o seu código de protocolo.
+              </p>
             </div>
 
             {/* Search & Audience Filter Toolbar */}
             <div
-              className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 items-center p-3.5 bg-white border border-[#dce4df] rounded-[14px] shadow-[0_10px_28px_rgba(20,36,33,0.06)]"
+              className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 items-center p-3.5 bg-white border border-[#e8e8ea] rounded-[14px] shadow-2xs"
               aria-label="Pesquisa e filtros"
             >
               <label
                 htmlFor="searchInput"
-                className="flex items-center gap-2.5 min-h-[44px] px-3.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] focus-within:outline-2 focus-within:outline-[#176b5b] focus-within:outline-offset-2"
+                className="flex items-center gap-2.5 min-h-[42px] px-3.5 rounded-[10px] border border-[#e8e8ea] bg-[#FAFAFA] focus-within:bg-white focus-within:border-[#002133] focus-within:ring-2 focus-within:ring-[#002133]/15 transition-all"
               >
-                <Search className="w-[18px] h-[18px] text-[#64736f] shrink-0" />
+                <Search className="w-[18px] h-[18px] text-[#52606f] shrink-0" />
                 <input
                   ref={searchInputRef}
                   id="searchInput"
@@ -1735,9 +1760,9 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       setSearchQuery('');
                     }
                   }}
-                  placeholder="Pesquisar um serviço"
+                  placeholder="Pesquisar um serviço..."
                   autoComplete="off"
-                  className="w-full border-0 bg-transparent text-[#1c2927] placeholder:text-[#64736f] outline-none text-sm"
+                  className="w-full border-0 bg-transparent text-[#002133] placeholder:text-[#52606d] outline-none text-sm"
                 />
                 {searchQuery && (
                   <button
@@ -1747,7 +1772,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       searchInputRef.current?.focus();
                     }}
                     aria-label="Limpar pesquisa"
-                    className="w-7 h-7 rounded-md grid place-items-center text-[#64736f] hover:bg-[#edf2ef] hover:text-[#1c2927] text-lg leading-none cursor-pointer"
+                    className="w-7 h-7 rounded-md grid place-items-center text-[#52606d] hover:bg-slate-100 hover:text-[#002133] text-lg leading-none cursor-pointer"
                   >
                     ×
                   </button>
@@ -1772,10 +1797,10 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       key={filterBtn.key}
                       type="button"
                       onClick={() => setActiveCategory(filterBtn.key)}
-                      className={`min-h-[40px] px-3.5 py-2 rounded-[10px] text-xs sm:text-sm font-bold border transition-colors cursor-pointer ${
+                      className={`min-h-[40px] px-3.5 py-2 rounded-[10px] text-xs sm:text-sm font-bold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                         isActive
-                          ? 'bg-[#e8f4ef] border-[#b7ddd1] text-[#115348]'
-                          : 'bg-transparent border-[#dce4df] text-[#64736f] hover:text-[#1c2927] hover:border-[#c6d3cc]'
+                          ? 'bg-[#002133] border-[#002133] text-white'
+                          : 'bg-white border-[#e8e8ea] text-[#52606d] hover:text-[#002133] hover:border-slate-300'
                       }`}
                     >
                       {filterBtn.label}
@@ -1786,55 +1811,75 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             </div>
 
             {/* Section Head */}
-            <div className="flex items-baseline justify-between gap-4 mt-[26px] mb-3">
-              <h2 className="m-0 text-base font-extrabold text-[#1c2927]">
+            <div className="flex items-baseline justify-between gap-4 mt-6 mb-3">
+              <h2 className="m-0 text-base font-extrabold text-[#002133]">
                 Serviços disponíveis
               </h2>
-              <span className="text-[#64736f] text-sm font-semibold tabular-nums">
+              <span className="text-[#52606d] text-sm font-semibold tabular-nums">
                 {filteredServices.length === 1
                   ? '1 serviço'
                   : `${filteredServices.length} serviços`}
               </span>
             </div>
 
-            {/* Horizontal Service List */}
+            {/* Responsive 2-Column Service Grid */}
             {filteredServices.length > 0 ? (
-              <div className="grid gap-3" role="list">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4" role="list">
                 {filteredServices.map((service) => {
+                  const IconComp = service.icon;
                   return (
                     <article
                       key={service.id}
                       role="listitem"
-                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 bg-white border border-[#dce4df] rounded-[14px] shadow-[0_10px_28px_rgba(20,36,33,0.06)] hover:border-[#bfd0c7] transition-colors"
+                      className="flex flex-col justify-between gap-4 p-5 bg-white border border-[#e8e8ea] rounded-[14px] shadow-2xs hover:border-slate-300 transition-colors"
                     >
-                      <h3 className="m-0 text-[1.05rem] font-bold leading-[1.3] text-[#1c2927]">
-                        {service.title}
-                      </h3>
+                      <div className="flex items-start gap-3.5">
+                        <div className="w-10 h-10 rounded-xl bg-slate-100 border border-[#e8e8ea] flex items-center justify-center shrink-0 text-[#002133]">
+                          <IconComp className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[#f75142] mb-1">
+                            {CATEGORY_LABELS[service.category]}
+                          </span>
+                          <h3 className="m-0 text-base font-bold leading-snug text-[#002133]">
+                            {service.title}
+                          </h3>
+                          <p className="mt-1 mb-0 text-xs sm:text-sm text-[#52606d] leading-relaxed">
+                            {service.description}
+                          </p>
+                        </div>
+                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => openServiceModal(service)}
-                        className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-[10px] bg-[#c8443e] hover:bg-[#a9332f] text-white font-bold text-sm inline-flex items-center justify-center gap-2 whitespace-nowrap transition-colors cursor-pointer shrink-0"
-                      >
-                        <span>Solicitar</span>
-                        <span aria-hidden="true">→</span>
-                      </button>
+                      <div className="pt-3.5 border-t border-[#e8e8ea] flex items-center justify-between gap-3">
+                        <span className="text-xs font-medium text-[#52606d] truncate">
+                          Destino: <strong className="text-[#002133]">{service.destination}</strong>
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={() => openServiceModal(service)}
+                          className="min-h-[38px] px-4 py-2 rounded-[10px] bg-[#f75142] hover:bg-[#d93f31] text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0"
+                        >
+                          <span>Solicitar</span>
+                          <span aria-hidden="true">→</span>
+                        </button>
+                      </div>
                     </article>
                   );
                 })}
               </div>
             ) : (
-              <div className="p-9 px-6 text-center bg-white border border-[#dce4df] rounded-[14px] shadow-[0_10px_28px_rgba(20,36,33,0.06)]">
-                <h3 className="m-0 mb-1.5 text-lg font-bold text-[#1c2927]">
+              <div className="p-9 px-6 text-center bg-white border border-[#e8e8ea] rounded-[14px] shadow-2xs">
+                <h3 className="m-0 mb-1.5 text-lg font-bold text-[#002133]">
                   Nenhum serviço encontrado
                 </h3>
-                <p className="m-0 mb-[18px] text-[#64736f] text-sm">
+                <p className="m-0 mb-[18px] text-[#52606d] text-sm">
                   Tente outro termo ou mostre novamente todos os serviços.
                 </p>
                 <button
                   type="button"
                   onClick={resetFilters}
-                  className="min-h-[42px] px-4 py-2.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-[#1c2927] font-bold text-sm cursor-pointer"
+                  className="min-h-[42px] px-4 py-2.5 rounded-[10px] border border-[#e8e8ea] bg-white hover:border-slate-300 text-[#002133] font-bold text-sm cursor-pointer"
                 >
                   Limpar filtros
                 </button>
@@ -2770,7 +2815,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
           ===================================================================== */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-[#111c19]/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-[150] bg-[#002133]/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="modalTitle"
@@ -3985,7 +4030,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed right-5 bottom-5 z-50 max-w-[360px] px-4 py-3 rounded-xl bg-[#1c2927] text-white text-sm font-bold shadow-[0_14px_34px_rgba(17,28,25,0.22)] animate-in fade-in slide-in-from-bottom-2 duration-150"
+          className="fixed right-5 bottom-5 z-[160] max-w-[360px] px-4 py-3 rounded-xl bg-[#002133] text-white text-sm font-bold shadow-[0_14px_34px_rgba(0,33,51,0.28)] animate-in fade-in slide-in-from-bottom-2 duration-150"
         >
           {toastMessage}
         </div>
