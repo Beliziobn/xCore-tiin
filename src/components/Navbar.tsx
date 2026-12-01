@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Bell, ChevronDown, User, CheckCircle2, Menu, X, BookOpen, Users, Calendar, LogOut, Home, MessageSquare, Box, Megaphone, GraduationCap, Loader2, Settings, ShieldCheck, LayoutDashboard, BarChart3, School, UserCheck, ClipboardCheck, DoorOpen, FileText, Archive, Zap } from 'lucide-react';
 import type { NotificationItem, UserAccount } from '../types';
 import { getPendingApplications, isSchoolDirectorApproval, schoolsMatch, OFFICIAL_DME_ADMIN_EMAIL } from '../utils/authApprovalStorage';
+import { canUserAccessView } from '../utils/authGuard';
 import { getCachedQuickRequests } from '../utils/quickServicesStorage';
 import { fetchDashboardStats, type DashboardStats } from '../utils/firestoreSync';
 import {
@@ -538,108 +539,124 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </span>
                       </button>
 
-                      <button
-                        onClick={() => {
-                          onSelectPage('diretor-estatisticas');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
-                      >
-                        <BarChart3 className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>Analisa suas estatísticas</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('diretor-professores');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
-                      >
-                        <GraduationCap className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>
-                          {currentUser?.schoolRole === 'subdiretor_administrativo'
-                            ? 'RH & Quadro de Professores'
-                            : 'Meus Professores'}
-                        </span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('diretor-presenca');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-[#f75142] transition-colors uppercase tracking-wider font-bold cursor-pointer flex items-center justify-between"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <ClipboardCheck className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                          <span>Presença Professores (Ponto)</span>
-                        </span>
-                        <span className="text-[9px] bg-amber-100 text-amber-800 font-black px-1.5 py-0.5 rounded">Diário</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('diretor-alunos');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
-                      >
-                        <Users className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>
-                          {currentUser?.schoolRole === 'subdiretor_administrativo' ||
-                          currentUser?.schoolRole === 'secretario_escolar'
-                            ? 'Secretaria & Matrículas (Alunos)'
-                            : 'Meus Alunos'}
-                        </span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('diretor-servicos-rapidos');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center justify-between"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <FileText className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                          <span>Expediente & Declarações</span>
-                        </span>
-                        <span className="text-[9px] bg-emerald-100 text-emerald-800 font-black px-1.5 py-0.5 rounded">Docs</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('diretor-salas');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
-                      >
-                        <DoorOpen className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>
-                          {currentUser?.schoolRole === 'subdiretor_administrativo'
-                            ? 'Património & Salas'
-                            : 'Minhas Salas'}
-                        </span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('diretor-classes');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
-                      >
-                        <BookOpen className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>Minhas Classes</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('diretor-pautas');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-[#f75142] bg-rose-50/60 hover:bg-rose-50 transition-colors uppercase tracking-wider font-black cursor-pointer flex items-center justify-between"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <ClipboardCheck className="w-4 h-4 text-[#f75142]" strokeWidth={2} />
-                          <span>Mini-Pautas & Pauta Final</span>
-                        </span>
-                        <span className="text-[9px] bg-[#002133] text-white font-black px-1.5 py-0.5 rounded">Turmas</span>
-                      </button>
+                      {canUserAccessView(currentUser ?? null, 'diretor-estatisticas').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('diretor-estatisticas');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
+                        >
+                          <BarChart3 className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                          <span>Analisa suas estatísticas</span>
+                        </button>
+                      )}
+                      {canUserAccessView(currentUser ?? null, 'diretor-professores').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('diretor-professores');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
+                        >
+                          <GraduationCap className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                          <span>
+                            {currentUser?.schoolRole === 'subdiretor_administrativo'
+                              ? 'RH & Quadro de Professores'
+                              : 'Meus Professores'}
+                          </span>
+                        </button>
+                      )}
+                      {canUserAccessView(currentUser ?? null, 'diretor-presenca').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('diretor-presenca');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-[#f75142] transition-colors uppercase tracking-wider font-bold cursor-pointer flex items-center justify-between"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <ClipboardCheck className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                            <span>Presença Professores (Ponto)</span>
+                          </span>
+                          <span className="text-[9px] bg-amber-100 text-amber-800 font-black px-1.5 py-0.5 rounded">Diário</span>
+                        </button>
+                      )}
+                      {canUserAccessView(currentUser ?? null, 'diretor-alunos').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('diretor-alunos');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
+                        >
+                          <Users className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                          <span>
+                            {currentUser?.schoolRole === 'subdiretor_administrativo' ||
+                            currentUser?.schoolRole === 'secretario_escolar'
+                              ? 'Secretaria & Matrículas (Alunos)'
+                              : 'Meus Alunos'}
+                          </span>
+                        </button>
+                      )}
+                      {canUserAccessView(currentUser ?? null, 'diretor-servicos-rapidos').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('diretor-servicos-rapidos');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center justify-between"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <FileText className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                            <span>Expediente & Declarações</span>
+                          </span>
+                          <span className="text-[9px] bg-emerald-100 text-emerald-800 font-black px-1.5 py-0.5 rounded">Docs</span>
+                        </button>
+                      )}
+                      {canUserAccessView(currentUser ?? null, 'diretor-salas').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('diretor-salas');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
+                        >
+                          <DoorOpen className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                          <span>
+                            {currentUser?.schoolRole === 'subdiretor_administrativo'
+                              ? 'Património & Salas'
+                              : 'Minhas Salas'}
+                          </span>
+                        </button>
+                      )}
+                      {canUserAccessView(currentUser ?? null, 'diretor-classes').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('diretor-classes');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
+                        >
+                          <BookOpen className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                          <span>Minhas Classes</span>
+                        </button>
+                      )}
+                      {canUserAccessView(currentUser ?? null, 'diretor-pautas').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('diretor-pautas');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-[#f75142] bg-rose-50/60 hover:bg-rose-50 transition-colors uppercase tracking-wider font-black cursor-pointer flex items-center justify-between"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <ClipboardCheck className="w-4 h-4 text-[#f75142]" strokeWidth={2} />
+                            <span>Mini-Pautas & Pauta Final</span>
+                          </span>
+                          <span className="text-[9px] bg-[#002133] text-white font-black px-1.5 py-0.5 rounded">Turmas</span>
+                        </button>
+                      )}
 
                       <button
                         onClick={() => {
@@ -652,6 +669,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <span>
                           {currentUser?.schoolRole === 'subdiretor_administrativo'
                             ? 'Perfil do Director Administrativo'
+                            : currentUser?.schoolRole === 'subdiretor_pedagogico'
+                            ? 'Perfil do Subdirector Pedagógico'
+                            : currentUser?.schoolRole === 'secretario_escolar'
+                            ? 'Perfil da Secretaria Escolar'
                             : 'Perfil do Director'}
                         </span>
                       </button>
@@ -747,8 +768,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </>
                   )}
 
-                  {/* Fluxo de Solicitação e Aprovação de Vagas (Professor / Diretor / Direção Municipal) */}
-                  {currentUser && (
+                  {/* Fluxo de Solicitação e Aprovação de Vagas (Professor / Diretor Geral / Direção Municipal) */}
+                  {currentUser && canUserAccessView(currentUser, 'cadastro-docente').allowed && (
                     <button
                       id="dropdown-pedido-vaga-docente-btn"
                       onClick={() => {
@@ -844,38 +865,42 @@ export const Navbar: React.FC<NavbarProps> = ({
               {/* Quick Approvals Button for Director */}
               {activeRole === 'diretor' && (
                 <>
-                  <button
-                    id="navbar-director-quick-approvals-btn"
-                    onClick={() => onSelectPage('diretor-aprovacoes')}
-                    className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs ${
-                      currentView === 'diretor-aprovacoes' || currentView === 'diretor-inscricoes'
-                        ? 'bg-white text-[#002133] ring-2 ring-white/40 shadow-sm'
-                        : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
-                    }`}
-                    title="Aprovação de Inscrições da Escola"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Inscrições</span>
-                    {pendingAppsCount.director > 0 && (
-                      <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full animate-pulse">
-                        {pendingAppsCount.director}
-                      </span>
-                    )}
-                  </button>
+                  {canUserAccessView(currentUser ?? null, 'diretor-aprovacoes').allowed && (
+                    <button
+                      id="navbar-director-quick-approvals-btn"
+                      onClick={() => onSelectPage('diretor-aprovacoes')}
+                      className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs ${
+                        currentView === 'diretor-aprovacoes' || currentView === 'diretor-inscricoes'
+                          ? 'bg-white text-[#002133] ring-2 ring-white/40 shadow-sm'
+                          : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
+                      }`}
+                      title="Aprovação de Inscrições da Escola"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Inscrições</span>
+                      {pendingAppsCount.director > 0 && (
+                        <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full animate-pulse">
+                          {pendingAppsCount.director}
+                        </span>
+                      )}
+                    </button>
+                  )}
 
-                  <button
-                    id="navbar-director-quick-services-btn"
-                    onClick={() => onSelectPage('diretor-servicos-rapidos')}
-                    className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs ${
-                      currentView === 'diretor-servicos-rapidos'
-                        ? 'bg-white text-[#002133] ring-2 ring-white/40 shadow-sm'
-                        : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
-                    }`}
-                    title="Serviços Rápidos: Boletins de Notas, Matrículas, Frequências e Transferências"
-                  >
-                    <Zap className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Serviços Rápidos</span>
-                  </button>
+                  {canUserAccessView(currentUser ?? null, 'diretor-servicos-rapidos').allowed && (
+                    <button
+                      id="navbar-director-quick-services-btn"
+                      onClick={() => onSelectPage('diretor-servicos-rapidos')}
+                      className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs ${
+                        currentView === 'diretor-servicos-rapidos'
+                          ? 'bg-white text-[#002133] ring-2 ring-white/40 shadow-sm'
+                          : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
+                      }`}
+                      title="Serviços Rápidos: Boletins de Notas, Matrículas, Frequências e Transferências"
+                    >
+                      <Zap className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Serviços Rápidos</span>
+                    </button>
+                  )}
                 </>
               )}
 
@@ -1198,74 +1223,101 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }}
                   className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
-                  Painel do Diretor
+                  {currentUser?.schoolRole === 'subdiretor_administrativo'
+                    ? 'Painel do Director Administrativo'
+                    : currentUser?.schoolRole === 'subdiretor_pedagogico'
+                    ? 'Painel do Subdirector Pedagógico'
+                    : currentUser?.schoolRole === 'secretario_escolar'
+                    ? 'Painel da Secretaria Escolar'
+                    : 'Painel do Diretor'}
                 </button>
 
-                <button
-                  onClick={() => {
-                    onSelectPage('diretor-estatisticas');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
-                >
-                  Analisa suas estatísticas
-                </button>
-                <button
-                  onClick={() => {
-                    onSelectPage('diretor-professores');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
-                >
-                  Meus Professores
-                </button>
-                <button
-                  onClick={() => {
-                    onSelectPage('diretor-presenca');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-[#f75142] bg-rose-50/50 hover:bg-rose-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
-                >
-                  <span>Presença Professores (Ponto)</span>
-                  <span className="text-[9px] bg-amber-100 text-amber-800 font-black px-1.5 py-0.5 rounded">Diário</span>
-                </button>
-                <button
-                  onClick={() => {
-                    onSelectPage('diretor-alunos');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
-                >
-                  Meus Alunos
-                </button>
-                <button
-                  onClick={() => {
-                    onSelectPage('diretor-salas');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
-                >
-                  Minhas Salas
-                </button>
-                <button
-                  onClick={() => {
-                    onSelectPage('diretor-classes');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
-                >
-                  Minhas Classes
-                </button>
-                <button
-                  onClick={() => {
-                    onSelectPage('diretor-pautas');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-[#f75142] bg-rose-50/60 hover:bg-rose-50 rounded-lg text-xs font-black uppercase tracking-wider cursor-pointer flex items-center justify-between"
-                >
-                  <span>Mini-Pautas & Pauta Final</span>
-                  <span className="text-[9px] bg-[#002133] text-white font-black px-1.5 py-0.5 rounded">Turmas</span>
-                </button>
+                {canUserAccessView(currentUser ?? null, 'diretor-estatisticas').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('diretor-estatisticas');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    Analisa suas estatísticas
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'diretor-professores').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('diretor-professores');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    {currentUser?.schoolRole === 'subdiretor_administrativo'
+                      ? 'RH & Quadro de Professores'
+                      : 'Meus Professores'}
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'diretor-presenca').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('diretor-presenca');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-[#f75142] bg-rose-50/50 hover:bg-rose-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
+                  >
+                    <span>Presença Professores (Ponto)</span>
+                    <span className="text-[9px] bg-amber-100 text-amber-800 font-black px-1.5 py-0.5 rounded">Diário</span>
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'diretor-alunos').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('diretor-alunos');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    {currentUser?.schoolRole === 'subdiretor_administrativo' ||
+                    currentUser?.schoolRole === 'secretario_escolar'
+                      ? 'Secretaria & Matrículas (Alunos)'
+                      : 'Meus Alunos'}
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'diretor-salas').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('diretor-salas');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    {currentUser?.schoolRole === 'subdiretor_administrativo'
+                      ? 'Património & Salas'
+                      : 'Minhas Salas'}
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'diretor-classes').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('diretor-classes');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    Minhas Classes
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'diretor-pautas').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('diretor-pautas');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-[#f75142] bg-rose-50/60 hover:bg-rose-50 rounded-lg text-xs font-black uppercase tracking-wider cursor-pointer flex items-center justify-between"
+                  >
+                    <span>Mini-Pautas & Pauta Final</span>
+                    <span className="text-[9px] bg-[#002133] text-white font-black px-1.5 py-0.5 rounded">Turmas</span>
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     onSelectPage('diretor-perfil');
@@ -1273,7 +1325,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }}
                   className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
-                  Perfil do Director
+                  {currentUser?.schoolRole === 'subdiretor_administrativo'
+                    ? 'Perfil do Director Administrativo'
+                    : currentUser?.schoolRole === 'subdiretor_pedagogico'
+                    ? 'Perfil do Subdirector Pedagógico'
+                    : currentUser?.schoolRole === 'secretario_escolar'
+                    ? 'Perfil da Secretaria Escolar'
+                    : 'Perfil do Director'}
                 </button>
               </>
             ) : activeRole === 'professor' ? (
@@ -1385,7 +1443,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span>Configurações & Palavra-passe</span>
             </button>
           )}
-          {currentUser && (
+          {currentUser && canUserAccessView(currentUser, 'cadastro-docente').allowed && (
             <button
               id="mobile-menu-pedido-vaga-btn"
               onClick={() => {

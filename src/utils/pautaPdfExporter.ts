@@ -1,11 +1,14 @@
 import jsPDF from 'jspdf';
 import { StudentProfile, StudentGrade } from '../data/teacherData';
 import {
+  consolidateTurmaPauta,
+  normalizeStudentMatchKey,
   getGradingScaleForClass,
   getDisciplinasForClass,
   formatGradeForClass,
   isPassingGradeForClass,
 } from './miniPautaStorage';
+import { resolveSchoolDirectorName } from './authApprovalStorage';
 
 function getJsPDFConstructor(): any {
   if (typeof (jsPDF as any)?.jsPDF === 'function') {
@@ -135,6 +138,12 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
 
   const classScale = getGradingScaleForClass(defaultMeta.classe);
   const classDisciplinas = getDisciplinasForClass(defaultMeta.classe);
+  const consolidatedPauta = consolidateTurmaPauta(
+    defaultMeta.classe,
+    defaultMeta.turma,
+    defaultMeta.escola,
+    defaultMeta.sala
+  );
   const normValForClass = (raw: number) =>
     classScale.maxNumeric === 10 && raw > 10
       ? Number((raw / 2).toFixed(1))
@@ -142,34 +151,45 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       ? Number((raw * 2).toFixed(1))
       : Number(raw.toFixed(1));
 
-  // Helper to get trimester-specific or final values for a student & discipline (sem notas fictícias)
+  // Helper to get trimester-specific or final values for a student & discipline from consolidated mini-pautas
   const getStudentDisciplineMetrics = (student: StudentProfile, subj: string) => {
-    const g = (student.grades || []).find((x) => x.subject === subj);
+    const consolidatedStu = consolidatedPauta.students.find(
+      (cs) =>
+        (cs.studentId && cs.studentId === student.id) ||
+        normalizeStudentMatchKey(cs.nomeCompleto) === normalizeStudentMatchKey(student.name)
+    );
+    const consolidatedDisc = consolidatedStu?.byDiscipline[subj];
+    if (consolidatedDisc) {
+      return {
+        t1: consolidatedDisc.t1,
+        t2: consolidatedDisc.t2,
+        t3: consolidatedDisc.t3,
+        mfd: consolidatedDisc.mfd,
+      };
+    }
+
+    const g: any = (student.grades || []).find((x) => x.subject === subj);
     if (!g) {
       return null;
+    }
+    if (g.t1 && g.t2 && g.t3) {
+      return {
+        t1: g.t1,
+        t2: g.t2,
+        t3: g.t3,
+        mfd: g.mfd ?? g.media ?? 0,
+      };
     }
     const baseMac = normValForClass(g.p1);
     const baseNpp = normValForClass(g.p2);
     const baseNpt = normValForClass(g.trabalho);
     const mt1 = Number(((baseMac + baseNpp + baseNpt) / 3).toFixed(1));
 
-    const t2Mac = baseMac;
-    const t2Npp = baseNpp;
-    const t2Npt = baseNpt;
-    const mt2 = mt1;
-
-    const t3Mac = baseMac;
-    const t3Npp = baseNpp;
-    const t3Npt = baseNpt;
-    const mt3 = mt1;
-
-    const mfd = Number(((mt1 + mt2 + mt3) / 3).toFixed(1));
-
     return {
       t1: { mac: baseMac, npp: baseNpp, npt: baseNpt, mt: mt1 },
-      t2: { mac: t2Mac, npp: t2Npp, npt: t2Npt, mt: mt2 },
-      t3: { mac: t3Mac, npp: t3Npp, npt: t3Npt, mt: mt3 },
-      mfd,
+      t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
+      t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+      mfd: mt1,
     };
   };
 
@@ -378,6 +398,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
     const leftSigX = pageWidth * 0.28;
     const rightSigX = pageWidth * 0.72;
     const isMiniPautaDisciplina = !isAllDisciplines && !isFinal;
+    const schoolDirectorName = resolveSchoolDirectorName(null, defaultMeta.escola);
 
     pdf.setFont('times', 'bold');
     pdf.setFontSize(9);
@@ -385,15 +406,20 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
 
     if (isMiniPautaDisciplina) {
       pdf.text('O(A) Professor(a)', leftSigX, sigY, { align: 'center' });
-      pdf.text('O(A) Subdirector(a) Pedagógico(a)', rightSigX, sigY, { align: 'center' });
+      pdf.text('O Director da Escola', rightSigX, sigY, { align: 'center' });
     } else {
       pdf.text('O(A) Subdirector(a) Pedagógico(a)', leftSigX, sigY, { align: 'center' });
-      pdf.text('O(A) Director(a) da Escola', rightSigX, sigY, { align: 'center' });
+      pdf.text('O Director da Escola', rightSigX, sigY, { align: 'center' });
     }
 
     pdf.setDrawColor(0, 0, 0);
     pdf.line(leftSigX - 35, sigY + 9, leftSigX + 35, sigY + 9);
     pdf.line(rightSigX - 35, sigY + 9, rightSigX + 35, sigY + 9);
+
+    if (isMiniPautaDisciplina && defaultMeta.professorTitular) {
+      pdf.text(defaultMeta.professorTitular, leftSigX, sigY + 13.5, { align: 'center' });
+    }
+    pdf.text(schoolDirectorName, rightSigX, sigY + 13.5, { align: 'center' });
   };
 
   let currentY = renderHeader(1);

@@ -1,6 +1,14 @@
 import jsPDF from 'jspdf';
 import { saveMiniPautaToFirestore } from './firestoreSync';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from './schoolMatcher';
+import {
+  getStudentsForTurma,
+  normalizeClasseName,
+  normalizeTurmaName,
+  type TurmaStudentItem,
+} from './turmaStudentsService';
+import { getStoredTeachers, isSubdirectorOrNonTeachingRole } from './teacherStorage';
+import { resolveSchoolDirectorName } from './authApprovalStorage';
 
 export type ClassGradingScaleType = 'qualitativo' | 'escala_0_10' | 'escala_0_20';
 
@@ -307,6 +315,7 @@ export interface StudentMiniPautaRow {
   codigo: string;
   nomeCompleto: string;
   genero: 'M' | 'F';
+  sala?: string;
   t1: TrimestreGrades;
   t2: TrimestreGrades;
   t3: TrimestreGrades;
@@ -338,6 +347,7 @@ export interface ConsolidatedStudentRecord {
   codigo: string;
   nomeCompleto: string;
   genero: 'M' | 'F';
+  sala?: string;
   byDiscipline: Record<
     string,
     {
@@ -346,6 +356,7 @@ export interface ConsolidatedStudentRecord {
       t3: TrimestreGrades;
       mfd: number;
       teacherName: string;
+      trimestresSubmetidos?: ('I' | 'II' | 'III')[];
     }
   >;
   mediaTrimestral: {
@@ -362,6 +373,8 @@ export interface ConsolidatedTurmaPauta {
   classe: string;
   turma: string;
   sala: string;
+  availableSalas?: string[];
+  responsibleTeacherName?: string;
   turno: 'Manhã' | 'Tarde' | 'Noite';
   anoLectivo: string;
   schoolName: string;
@@ -392,8 +405,242 @@ export function calcMT(mac: number, npp: number, npt: number): number {
   return Math.round(((Number(mac) + Number(npp) + Number(npt)) / 3) * 10) / 10;
 }
 
-export function calcMFD(mt1: number, mt2: number, mt3: number): number {
+export function calcMFD(
+  mt1: number,
+  mt2: number,
+  mt3: number,
+  activeTrimestres?: ('I' | 'II' | 'III')[]
+): number {
+  if (activeTrimestres && activeTrimestres.length > 0 && activeTrimestres.length < 3) {
+    const activeValues: number[] = [];
+    if (activeTrimestres.includes('I')) activeValues.push(Number(mt1) || 0);
+    if (activeTrimestres.includes('II')) activeValues.push(Number(mt2) || 0);
+    if (activeTrimestres.includes('III')) activeValues.push(Number(mt3) || 0);
+    if (activeValues.length > 0) {
+      const sum = activeValues.reduce((acc, v) => acc + v, 0);
+      return Math.round((sum / activeValues.length) * 10) / 10;
+    }
+  }
   return Math.round(((Number(mt1) + Number(mt2) + Number(mt3)) / 3) * 10) / 10;
+}
+
+export function normalizeSalaLabel(rawSala: string = ''): string {
+  const s = String(rawSala || '').trim();
+  if (!s) return 'Sala 01';
+  const numMatch = s.match(/(\d+)/);
+  if (numMatch) {
+    const num = parseInt(numMatch[1], 10);
+    return `Sala ${num < 10 ? `0${num}` : num}`;
+  }
+  return s;
+}
+
+export function normalizeStudentMatchKey(name: string = ''): string {
+  return String(name || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ');
+}
+
+export type RegisteredTurmaStudent = TurmaStudentItem & {
+  sala?: string;
+  turno?: 'Manhã' | 'Tarde' | 'Noite';
+};
+
+export interface TurmaRosterAndTeacherInfo {
+  classe: string;
+  turma: string;
+  sala: string;
+  availableSalas: string[];
+  turno: 'Manhã' | 'Tarde' | 'Noite';
+  responsibleTeacherId: string;
+  responsibleTeacherName: string;
+  students: RegisteredTurmaStudent[];
+}
+
+/**
+ * Obtém os alunos já matriculados na Escola para uma determinada Classe, Turma (e opcionalmente Sala),
+ * bem como o Professor e a Sala vinculados a essa Turma.
+ */
+export function getTurmaRosterAndTeacherInfo(
+  schoolName: string,
+  classe: string,
+  turma: string,
+  salaFilter?: string
+): TurmaRosterAndTeacherInfo {
+  const normClasse = normalizeClasseName(classe || '4ª Classe');
+  const normTurma = normalizeTurmaName(turma || 'Turma A');
+  const rawResult = getStudentsForTurma({
+    schoolName,
+    gradeClass: normClasse,
+    turma: normTurma,
+  });
+  const rawRoster: RegisteredTurmaStudent[] = (rawResult.students || []).map((st: any) => ({
+    ...st,
+    sala: st.sala || rawResult.metadata?.sala || 'Sala 01',
+    turno:
+      st.turno === 'Tarde' || st.turno === 'Noite'
+        ? st.turno
+        : rawResult.metadata?.turno === 'Tarde' || rawResult.metadata?.turno === 'Noite'
+        ? rawResult.metadata.turno
+        : 'Manhã',
+  }));
+
+  const salaCounts = new Map<string, number>();
+  const turnoCounts = new Map<'Manhã' | 'Tarde' | 'Noite', number>();
+
+  rawRoster.forEach((st) => {
+    const s = normalizeSalaLabel(st.sala || 'Sala 01');
+    salaCounts.set(s, (salaCounts.get(s) || 0) + 1);
+    const t = st.turno === 'Tarde' || st.turno === 'Noite' ? st.turno : 'Manhã';
+    turnoCounts.set(t, (turnoCounts.get(t) || 0) + 1);
+  });
+
+  let primarySala = normalizeSalaLabel(rawResult.metadata?.sala || 'Sala 01');
+  let maxSalaCount = -1;
+  salaCounts.forEach((cnt, s) => {
+    if (cnt > maxSalaCount) {
+      maxSalaCount = cnt;
+      primarySala = s;
+    }
+  });
+
+  let primaryTurno: 'Manhã' | 'Tarde' | 'Noite' = 'Manhã';
+  let maxTurnoCount = -1;
+  turnoCounts.forEach((cnt, t) => {
+    if (cnt > maxTurnoCount) {
+      maxTurnoCount = cnt;
+      primaryTurno = t;
+    }
+  });
+
+  // Procurar também em ucore_director_classes e getStoredTeachers() para professor titular e sala
+  let responsibleTeacherId = 'prof-titular';
+  let responsibleTeacherName = '';
+
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      const rawClasses = localStorage.getItem('ucore_director_classes');
+      if (rawClasses) {
+        const parsedClasses = JSON.parse(rawClasses);
+        if (Array.isArray(parsedClasses)) {
+          const matchedClass = parsedClasses.find((c: any) => {
+            if (!c) return false;
+            const cClasse = normalizeClasseName(c.gradeLevel || c.classe || '');
+            const cTurma = normalizeTurmaName(c.name || c.turma || '');
+            if (cClasse !== normClasse || cTurma !== normTurma) return false;
+            if (schoolName && c.schoolName && !isPlaceholderSchoolName(c.schoolName)) {
+              return areSameCanonicalSchool({ name: c.schoolName }, { name: schoolName });
+            }
+            return true;
+          });
+          if (matchedClass) {
+            if (matchedClass.room && maxSalaCount <= 0) {
+              primarySala = normalizeSalaLabel(matchedClass.room);
+            }
+            if (matchedClass.teacherName && !String(matchedClass.teacherName).toLowerCase().includes('sem professor')) {
+              responsibleTeacherName = String(matchedClass.teacherName).trim();
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  try {
+    const teachers = getStoredTeachers().filter((t) => {
+      if (isSubdirectorOrNonTeachingRole(t)) return false;
+      const tSchool = (t as any).escola || (t as any).escolaNome || (t as any).school || '';
+      if (schoolName && !isPlaceholderSchoolName(schoolName) && tSchool && !isPlaceholderSchoolName(tSchool)) {
+        return areSameCanonicalSchool({ name: tSchool }, { name: schoolName });
+      }
+      return true;
+    });
+
+    const matchedTeacher =
+      teachers.find((t) => {
+        const rawClassesList = (t as any).classesLeccionadas || (t as any).classes || [];
+        const tClasses = Array.isArray(rawClassesList)
+          ? rawClassesList.map((c: string) => normalizeClasseName(c))
+          : [];
+        const singleClasse = normalizeClasseName((t as any).classe || '');
+        const hasClasse = tClasses.includes(normClasse) || singleClasse === normClasse;
+        const tTurma = normalizeTurmaName((t as any).turma || '');
+        if (hasClasse && (!tTurma || tTurma === normTurma)) return true;
+        return false;
+      }) || teachers[0];
+
+    if (matchedTeacher) {
+      responsibleTeacherId = matchedTeacher.id || responsibleTeacherId;
+      if (!responsibleTeacherName) {
+        responsibleTeacherName = matchedTeacher.nomeCompleto || (matchedTeacher as any).name || '';
+      }
+      if ((matchedTeacher as any).sala && maxSalaCount <= 0) {
+        primarySala = normalizeSalaLabel((matchedTeacher as any).sala);
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // Verificar se já existe mini-pauta gravada para esta turma
+  const existingPautas = getStoredMiniPautas().filter((r) => {
+    const cMatch = normalizeClasseName(r.classe) === normClasse;
+    const tMatch = normalizeTurmaName(r.turma) === normTurma;
+    if (!cMatch || !tMatch) return false;
+    if (schoolName && !isPlaceholderSchoolName(schoolName) && r.schoolName && !isPlaceholderSchoolName(r.schoolName)) {
+      return areSameCanonicalSchool({ name: r.schoolName }, { name: schoolName });
+    }
+    return true;
+  });
+
+  if (existingPautas.length > 0) {
+    if (!responsibleTeacherName && existingPautas[0].teacherName) {
+      responsibleTeacherName = existingPautas[0].teacherName;
+      responsibleTeacherId = existingPautas[0].teacherId || responsibleTeacherId;
+    }
+    if (maxSalaCount <= 0 && existingPautas[0].sala) {
+      primarySala = normalizeSalaLabel(existingPautas[0].sala);
+    }
+  }
+
+  const availableSalas = Array.from(
+    new Set([
+      ...Array.from(salaCounts.keys()),
+      ...(primarySala ? [primarySala] : []),
+    ])
+  ).sort((a, b) => a.localeCompare(b, 'pt'));
+
+  const cleanSalaFilter =
+    salaFilter && salaFilter !== 'Todas' && salaFilter !== 'Todas as Salas'
+      ? normalizeSalaLabel(salaFilter)
+      : '';
+
+  const filteredStudents =
+    cleanSalaFilter && salaCounts.size > 1
+      ? rawRoster
+          .filter((st) => normalizeSalaLabel(st.sala || primarySala) === cleanSalaFilter)
+          .map((st, idx) => ({ ...st, numeroOrdem: idx + 1 }))
+      : rawRoster.map((st, idx) => ({
+          ...st,
+          sala: normalizeSalaLabel(st.sala || primarySala),
+          numeroOrdem: idx + 1,
+        }));
+
+  return {
+    classe: normClasse,
+    turma: normTurma,
+    sala: cleanSalaFilter || primarySala || 'Sala 01',
+    availableSalas: availableSalas.length > 0 ? availableSalas : ['Sala 01'],
+    turno: primaryTurno,
+    responsibleTeacherId,
+    responsibleTeacherName: responsibleTeacherName || 'Professor(a) Titular da Turma',
+    students: filteredStudents,
+  };
 }
 
 // Inicializado em branco: nenhum professor enviou ou anexou notas ainda
@@ -426,53 +673,323 @@ export function getStoredMiniPautas(): TeacherMiniPautaRecord[] {
   }
 }
 
-export function saveTeacherMiniPauta(record: TeacherMiniPautaRecord): TeacherMiniPautaRecord[] {
+export interface SaveMiniPautaOptions {
+  /**
+   * Quando definido ('I' | 'II' | 'III'), preserva integralmente as notas já lançadas
+   * nos outros trimestres para cada aluno, atualizando apenas o trimestre selecionado.
+   * Quando 'TODOS' ou omitido, mescla qualquer trimestre já existente caso o novo venha zerado
+   * e não esteja listado em `trimestresSubmetidos`.
+   */
+  activeTrimestre?: 'I' | 'II' | 'III' | 'TODOS';
+}
+
+function isSameMiniPautaTarget(a: TeacherMiniPautaRecord, b: TeacherMiniPautaRecord): boolean {
+  const sameClasse = normalizeClasseName(a.classe) === normalizeClasseName(b.classe);
+  const sameTurma = normalizeTurmaName(a.turma) === normalizeTurmaName(b.turma);
+  const sameDisc = a.disciplina.trim().toLowerCase() === b.disciplina.trim().toLowerCase();
+  if (!sameClasse || !sameTurma || !sameDisc) return false;
+
+  const schoolA = (a.schoolName || '').trim();
+  const schoolB = (b.schoolName || '').trim();
+  if (schoolA && schoolB && !isPlaceholderSchoolName(schoolA) && !isPlaceholderSchoolName(schoolB)) {
+    return areSameCanonicalSchool({ name: schoolA }, { name: schoolB });
+  }
+  return schoolA.toLowerCase() === schoolB.toLowerCase();
+}
+
+export function saveTeacherMiniPauta(
+  record: TeacherMiniPautaRecord,
+  options?: SaveMiniPautaOptions
+): TeacherMiniPautaRecord[] {
   const current = getStoredMiniPautas();
-  const normKey = (r: TeacherMiniPautaRecord) =>
-    `${(r.schoolName || '').trim().toLowerCase()}::${r.classe.trim().toLowerCase()}::${r.turma.trim().toLowerCase()}::${r.disciplina.trim().toLowerCase()}`;
-  const targetKey = normKey(record);
+  const normClasse = normalizeClasseName(record.classe || '4ª Classe');
+  const normTurma = normalizeTurmaName(record.turma || 'Turma A');
+  const normSala = normalizeSalaLabel(record.sala || 'Sala 01');
 
-  const reindexedRows = record.rows.map((r, i) => {
-    const mac1 = clampScoreForClass(r.t1.mac, record.classe);
-    const npp1 = clampScoreForClass(r.t1.npp, record.classe);
-    const npt1 = clampScoreForClass(r.t1.npt, record.classe);
-    const mt1 = calcMT(mac1, npp1, npt1);
+  const normalizedIncoming: TeacherMiniPautaRecord = {
+    ...record,
+    classe: normClasse,
+    turma: normTurma,
+    sala: normSala,
+  };
 
-    const mac2 = clampScoreForClass(r.t2.mac, record.classe);
-    const npp2 = clampScoreForClass(r.t2.npp, record.classe);
-    const npt2 = clampScoreForClass(r.t2.npt, record.classe);
-    const mt2 = calcMT(mac2, npp2, npt2);
+  // Procurar registo anterior para a mesma (Escola, Classe, Turma, Disciplina)
+  const existingRecord = current.find(
+    (item) => item.id === normalizedIncoming.id || isSameMiniPautaTarget(item, normalizedIncoming)
+  );
 
-    const mac3 = clampScoreForClass(r.t3.mac, record.classe);
-    const npp3 = clampScoreForClass(r.t3.npp, record.classe);
-    const npt3 = clampScoreForClass(r.t3.npt, record.classe);
-    const mt3 = calcMT(mac3, npp3, npt3);
+  const existingRowMapById = new Map<string, StudentMiniPautaRow>();
+  const existingRowMapByName = new Map<string, StudentMiniPautaRow>();
+  if (existingRecord && Array.isArray(existingRecord.rows)) {
+    existingRecord.rows.forEach((er) => {
+      if (er.studentId) existingRowMapById.set(er.studentId, er);
+      const nk = normalizeStudentMatchKey(er.nomeCompleto);
+      if (nk) existingRowMapByName.set(nk, er);
+    });
+  }
 
-    const mfd = calcMFD(mt1, mt2, mt3);
-    return {
-      ...r,
-      numero: i + 1,
-      t1: { mac: mac1, npp: npp1, npt: npt1, mt: mt1 },
-      t2: { mac: mac2, npp: npp2, npt: npt2, mt: mt2 },
-      t3: { mac: mac3, npp: npp3, npt: npt3, mt: mt3 },
-      mfd,
-      observacao: isPassingGradeForClass(mfd, record.classe) ? 'Transita' : 'Não Transita',
-    };
+  const combinedTrimestres = Array.from(
+    new Set<'I' | 'II' | 'III'>([
+      ...(existingRecord?.trimestresSubmetidos || []),
+      ...(normalizedIncoming.trimestresSubmetidos || []),
+      ...(options?.activeTrimestre && options.activeTrimestre !== 'TODOS'
+        ? [options.activeTrimestre]
+        : []),
+    ])
+  );
+  if (combinedTrimestres.length === 0) {
+    combinedTrimestres.push('I');
+  }
+
+  const activeTrim = options?.activeTrimestre;
+
+  // Garantir que todos os alunos matriculados na turma estão presentes na mini-pauta, sem perder linhas já existentes
+  const incomingRowMapById = new Map<string, StudentMiniPautaRow>();
+  const incomingRowMapByName = new Map<string, StudentMiniPautaRow>();
+  normalizedIncoming.rows.forEach((ir) => {
+    if (ir.studentId) incomingRowMapById.set(ir.studentId, ir);
+    const nk = normalizeStudentMatchKey(ir.nomeCompleto);
+    if (nk) incomingRowMapByName.set(nk, ir);
   });
 
+  // Se havia alunos no existingRecord que não vieram no payload parcial, preservá-los também
+  const mergedInputRows: StudentMiniPautaRow[] = [...normalizedIncoming.rows];
+  if (existingRecord && Array.isArray(existingRecord.rows)) {
+    existingRecord.rows.forEach((er) => {
+      const nk = normalizeStudentMatchKey(er.nomeCompleto);
+      const alreadyInIncoming =
+        (er.studentId && incomingRowMapById.has(er.studentId)) ||
+        (nk && incomingRowMapByName.has(nk));
+      if (!alreadyInIncoming) {
+        mergedInputRows.push(er);
+      }
+    });
+  }
+
+  const hasNonZeroTrimestre = (t?: TrimestreGrades) =>
+    Boolean(t && (Number(t.mac) > 0 || Number(t.npp) > 0 || Number(t.npt) > 0 || Number(t.mt) > 0));
+
+  const reindexedRows = mergedInputRows
+    .sort((a, b) => a.nomeCompleto.localeCompare(b.nomeCompleto, 'pt'))
+    .map((r, i) => {
+      const prevRow =
+        (r.studentId && existingRowMapById.get(r.studentId)) ||
+        existingRowMapByName.get(normalizeStudentMatchKey(r.nomeCompleto));
+
+      // Decidir qual trimestre atualizar vs preservar do registo anterior
+      const shouldUpdateT1 =
+        !prevRow ||
+        activeTrim === 'I' ||
+        activeTrim === 'TODOS' ||
+        (!activeTrim &&
+          (normalizedIncoming.trimestresSubmetidos?.includes('I') ||
+            hasNonZeroTrimestre(r.t1) ||
+            !hasNonZeroTrimestre(prevRow.t1)));
+
+      const shouldUpdateT2 =
+        !prevRow ||
+        activeTrim === 'II' ||
+        activeTrim === 'TODOS' ||
+        (!activeTrim &&
+          (normalizedIncoming.trimestresSubmetidos?.includes('II') ||
+            hasNonZeroTrimestre(r.t2)) &&
+          !(
+            // Evitar sobrescrever T2 com cópia de T1 quando T2 já existia e o lançamento foi só do Iº Trim
+            existingRecord?.trimestresSubmetidos?.includes('II') &&
+            normalizedIncoming.trimestresSubmetidos?.length === 1 &&
+            normalizedIncoming.trimestresSubmetidos[0] === 'I'
+          ));
+
+      const shouldUpdateT3 =
+        !prevRow ||
+        activeTrim === 'III' ||
+        activeTrim === 'TODOS' ||
+        (!activeTrim &&
+          (normalizedIncoming.trimestresSubmetidos?.includes('III') ||
+            hasNonZeroTrimestre(r.t3)) &&
+          !(
+            existingRecord?.trimestresSubmetidos?.includes('III') &&
+            normalizedIncoming.trimestresSubmetidos?.length === 1 &&
+            normalizedIncoming.trimestresSubmetidos[0] === 'I'
+          ));
+
+      const srcT1 = shouldUpdateT1 ? r.t1 : prevRow!.t1;
+      const srcT2 = shouldUpdateT2 ? r.t2 : prevRow!.t2;
+      const srcT3 = shouldUpdateT3 ? r.t3 : prevRow!.t3;
+
+      const mac1 = clampScoreForClass(srcT1?.mac ?? 0, normClasse);
+      const npp1 = clampScoreForClass(srcT1?.npp ?? 0, normClasse);
+      const npt1 = clampScoreForClass(srcT1?.npt ?? 0, normClasse);
+      const mt1 = calcMT(mac1, npp1, npt1);
+
+      const mac2 = clampScoreForClass(srcT2?.mac ?? 0, normClasse);
+      const npp2 = clampScoreForClass(srcT2?.npp ?? 0, normClasse);
+      const npt2 = clampScoreForClass(srcT2?.npt ?? 0, normClasse);
+      const mt2 = calcMT(mac2, npp2, npt2);
+
+      const mac3 = clampScoreForClass(srcT3?.mac ?? 0, normClasse);
+      const npp3 = clampScoreForClass(srcT3?.npp ?? 0, normClasse);
+      const npt3 = clampScoreForClass(srcT3?.npt ?? 0, normClasse);
+      const mt3 = calcMT(mac3, npp3, npt3);
+
+      // Calcular MFD considerando os trimestres efetivamente lançados para este aluno
+      const studentActiveTrims: ('I' | 'II' | 'III')[] = [];
+      if (combinedTrimestres.includes('I') && (mac1 > 0 || npp1 > 0 || npt1 > 0)) {
+        studentActiveTrims.push('I');
+      }
+      if (combinedTrimestres.includes('II') && (mac2 > 0 || npp2 > 0 || npt2 > 0)) {
+        studentActiveTrims.push('II');
+      }
+      if (combinedTrimestres.includes('III') && (mac3 > 0 || npp3 > 0 || npt3 > 0)) {
+        studentActiveTrims.push('III');
+      }
+
+      const mfd = calcMFD(
+        mt1,
+        mt2,
+        mt3,
+        studentActiveTrims.length > 0 ? studentActiveTrims : combinedTrimestres
+      );
+
+      return {
+        ...prevRow,
+        ...r,
+        studentId: r.studentId || prevRow?.studentId || `stu-${i + 1}`,
+        codigo: r.codigo || prevRow?.codigo || `SIGRE-${String(i + 1).padStart(3, '0')}`,
+        sala: normalizeSalaLabel(r.sala || prevRow?.sala || normSala),
+        numero: i + 1,
+        t1: { mac: mac1, npp: npp1, npt: npt1, mt: mt1 },
+        t2: { mac: mac2, npp: npp2, npt: npt2, mt: mt2 },
+        t3: { mac: mac3, npp: npp3, npt: npt3, mt: mt3 },
+        mfd,
+        observacao: isPassingGradeForClass(mfd, normClasse) ? 'Transita' : 'Não Transita',
+      };
+    });
+
+  const canonicalId =
+    existingRecord?.id ||
+    normalizedIncoming.id ||
+    `mp-${normClasse}-${normTurma}-${normalizedIncoming.disciplina}`
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-');
+
   const updatedRecord: TeacherMiniPautaRecord = {
-    ...record,
+    ...existingRecord,
+    ...normalizedIncoming,
+    id: canonicalId,
+    classe: normClasse,
+    turma: normTurma,
+    sala: normSala,
+    trimestresSubmetidos: combinedTrimestres,
     rows: reindexedRows,
     updatedAt: new Date().toLocaleString('pt-AO'),
   };
 
-  const filtered = current.filter((item) => item.id !== record.id && normKey(item) !== targetKey);
+  const filtered = current.filter(
+    (item) => item.id !== canonicalId && !isSameMiniPautaTarget(item, updatedRecord)
+  );
   const next = [updatedRecord, ...filtered];
 
   if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+
+      // Sincronizar também as notas com ucore_teacher_students para manter o perfil do aluno e vistas do professor 100% consistentes
+      try {
+        const rawTeacherStudents = localStorage.getItem('ucore_teacher_students');
+        if (rawTeacherStudents) {
+          const parsedStudents = JSON.parse(rawTeacherStudents);
+          if (Array.isArray(parsedStudents)) {
+            let changed = false;
+            const activeTrimForProfile =
+              activeTrim === 'II'
+                ? 't2'
+                : activeTrim === 'III'
+                ? 't3'
+                : combinedTrimestres.includes('III')
+                ? 't3'
+                : combinedTrimestres.includes('II')
+                ? 't2'
+                : 't1';
+
+            const updatedTeacherStudents = parsedStudents.map((st: any) => {
+              if (!st) return st;
+              const stClasse = normalizeClasseName(st.classe || st.gradeClass || '');
+              const stTurma = normalizeTurmaName(st.turma || '');
+              if (stClasse !== normClasse || stTurma !== normTurma) return st;
+              const stSchool = st.escola || st.schoolName || st.registrationData?.escola || '';
+              if (
+                stSchool &&
+                updatedRecord.schoolName &&
+                !isPlaceholderSchoolName(stSchool) &&
+                !isPlaceholderSchoolName(updatedRecord.schoolName) &&
+                !areSameCanonicalSchool({ name: stSchool }, { name: updatedRecord.schoolName })
+              ) {
+                return st;
+              }
+              const matchedRow = reindexedRows.find(
+                (row) =>
+                  (row.studentId && row.studentId === st.id) ||
+                  normalizeStudentMatchKey(row.nomeCompleto) ===
+                    normalizeStudentMatchKey(st.name || st.nomeCompleto || '')
+              );
+              if (!matchedRow) return st;
+
+              changed = true;
+              const existingGrades = Array.isArray(st.grades) ? [...st.grades] : [];
+              const activeTrimData = matchedRow[activeTrimForProfile];
+              const gradeEntry = {
+                subject: updatedRecord.disciplina,
+                p1: activeTrimData.mac,
+                p2: activeTrimData.npp,
+                trabalho: activeTrimData.npt,
+                media: matchedRow.mfd,
+                t1: matchedRow.t1,
+                t2: matchedRow.t2,
+                t3: matchedRow.t3,
+                mfd: matchedRow.mfd,
+                status: isPassingGradeForClass(matchedRow.mfd, normClasse)
+                  ? ('Aprovado' as const)
+                  : ('Em Recuperação' as const),
+              };
+              const idx = existingGrades.findIndex(
+                (g: any) =>
+                  String(g?.subject || '').trim().toLowerCase() ===
+                  updatedRecord.disciplina.trim().toLowerCase()
+              );
+              if (idx >= 0) {
+                existingGrades[idx] = { ...existingGrades[idx], ...gradeEntry };
+              } else {
+                existingGrades.push(gradeEntry);
+              }
+              const disciplinas = Array.isArray(st.disciplinas)
+                ? Array.from(new Set([...st.disciplinas, updatedRecord.disciplina]))
+                : [updatedRecord.disciplina];
+
+              return {
+                ...st,
+                disciplinas,
+                grades: existingGrades,
+              };
+            });
+
+            if (changed) {
+              localStorage.setItem('ucore_teacher_students', JSON.stringify(updatedTeacherStudents));
+            }
+          }
+        }
+      } catch {
+        // ignore secondary sync errors
+      }
+
       saveMiniPautaToFirestore(updatedRecord).catch(() => {});
+      if (typeof fetch === 'function') {
+        fetch('/api/network/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ miniPautas: next }),
+        }).catch(() => {});
+      }
       window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     } catch {
@@ -482,30 +999,40 @@ export function saveTeacherMiniPauta(record: TeacherMiniPautaRecord): TeacherMin
   return next;
 }
 
-  export function consolidateTurmaPauta(
+export function consolidateTurmaPauta(
   classe: string,
   turma: string,
-  schoolNameFallback = ''
+  schoolNameFallback = '',
+  salaFilter?: string
 ): ConsolidatedTurmaPauta {
+  const normClasse = normalizeClasseName(classe || '4ª Classe');
+  const normTurma = normalizeTurmaName(turma || 'Turma A');
   const all = getStoredMiniPautas();
-  const gradingScale = getGradingScaleForClass(classe);
-  const officialDisciplinas = getDisciplinasForClass(classe);
+  const gradingScale = getGradingScaleForClass(normClasse);
+  const officialDisciplinas = getDisciplinasForClass(normClasse);
 
   const targetSchool = (schoolNameFallback || '').trim();
   const hasRealSchoolFilter = Boolean(targetSchool && !isPlaceholderSchoolName(targetSchool));
 
   const matching = all.filter((r) => {
-    const classMatches = r.classe.trim().toLowerCase() === classe.trim().toLowerCase();
-    const turmaMatches = r.turma.trim().toLowerCase() === turma.trim().toLowerCase();
+    const classMatches = normalizeClasseName(r.classe) === normClasse;
+    const turmaMatches = normalizeTurmaName(r.turma) === normTurma;
     if (!classMatches || !turmaMatches) return false;
-    if (!hasRealSchoolFilter) return false;
+    if (!hasRealSchoolFilter) return true;
     const recSchool = (r.schoolName || '').trim();
     if (!recSchool || isPlaceholderSchoolName(recSchool)) return false;
     return areSameCanonicalSchool({ name: recSchool }, { name: targetSchool });
   });
 
-  // Não gerar dados fictícios: usar apenas as mini-pautas efetivamente enviadas pelos professores para esta classe e turma
   const finalRecords: TeacherMiniPautaRecord[] = matching;
+
+  // Carregar os alunos efetivamente matriculados na Escola para esta Classe, Turma (e Sala)
+  const rosterInfo = getTurmaRosterAndTeacherInfo(
+    targetSchool,
+    normClasse,
+    normTurma,
+    salaFilter
+  );
 
   const first = finalRecords[0];
   const disciplinas: string[] = [...officialDisciplinas];
@@ -543,19 +1070,72 @@ export function saveTeacherMiniPauta(record: TeacherMiniPautaRecord): TeacherMin
     }
   });
 
-  const studentMap = new Map<string, ConsolidatedStudentRecord>();
+  // Se houver professor titular vinculado à turma mas ainda sem mini-pauta submetida para alguma disciplina,
+  // preencher teachersByDiscipline com o professor titular como referência
+  if (rosterInfo.responsibleTeacherName) {
+    disciplinas.forEach((d) => {
+      if (!teachersByDiscipline[d]) {
+        teachersByDiscipline[d] = rosterInfo.responsibleTeacherName;
+      }
+    });
+  }
 
+  const studentMap = new Map<string, ConsolidatedStudentRecord>();
+  const studentIdToKey = new Map<string, string>();
+
+  // 1. Semear primeiro com os alunos oficialmente matriculados nesta Classe, Turma e Sala da Escola
+  rosterInfo.students.forEach((regStu) => {
+    const key = normalizeStudentMatchKey(regStu.nomeCompleto);
+    if (!key) return;
+    if (regStu.id) {
+      studentIdToKey.set(regStu.id, key);
+    }
+    studentMap.set(key, {
+      studentId: regStu.id,
+      numero: regStu.numeroOrdem,
+      codigo: regStu.codigoMatricula,
+      nomeCompleto: regStu.nomeCompleto,
+      genero: regStu.genero,
+      sala: normalizeSalaLabel(regStu.sala || rosterInfo.sala),
+      byDiscipline: {},
+      mediaTrimestral: {
+        t1: { mac: 0, npp: 0, npt: 0, mt: 0 },
+        t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
+        t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+      },
+      mediaFinalGeral: 0,
+      comportamento: 'Bom',
+      observacaoFinal: 'Transita',
+    });
+  });
+
+  const cleanSalaFilter =
+    salaFilter && salaFilter !== 'Todas' && salaFilter !== 'Todas as Salas'
+      ? normalizeSalaLabel(salaFilter)
+      : '';
+
+  // 2. Anexar todas as notas lançadas nas Mini-Pautas para cada aluno e disciplina
   finalRecords.forEach((rec) => {
     rec.rows.forEach((row) => {
-      const key = row.nomeCompleto.trim().toLowerCase();
+      const keyById = row.studentId ? studentIdToKey.get(row.studentId) : undefined;
+      const keyByName = normalizeStudentMatchKey(row.nomeCompleto);
+      const key = keyById || keyByName;
+      if (!key) return;
+
       let stu = studentMap.get(key);
       if (!stu) {
+        // Se houver filtro de sala específico e já existirem alunos matriculados noutras salas, respeitar o filtro
+        const rowSala = normalizeSalaLabel(row.sala || rec.sala || rosterInfo.sala);
+        if (cleanSalaFilter && rosterInfo.availableSalas.length > 1 && rowSala !== cleanSalaFilter) {
+          return;
+        }
         stu = {
           studentId: row.studentId,
           numero: row.numero,
           codigo: row.codigo,
           nomeCompleto: row.nomeCompleto,
           genero: row.genero,
+          sala: rowSala,
           byDiscipline: {},
           mediaTrimestral: {
             t1: { mac: 0, npp: 0, npt: 0, mt: 0 },
@@ -567,6 +1147,9 @@ export function saveTeacherMiniPauta(record: TeacherMiniPautaRecord): TeacherMin
           observacaoFinal: 'Transita',
         };
         studentMap.set(key, stu);
+        if (row.studentId) {
+          studentIdToKey.set(row.studentId, key);
+        }
       }
       stu.byDiscipline[rec.disciplina] = {
         t1: row.t1,
@@ -574,6 +1157,7 @@ export function saveTeacherMiniPauta(record: TeacherMiniPautaRecord): TeacherMin
         t3: row.t3,
         mfd: row.mfd,
         teacherName: rec.teacherName,
+        trimestresSubmetidos: rec.trimestresSubmetidos,
       };
     });
   });
@@ -585,22 +1169,23 @@ export function saveTeacherMiniPauta(record: TeacherMiniPautaRecord): TeacherMin
       const count = discValues.length || 1;
       const round1 = (v: number) => Math.round(v * 10) / 10;
 
-      const t1Mac = round1(discValues.reduce((s, d) => s + d.t1.mac, 0) / count);
-      const t1Npp = round1(discValues.reduce((s, d) => s + d.t1.npp, 0) / count);
-      const t1Npt = round1(discValues.reduce((s, d) => s + d.t1.npt, 0) / count);
-      const t1Mt = round1(discValues.reduce((s, d) => s + d.t1.mt, 0) / count);
+      const t1Mac = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t1.mac, 0) / count) : 0;
+      const t1Npp = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t1.npp, 0) / count) : 0;
+      const t1Npt = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t1.npt, 0) / count) : 0;
+      const t1Mt = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t1.mt, 0) / count) : 0;
 
-      const t2Mac = round1(discValues.reduce((s, d) => s + d.t2.mac, 0) / count);
-      const t2Npp = round1(discValues.reduce((s, d) => s + d.t2.npp, 0) / count);
-      const t2Npt = round1(discValues.reduce((s, d) => s + d.t2.npt, 0) / count);
-      const t2Mt = round1(discValues.reduce((s, d) => s + d.t2.mt, 0) / count);
+      const t2Mac = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t2.mac, 0) / count) : 0;
+      const t2Npp = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t2.npp, 0) / count) : 0;
+      const t2Npt = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t2.npt, 0) / count) : 0;
+      const t2Mt = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t2.mt, 0) / count) : 0;
 
-      const t3Mac = round1(discValues.reduce((s, d) => s + d.t3.mac, 0) / count);
-      const t3Npp = round1(discValues.reduce((s, d) => s + d.t3.npp, 0) / count);
-      const t3Npt = round1(discValues.reduce((s, d) => s + d.t3.npt, 0) / count);
-      const t3Mt = round1(discValues.reduce((s, d) => s + d.t3.mt, 0) / count);
+      const t3Mac = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t3.mac, 0) / count) : 0;
+      const t3Npp = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t3.npp, 0) / count) : 0;
+      const t3Npt = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t3.npt, 0) / count) : 0;
+      const t3Mt = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t3.mt, 0) / count) : 0;
 
-      const mediaFinalGeral = round1(discValues.reduce((s, d) => s + d.mfd, 0) / count);
+      const mediaFinalGeral =
+        discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.mfd, 0) / count) : 0;
 
       return {
         ...stu,
@@ -611,7 +1196,7 @@ export function saveTeacherMiniPauta(record: TeacherMiniPautaRecord): TeacherMin
           t3: { mac: t3Mac, npp: t3Npp, npt: t3Npt, mt: t3Mt },
         },
         mediaFinalGeral,
-        observacaoFinal: (isPassingGradeForClass(mediaFinalGeral, classe)
+        observacaoFinal: (isPassingGradeForClass(mediaFinalGeral, normClasse)
           ? 'Transita'
           : 'Não Transita') as 'Transita' | 'Não Transita',
       };
@@ -619,14 +1204,16 @@ export function saveTeacherMiniPauta(record: TeacherMiniPautaRecord): TeacherMin
 
   const contributingTeachers = Array.from(teacherMap.values());
   const isAutomaticTransitionClass = ['Iniciação', '1ª Classe', '3ª Classe', '5ª Classe'].includes(
-    classe
+    normClasse
   );
 
   return {
-    classe,
-    turma,
-    sala: first?.sala || 'Sala 01',
-    turno: first?.turno || 'Manhã',
+    classe: normClasse,
+    turma: normTurma,
+    sala: cleanSalaFilter || first?.sala || rosterInfo.sala || 'Sala 01',
+    availableSalas: rosterInfo.availableSalas,
+    responsibleTeacherName: rosterInfo.responsibleTeacherName,
+    turno: first?.turno || rosterInfo.turno || 'Manhã',
     anoLectivo: first?.anoLectivo || '2026/2027',
     schoolName: first?.schoolName || schoolNameFallback,
     regimeClasse:
@@ -1189,21 +1776,34 @@ export function exportConsolidatedPautaToPDF(options: {
   const rightSigX = pageWidth * 0.72;
   const isMiniPautaDisciplina = isSingleDiscipline && resolvedPeriodo !== 'FINAL';
 
+  const resolvedSchoolDirector =
+    directorName &&
+    directorName !== 'O Director da Escola' &&
+    directorName !== 'Director Escolar'
+      ? directorName
+      : resolveSchoolDirectorName(null, consolidated.schoolName);
+
   pdf.setTextColor(15, 23, 42);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8);
 
   if (isMiniPautaDisciplina) {
     pdf.text('O(A) PROFESSOR(A)', leftSigX, sigY, { align: 'center' });
-    pdf.text('O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)', rightSigX, sigY, { align: 'center' });
+    pdf.text('O DIRECTOR DA ESCOLA', rightSigX, sigY, { align: 'center' });
   } else {
     pdf.text('O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)', leftSigX, sigY, { align: 'center' });
-    pdf.text('O(A) DIRECTOR(A) DA ESCOLA', rightSigX, sigY, { align: 'center' });
+    pdf.text('O DIRECTOR DA ESCOLA', rightSigX, sigY, { align: 'center' });
   }
 
   pdf.setFont('helvetica', 'normal');
   pdf.text('________________________________________', leftSigX, sigY + 8, { align: 'center' });
   pdf.text('________________________________________', rightSigX, sigY + 8, { align: 'center' });
+
+  pdf.setFont('helvetica', 'bold');
+  if (isMiniPautaDisciplina && profLabel && !profLabel.includes('Em branco')) {
+    pdf.text(profLabel.slice(0, 42), leftSigX, sigY + 12.5, { align: 'center' });
+  }
+  pdf.text(resolvedSchoolDirector, rightSigX, sigY + 12.5, { align: 'center' });
 
   const discSlug = isSingleDiscipline ? targetDisciplina : 'todas_disciplinas';
   const perSlug =

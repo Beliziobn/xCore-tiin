@@ -166,7 +166,7 @@ export async function syncVagasDocentesFromFirestore(): Promise<CadastroDocenteV
       return local;
     }
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000);
+    const timeoutId = setTimeout(() => controller.abort(), 12000);
     try {
       const res = await fetch('/api/network/sync', {
         method: 'POST',
@@ -185,8 +185,24 @@ export async function syncVagasDocentesFromFirestore(): Promise<CadastroDocenteV
     } finally {
       clearTimeout(timeoutId);
     }
-  } catch (err) {
-    console.error('[VagaDocenteStorage] Erro ao sincronizar vagas docentes:', err);
+  } catch (err: any) {
+    const isAbort =
+      err?.name === 'AbortError' ||
+      String(err?.message || err || '').toLowerCase().includes('aborted');
+    if (isAbort) {
+      try {
+        const cloudRecords = await fetchCadastroDocenteFromFirestore(30);
+        if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
+          const merged = mergeCadastroDocenteCloudSnapshot(cloudRecords);
+          window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
+          return merged;
+        }
+      } catch {
+        // Fallback silently to local records
+      }
+      return local;
+    }
+    console.warn('[VagaDocenteStorage] Sincronização adiada (usando dados locais):', err?.message || err);
   }
   return local;
 }

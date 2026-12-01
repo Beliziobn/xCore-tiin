@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Search, ArrowLeft, GraduationCap, Phone, User, CheckCircle2, AlertCircle, 
   Plus, Eye, Award, Sparkles, RefreshCw, FileText, CalendarCheck, Lock, 
@@ -10,11 +10,15 @@ import { StudentProfile, defaultDisciplinasList } from '../../data/teacherData';
 import { StudentRegistrationModal } from '../modals/StudentRegistrationModal';
 import { TurmaStudentListPdfModal } from '../modals/TurmaStudentListPdfModal';
 import { PautaPdfExportModal } from '../modals/PautaPdfExportModal';
-import type { StudentRegistrationData, SchoolAnnouncement, AdminSchool } from '../../types';
+import type { StudentRegistrationData, SchoolAnnouncement, AdminSchool, UserAccount } from '../../types';
 import { getStoredAnnouncements, isAnnouncementExpired } from '../../utils/announcementStorage';
 import { deleteStudent } from '../../utils/studentStorage';
 import {
   saveTeacherMiniPauta,
+  consolidateTurmaPauta,
+  getTurmaRosterAndTeacherInfo,
+  normalizeSalaLabel,
+  normalizeStudentMatchKey,
   calcMT,
   calcMFD,
   getGradingScaleForClass,
@@ -26,6 +30,7 @@ import {
   qualitativeLabelToNumeric,
   QualitativeRatingLabel,
 } from '../../utils/miniPautaStorage';
+import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { SCHOOL_TURMA_LETTERS } from '../../data/classesConfig';
 
 interface TeacherClassPageProps {
@@ -34,6 +39,7 @@ interface TeacherClassPageProps {
   onAddStudent?: (newStudent: StudentRegistrationData) => void;
   onNavigateToAttendance?: () => void;
   students: StudentProfile[];
+  currentUser?: UserAccount | null;
   schoolName?: string;
   schoolId?: string;
   schools?: AdminSchool[];
@@ -45,6 +51,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
   onAddStudent,
   onNavigateToAttendance,
   students,
+  currentUser,
   schoolName = '',
   schoolId,
   schools,
@@ -63,13 +70,84 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
   const [isPautaPdfModalOpen, setIsPautaPdfModalOpen] = useState(false);
   const [isAnnouncementsModalOpen, setIsAnnouncementsModalOpen] = useState(false);
   const [isGradeModalOpen, setIsGradeModalOpen] = useState(false);
+
+  // Detectar a classe, turma e sala inicial a partir dos alunos já matriculados nesta escola
+  const initialStudent = students[0];
+  const [selectedMiniPautaClasse, setSelectedMiniPautaClasse] = useState<string>(() =>
+    normalizeClasseName(initialStudent?.classe || '4ª Classe')
+  );
+  const [selectedMiniPautaTurma, setSelectedMiniPautaTurma] = useState<string>(() =>
+    normalizeTurmaName(initialStudent?.turma || 'Turma A')
+  );
+  const [selectedMiniPautaSala, setSelectedMiniPautaSala] = useState<string>('Todas as Salas');
+  const [selectedTrimestre, setSelectedTrimestre] = useState<'I' | 'II' | 'III'>('I');
   const [selectedDiscipline, setSelectedDiscipline] = useState('Língua Portuguesa');
-  const [selectedEvaluation, setSelectedEvaluation] = useState<'p1' | 'p2' | 'trabalho'>('p1');
-  const [selectedMiniPautaTurma, setSelectedMiniPautaTurma] = useState('Turma A');
-  const [selectedMiniPautaClasse, setSelectedMiniPautaClasse] = useState('4ª Classe');
-  const [gradeInputs, setGradeInputs] = useState<Record<string, number>>({});
+  const [gradeInputs, setGradeInputs] = useState<Record<string, { mac: number; npp: number; npt: number }>>({});
   const [gradeSaveNotification, setGradeSaveNotification] = useState<string | null>(null);
   const [studentToDelete, setStudentToDelete] = useState<{ id: string; name: string } | null>(null);
+  const [miniPautasVersion, setMiniPautasVersion] = useState(0);
+
+  useEffect(() => {
+    const onUpdated = () => setMiniPautasVersion((v) => v + 1);
+    window.addEventListener('sigre-minipautas-updated', onUpdated);
+    window.addEventListener('sigre-data-synced', onUpdated);
+    return () => {
+      window.removeEventListener('sigre-minipautas-updated', onUpdated);
+      window.removeEventListener('sigre-data-synced', onUpdated);
+    };
+  }, []);
+
+  // Se a turma selecionada inicialmente estiver vazia mas existirem alunos matriculados noutra Classe/Turma da escola, selecionar automaticamente a Classe/Turma com alunos
+  useEffect(() => {
+    if (students.length === 0) return;
+    const hasMatchInCurrent = students.some(
+      (s) =>
+        normalizeClasseName(s.classe || '4ª Classe') === normalizeClasseName(selectedMiniPautaClasse) &&
+        normalizeTurmaName(s.turma || 'Turma A') === normalizeTurmaName(selectedMiniPautaTurma)
+    );
+    if (!hasMatchInCurrent && students[0]) {
+      const nextC = normalizeClasseName(students[0].classe || '4ª Classe');
+      const nextT = normalizeTurmaName(students[0].turma || 'Turma A');
+      setSelectedMiniPautaClasse(nextC);
+      setSelectedMiniPautaTurma(nextT);
+      const nextDiscs = getDisciplinasForClass(nextC);
+      if (!nextDiscs.includes(selectedDiscipline)) {
+        setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
+      }
+    }
+  }, [students]);
+
+  const activeTurmaInfo = useMemo(() => {
+    return getTurmaRosterAndTeacherInfo(
+      schoolName,
+      selectedMiniPautaClasse,
+      selectedMiniPautaTurma,
+      selectedMiniPautaSala
+    );
+  }, [schoolName, selectedMiniPautaClasse, selectedMiniPautaTurma, selectedMiniPautaSala, students, miniPautasVersion]);
+
+  const activeConsolidatedPauta = useMemo(() => {
+    return consolidateTurmaPauta(
+      selectedMiniPautaClasse,
+      selectedMiniPautaTurma,
+      schoolName,
+      selectedMiniPautaSala
+    );
+  }, [selectedMiniPautaClasse, selectedMiniPautaTurma, schoolName, selectedMiniPautaSala, students, miniPautasVersion]);
+
+  const activeTeacherName = useMemo(() => {
+    if (currentUser && currentUser.role === 'professor' && currentUser.firstName) {
+      return `${currentUser.firstName} ${currentUser.lastName || ''}`.trim();
+    }
+    return activeTurmaInfo.responsibleTeacherName || 'Professor(a) Titular';
+  }, [currentUser, activeTurmaInfo.responsibleTeacherName]);
+
+  const activeTeacherId = useMemo(() => {
+    if (currentUser && currentUser.role === 'professor' && currentUser.id) {
+      return currentUser.id;
+    }
+    return activeTurmaInfo.responsibleTeacherId || 'prof-titular';
+  }, [currentUser, activeTurmaInfo.responsibleTeacherId]);
 
   const handleConfirmDeleteStudent = () => {
     if (!studentToDelete) return;
@@ -77,9 +155,29 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
     setStudentToDelete(null);
   };
 
-  // Helper para calcular média de um aluno ajustada à escala da sua classe
+  // Helper para calcular média real de um aluno com base nas notas consolidadas em miniPautaStorage ou no perfil
   const getStudentMediaNum = (student: StudentProfile): number => {
-    const scale = getGradingScaleForClass(student.classe || '4ª Classe');
+    const stuClasse = normalizeClasseName(student.classe || selectedMiniPautaClasse || '4ª Classe');
+    const stuTurma = normalizeTurmaName(student.turma || selectedMiniPautaTurma || 'Turma A');
+    const scale = getGradingScaleForClass(stuClasse);
+
+    // 1. Verificar primeiro na Pauta Consolidada da turma do aluno
+    const pautaForStudent =
+      stuClasse === activeConsolidatedPauta.classe && stuTurma === activeConsolidatedPauta.turma
+        ? activeConsolidatedPauta
+        : consolidateTurmaPauta(stuClasse, stuTurma, schoolName);
+
+    const consolidatedRecord = pautaForStudent.students.find(
+      (cs) =>
+        (cs.studentId && cs.studentId === student.id) ||
+        normalizeStudentMatchKey(cs.nomeCompleto) === normalizeStudentMatchKey(student.name)
+    );
+
+    if (consolidatedRecord && Object.keys(consolidatedRecord.byDiscipline).length > 0) {
+      return Number(consolidatedRecord.mediaFinalGeral.toFixed(1));
+    }
+
+    // 2. Fallback para student.grades caso existam
     if (student.grades && student.grades.length > 0) {
       const rawAvg = student.grades.reduce((acc, g) => acc + g.media, 0) / student.grades.length;
       if (scale.maxNumeric === 10 && rawAvg > 10) {
@@ -435,29 +533,39 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              Turma 1 · 4ª Classe
+              {selectedMiniPautaTurma} · {selectedMiniPautaClasse}
             </h1>
             <span className="text-[11px] font-bold uppercase tracking-wider text-[#f75142] bg-[#fef2f1] px-2.5 py-0.5 rounded-full border border-[#fee4e2]">
-              Ensino Primário
+              {activeTurmaInfo.sala}
             </span>
           </div>
           <p className="text-xs sm:text-sm font-medium text-slate-600 mt-1">
-            Manhã · Sala 04 · Pavilhão A · Ano letivo 2026
+            {activeTurmaInfo.turno} · {activeTurmaInfo.sala} · {schoolName || 'Unidade Escolar Municipal'} · Ano lectivo 2026/2027
           </p>
           <p className="text-xs text-slate-500 font-semibold mt-0.5">
-            Docente titular: <span className="text-slate-800 font-bold">Professor(a) Regente</span>
+            Docente titular: <span className="text-slate-800 font-bold">{activeTeacherName}</span>
           </p>
         </div>
 
         {/* Ações principais à direita */}
         <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto shrink-0">
           <button
+            id="btn-lancar-notas-teacher-header"
+            onClick={() => setIsGradeModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 text-xs font-bold text-white bg-[#f75142] hover:bg-[#e03e2f] px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95 flex-1 md:flex-initial"
+            title="Lançar notas dos alunos matriculados na turma e sala selecionada"
+          >
+            <Award className="w-4 h-4 text-white" />
+            <span>Lançar Notas</span>
+          </button>
+
+          <button
             id="btn-exportar-pauta-teacher"
             onClick={() => setIsPautaPdfModalOpen(true)}
             className="inline-flex items-center justify-center gap-2 text-xs font-bold text-white bg-[#002133] hover:bg-[#00314d] px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95 flex-1 md:flex-initial"
             title="Exportar pauta oficial com notas e médias dos alunos em formato PDF"
           >
-            <Award className="w-4 h-4 text-[#f75142]" />
+            <FileDown className="w-4 h-4 text-[#f75142]" />
             <span>Exportar Pauta</span>
           </button>
 
@@ -1309,239 +1417,307 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         </div>
       )}
 
-      {/* Modal: Lançar Notas da Turma */}
+      {/* Modal: Lançar Notas da Turma (Sem escrita manual de nomes — apenas alunos matriculados na Classe, Turma e Sala) */}
       {isGradeModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#fef2f1] text-[#f75142] flex items-center justify-center border border-[#fee4e2]">
-                  <Award className="w-4 h-4" />
+            <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-[#002133] text-white">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-white/10 text-[#f75142] flex items-center justify-center border border-white/15">
+                  <Award className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">
-                    Lançamento de Notas · 1º Trimestre 2026
+                  <h3 className="text-base font-black text-white">
+                    Lançamento Oficial de Notas · {selectedTrimestre}º Trimestre (2026/2027)
                   </h3>
-                  <p className="text-xs text-slate-500">
-                    Turma 1 · 4ª Classe · Prazo regular até 28/09/2026
+                  <p className="text-xs text-slate-300">
+                    {selectedMiniPautaClasse} · {selectedMiniPautaTurma} · {activeTurmaInfo.sala} · Professor(a):{' '}
+                    <strong className="text-white">{activeTeacherName}</strong>
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setIsGradeModalOpen(false)}
-                className="w-8 h-8 rounded-lg hover:bg-slate-100 flex items-center justify-center text-slate-500 hover:text-slate-800 transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Controles de Disciplina, Turma e Tipo */}
+            {/* Controles de Classe, Turma, Sala, Disciplina e Trimestre */}
             <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-slate-600">Classe:</span>
-                <select
-                  value={selectedMiniPautaClasse}
-                  onChange={(e) => {
-                    const nextC = e.target.value;
-                    setSelectedMiniPautaClasse(nextC);
-                    const nextDiscs = getDisciplinasForClass(nextC);
-                    if (!nextDiscs.includes(selectedDiscipline)) {
-                      setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
-                    }
-                  }}
-                  className="text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2 py-1.5 shadow-2xs outline-none"
-                >
-                  <optgroup label="Qualitativa (Muito Bom a Péssimo)">
-                    <option value="Iniciação">Iniciação</option>
-                    <option value="1ª Classe">1ª Classe</option>
-                    <option value="2ª Classe">2ª Classe</option>
-                  </optgroup>
-                  <optgroup label="Escala de 0 até 10 valores">
-                    <option value="3ª Classe">3ª Classe</option>
-                    <option value="4ª Classe">4ª Classe</option>
-                    <option value="5ª Classe">5ª Classe</option>
-                    <option value="6ª Classe">6ª Classe</option>
-                    <option value="PRAEER - Etapa 1">PRAEER - Etapa 1</option>
-                    <option value="PRAEER - Etapa 2">PRAEER - Etapa 2</option>
-                    <option value="PRAEER - Etapa 3">PRAEER - Etapa 3</option>
-                  </optgroup>
-                  <optgroup label="Escala de 0 até 20 valores">
-                    <option value="7ª Classe">7ª Classe</option>
-                    <option value="8ª Classe">8ª Classe</option>
-                    <option value="9ª Classe">9ª Classe</option>
-                    <option value="Módulo 1">Módulo 1</option>
-                    <option value="Módulo 2">Módulo 2</option>
-                    <option value="Módulo 3">Módulo 3</option>
-                  </optgroup>
-                </select>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-slate-600">Classe:</span>
+                  <select
+                    value={selectedMiniPautaClasse}
+                    onChange={(e) => {
+                      const nextC = normalizeClasseName(e.target.value);
+                      setSelectedMiniPautaClasse(nextC);
+                      setSelectedMiniPautaSala('Todas as Salas');
+                      const nextDiscs = getDisciplinasForClass(nextC);
+                      if (!nextDiscs.includes(selectedDiscipline)) {
+                        setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
+                      }
+                    }}
+                    className="text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs outline-none cursor-pointer"
+                  >
+                    <optgroup label="Qualitativa (Muito Bom a Péssimo)">
+                      <option value="Iniciação">Iniciação</option>
+                      <option value="1ª Classe">1ª Classe</option>
+                      <option value="2ª Classe">2ª Classe</option>
+                    </optgroup>
+                    <optgroup label="Escala de 0 até 10 valores">
+                      <option value="3ª Classe">3ª Classe</option>
+                      <option value="4ª Classe">4ª Classe</option>
+                      <option value="5ª Classe">5ª Classe</option>
+                      <option value="6ª Classe">6ª Classe</option>
+                      <option value="PRAEER - Etapa 1">PRAEER - Etapa 1</option>
+                      <option value="PRAEER - Etapa 2">PRAEER - Etapa 2</option>
+                      <option value="PRAEER - Etapa 3">PRAEER - Etapa 3</option>
+                    </optgroup>
+                    <optgroup label="Escala de 0 até 20 valores">
+                      <option value="7ª Classe">7ª Classe</option>
+                      <option value="8ª Classe">8ª Classe</option>
+                      <option value="9ª Classe">9ª Classe</option>
+                      <option value="Módulo 1">Módulo 1</option>
+                      <option value="Módulo 2">Módulo 2</option>
+                      <option value="Módulo 3">Módulo 3</option>
+                    </optgroup>
+                  </select>
+                </div>
 
-                <span className="text-xs font-bold text-slate-600">Turma:</span>
-                <select
-                  value={selectedMiniPautaTurma}
-                  onChange={(e) => setSelectedMiniPautaTurma(e.target.value)}
-                  className="text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2 py-1.5 shadow-2xs outline-none"
-                >
-                  {SCHOOL_TURMA_LETTERS.map((l) => (
-                    <option key={l} value={`Turma ${l}`}>Turma {l}</option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-slate-600">Turma:</span>
+                  <select
+                    value={selectedMiniPautaTurma}
+                    onChange={(e) => {
+                      setSelectedMiniPautaTurma(normalizeTurmaName(e.target.value));
+                      setSelectedMiniPautaSala('Todas as Salas');
+                    }}
+                    className="text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs outline-none cursor-pointer"
+                  >
+                    {SCHOOL_TURMA_LETTERS.map((l) => (
+                      <option key={l} value={`Turma ${l}`}>Turma {l}</option>
+                    ))}
+                  </select>
+                </div>
 
-                <span className="text-xs font-bold text-slate-600">Disciplina:</span>
-                <select
-                  value={selectedDiscipline}
-                  onChange={(e) => setSelectedDiscipline(e.target.value)}
-                  className="text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs outline-none"
-                >
-                  {getDisciplinasForClass(selectedMiniPautaClasse).map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-slate-600">Sala:</span>
+                  <select
+                    value={selectedMiniPautaSala}
+                    onChange={(e) => setSelectedMiniPautaSala(e.target.value)}
+                    className="text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs outline-none cursor-pointer"
+                  >
+                    <option value="Todas as Salas">
+                      {activeTurmaInfo.availableSalas.length === 1
+                        ? activeTurmaInfo.availableSalas[0]
+                        : `Todas (${activeTurmaInfo.availableSalas.join(', ')})`}
+                    </option>
+                    {activeTurmaInfo.availableSalas.length > 1 &&
+                      activeTurmaInfo.availableSalas.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-bold text-slate-600">Disciplina:</span>
+                  <select
+                    value={selectedDiscipline}
+                    onChange={(e) => setSelectedDiscipline(e.target.value)}
+                    className="text-xs font-bold text-slate-800 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5 shadow-2xs outline-none cursor-pointer"
+                  >
+                    {getDisciplinasForClass(selectedMiniPautaClasse).map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg p-1 text-xs font-bold">
-                <button
-                  onClick={() => setSelectedEvaluation('p1')}
-                  className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
-                    selectedEvaluation === 'p1' ? 'bg-[#002133] text-white' : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  MAC / P1
-                </button>
-                <button
-                  onClick={() => setSelectedEvaluation('p2')}
-                  className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
-                    selectedEvaluation === 'p2' ? 'bg-[#002133] text-white' : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  NPP / P2
-                </button>
-                <button
-                  onClick={() => setSelectedEvaluation('trabalho')}
-                  className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
-                    selectedEvaluation === 'trabalho' ? 'bg-[#002133] text-white' : 'text-slate-600 hover:bg-slate-100'
-                  }`}
-                >
-                  NPT / Trim.
-                </button>
+              {/* Seletor de Trimestre (Iº, IIº, IIIº) */}
+              <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 text-xs font-bold shadow-2xs">
+                {(['I', 'II', 'III'] as const).map((trim) => (
+                  <button
+                    key={trim}
+                    type="button"
+                    onClick={() => setSelectedTrimestre(trim)}
+                    className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
+                      selectedTrimestre === trim
+                        ? 'bg-[#002133] text-white'
+                        : 'text-slate-600 hover:bg-slate-100'
+                    }`}
+                  >
+                    {trim}º Trimestre
+                  </button>
+                ))}
               </div>
             </div>
 
-            {/* Banner informativo da escala da classe selecionada */}
+            {/* Banner informativo da escala da classe selecionada e bloqueio de edição de nomes */}
             {(() => {
               const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
               return (
-                <div className="px-5 py-2 bg-slate-100/80 border-b border-slate-200 text-[11px] font-bold text-slate-700 flex items-center justify-between">
+                <div className="px-5 py-2 bg-slate-100/80 border-b border-slate-200 text-[11px] font-bold text-slate-700 flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    Escala de Avaliação ({selectedMiniPautaClasse}):{' '}
-                    <strong className="text-[#002133]">{modalScale.badgeText}</strong>
+                    Escala Oficial ({selectedMiniPautaClasse}):{' '}
+                    <strong className="text-[#002133]">{modalScale.badgeText}</strong> ·{' '}
+                    <span className="text-emerald-700">
+                      Alunos selecionados automaticamente da {selectedMiniPautaTurma} ({activeTurmaInfo.sala})
+                    </span>
                   </span>
-                  <span className="text-slate-500">{modalScale.description}</span>
+                  <span className="text-slate-500">
+                    As notas já lançadas noutros trimestres ou disciplinas permanecem gravadas.
+                  </span>
                 </div>
               );
             })()}
 
             {gradeSaveNotification && (
               <div className="px-5 py-2.5 bg-emerald-50 border-b border-emerald-100 text-xs font-bold text-emerald-700 flex items-center gap-2">
-                <Check className="w-4 h-4" />
+                <Check className="w-4 h-4 shrink-0" />
                 <span>{gradeSaveNotification}</span>
               </div>
             )}
 
-            {/* Lista de Alunos para Lançamento */}
-            <div className="p-5 overflow-y-auto divide-y divide-slate-100 flex-1">
-              {students.map((student) => {
-                const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
-                const rawGradeObj = student.grades?.find((g) => g.subject === selectedDiscipline) || {
-                  p1: modalScale.maxNumeric === 10 ? 8 : 16,
-                  p2: modalScale.maxNumeric === 10 ? 8.5 : 17,
-                  trabalho: modalScale.maxNumeric === 10 ? 9 : 18,
-                  media: modalScale.maxNumeric === 10 ? 8.4 : 16.8,
-                };
-                const defaultVal =
-                  modalScale.maxNumeric === 10 && rawGradeObj[selectedEvaluation] > 10
-                    ? Number((rawGradeObj[selectedEvaluation] / 2).toFixed(1))
-                    : modalScale.maxNumeric === 20 && rawGradeObj[selectedEvaluation] <= 10
-                    ? Number((rawGradeObj[selectedEvaluation] * 2).toFixed(1))
-                    : rawGradeObj[selectedEvaluation];
-                const defaultMedia =
-                  modalScale.maxNumeric === 10 && rawGradeObj.media > 10
-                    ? Number((rawGradeObj.media / 2).toFixed(1))
-                    : modalScale.maxNumeric === 20 && rawGradeObj.media <= 10
-                    ? Number((rawGradeObj.media * 2).toFixed(1))
-                    : rawGradeObj.media;
+            {/* Lista de Alunos Matriculados na Turma & Sala para Lançamento (Sem input de texto para nome) */}
+            <div className="p-5 overflow-y-auto flex-1">
+              {activeConsolidatedPauta.students.length === 0 ? (
+                <div className="text-center py-10 px-4 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                  <Users className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                  <h4 className="text-sm font-bold text-slate-800 mb-1">
+                    Nenhum aluno matriculado em {selectedMiniPautaClasse} · {selectedMiniPautaTurma}
+                  </h4>
+                  <p className="text-xs text-slate-500 max-w-md mx-auto">
+                    Para lançar notas, selecione uma Classe e Turma que já possua alunos cadastrados na escola. Os nomes dos alunos são carregados automaticamente de acordo com a sua turma e sala.
+                  </p>
+                </div>
+              ) : (
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead className="bg-slate-100 text-slate-700 border-b border-slate-200 font-black uppercase text-[11px]">
+                      <tr>
+                        <th className="py-2.5 px-3 text-center w-12">Nº</th>
+                        <th className="py-2.5 px-3">Aluno Matriculado (Turma / Sala)</th>
+                        <th className="py-2.5 px-2 text-center w-28">MAC ({selectedTrimestre}ºT)</th>
+                        <th className="py-2.5 px-2 text-center w-28">NPP ({selectedTrimestre}ºT)</th>
+                        <th className="py-2.5 px-2 text-center w-28">NPT ({selectedTrimestre}ºT)</th>
+                        <th className="py-2.5 px-3 text-center w-24 bg-slate-200/60">MT{selectedTrimestre === 'I' ? '1' : selectedTrimestre === 'II' ? '2' : '3'}</th>
+                        <th className="py-2.5 px-3 text-center w-28">Aproveitamento</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {activeConsolidatedPauta.students.map((stu, idx) => {
+                        const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
+                        const trimKey = selectedTrimestre === 'I' ? 't1' : selectedTrimestre === 'II' ? 't2' : 't3';
+                        const existingDisc = stu.byDiscipline[selectedDiscipline];
+                        const savedTrim = existingDisc?.[trimKey] || { mac: 0, npp: 0, npt: 0, mt: 0 };
 
-                const inputKey = `${student.id}::${selectedMiniPautaClasse}::${selectedDiscipline}::${selectedEvaluation}`;
-                const val = gradeInputs[inputKey] ?? defaultVal;
+                        const inputKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}::${selectedTrimestre}`;
+                        const currentEntry = gradeInputs[inputKey] ?? {
+                          mac: savedTrim.mac,
+                          npp: savedTrim.npp,
+                          npt: savedTrim.npt,
+                        };
 
-                return (
-                  <div key={student.id} className="py-2.5 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <span className="w-6 h-6 rounded-full bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center shrink-0">
-                        {student.numeroChamada}
-                      </span>
-                      <div>
-                        <div className="text-xs font-bold text-slate-800">
-                          {student.name}
-                        </div>
-                        <div className="text-[11px] text-slate-400">
-                          Aproveitamento atual:{' '}
-                          {modalScale.scaleType === 'qualitativo'
-                            ? numericToQualitativeLabel(defaultMedia, 10)
-                            : `${defaultMedia.toFixed(1).replace('.', ',')} / ${modalScale.maxNumeric} val`}
-                        </div>
-                      </div>
-                    </div>
+                        const liveMt = calcMT(currentEntry.mac, currentEntry.npp, currentEntry.npt);
+                        const isPassed = isPassingGradeForClass(liveMt, selectedMiniPautaClasse);
 
-                    <div className="flex items-center gap-2">
-                      {modalScale.scaleType === 'qualitativo' ? (
-                        <select
-                          value={numericToQualitativeLabel(val, 10)}
-                          onChange={(e) => {
-                            const num = qualitativeLabelToNumeric(
-                              e.target.value as QualitativeRatingLabel,
-                              10
-                            );
-                            setGradeInputs((prev) => ({ ...prev, [inputKey]: num }));
-                          }}
-                          className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#002133]"
-                        >
-                          {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
-                            <option key={opt.label} value={opt.label}>
-                              {opt.label} ({opt.shortLabel})
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <>
-                          <input
-                            type="number"
-                            min="0"
-                            max={modalScale.maxNumeric}
-                            step="0.5"
-                            value={val}
-                            onChange={(e) => {
-                              const num = Math.max(
-                                0,
-                                Math.min(modalScale.maxNumeric, Number(e.target.value))
-                              );
-                              setGradeInputs((prev) => ({ ...prev, [inputKey]: num }));
-                            }}
-                            className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-center text-slate-800 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#002133]"
-                          />
-                          <span className="text-xs font-semibold text-slate-400">
-                            / {modalScale.maxNumeric}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
+                        const updateScore = (field: 'mac' | 'npp' | 'npt', rawVal: number) => {
+                          const clamped = Math.max(0, Math.min(modalScale.maxNumeric, Number(rawVal) || 0));
+                          setGradeInputs((prev) => ({
+                            ...prev,
+                            [inputKey]: {
+                              ...currentEntry,
+                              [field]: clamped,
+                            },
+                          }));
+                        };
+
+                        return (
+                          <tr key={stu.studentId || idx} className="hover:bg-slate-50/80">
+                            <td className="py-2.5 px-3 text-center font-black text-slate-600">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2.5 px-3">
+                              <div className="font-bold text-slate-900 text-xs">{stu.nomeCompleto}</div>
+                              <div className="text-[10px] text-slate-500 font-semibold flex items-center gap-2 mt-0.5">
+                                <span>Matrícula: {stu.codigo}</span>
+                                <span>·</span>
+                                <span className="text-[#002133] font-bold">{stu.sala || activeTurmaInfo.sala}</span>
+                                {existingDisc && (
+                                  <>
+                                    <span>·</span>
+                                    <span className="text-emerald-700 font-bold">
+                                      MFD Atual: {formatGradeForClass(existingDisc.mfd, selectedMiniPautaClasse)}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+
+                            {(['mac', 'npp', 'npt'] as const).map((field) => (
+                              <td key={field} className="py-2 px-2 text-center">
+                                {modalScale.scaleType === 'qualitativo' ? (
+                                  <select
+                                    value={numericToQualitativeLabel(currentEntry[field], 5)}
+                                    onChange={(e) => {
+                                      const num = qualitativeLabelToNumeric(
+                                        e.target.value as QualitativeRatingLabel,
+                                        5
+                                      );
+                                      updateScore(field, num);
+                                    }}
+                                    className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#002133]"
+                                  >
+                                    {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
+                                      <option key={opt.label} value={opt.label}>
+                                        {opt.shortLabel} - {opt.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max={modalScale.maxNumeric}
+                                    step="0.5"
+                                    value={currentEntry[field]}
+                                    onChange={(e) => updateScore(field, Number(e.target.value))}
+                                    className="w-20 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 focus:border-[#002133]"
+                                  />
+                                )}
+                              </td>
+                            ))}
+
+                            <td className="py-2.5 px-3 text-center font-black text-slate-900 bg-slate-100/70">
+                              {formatGradeForClass(liveMt, selectedMiniPautaClasse)}
+                            </td>
+
+                            <td className="py-2.5 px-3 text-center">
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                  isPassed
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                                }`}
+                              >
+                                {isPassed ? 'Positiva' : 'Negativa'}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
 
             {/* Modal Footer */}
-            <div className="p-4 border-t border-slate-100 flex items-center justify-between bg-slate-50">
+            <div className="p-4 border-t border-slate-200 flex items-center justify-between bg-slate-50">
               <button
                 onClick={() => setIsGradeModalOpen(false)}
                 className="text-xs font-bold text-slate-600 hover:text-slate-800 px-3 py-2 cursor-pointer"
@@ -1549,92 +1725,99 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                 Cancelar
               </button>
               <button
+                disabled={activeConsolidatedPauta.students.length === 0}
                 onClick={() => {
+                  if (activeConsolidatedPauta.students.length === 0) return;
                   const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
-                  const rows = students.map((st, idx) => {
-                    const g = st.grades?.find((x) => x.subject === selectedDiscipline) || {
-                      p1: modalScale.maxNumeric === 10 ? 7.5 : 15,
-                      p2: modalScale.maxNumeric === 10 ? 7.5 : 15,
-                      trabalho: modalScale.maxNumeric === 10 ? 8 : 16,
-                      media: modalScale.maxNumeric === 10 ? 7.6 : 15.3,
-                    };
-                    const normGrade = (v: number) =>
-                      modalScale.maxNumeric === 10 && v > 10
-                        ? Number((v / 2).toFixed(1))
-                        : modalScale.maxNumeric === 20 && v <= 10
-                        ? Number((v * 2).toFixed(1))
-                        : v;
+                  const resolvedSchoolName =
+                    schoolName ||
+                    activeConsolidatedPauta.schoolName ||
+                    students[0]?.escola ||
+                    (students[0] as any)?.schoolName ||
+                    '';
 
-                    const mac =
-                      gradeInputs[`${st.id}::${selectedMiniPautaClasse}::${selectedDiscipline}::p1`] ??
-                      normGrade(g.p1);
-                    const npp =
-                      gradeInputs[`${st.id}::${selectedMiniPautaClasse}::${selectedDiscipline}::p2`] ??
-                      normGrade(g.p2);
-                    const npt =
-                      gradeInputs[`${st.id}::${selectedMiniPautaClasse}::${selectedDiscipline}::trabalho`] ??
-                      normGrade(g.trabalho);
-                    const mt1 = calcMT(mac, npp, npt);
-                    const mt2 = calcMT(mac, npp, npt);
-                    const mt3 = calcMT(mac, npp, npt);
-                    const mfd = calcMFD(mt1, mt2, mt3);
+                  const rows = activeConsolidatedPauta.students.map((stu, idx) => {
+                    const existingDisc = stu.byDiscipline[selectedDiscipline];
+                    const prevT1 = existingDisc?.t1 || { mac: 0, npp: 0, npt: 0, mt: 0 };
+                    const prevT2 = existingDisc?.t2 || { mac: 0, npp: 0, npt: 0, mt: 0 };
+                    const prevT3 = existingDisc?.t3 || { mac: 0, npp: 0, npt: 0, mt: 0 };
+
+                    const getTrimInput = (trim: 'I' | 'II' | 'III', fallback: { mac: number; npp: number; npt: number }) => {
+                      const key = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}::${trim}`;
+                      return gradeInputs[key] ?? fallback;
+                    };
+
+                    const t1Input = getTrimInput('I', prevT1);
+                    const t2Input = getTrimInput('II', prevT2);
+                    const t3Input = getTrimInput('III', prevT3);
+
+                    const mt1 = calcMT(t1Input.mac, t1Input.npp, t1Input.npt);
+                    const mt2 = calcMT(t2Input.mac, t2Input.npp, t2Input.npt);
+                    const mt3 = calcMT(t3Input.mac, t3Input.npt !== undefined ? t3Input.npp : 0, t3Input.npt);
+                    const mfd = calcMFD(mt1, mt2, mt3, [selectedTrimestre]);
                     const passed = isPassingGradeForClass(mfd, selectedMiniPautaClasse);
+
                     return {
-                      studentId: st.id,
+                      studentId: stu.studentId,
                       numero: idx + 1,
-                      codigo: `${2700 + idx + 1}`,
-                      nomeCompleto: st.name,
-                      genero: st.genero,
-                      t1: { mac, npp, npt, mt: mt1 },
-                      t2: { mac, npp, npt, mt: mt2 },
-                      t3: { mac, npp, npt, mt: mt3 },
+                      codigo: stu.codigo || `SIGRE-${String(idx + 1).padStart(3, '0')}`,
+                      nomeCompleto: stu.nomeCompleto,
+                      genero: stu.genero,
+                      sala: stu.sala || activeTurmaInfo.sala,
+                      t1: { mac: t1Input.mac, npp: t1Input.npp, npt: t1Input.npt, mt: mt1 },
+                      t2: { mac: t2Input.mac, npp: t2Input.npp, npt: t2Input.npt, mt: mt2 },
+                      t3: { mac: t3Input.mac, npp: t3Input.npp, npt: t3Input.npt, mt: mt3 },
                       mfd,
                       observacao: (passed ? 'Transita' : 'Não Transita') as 'Transita' | 'Não Transita',
                     };
                   });
 
-                  saveTeacherMiniPauta({
-                    id: `mp-teacher-${selectedMiniPautaClasse}-${selectedMiniPautaTurma}-${selectedDiscipline}`
-                      .replace(/\s+/g, '_')
-                      .toLowerCase(),
-                    teacherId: 'prof-titular-1',
-                    teacherName: 'Prof. Santar Manuel Goes',
-                    schoolName: 'Complexo Escolar Nº 1024 - Quêssua',
-                    classe: selectedMiniPautaClasse,
-                    turma: selectedMiniPautaTurma,
-                    sala: 'Sala 04',
-                    turno: 'Manhã',
-                    anoLectivo: '2026/2027',
-                    regimeClasse: [
-                      '5ª Classe',
-                      '7ª Classe',
-                      '8ª Classe',
-                      '9ª Classe',
-                      'Módulo 1',
-                      'Módulo 2',
-                      'Módulo 3',
-                    ].includes(selectedMiniPautaClasse)
-                      ? 'pluridocente'
-                      : 'monodocente',
-                    disciplina: selectedDiscipline,
-                    trimestresSubmetidos: ['I', 'II', 'III'],
-                    status: 'submetida',
-                    updatedAt: new Date().toLocaleString('pt-AO'),
-                    rows,
-                  });
+                  saveTeacherMiniPauta(
+                    {
+                      id: `mp-${selectedMiniPautaClasse}-${selectedMiniPautaTurma}-${selectedDiscipline}`
+                        .replace(/\s+/g, '_')
+                        .toLowerCase(),
+                      teacherId: activeTeacherId,
+                      teacherName: activeTeacherName,
+                      schoolName: resolvedSchoolName,
+                      classe: selectedMiniPautaClasse,
+                      turma: selectedMiniPautaTurma,
+                      sala: activeTurmaInfo.sala,
+                      turno: activeTurmaInfo.turno,
+                      anoLectivo: '2026/2027',
+                      regimeClasse: [
+                        '5ª Classe',
+                        '6ª Classe',
+                        '7ª Classe',
+                        '8ª Classe',
+                        '9ª Classe',
+                        'Módulo 1',
+                        'Módulo 2',
+                        'Módulo 3',
+                      ].includes(selectedMiniPautaClasse)
+                        ? 'pluridocente'
+                        : 'monodocente',
+                      disciplina: selectedDiscipline,
+                      trimestresSubmetidos: [selectedTrimestre],
+                      status: 'submetida',
+                      updatedAt: new Date().toLocaleString('pt-AO'),
+                      rows,
+                    },
+                    { activeTrimestre: selectedTrimestre }
+                  );
 
+                  setMiniPautasVersion((v) => v + 1);
                   setGradeSaveNotification(
-                    `Mini-Pauta de ${selectedDiscipline} (${selectedMiniPautaClasse} - ${selectedMiniPautaTurma} · ${modalScale.badgeText}) enviada para a Aba de Pautas do Director!`
+                    `Notas do ${selectedTrimestre}º Trimestre de ${selectedDiscipline} (${selectedMiniPautaClasse} · ${selectedMiniPautaTurma} · ${activeTurmaInfo.sala} · ${modalScale.badgeText}) gravadas e incluídas nas Mini-Pautas e Pauta Final da Escola!`
                   );
                   setTimeout(() => {
                     setGradeSaveNotification(null);
-                    setIsGradeModalOpen(false);
-                  }, 1500);
+                  }, 3000);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#002133] hover:bg-[#00314d] px-4 py-2 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#002133] hover:bg-[#00314d] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95"
               >
                 <Save className="w-3.5 h-3.5 text-[#f75142]" />
-                <span>Guardar Mini-Pauta & Enviar ao Director</span>
+                <span>Guardar Notas ({selectedTrimestre}º Trimestre) & Sincronizar Pautas</span>
               </button>
             </div>
           </div>
@@ -1648,10 +1831,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         onSuccess={(data) => {
           handleSuccessRegistration(data);
         }}
-        defaultGradeClass="4ª Classe"
-        defaultTurma="Turma 1"
-        defaultRoom="Sala 04"
-        defaultPeriod="Manhã"
+        defaultGradeClass={selectedMiniPautaClasse}
+        defaultTurma={selectedMiniPautaTurma}
+        defaultRoom={activeTurmaInfo.sala}
+        defaultPeriod={activeTurmaInfo.turno}
         schoolName={schoolName}
         schoolId={schoolId}
         schools={schools}
@@ -1662,9 +1845,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       <TurmaStudentListPdfModal
         isOpen={isTurmaPdfModalOpen}
         onClose={() => setIsTurmaPdfModalOpen(false)}
-        initialClass="4ª Classe"
-        initialTurma="Turma A"
-        schoolName="Unidade Escolar Municipal de Quêssua"
+        initialClass={selectedMiniPautaClasse}
+        initialTurma={selectedMiniPautaTurma}
+        schoolName={schoolName || 'Unidade Escolar Municipal de Quêssua'}
       />
 
       {/* Modal de Exportação da Pauta com Notas e Médias em PDF */}
@@ -1673,14 +1856,14 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         onClose={() => setIsPautaPdfModalOpen(false)}
         students={students}
         metadata={{
-          escola: 'Escola Primária do Quéssua',
-          turma: 'Turma A',
-          classe: '4ª Classe',
-          turno: 'Manhã',
-          sala: 'Sala 04',
-          anoLectivo: '2025/2026',
-          trimestre: '1º Trimestre',
-          professorTitular: 'Santar Goes',
+          escola: schoolName || 'Unidade Escolar Municipal de Quêssua',
+          turma: selectedMiniPautaTurma,
+          classe: selectedMiniPautaClasse,
+          turno: activeTurmaInfo.turno,
+          sala: activeTurmaInfo.sala,
+          anoLectivo: '2026/2027',
+          trimestre: `${selectedTrimestre}º Trimestre`,
+          professorTitular: activeTeacherName,
         }}
       />
     </div>

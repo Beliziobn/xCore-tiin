@@ -14,11 +14,14 @@ import {
 import { StudentProfile } from '../../data/teacherData';
 import { exportPautaToPDF, PautaMetadata } from '../../utils/pautaPdfExporter';
 import {
+  consolidateTurmaPauta,
+  normalizeStudentMatchKey,
   getGradingScaleForClass,
   getDisciplinasForClass,
   formatGradeForClass,
   isPassingGradeForClass,
 } from '../../utils/miniPautaStorage';
+import { resolveSchoolDirectorName } from '../../utils/authApprovalStorage';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 
 export interface PautaPdfExportModalProps {
@@ -47,40 +50,61 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   const classScale = useMemo(() => getGradingScaleForClass(selectedClasse), [selectedClasse]);
   const classDisciplinas = useMemo(() => getDisciplinasForClass(selectedClasse), [selectedClasse]);
 
+  const consolidatedForModal = useMemo(() => {
+    const turma = safeMetadata.turma || students[0]?.turma || 'Turma A';
+    const escola =
+      safeMetadata.escola ||
+      students[0]?.escola ||
+      (students[0] as any)?.schoolName ||
+      '';
+    return consolidateTurmaPauta(selectedClasse, turma, escola, safeMetadata.sala);
+  }, [selectedClasse, safeMetadata.turma, safeMetadata.escola, safeMetadata.sala, students, isOpen]);
+
   const normGradeForSelectedClass = (raw: number): number => {
     if (classScale.maxNumeric === 10 && raw > 10) return Number((raw / 2).toFixed(1));
     if (classScale.maxNumeric === 20 && raw <= 10 && raw > 0) return Number((raw * 2).toFixed(1));
     return Number(raw.toFixed(1));
   };
 
-  // Helper to compute trimester-specific and final metrics per discipline (sem notas fictícias)
+  // Helper to compute trimester-specific and final metrics per discipline using consolidated mini-pautas first
   const getStudentDisciplineMetrics = (student: StudentProfile, subj: string) => {
-    const g = (student.grades || []).find((x) => x.subject === subj);
+    const consolidatedStu = consolidatedForModal.students.find(
+      (cs) =>
+        (cs.studentId && cs.studentId === student.id) ||
+        normalizeStudentMatchKey(cs.nomeCompleto) === normalizeStudentMatchKey(student.name)
+    );
+    const consolidatedDisc = consolidatedStu?.byDiscipline[subj];
+    if (consolidatedDisc) {
+      return {
+        t1: consolidatedDisc.t1,
+        t2: consolidatedDisc.t2,
+        t3: consolidatedDisc.t3,
+        mfd: consolidatedDisc.mfd,
+      };
+    }
+
+    const g: any = (student.grades || []).find((x) => x.subject === subj);
     if (!g) {
       return null;
+    }
+    if (g.t1 && g.t2 && g.t3) {
+      return {
+        t1: g.t1,
+        t2: g.t2,
+        t3: g.t3,
+        mfd: g.mfd ?? g.media ?? 0,
+      };
     }
     const baseMac = normGradeForSelectedClass(g.p1);
     const baseNpp = normGradeForSelectedClass(g.p2);
     const baseNpt = normGradeForSelectedClass(g.trabalho);
     const mt1 = Number(((baseMac + baseNpp + baseNpt) / 3).toFixed(1));
 
-    const t2Mac = baseMac;
-    const t2Npp = baseNpp;
-    const t2Npt = baseNpt;
-    const mt2 = mt1;
-
-    const t3Mac = baseMac;
-    const t3Npp = baseNpp;
-    const t3Npt = baseNpt;
-    const mt3 = mt1;
-
-    const mfd = Number(((mt1 + mt2 + mt3) / 3).toFixed(1));
-
     return {
       t1: { mac: baseMac, npp: baseNpp, npt: baseNpt, mt: mt1 },
-      t2: { mac: t2Mac, npp: t2Npp, npt: t2Npt, mt: mt2 },
-      t3: { mac: t3Mac, npp: t3Npp, npt: t3Npt, mt: mt3 },
-      mfd,
+      t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
+      t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+      mfd: mt1,
     };
   };
 
@@ -152,6 +176,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
     safeMetadata.escola && !safeMetadata.escola.toLowerCase().includes('luanda')
       ? safeMetadata.escola
       : 'Escola Primária do Quéssua';
+  const resolvedDirectorName = resolveSchoolDirectorName(null, resolvedSchoolName);
 
   const handleDownload = async () => {
     setIsExporting(true);
@@ -779,11 +804,13 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                 <>
                   <div>
                     <p className="font-bold mb-6">O(A) Professor(a)</p>
-                    <div className="w-60 max-w-full mx-auto border-b border-black"></div>
+                    <div className="w-60 max-w-full mx-auto border-b border-black mb-1"></div>
+                    <p className="font-bold">{safeMetadata.professorTitular || ''}</p>
                   </div>
                   <div>
-                    <p className="font-bold mb-6">O(A) Subdirector(a) Pedagógico(a)</p>
-                    <div className="w-60 max-w-full mx-auto border-b border-black"></div>
+                    <p className="font-bold mb-6">O Director da Escola</p>
+                    <div className="w-60 max-w-full mx-auto border-b border-black mb-1"></div>
+                    <p className="font-bold">{resolvedDirectorName}</p>
                   </div>
                 </>
               ) : (
@@ -793,8 +820,9 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                     <div className="w-60 max-w-full mx-auto border-b border-black"></div>
                   </div>
                   <div>
-                    <p className="font-bold mb-6">O(A) Director(a) da Escola</p>
-                    <div className="w-60 max-w-full mx-auto border-b border-black"></div>
+                    <p className="font-bold mb-6">O Director da Escola</p>
+                    <div className="w-60 max-w-full mx-auto border-b border-black mb-1"></div>
+                    <p className="font-bold">{resolvedDirectorName}</p>
                   </div>
                 </>
               )}

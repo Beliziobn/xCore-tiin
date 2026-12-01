@@ -3,6 +3,7 @@
  * Sistema de Gestão Educacional Sigre - Padrão República de Angola / MED
  */
 import type { StudentRegistrationData } from '../types';
+import { resolveSchoolDirectorName } from './authApprovalStorage';
 
 export interface CurricularSubject {
   nome: string;
@@ -118,6 +119,16 @@ export function formatDataExtenso(dataStr?: string): string {
 export function generateBoletimHTML(student: StudentRegistrationData): string {
   const subjects = getCurricularSubjects(student.classeEtapaModulo || student.classe || '');
   const dataExtensoEmissao = formatDataExtenso(new Date().toISOString().substring(0, 10));
+  const schoolDirectorName = resolveSchoolDirectorName(null, student.escola);
+  const rawGuardian = (student.encarregado || '').trim();
+  const guardianDisplayName =
+    rawGuardian &&
+    rawGuardian.toLowerCase() !== 'encarregado de educação' &&
+    rawGuardian.toLowerCase() !== 'encarregado de educacao' &&
+    rawGuardian.toLowerCase() !== 'o(a) encarregado(a) de educação' &&
+    rawGuardian.toLowerCase() !== 'não informado'
+      ? rawGuardian
+      : (student.nomePai || student.nomeMae || rawGuardian || 'Responsável Legal').trim();
   const dataExtensoNasc = formatDataExtenso(student.dataNascimento);
 
   const subjectsRowsHtml = subjects
@@ -550,8 +561,8 @@ export function generateBoletimHTML(student: StudentRegistrationData): string {
           </svg>
         </div>
         <div style="border-top: 1.5px solid #334155; padding-top: 2px; max-width: 240px; margin: 0 auto;">
-          <span style="font-size: 10px; font-weight: 900; color: #0f172a; display: block;">Prof. Dr. Mateus Domingos da Silva</span>
-          <span style="font-size: 8px; font-weight: 700; color: #475569; text-transform: uppercase;">Director Geral da Instituição de Ensino</span>
+          <span style="font-size: 10px; font-weight: 900; color: #0f172a; display: block;">${schoolDirectorName}</span>
+          <span style="font-size: 8px; font-weight: 700; color: #475569; text-transform: uppercase;">O Director da Escola</span>
         </div>
       </div>
 
@@ -567,15 +578,15 @@ export function generateBoletimHTML(student: StudentRegistrationData): string {
       </div>
     </div>
 
-    <!-- 7. Assinaturas do Encarregado e Secretaria -->
+    <!-- 7. Assinaturas do Encarregado e Director da Escola -->
     <div class="signatures-block">
       <div>
-        <div class="sig-line">O(A) Encarregado(a) de Educação</div>
-        <div style="font-size: 8px; color: #64748b; margin-top: 2px;">Assinatura por Extenso</div>
+        <div class="sig-line">${guardianDisplayName}</div>
+        <div style="font-size: 8px; color: #64748b; margin-top: 2px;">O(A) Encarregado(a) de Educação</div>
       </div>
       <div>
-        <div class="sig-line">Secretaria Pedagógica Oficial</div>
-        <div style="font-size: 8px; color: #64748b; margin-top: 2px;">Rubrica e Validação de Matrícula</div>
+        <div class="sig-line">${schoolDirectorName}</div>
+        <div style="font-size: 8px; color: #64748b; margin-top: 2px;">O Director da Escola</div>
       </div>
       <div style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
         <div style="width: 50px; height: 50px; border: 1px solid #cbd5e1; background: #ffffff; padding: 2px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 7px; font-mono: monospace; color: #0b3d5c; font-weight: 800; text-align: center;">

@@ -25,6 +25,7 @@ import {
   getDisciplinasForClass,
   getGradingScaleForClass,
   getStoredMiniPautas,
+  getTurmaRosterAndTeacherInfo,
   isPassingGradeForClass,
   numericToQualitativeLabel,
   numericToQualitativeSigla,
@@ -41,6 +42,7 @@ import {
   SCHOOL_ROOM_NUMBERS,
 } from '../../../data/classesConfig';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
+import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
 
 interface DirectorPautasPageProps {
   onOpenGetStarted: () => void;
@@ -62,8 +64,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
   const [allMiniPautas, setAllMiniPautas] = useState<TeacherMiniPautaRecord[]>(() =>
     getStoredMiniPautas()
   );
-  const [selectedClasse, setSelectedClasse] = useState<string>(initialClasse);
-  const [selectedTurma, setSelectedTurma] = useState<string>(initialTurma);
+  const [studentsSyncTick, setStudentsSyncTick] = useState(0);
+  const [selectedClasse, setSelectedClasse] = useState<string>(() => normalizeClasseName(initialClasse));
+  const [selectedTurma, setSelectedTurma] = useState<string>(() => normalizeTurmaName(initialTurma));
 
   // Independent Period Selector: 'I' | 'II' | 'III' | 'FINAL'
   const [selectedPeriodo, setSelectedPeriodo] = useState<'I' | 'II' | 'III' | 'FINAL'>('I');
@@ -80,34 +83,37 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
 
   // Modal state to let a teacher or director add/update a Mini-Pauta for any class/turma/subject
   const [isAddMiniPautaOpen, setIsAddMiniPautaOpen] = useState(false);
-  const [newMpTeacherName, setNewMpTeacherName] = useState('Prof. Mateus Kahombo');
-  const [newMpClasse, setNewMpClasse] = useState('5ª Classe');
-  const [newMpTurma, setNewMpTurma] = useState('Turma B');
-  const [newMpSala, setNewMpSala] = useState('Sala 05');
-  const [newMpRegime, setNewMpRegime] = useState<'monodocente' | 'pluridocente'>('pluridocente');
-  const [newMpDisciplina, setNewMpDisciplina] = useState('Matemática');
+  const [newMpTeacherName, setNewMpTeacherName] = useState('Professor(a) Titular');
+  const [newMpClasse, setNewMpClasse] = useState('4ª Classe');
+  const [newMpTurma, setNewMpTurma] = useState('Turma A');
+  const [newMpSala, setNewMpSala] = useState('Sala 01');
+  const [newMpRegime, setNewMpRegime] = useState<'monodocente' | 'pluridocente'>('monodocente');
+  const [newMpDisciplina, setNewMpDisciplina] = useState('Língua Portuguesa');
   const [newMpTrimestreModal, setNewMpTrimestreModal] = useState<'I' | 'II' | 'III' | 'TODOS'>('I');
   const [editableStudentRows, setEditableStudentRows] = useState<StudentMiniPautaRow[]>([]);
 
   const reloadMiniPautas = () => {
     setAllMiniPautas(getStoredMiniPautas());
+    setStudentsSyncTick((v) => v + 1);
   };
 
   useEffect(() => {
     reloadMiniPautas();
     const handler = () => reloadMiniPautas();
     window.addEventListener('sigre-minipautas-updated', handler);
+    window.addEventListener('sigre-data-synced', handler);
     window.addEventListener('storage', handler);
     return () => {
       window.removeEventListener('sigre-minipautas-updated', handler);
+      window.removeEventListener('sigre-data-synced', handler);
       window.removeEventListener('storage', handler);
     };
   }, []);
 
-  // Consolidate the selected (classe, turma) across all teachers who submitted mini-pautas
+  // Consolidate the selected (classe, turma) across all registered students and teachers who submitted mini-pautas
   const consolidated: ConsolidatedTurmaPauta = useMemo(() => {
     return consolidateTurmaPauta(selectedClasse, selectedTurma, schoolName);
-  }, [selectedClasse, selectedTurma, schoolName, allMiniPautas]);
+  }, [selectedClasse, selectedTurma, schoolName, allMiniPautas, studentsSyncTick]);
 
   const currentScale = consolidated.gradingScale;
   const isQualScale = currentScale.type === 'qualitativo';
@@ -151,7 +157,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
       const mpSchool = (mp.schoolName || '').trim();
       if (!mpSchool || isPlaceholderSchoolName(mpSchool)) return;
       if (!areSameCanonicalSchool({ name: mpSchool }, { name: targetSchool })) return;
-      const key = `${mp.classe}::${mp.turma}`;
+      const normC = normalizeClasseName(mp.classe);
+      const normT = normalizeTurmaName(mp.turma);
+      const key = `${normC}::${normT}`;
       const existing = groups.get(key);
       if (existing) {
         if (!existing.teachers.includes(mp.teacherName)) {
@@ -166,8 +174,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
       } else {
         groups.set(key, {
           key,
-          classe: mp.classe,
-          turma: mp.turma,
+          classe: normC,
+          turma: normT,
           sala: mp.sala,
           turno: mp.turno,
           regimeClasse: mp.regimeClasse,
@@ -293,43 +301,57 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     );
   };
 
-  const loadEditableRowsForModal = (targetClasse: string, targetTurma: string) => {
-    const baseTurma = consolidateTurmaPauta(targetClasse, targetTurma, schoolName);
+  const loadEditableRowsForModal = (
+    targetClasse: string,
+    targetTurma: string,
+    targetDisciplina?: string,
+    targetSala?: string
+  ) => {
+    const normC = normalizeClasseName(targetClasse);
+    const normT = normalizeTurmaName(targetTurma);
+    const activeDisc =
+      targetDisciplina ||
+      (getDisciplinasForClass(normC).includes(newMpDisciplina)
+        ? newMpDisciplina
+        : getDisciplinasForClass(normC)[0] || 'Língua Portuguesa');
+
+    const rosterInfo = getTurmaRosterAndTeacherInfo(schoolName, normC, normT, targetSala);
+    const baseTurma = consolidateTurmaPauta(normC, normT, schoolName, targetSala);
+
+    const existingTeacherForDisc =
+      baseTurma.teachersByDiscipline[activeDisc] || rosterInfo.responsibleTeacherName;
+    if (existingTeacherForDisc) {
+      setNewMpTeacherName(existingTeacherForDisc);
+    }
+    if (!targetSala && baseTurma.sala) {
+      setNewMpSala(baseTurma.sala);
+    }
+
     if (baseTurma.students.length === 0) {
-      setEditableStudentRows(
-        Array.from({ length: 5 }, (_, idx) => ({
-          studentId: `stu-new-${idx + 1}`,
-          numero: idx + 1,
-          codigo: `${2601 + idx}`,
-          nomeCompleto: '',
-          genero: idx % 2 === 0 ? 'F' : 'M',
-          t1: { mac: 0, npp: 0, npt: 0, mt: 0 },
-          t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
-          t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
-          mfd: 0,
-          observacao: 'Não Transita',
-        }))
-      );
+      // Sem alunos matriculados nesta Classe/Turma: NÃO criar campos de texto para digitar nomes!
+      setEditableStudentRows([]);
       return;
     }
+
     setEditableStudentRows(
       baseTurma.students.map((st, idx) => {
-        const firstDisc = Object.values(st.byDiscipline)[0];
-        const t1 = firstDisc?.t1 || { mac: 0, npp: 0, npt: 0, mt: 0 };
-        const t2 = firstDisc?.t2 || { mac: 0, npp: 0, npt: 0, mt: 0 };
-        const t3 = firstDisc?.t3 || { mac: 0, npp: 0, npt: 0, mt: 0 };
-        const mfd = calcMFD(t1.mt, t2.mt, t3.mt);
+        const discGrades = st.byDiscipline[activeDisc];
+        const t1 = discGrades?.t1 || { mac: 0, npp: 0, npt: 0, mt: 0 };
+        const t2 = discGrades?.t2 || { mac: 0, npp: 0, npt: 0, mt: 0 };
+        const t3 = discGrades?.t3 || { mac: 0, npp: 0, npt: 0, mt: 0 };
+        const mfd = discGrades?.mfd ?? calcMFD(t1.mt, t2.mt, t3.mt, discGrades?.trimestresSubmetidos);
         return {
           studentId: st.studentId,
           numero: idx + 1,
           codigo: st.codigo,
           nomeCompleto: st.nomeCompleto,
           genero: st.genero,
+          sala: st.sala || baseTurma.sala,
           t1: { ...t1 },
           t2: { ...t2 },
           t3: { ...t3 },
           mfd,
-          observacao: isPassingGradeForClass(mfd, targetClasse)
+          observacao: isPassingGradeForClass(mfd, normC)
             ? 'Transita'
             : 'Não Transita',
         };
@@ -338,15 +360,20 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
   };
 
   const handleOpenAddMiniPautaModal = () => {
-    setNewMpClasse(selectedClasse);
-    setNewMpTurma(selectedTurma);
+    const targetC = normalizeClasseName(selectedClasse);
+    const targetT = normalizeTurmaName(selectedTurma);
+    const targetDisc =
+      selectedDisciplinaFilter !== 'TODAS'
+        ? selectedDisciplinaFilter
+        : getDisciplinasForClass(targetC)[0] || 'Língua Portuguesa';
+
+    setNewMpClasse(targetC);
+    setNewMpTurma(targetT);
     setNewMpSala(consolidated.sala || 'Sala 01');
     setNewMpRegime(consolidated.regimeClasse);
-    if (selectedDisciplinaFilter !== 'TODAS') {
-      setNewMpDisciplina(selectedDisciplinaFilter);
-    }
+    setNewMpDisciplina(targetDisc);
     setNewMpTrimestreModal(selectedPeriodo === 'FINAL' ? 'TODOS' : selectedPeriodo);
-    loadEditableRowsForModal(selectedClasse, selectedTurma);
+    loadEditableRowsForModal(targetC, targetT, targetDisc, consolidated.sala);
     setIsAddMiniPautaOpen(true);
   };
 
@@ -355,8 +382,15 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     if (!newMpTeacherName.trim() || !newMpDisciplina.trim()) return;
 
     const validRows = editableStudentRows.filter((r) => r.nomeCompleto.trim().length > 0);
+    if (validRows.length === 0) return;
+
+    const trimSubmetidos: ('I' | 'II' | 'III')[] =
+      newMpTrimestreModal === 'TODOS' ? ['I', 'II', 'III'] : [newMpTrimestreModal];
+
     const record: TeacherMiniPautaRecord = {
-      id: `mp-${Date.now()}`,
+      id: `mp-${newMpClasse}-${newMpTurma}-${newMpDisciplina}`
+        .toLowerCase()
+        .replace(/[^a-z0-9_-]+/g, '-'),
       teacherId: `prof-${Date.now()}`,
       teacherName: newMpTeacherName.trim(),
       schoolName,
@@ -367,20 +401,22 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
       anoLectivo: '2026/2027',
       regimeClasse: newMpRegime,
       disciplina: newMpDisciplina.trim(),
-      trimestresSubmetidos: ['I', 'II', 'III'],
+      trimestresSubmetidos: trimSubmetidos,
       status: 'submetida',
       updatedAt: new Date().toLocaleString('pt-AO'),
       rows: validRows,
     };
 
-    const updated = saveTeacherMiniPauta(record);
+    const updated = saveTeacherMiniPauta(record, { activeTrimestre: newMpTrimestreModal });
     setAllMiniPautas(updated);
-    setSelectedClasse(newMpClasse);
-    setSelectedTurma(newMpTurma);
+    setSelectedClasse(normalizeClasseName(newMpClasse));
+    setSelectedTurma(normalizeTurmaName(newMpTurma));
     setSelectedDisciplinaFilter(newMpDisciplina.trim());
     setIsAddMiniPautaOpen(false);
     showQuickNotification(
-      `Mini-Pauta de "${newMpDisciplina}" (${newMpTeacherName}) reunida automaticamente na ${newMpClasse} - ${newMpTurma}!`
+      `Notas de "${newMpDisciplina}" (${
+        newMpTrimestreModal === 'TODOS' ? 'Iº, IIº e IIIº Trimestres' : `${newMpTrimestreModal}º Trimestre`
+      } • ${newMpTeacherName}) gravadas na ${newMpClasse} - ${newMpTurma} (${newMpSala}) sem perder notas anteriores!`
     );
   };
 
@@ -1498,13 +1534,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                   <select
                     value={newMpClasse}
                     onChange={(e) => {
-                      const nextC = e.target.value;
+                      const nextC = normalizeClasseName(e.target.value);
                       setNewMpClasse(nextC);
                       const nextDiscs = getDisciplinasForClass(nextC);
-                      if (!nextDiscs.includes(newMpDisciplina)) {
-                        setNewMpDisciplina(nextDiscs[0] || 'Língua Portuguesa');
-                      }
-                      loadEditableRowsForModal(nextC, newMpTurma);
+                      const nextDisc = nextDiscs.includes(newMpDisciplina)
+                        ? newMpDisciplina
+                        : nextDiscs[0] || 'Língua Portuguesa';
+                      setNewMpDisciplina(nextDisc);
+                      loadEditableRowsForModal(nextC, newMpTurma, nextDisc);
                     }}
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900"
                   >
@@ -1523,9 +1560,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                   <select
                     value={newMpTurma}
                     onChange={(e) => {
-                      const nextT = e.target.value;
+                      const nextT = normalizeTurmaName(e.target.value);
                       setNewMpTurma(nextT);
-                      loadEditableRowsForModal(newMpClasse, nextT);
+                      loadEditableRowsForModal(newMpClasse, nextT, newMpDisciplina);
                     }}
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900"
                   >
@@ -1539,11 +1576,15 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Sala (1 a 19)
+                    Sala Vinculada à Turma
                   </label>
                   <select
                     value={newMpSala}
-                    onChange={(e) => setNewMpSala(e.target.value)}
+                    onChange={(e) => {
+                      const nextSala = e.target.value;
+                      setNewMpSala(nextSala);
+                      loadEditableRowsForModal(newMpClasse, newMpTurma, newMpDisciplina, nextSala);
+                    }}
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900"
                   >
                     {SCHOOL_ROOM_NUMBERS.map((n) => {
@@ -1563,7 +1604,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                   </label>
                   <select
                     value={newMpDisciplina}
-                    onChange={(e) => setNewMpDisciplina(e.target.value)}
+                    onChange={(e) => {
+                      const nextDisc = e.target.value;
+                      setNewMpDisciplina(nextDisc);
+                      loadEditableRowsForModal(newMpClasse, newMpTurma, nextDisc, newMpSala);
+                    }}
                     className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900"
                   >
                     {getDisciplinasForClass(newMpClasse).map((d) => (
@@ -1596,7 +1641,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
               <div className="border border-slate-200 rounded-2xl overflow-hidden">
                 <div className="bg-slate-100 px-4 py-2.5 text-xs font-black text-slate-800 flex flex-wrap items-center justify-between gap-2">
                   <span>
-                    Notas de {newMpDisciplina} ({newMpClasse}) —{' '}
+                    Notas de {newMpDisciplina} ({newMpClasse} • {newMpTurma} • {newMpSala}) —{' '}
                     {newMpTrimestreModal === 'TODOS'
                       ? 'Iº, IIº e IIIº Trimestres'
                       : `Apenas ${newMpTrimestreModal}º Trimestre`}
@@ -1605,11 +1650,22 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                     {modalScale.badgeLabel}
                   </span>
                 </div>
+                {editableStudentRows.length === 0 ? (
+                  <div className="p-8 text-center bg-slate-50">
+                    <Users className="w-8 h-8 text-slate-400 mx-auto mb-2" />
+                    <p className="text-xs font-bold text-slate-800 mb-1">
+                      Nenhum aluno matriculado em {newMpClasse} · {newMpTurma} ({newMpSala})
+                    </p>
+                    <p className="text-[11px] text-slate-500 max-w-md mx-auto">
+                      Os alunos não são digitados manualmente na pauta: são selecionados automaticamente a partir dos alunos matriculados na escola de acordo com a sua Classe, Turma e Sala.
+                    </p>
+                  </div>
+                ) : (
                 <div className="max-h-72 overflow-y-auto">
                   <table className="w-full text-xs border-collapse">
                     <thead className="bg-slate-50 sticky top-0 border-b border-slate-200 text-[10px] font-black uppercase text-slate-600">
                       <tr>
-                        <th className="p-2 text-left">Aluno</th>
+                        <th className="p-2 text-left">Aluno Matriculado (Turma / Sala)</th>
                         {(newMpTrimestreModal === 'I' || newMpTrimestreModal === 'TODOS') && (
                           <>
                             <th className="p-2 text-center">Iº Trim (MAC)</th>
@@ -1681,24 +1737,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         };
 
                         return (
-                          <tr key={row.studentId}>
+                          <tr key={row.studentId} className="hover:bg-slate-50/80">
                             <td className="p-2 font-bold text-slate-800">
-                              <div className="flex items-center gap-1.5">
-                                <span className="text-slate-400">{row.numero}.</span>
-                                <input
-                                  type="text"
-                                  value={row.nomeCompleto}
-                                  placeholder="Nome do aluno..."
-                                  onChange={(e) => {
-                                    const valName = e.target.value;
-                                    setEditableStudentRows((prev) =>
-                                      prev.map((r, i) =>
-                                        i === idx ? { ...r, nomeCompleto: valName } : r
-                                      )
-                                    );
-                                  }}
-                                  className="w-full min-w-[140px] border border-slate-200 rounded px-2 py-0.5 text-xs font-semibold text-slate-800"
-                                />
+                              <div className="flex items-center gap-2">
+                                <span className="text-slate-400 font-black">{row.numero}.</span>
+                                <div>
+                                  <div className="text-xs font-bold text-slate-900">
+                                    {row.nomeCompleto}
+                                  </div>
+                                  <div className="text-[10px] font-semibold text-slate-500">
+                                    {row.codigo} · {row.sala || newMpSala}
+                                  </div>
+                                </div>
                               </div>
                             </td>
                             {(newMpTrimestreModal === 'I' || newMpTrimestreModal === 'TODOS') && (
@@ -1880,6 +1930,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                     </tbody>
                   </table>
                 </div>
+                )}
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-2">
@@ -1892,7 +1943,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 bg-[#f75142] hover:bg-[#d93f31] text-white text-xs font-black uppercase tracking-wider px-5 py-2.5 rounded-xl shadow-md cursor-pointer"
+                  disabled={editableStudentRows.length === 0}
+                  className="inline-flex items-center gap-2 bg-[#f75142] hover:bg-[#d93f31] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-black uppercase tracking-wider px-5 py-2.5 rounded-xl shadow-md cursor-pointer"
                 >
                   <Save className="w-4 h-4" />
                   <span>Guardar Mini-Pauta e Reunir na Turma</span>

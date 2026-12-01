@@ -158,6 +158,128 @@ export const ALLOWED_VIEWS_BY_ROLE: Record<UserRole, string[]> = {
   ],
 };
 
+export type NormalizedSchoolSubRole =
+  | 'diretor_geral'
+  | 'subdiretor_pedagogico'
+  | 'subdiretor_administrativo'
+  | 'secretario_escolar';
+
+/**
+ * Resolves the specific school management function for a 'diretor' role account.
+ */
+export function getSchoolSubRole(user: UserAccount | null): NormalizedSchoolSubRole | null {
+  if (!user || (user.role || '').toLowerCase() !== 'diretor') return null;
+  const rawRole = String(user.schoolRole || '').trim().toLowerCase();
+  if (rawRole === 'subdiretor_pedagogico') return 'subdiretor_pedagogico';
+  if (rawRole === 'subdiretor_administrativo') return 'subdiretor_administrativo';
+  if (rawRole === 'secretario_escolar') return 'secretario_escolar';
+  if (rawRole === 'diretor_geral') return 'diretor_geral';
+
+  const rawTitle = String(user.cargoTitle || (user as any).roleTitle || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  if (rawTitle.includes('pedagogic')) return 'subdiretor_pedagogico';
+  if (rawTitle.includes('administrativ') || rawTitle.includes('financeir')) {
+    return 'subdiretor_administrativo';
+  }
+  if (rawTitle.includes('secretari')) return 'secretario_escolar';
+  return 'diretor_geral';
+}
+
+const FORBIDDEN_VIEWS_BY_SCHOOL_SUBROLE: Record<NormalizedSchoolSubRole, string[]> = {
+  diretor_geral: [
+    'declaracao-efectividade',
+    'servicos-sigre',
+    'sigre-servicos',
+    'declaracao-servico',
+    'declaracao-de-servico',
+    'efectividade',
+    'efectividade-branco',
+    'servico',
+    'mapa-efectividade',
+    'guia-ferias',
+    'guia-de-ferias',
+    'guia-colocacao',
+    'ficha-avaliacao',
+    'admin-servicos-rapidos',
+  ],
+  subdiretor_pedagogico: [
+    'declaracao-efectividade',
+    'servicos-sigre',
+    'sigre-servicos',
+    'declaracao-servico',
+    'declaracao-de-servico',
+    'efectividade',
+    'efectividade-branco',
+    'servico',
+    'mapa-efectividade',
+    'guia-ferias',
+    'guia-de-ferias',
+    'guia-colocacao',
+    'ficha-avaliacao',
+    'admin-servicos-rapidos',
+    'diretor-salas',
+    'diretor-aprovacoes',
+    'diretor-inscricoes',
+    'cadastro-docente',
+    'pedido-vaga',
+    'pedidos-vaga',
+  ],
+  subdiretor_administrativo: [
+    'declaracao-efectividade',
+    'servicos-sigre',
+    'sigre-servicos',
+    'declaracao-servico',
+    'declaracao-de-servico',
+    'efectividade',
+    'efectividade-branco',
+    'servico',
+    'mapa-efectividade',
+    'guia-ferias',
+    'guia-de-ferias',
+    'guia-colocacao',
+    'ficha-avaliacao',
+    'admin-servicos-rapidos',
+    'diretor-classes',
+    'diretor-pautas',
+    'pautas',
+    'mini-pautas',
+    'pauta-final',
+    'diretor-aprovacoes',
+    'diretor-inscricoes',
+    'cadastro-docente',
+    'pedido-vaga',
+    'pedidos-vaga',
+  ],
+  secretario_escolar: [
+    'declaracao-efectividade',
+    'servicos-sigre',
+    'sigre-servicos',
+    'declaracao-servico',
+    'declaracao-de-servico',
+    'efectividade',
+    'efectividade-branco',
+    'servico',
+    'mapa-efectividade',
+    'guia-ferias',
+    'guia-de-ferias',
+    'guia-colocacao',
+    'ficha-avaliacao',
+    'admin-servicos-rapidos',
+    'diretor-estatisticas',
+    'diretor-professores',
+    'diretor-presenca',
+    'diretor-salas',
+    'diretor-classes',
+    'diretor-aprovacoes',
+    'diretor-inscricoes',
+    'cadastro-docente',
+    'pedido-vaga',
+    'pedidos-vaga',
+  ],
+};
+
 /**
  * Returns the exact authorized personal profile view for a given user.
  */
@@ -377,6 +499,24 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
       targetViewTitle: getViewTitle(view),
       userOwnProfileView: userOwnProfile,
     };
+  }
+
+  if (role === 'diretor') {
+    const subRole = getSchoolSubRole(user);
+    if (subRole) {
+      const forbiddenForSubRole = FORBIDDEN_VIEWS_BY_SCHOOL_SUBROLE[subRole] || [];
+      if (
+        forbiddenForSubRole.includes(view) ||
+        forbiddenForSubRole.includes(normalizedView)
+      ) {
+        return {
+          allowed: false,
+          reason: `Exclusividade de Sessão: A sua função (${user.cargoTitle || (user as any).roleTitle || subRole}) não inclui acesso à secção "${getViewTitle(view)}".`,
+          targetViewTitle: getViewTitle(view),
+          userOwnProfileView: userOwnProfile,
+        };
+      }
+    }
   }
 
   return { allowed: true, userOwnProfileView: userOwnProfile };

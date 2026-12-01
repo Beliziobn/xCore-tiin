@@ -3702,11 +3702,13 @@ function resolveScopeCollections(scope?: RealtimeSyncScope): Set<string> {
   } else if (view.includes('turma') || view.includes('students') || view.includes('aluno')) {
     active.add('students');
     active.add('schools');
+    active.add('grades');
     if (view.includes('turma')) active.add('classes');
   } else if (view.includes('teachers') || view.includes('professor')) {
     active.add('teachers');
     active.add('students');
     active.add('schools');
+    active.add('grades');
   } else if (view.includes('staff') || view.includes('funcionar')) {
     active.add('staff');
     active.add('schools');
@@ -3733,6 +3735,7 @@ function resolveScopeCollections(scope?: RealtimeSyncScope): Set<string> {
     active.add('classes');
     active.add('students');
     active.add('schools');
+    active.add('grades');
   } else if (view.includes('announcements') || view.includes('comunicados') || view.includes('anuncios')) {
     active.add('announcements');
   } else if (view.includes('quick-services') || view.includes('servicos')) {

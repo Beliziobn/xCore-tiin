@@ -31,6 +31,7 @@ import {
   getPreposicaoProvincia,
   formatFinalidadeWithPreposition,
 } from './genderGrammar';
+import { resolveSchoolDirectorName } from './authApprovalStorage';
 
 export interface TextSegment {
   text: string;
@@ -1675,7 +1676,7 @@ export async function downloadQuickServiceDocumentPdf(
   y += 10;
   doc.setFont('times', 'normal');
   doc.setFontSize(12);
-  doc.text(`Direcção Municipal de Educação do Quêssua, Quêssua aos ${issueDate}.`, pageWidth - marginX, y, {
+  doc.text(`${request.targetSchoolName || 'Direcção da Escola'}, Quêssua aos ${issueDate}.`, pageWidth - marginX, y, {
     align: 'right',
   });
 
@@ -1683,7 +1684,7 @@ export async function downloadQuickServiceDocumentPdf(
   doc.setFont('times', 'bold');
   doc.setFontSize(12);
   doc.text(
-    'A Direcção Escolar / O Director',
+    'O Director da Escola',
     centerX,
     y,
     { align: 'center' }
@@ -1697,7 +1698,7 @@ export async function downloadQuickServiceDocumentPdf(
   doc.setFont('times', 'bold');
   doc.setFontSize(12);
   doc.text(
-    details.resolvedBy || request.targetSchoolName || 'Direcção Escolar Oficial',
+    resolveSchoolDirectorName(null, request.targetSchoolName),
     centerX,
     y,
     { align: 'center' }

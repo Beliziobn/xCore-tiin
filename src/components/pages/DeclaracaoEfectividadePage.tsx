@@ -36,6 +36,7 @@ import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import directorSignatureImg from '../../assets/images/assinatura_director_black.png';
 import type { UserAccount } from '../../types';
 import { areSameCanonicalSchool } from '../../utils/schoolMatcher';
+import { canUserAccessView } from '../../utils/authGuard';
 
 import { lazyWithChunkRetry } from '../../utils/runtimeRecovery';
 
@@ -203,21 +204,18 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
   const isDirector = Boolean(
     isLoggedIn && currentUser && currentUser.role === 'diretor'
   );
+  const canAccessCadastroDocente = Boolean(
+    currentUser && canUserAccessView(currentUser, 'cadastro-docente').allowed
+  );
   const resolveAllowedTab = (requestedTab?: ActiveTab | string): ActiveTab => {
     if (isAdmin) return (requestedTab as ActiveTab) || 'form';
+    if (requestedTab === 'cadastro-docente' && canAccessCadastroDocente) {
+      return 'cadastro-docente';
+    }
     if (isDirector) {
-      if (
-        requestedTab === 'declaracao-servico' ||
-        requestedTab === 'guia-ferias' ||
-        requestedTab === 'ficha-avaliacao' ||
-        requestedTab === 'cadastro-docente' ||
-        requestedTab === 'pedidos'
-      ) {
-        return requestedTab;
-      }
       return 'pedidos';
     }
-    if (requestedTab === 'cadastro-docente') return 'cadastro-docente';
+    if (canAccessCadastroDocente) return 'cadastro-docente';
     return 'pedidos';
   };
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
@@ -226,7 +224,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
   useEffect(() => {
     setActiveTab(resolveAllowedTab(initialTab));
-  }, [initialTab, isAdmin, isDirector]);
+  }, [initialTab, isAdmin, isDirector, canAccessCadastroDocente]);
 
   const [quickRequestsCount, setQuickRequestsCount] = useState<number>(0);
   const [records, setRecords] = useState<CadastramentoEfectividadeRecord[]>(() =>
@@ -1442,8 +1440,8 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
       {/* ================================================================= */}
       <main className="flex-1 max-w-[1400px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
         <div className="flex flex-col lg:flex-row items-start gap-7">
-          {/* LEFT SIDEBAR SELECTOR — ADMINISTRAÇÃO MUNICIPAL & DIRECÇÃO ADMINISTRATIVA ESCOLAR */}
-          {(isAdmin || isDirector) && (
+          {/* LEFT SIDEBAR SELECTOR — EXCLUSIVO DA ADMINISTRAÇÃO MUNICIPAL */}
+          {isAdmin && (
             <aside
               id="service-left-sidebar"
               aria-label="Seleção de tipos de serviço e operações"
@@ -1452,7 +1450,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
               {/* Group 1: Tipos de Serviço */}
               <div>
                 <p className="text-xs font-medium text-slate-500 px-3 mb-1.5">
-                  {isAdmin ? 'Tipos de serviço' : 'Expediente & Secretaria Escolar'}
+                  Tipos de serviço
                 </p>
                 <div className="space-y-1">
                   {isAdmin && (
@@ -2593,7 +2591,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 2: DECLARAÇÃO DE SERVIÇO (CONTA & SALÁRIO)             */}
             {/* ============================================================== */}
-            {(isAdmin || isDirector) && activeTab === 'declaracao-servico' && (
+            {isAdmin && activeTab === 'declaracao-servico' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <DeclaracaoServicoSection
                   isLoggedIn={isLoggedIn}
@@ -2605,7 +2603,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 3: GUIA DE FÉRIAS (CADASTRO DE PESSOAL)                */}
             {/* ============================================================== */}
-            {(isAdmin || isDirector) && activeTab === 'guia-ferias' && (
+            {isAdmin && activeTab === 'guia-ferias' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <GuiaFeriasSection
                   isLoggedIn={isLoggedIn}
@@ -2629,7 +2627,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 5: FICHA DE AVALIAÇÃO DE DESEMPENHO DOCENTE            */}
             {/* ============================================================== */}
-            {(isAdmin || isDirector) && activeTab === 'ficha-avaliacao' && (
+            {isAdmin && activeTab === 'ficha-avaliacao' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <FichaAvaliacaoSection
                   isLoggedIn={isLoggedIn}
@@ -2641,7 +2639,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 6: CADASTRO DOCENTE (PEDIDO DE VAGA — QUÊSSUA)         */}
             {/* ============================================================== */}
-            {activeTab === 'cadastro-docente' && (
+            {(isAdmin || canAccessCadastroDocente) && activeTab === 'cadastro-docente' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <CadastroDocenteVagaSection
                   isLoggedIn={isLoggedIn}

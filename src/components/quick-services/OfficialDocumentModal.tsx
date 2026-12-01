@@ -48,6 +48,7 @@ import {
   extractStudentGradesFromPautas,
   verifyStudentEnrollmentInSchool,
 } from '../../utils/quickServicesStorage';
+import { resolveSchoolDirectorName } from '../../utils/authApprovalStorage';
 
 interface OfficialDocumentModalProps {
   isOpen: boolean;
@@ -1045,9 +1046,15 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                         <p style={{ color: '#c00000', fontWeight: 700 }}>{request.requesterName}</p>
                       </div>
                       <div>
-                        <p style={{ fontWeight: 700, marginBottom: '22pt' }}>Despacho da Direcção / Secretaria</p>
+                        <p style={{ fontWeight: 700, marginBottom: '22pt' }}>
+                          {isSigreAdminService ? 'Despacho da Direcção Municipal' : 'O Director da Escola'}
+                        </p>
                         <div style={{ borderBottom: '1px solid #000000', width: '90%', margin: '0 auto 4pt auto' }}></div>
-                        <p>{request.details?.resolvedBy || 'Carimbo e Assinatura Oficial'}</p>
+                        <p style={{ fontWeight: 700 }}>
+                          {isSigreAdminService
+                            ? request.details?.resolvedBy || 'Belízio Miguel dos Santos António'
+                            : resolveSchoolDirectorName(null, request.targetSchoolName)}
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -1813,17 +1820,17 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 )}
 
                 <div className="doc-text-12 text-right text-black mt-4 mb-5">
-                  <span>Direcção Municipal de Educação do Quêssua, Quêssua aos {issueDate}.</span>
+                  <span>{request.targetSchoolName || 'Direcção da Escola'}, Quêssua aos {issueDate}.</span>
                 </div>
 
                 <div className="doc-text-12 pt-2 text-center">
                   <div className="max-w-xs mx-auto space-y-1">
-                    <p className="font-bold text-black">O Director Municipal</p>
+                    <p className="font-bold text-black">O Director da Escola</p>
                     <div className="pt-6 pb-1 flex justify-center">
                       <div className="border-b border-black w-56 text-center pb-1"></div>
                     </div>
                     <p className="font-bold text-black">
-                      Belízio Miguel dos Santos António
+                      {resolveSchoolDirectorName(null, request.targetSchoolName)}
                     </p>
                   </div>
                 </div>

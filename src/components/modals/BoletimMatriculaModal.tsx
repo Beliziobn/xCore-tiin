@@ -104,6 +104,15 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
   const dataExtensoEmissao = formatDataExtenso(new Date().toISOString().substring(0, 10));
   const dataExtensoNasc = formatDataExtenso(student.dataNascimento);
   const schoolDirectorName = resolveSchoolDirectorName(null, student.escola);
+  const rawGuardian = (student.encarregado || '').trim();
+  const guardianDisplayName =
+    rawGuardian &&
+    rawGuardian.toLowerCase() !== 'encarregado de educação' &&
+    rawGuardian.toLowerCase() !== 'encarregado de educacao' &&
+    rawGuardian.toLowerCase() !== 'o(a) encarregado(a) de educação' &&
+    rawGuardian.toLowerCase() !== 'não informado'
+      ? rawGuardian
+      : (student.nomePai || student.nomeMae || rawGuardian || 'Responsável Legal').trim();
 
   const handlePrint = () => {
     window.print();
@@ -365,7 +374,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
                 <p className="indent-10">
                   Mais se informa que o(a) referido(a) educando(a) se encontra sob a responsabilidade
                   directa do(a) seu(sua) Encarregado(a) de Educação, o(a) Sr.(a){' '}
-                  <strong className="uppercase font-bold">{student.encarregado || 'Não informado'}</strong>, na
+                  <strong className="uppercase font-bold">{guardianDisplayName}</strong>, na
                   qualidade de <strong className="font-bold">{student.parentescoEncarregado || 'Responsável Legal'}</strong>,
                   com o contacto telefónico registado n.º{' '}
                   <strong className="font-bold">{student.telefone || 'Não informado'}</strong>
@@ -395,19 +404,25 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
             </div>
 
             {/* 4. BLOCO DE ASSINATURAS NO RODAPÉ DO DOCUMENTO A4 */}
-            <div className="pt-14 pb-4 grid grid-cols-2 gap-12 text-center text-black">
+            <div className="pt-12 pb-4 grid grid-cols-2 gap-12 text-center text-black">
               <div>
+                <p className="text-[12px] font-bold uppercase text-black mb-7">
+                  O(A) Encarregado(a) de Educação
+                </p>
                 <div className="border-t border-black pt-2 max-w-[270px] mx-auto">
-                  <span className="block text-[14px] font-bold uppercase text-black leading-snug">
-                    O(A) Encarregado(a) de Educação
+                  <span className="block text-[14px] font-bold text-black leading-snug">
+                    {guardianDisplayName}
                   </span>
                 </div>
               </div>
 
               <div>
+                <p className="text-[12px] font-bold uppercase text-black mb-7">
+                  O Director da Escola
+                </p>
                 <div className="border-t border-black pt-2 max-w-[270px] mx-auto">
-                  <span className="block text-[14px] font-bold uppercase text-black leading-snug">
-                    A Direcção / Secretaria da Escola
+                  <span className="block text-[14px] font-bold text-black leading-snug">
+                    {schoolDirectorName}
                   </span>
                 </div>
               </div>

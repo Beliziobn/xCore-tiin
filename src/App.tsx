@@ -37,6 +37,7 @@ import {
   findRegisteredAccountByEmail,
   checkUserApprovalStatus,
   schoolsMatch,
+  resolveSchoolDirectorName,
 } from './utils/authApprovalStorage';
 import { initRealtimeQuickRequestsSync } from './utils/quickServicesStorage';
 import {
@@ -1642,24 +1643,45 @@ export default function App() {
       computedBase = {
         ...base,
         unit: activeDirectorSchool?.name || currentUser?.schoolName || base.unit,
-        cards: base.cards.map((c) => {
-          if (c.id === 'diretor-alunos' || c.id.includes('aluno')) {
-            return { ...c, value: String(dirStudentsCount) };
-          }
-          if (c.id === 'diretor-turmas' || c.id.includes('turma')) {
-            return { ...c, value: String(dirTurmasCount) };
-          }
-          if (c.id === 'diretor-salas' || c.id.includes('sala')) {
-            return { ...c, value: String(dirSalasCount) };
-          }
-          if (c.id === 'diretor-professores' || c.id.includes('professor')) {
-            return { ...c, value: String(dirTeachersCount) };
-          }
-          if (c.id === 'diretor-desempenho-escola' || c.id.includes('desempenho')) {
-            return { ...c, value: `${dirPerf}%` };
-          }
-          return c;
-        }),
+        cards: base.cards
+          .map((c) => {
+            if (c.id === 'diretor-alunos' || c.id.includes('aluno')) {
+              return { ...c, value: String(dirStudentsCount) };
+            }
+            if (c.id === 'diretor-turmas' || c.id.includes('turma')) {
+              return { ...c, value: String(dirTurmasCount) };
+            }
+            if (c.id === 'diretor-salas' || c.id.includes('sala')) {
+              return { ...c, value: String(dirSalasCount) };
+            }
+            if (c.id === 'diretor-professores' || c.id.includes('professor')) {
+              return { ...c, value: String(dirTeachersCount) };
+            }
+            if (c.id === 'diretor-desempenho-escola' || c.id.includes('desempenho')) {
+              return { ...c, value: `${dirPerf}%` };
+            }
+            return c;
+          })
+          .filter((c) => {
+            if (!currentUser) return true;
+            const titleLower = c.title.toLowerCase();
+            if (c.id.includes('1') || titleLower.includes('salas')) {
+              return canUserAccessView(currentUser, 'diretor-salas').allowed;
+            }
+            if (c.id.includes('2') || titleLower.includes('professores')) {
+              return canUserAccessView(currentUser, 'diretor-professores').allowed;
+            }
+            if (c.id.includes('3') || titleLower.includes('alunos')) {
+              return canUserAccessView(currentUser, 'diretor-alunos').allowed;
+            }
+            if (c.id.includes('4') || titleLower.includes('desempenho')) {
+              return canUserAccessView(currentUser, 'diretor-estatisticas').allowed;
+            }
+            if (c.id.includes('turma')) {
+              return canUserAccessView(currentUser, 'diretor-classes').allowed;
+            }
+            return true;
+          }),
       };
     }
 
@@ -2081,28 +2103,6 @@ export default function App() {
         targetView = 'cadastro-docente';
       }
 
-      if (
-        currentUser.role !== 'admin' &&
-        (pageId === 'declaracao-efectividade' ||
-          pageId === 'servicos-sigre' ||
-          pageId === 'sigre-servicos' ||
-          pageId === 'efectividade' ||
-          pageId === 'mapa-efectividade' ||
-          pageId === 'efectividade-branco' ||
-          pageId === 'declaracao-servico' ||
-          pageId === 'declaracao-de-servico' ||
-          pageId === 'servico' ||
-          pageId === 'guia-ferias' ||
-          pageId === 'guia-de-ferias' ||
-          pageId === 'guia-colocacao' ||
-          pageId === 'ficha-avaliacao')
-      ) {
-        targetView =
-          currentUser.role === 'diretor' || activeRole === 'diretor'
-            ? 'diretor-servicos-rapidos'
-            : 'servicos-rapidos';
-      }
-
       const accessCheck = canUserAccessView(currentUser, targetView);
       if (!accessCheck.allowed) {
         showToast(
@@ -2318,12 +2318,8 @@ export default function App() {
     ) {
       if (currentUser?.role === 'admin' && activeRole === 'admin') {
         setCurrentView('declaracao-efectividade');
-      } else if (currentUser?.role === 'diretor' || activeRole === 'diretor') {
-        setCurrentView('diretor-servicos-rapidos');
-      } else {
-        setCurrentView('servicos-rapidos');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -2715,17 +2711,17 @@ export default function App() {
         currentUser?.schoolId,
         currentUser?.role !== 'admin'
       );
+      const resolvedApprovalsSchoolName =
+        activeDirectorSchool?.name ||
+        currentUser?.schoolName ||
+        (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
+        '';
       return (
         <DirectorApprovalsPage
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
-          directorName={currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}` : 'Fert Horlan (Diretor Geral)'}
-          schoolName={
-            activeDirectorSchool?.name ||
-            currentUser?.schoolName ||
-            (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
-            ''
-          }
+          directorName={resolveSchoolDirectorName(activeDirectorSchool, resolvedApprovalsSchoolName)}
+          schoolName={resolvedApprovalsSchoolName}
           schoolId={
             activeDirectorSchool?.id ||
             currentUser?.schoolId ||
@@ -2781,9 +2777,7 @@ export default function App() {
         currentUser?.schoolName ||
         (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
         '';
-      const directorFullName = currentUser?.firstName
-        ? `${currentUser.firstName} ${currentUser.lastName || ''}`.trim()
-        : 'Director Escolar';
+      const directorFullName = resolveSchoolDirectorName(activeDirectorSchool, directorSchoolName);
       return (
         <DirectorTeachersPage
           onOpenGetStarted={() => handleOpenAuth('login')}
@@ -2884,17 +2878,17 @@ export default function App() {
         currentUser?.schoolId,
         currentUser?.role !== 'admin'
       );
+      const pautasSchoolName =
+        activeDirectorSchool?.name ||
+        currentUser?.schoolName ||
+        (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
+        '';
       return (
         <DirectorPautasPage
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
-          schoolName={
-            activeDirectorSchool?.name ||
-            currentUser?.schoolName ||
-            (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
-            ''
-          }
-          directorName={currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}` : 'Fert Horlan (Director da Escola)'}
+          schoolName={pautasSchoolName}
+          directorName={resolveSchoolDirectorName(activeDirectorSchool, pautasSchoolName)}
           initialClasse={directorPautaTarget.classe}
           initialTurma={directorPautaTarget.turma}
         />
@@ -2935,6 +2929,11 @@ export default function App() {
         currentUser?.schoolId,
         currentUser?.role !== 'admin'
       );
+      const attendanceSchoolName =
+        activeDirectorSchool?.name ||
+        currentUser?.schoolName ||
+        (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
+        '';
       return (
         <div className="w-full">
           <Hero
@@ -2943,13 +2942,8 @@ export default function App() {
             isLoggedIn={isSessionStarted}
           />
           <DirectorAttendancePage
-            schoolName={
-              activeDirectorSchool?.name ||
-              currentUser?.schoolName ||
-              (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
-              ''
-            }
-            directorName={currentUser?.firstName ? `${currentUser.firstName} ${currentUser.lastName || ''}`.trim() : 'Director Escolar'}
+            schoolName={attendanceSchoolName}
+            directorName={resolveSchoolDirectorName(activeDirectorSchool, attendanceSchoolName)}
             onBackToTeachers={() => {
               setCurrentView('diretor-professores');
               window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3179,6 +3173,7 @@ export default function App() {
               showToast(`Aluno(a) ${newStudent.name} matriculado(a) com sucesso!`);
             }}
             students={scopedTeacherStudents}
+            currentUser={currentUser}
             schoolName={
               resolveCanonicalSchool(adminSchools, {
                 schoolId: currentUser?.schoolId,
@@ -3373,33 +3368,21 @@ export default function App() {
       const isAdmin = Boolean(isSessionStarted && currentUser && currentUser.role === 'admin');
 
       if (!isAdmin) {
-        if (isSessionStarted && currentUser?.role === 'diretor') {
-          return (
-            <DeclaracaoEfectividadePage
-              onOpenGetStarted={() => handleOpenAuth('login')}
-              isLoggedIn={isSessionStarted}
-              currentUser={currentUser}
-              initialTab="pedidos"
-              onNavigateHome={() => {
-                setCurrentView('home');
-                setCurrentPage('home');
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            />
-          );
-        }
-
         return (
-          <QuickServicesPage
-            key="quick-services-page-non-admin"
-            initialPageView="catalog"
-            onNavigateHome={() => {
+          <AccessDeniedGuard
+            currentUser={currentUser}
+            attemptedView={currentView}
+            reason="Os Serviços SIGRE (Declaração de Efectividade, Declaração de Serviço, Guia de Férias, Guia de Colocação e Ficha de Avaliação) são de competência exclusiva da Direcção Municipal da Educação."
+            onReturnToAllowedArea={() => {
+              const own = getOwnProfileViewForUser(currentUser);
+              setCurrentView(own);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onReturnHome={() => {
               setCurrentView('home');
               setCurrentPage('home');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            onNavigateToLogin={() => handleOpenAuth('login')}
-            availableSchools={adminSchools}
           />
         );
       }
@@ -3761,174 +3744,237 @@ export default function App() {
             }}
           />
 
-          {/* Painel Operacional do Director Administrativo & Direcção da Escola */}
-          {isSessionStarted && activeRole === 'diretor' && (
-            <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
-              <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 sm:p-6">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
-                  <div>
-                    <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 text-[11px] font-bold uppercase tracking-wider mb-1.5">
-                      <span>
-                        {currentUser?.schoolRole === 'subdiretor_administrativo'
-                          ? 'Subdirecção Administrativa & Financeira'
-                          : 'Gestão Administrativa da Unidade Escolar'}
-                      </span>
+          {/* Painel Operacional Exclusivo por Função da Direcção Escolar */}
+          {isSessionStarted && activeRole === 'diretor' && currentUser && (() => {
+            const canPresenca = canUserAccessView(currentUser, 'diretor-presenca').allowed;
+            const canProfessores = canUserAccessView(currentUser, 'diretor-professores').allowed;
+            const canAprovacoes = canUserAccessView(currentUser, 'diretor-aprovacoes').allowed;
+            const showPilar1 = canPresenca || canProfessores || canAprovacoes;
+
+            const canAlunos = canUserAccessView(currentUser, 'diretor-alunos').allowed;
+            const canServicosEscola = canUserAccessView(currentUser, 'diretor-servicos-rapidos').allowed;
+            const canPautas = canUserAccessView(currentUser, 'diretor-pautas').allowed;
+            const showPilar2 = canAlunos || canServicosEscola || canPautas;
+
+            const canSalas = canUserAccessView(currentUser, 'diretor-salas').allowed;
+            const canClasses = canUserAccessView(currentUser, 'diretor-classes').allowed;
+            const canEstatisticas = canUserAccessView(currentUser, 'diretor-estatisticas').allowed;
+            const showPilar3 = canSalas || canClasses || canEstatisticas;
+
+            if (!showPilar1 && !showPilar2 && !showPilar3) return null;
+
+            const visiblePillarsCount = [showPilar1, showPilar2, showPilar3].filter(Boolean).length;
+
+            return (
+              <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 sm:p-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+                    <div>
+                      <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 text-[11px] font-bold uppercase tracking-wider mb-1.5">
+                        <span>
+                          {currentUser.schoolRole === 'subdiretor_administrativo'
+                            ? 'Subdirecção Administrativa & Financeira'
+                            : currentUser.schoolRole === 'subdiretor_pedagogico'
+                            ? 'Subdirecção Pedagógica'
+                            : currentUser.schoolRole === 'secretario_escolar'
+                            ? 'Secretaria Escolar'
+                            : 'Direcção Geral da Unidade Escolar'}
+                        </span>
+                      </div>
+                      <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                        {currentUser.schoolRole === 'subdiretor_pedagogico'
+                          ? 'Central de Operações Pedagógicas'
+                          : currentUser.schoolRole === 'secretario_escolar'
+                          ? 'Central de Operações da Secretaria Escolar'
+                          : currentUser.schoolRole === 'subdiretor_administrativo'
+                          ? 'Central de Operações do Subdirector Administrativo'
+                          : 'Central de Operações da Direcção Escolar'}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-500">
+                        Acesso exclusivo aos módulos autorizados para a sua função em{' '}
+                        <strong className="text-slate-700">{currentUser.schoolName || 'sua escola'}</strong>
+                      </p>
                     </div>
-                    <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                      Central de Operações do Director Administrativo
-                    </h2>
-                    <p className="text-xs sm:text-sm text-slate-500">
-                      Acesso rápido às atribuições de Recursos Humanos, Secretaria Escolar e Património de{' '}
-                      <strong className="text-slate-700">{currentUser?.schoolName || 'sua escola'}</strong>
-                    </p>
+                  </div>
+
+                  <div
+                    className={`grid grid-cols-1 ${
+                      visiblePillarsCount === 3
+                        ? 'md:grid-cols-3'
+                        : visiblePillarsCount === 2
+                        ? 'md:grid-cols-2'
+                        : 'md:grid-cols-1'
+                    } gap-4`}
+                  >
+                    {/* Pilar 1: Recursos Humanos e Assiduidade Local */}
+                    {showPilar1 && (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
+                        <div>
+                          <div className="text-[11px] font-black uppercase tracking-wider text-amber-700 mb-1">
+                            Recursos Humanos & Assiduidade
+                          </div>
+                          <h3 className="text-sm font-bold text-slate-900 mb-1">
+                            Quadro Docente & Livro de Ponto
+                          </h3>
+                          <p className="text-xs text-slate-600 mb-4 leading-relaxed">
+                            Controlo diário de presenças, faltas justificadas/injustificadas e acompanhamento do corpo docente da escola.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {canPresenca && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCurrentView('diretor-presenca');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              Livro de Ponto Diário
+                            </button>
+                          )}
+                          {canProfessores && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCurrentView('diretor-professores');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              Quadro Docente
+                            </button>
+                          )}
+                          {canAprovacoes && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCurrentView('diretor-aprovacoes');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              Homologar Equipa
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Pilar 2: Secretaria Escolar, Matrículas e Processos */}
+                    {showPilar2 && (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
+                        <div>
+                          <div className="text-[11px] font-black uppercase tracking-wider text-emerald-700 mb-1">
+                            Secretaria Escolar & Expediente
+                          </div>
+                          <h3 className="text-sm font-bold text-slate-900 mb-1">
+                            Matrículas, Processos & Documentos Escolares
+                          </h3>
+                          <p className="text-xs text-slate-600 mb-4 leading-relaxed">
+                            Cadastramento e matrículas de alunos, emissão de Boletins de Matrícula, Declarações de Matrícula e Guias de Transferência Escolar.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {canAlunos && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCurrentView('diretor-alunos');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              Matrículas & Alunos
+                            </button>
+                          )}
+                          {canServicosEscola && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCurrentView('diretor-servicos-rapidos');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              Atendimento Escolar
+                            </button>
+                          )}
+                          {canPautas && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCurrentView('diretor-pautas');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              Pautas & Boletins
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Pilar 3: Património, Turmas e Estatísticas */}
+                    {showPilar3 && (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
+                        <div>
+                          <div className="text-[11px] font-black uppercase tracking-wider text-blue-700 mb-1">
+                            Organização Escolar & Indicadores
+                          </div>
+                          <h3 className="text-sm font-bold text-slate-900 mb-1">
+                            Salas de Aula, Turnos & Estatísticas
+                          </h3>
+                          <p className="text-xs text-slate-600 mb-4 leading-relaxed">
+                            Organização das salas físicas, turnos (Manhã, Tarde e Noite), classes e indicadores estatísticos da escola.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {canSalas && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCurrentView('diretor-salas');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                            >
+                              Património & Salas
+                            </button>
+                          )}
+                          {canClasses && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCurrentView('diretor-classes');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              Classes & Turnos
+                            </button>
+                          )}
+                          {canEstatisticas && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCurrentView('diretor-estatisticas');
+                                window.scrollTo({ top: 0, behavior: 'smooth' });
+                              }}
+                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              Estatísticas
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* Pilar 1: Recursos Humanos e Assiduidade Local */}
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
-                    <div>
-                      <div className="text-[11px] font-black uppercase tracking-wider text-amber-700 mb-1">
-                        1. Recursos Humanos & Assiduidade
-                      </div>
-                      <h3 className="text-sm font-bold text-slate-900 mb-1">
-                        Quadro de Pessoal & Livro de Ponto
-                      </h3>
-                      <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-                        Controlo diário de presenças, faltas justificadas/injustificadas, efetividade mensal e validação de inscrições da escola.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentView('diretor-presenca');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
-                      >
-                        Livro de Ponto Diário
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentView('diretor-professores');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        Quadro Docente
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentView('diretor-aprovacoes');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        Homologar Equipa
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Pilar 2: Secretaria Escolar, Matrículas e Processos */}
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
-                    <div>
-                      <div className="text-[11px] font-black uppercase tracking-wider text-emerald-700 mb-1">
-                        2. Secretaria Escolar & Expediente
-                      </div>
-                      <h3 className="text-sm font-bold text-slate-900 mb-1">
-                        Matrículas, Processos & Declarações
-                      </h3>
-                      <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-                        Cadastramento de alunos, emissão de Declarações de Serviço, Guias de Férias, Fichas de Avaliação e requerimentos.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentView('diretor-alunos');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
-                      >
-                        Matrículas & Alunos
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentView('diretor-servicos-rapidos');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        Declarações & Guias
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentView('diretor-pautas');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        Pautas & Boletins
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Pilar 3: Património e Infraestrutura */}
-                  <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
-                    <div>
-                      <div className="text-[11px] font-black uppercase tracking-wider text-blue-700 mb-1">
-                        3. Património & Infraestrutura
-                      </div>
-                      <h3 className="text-sm font-bold text-slate-900 mb-1">
-                        Salas de Aula, Turnos & Estatísticas
-                      </h3>
-                      <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-                        Organização da capacidade das salas físicas, turnos (Manhã, Tarde e Noite), classes e indicadores operacionais.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentView('diretor-salas');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
-                      >
-                        Património & Salas
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentView('diretor-classes');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        Classes & Turnos
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCurrentView('diretor-estatisticas');
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
-                      >
-                        Estatísticas
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </section>
-          )}
+              </section>
+            );
+          })()}
 
           {/* Seção Principal: Assistente Inteligente IA & Central com AIInputWithLoading (Política Visual Dieter Rams) */}
           <section className="max-w-4xl mx-auto px-4 sm:px-6 mb-12">
@@ -3957,7 +4003,7 @@ export default function App() {
                   <Sparkles className="w-3.5 h-3.5 text-[#1D1D1F]" />
                   <span>Pareceres & RAG Inteligente MED</span>
                 </button>
-                {activeRole === 'diretor' && (
+                {activeRole === 'diretor' && currentUser && canUserAccessView(currentUser, 'diretor-pautas').allowed && (
                   <button
                     type="button"
                     onClick={() => {
@@ -3969,16 +4015,18 @@ export default function App() {
                     Aba de Mini-Pautas & Pauta Final (Por Turma)
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCurrentView('diretor-presenca');
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
-                  }}
-                  className="text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-1.5 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer"
-                >
-                  Abrir Livro de Ponto (Calendário)
-                </button>
+                {currentUser && canUserAccessView(currentUser, 'diretor-presenca').allowed && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCurrentView('diretor-presenca');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className="text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-1.5 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer"
+                  >
+                    Abrir Livro de Ponto (Calendário)
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => handleHomeAICommand('Resumo de presenças dos professores')}

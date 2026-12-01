@@ -2816,8 +2816,48 @@ export function resolveSchoolDirectorName(
       !low.includes('não informado') &&
       !low.includes('nao informado') &&
       low !== 'direção geral da escola' &&
-      low !== 'direcao geral da escola'
+      low !== 'direcao geral da escola' &&
+      low !== 'direcção escolar' &&
+      low !== 'direção escolar' &&
+      low !== 'direção da escola' &&
+      low !== 'o director da escola'
     );
+  };
+
+  const isSubdirectorOrSecretaryEntry = (entry: any): boolean => {
+    if (!entry) return false;
+    const sr = String(entry.schoolRole || '').trim().toLowerCase();
+    if (
+      sr === 'subdiretor_pedagogico' ||
+      sr === 'subdiretor_administrativo' ||
+      sr === 'secretario_escolar'
+    ) {
+      return true;
+    }
+    const cargoText = String(
+      entry.roleRequested ||
+        entry.cargoTitle ||
+        entry.roleTitle ||
+        entry.cargo ||
+        entry.funcao ||
+        entry.registrationData?.cargo ||
+        entry.registrationData?.funcao ||
+        ''
+    )
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    if (
+      cargoText.includes('subdirector') ||
+      cargoText.includes('subdiretor') ||
+      cargoText.includes('sub-director') ||
+      cargoText.includes('administrativ') ||
+      cargoText.includes('pedagogic') ||
+      cargoText.includes('secretari')
+    ) {
+      return true;
+    }
+    return false;
   };
 
   const matchesTargetSchool = (candidateName?: string, candidateId?: string) => {
@@ -2828,47 +2868,7 @@ export function resolveSchoolDirectorName(
   };
 
   if (targetName) {
-    // 1. Check approved director applications for this school
-    try {
-      const apps = getPendingApplications();
-      const approvedDir = apps.find(
-        (a) =>
-          a.type === 'diretor' &&
-          a.status === 'aprovado' &&
-          a.schoolName &&
-          matchesTargetSchool(a.schoolName, a.schoolId) &&
-          isValidDirectorName(a.fullName)
-      );
-      if (approvedDir?.fullName) {
-        return approvedDir.fullName.trim();
-      }
-    } catch {
-      // ignore
-    }
-
-    // 2. Check registered director dossiers in localStorage
-    for (const dirKey of ['ucore_admin_directors', 'sigre_admin_directors', 'ucore_registered_directors_v2']) {
-      try {
-        const rawDirs = localStorage.getItem(dirKey);
-        if (rawDirs) {
-          const parsedDirs = JSON.parse(rawDirs);
-          if (Array.isArray(parsedDirs)) {
-            const matchedDir = parsedDirs.find((d: any) => {
-              const dSchool = d?.schoolName || d?.nomeEscola || d?.registrationData?.nomeEscola || '';
-              return matchesTargetSchool(dSchool, d?.schoolId);
-            });
-            const dName = matchedDir?.name || matchedDir?.nomeCompleto || matchedDir?.registrationData?.nomeCompleto;
-            if (isValidDirectorName(dName)) {
-              return dName.trim();
-            }
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    // 3. Check school object passed in
+    // 1. Check school object explicitly passed in first if it already carries the assigned director
     const fromSchoolObj =
       school?.directorName ||
       school?.registrationData?.director?.nome;
@@ -2876,7 +2876,7 @@ export function resolveSchoolDirectorName(
       return fromSchoolObj.trim();
     }
 
-    // 4. Check stored schools in localStorage
+    // 2. Check stored schools in localStorage (the canonical school record with its attributed director)
     for (const scKey of ['ucore_admin_schools', 'ucore_registered_schools_v1']) {
       try {
         const rawSchools = localStorage.getItem(scKey);
@@ -2887,7 +2887,10 @@ export function resolveSchoolDirectorName(
               const sName = s?.name || s?.nomeOficial || '';
               return matchesTargetSchool(sName, s?.id);
             });
-            const sDir = matchedSc?.directorName || matchedSc?.registrationData?.director?.nome || matchedSc?.director?.nome;
+            const sDir =
+              matchedSc?.directorName ||
+              matchedSc?.registrationData?.director?.nome ||
+              matchedSc?.director?.nome;
             if (isValidDirectorName(sDir)) {
               return sDir.trim();
             }
@@ -2898,7 +2901,7 @@ export function resolveSchoolDirectorName(
       }
     }
 
-    // 4b. Check detailed school registrations map (sigre_school_registrations)
+    // 2b. Check detailed school registrations map (sigre_school_registrations)
     try {
       const rawRegs = localStorage.getItem('sigre_school_registrations');
       if (rawRegs) {
@@ -2918,6 +2921,51 @@ export function resolveSchoolDirectorName(
       // ignore
     }
 
+    // 3. Check approved Diretor Geral applications for this school (excluding subdirectors & secretaries)
+    try {
+      const apps = getPendingApplications();
+      const approvedDir = apps.find(
+        (a) =>
+          a.type === 'diretor' &&
+          a.status === 'aprovado' &&
+          !isSubdirectorOrSecretaryEntry(a) &&
+          a.schoolName &&
+          matchesTargetSchool(a.schoolName, a.schoolId) &&
+          isValidDirectorName(a.fullName)
+      );
+      if (approvedDir?.fullName) {
+        return approvedDir.fullName.trim();
+      }
+    } catch {
+      // ignore
+    }
+
+    // 4. Check registered director dossiers in localStorage (excluding subdirectors & secretaries)
+    for (const dirKey of ['ucore_admin_directors', 'sigre_admin_directors', 'ucore_registered_directors_v2']) {
+      try {
+        const rawDirs = localStorage.getItem(dirKey);
+        if (rawDirs) {
+          const parsedDirs = JSON.parse(rawDirs);
+          if (Array.isArray(parsedDirs)) {
+            const matchedDir = parsedDirs.find((d: any) => {
+              if (isSubdirectorOrSecretaryEntry(d)) return false;
+              const dSchool = d?.schoolName || d?.nomeEscola || d?.registrationData?.nomeEscola || '';
+              return matchesTargetSchool(dSchool, d?.schoolId);
+            });
+            const dName =
+              matchedDir?.name ||
+              matchedDir?.nomeCompleto ||
+              matchedDir?.registrationData?.nomeCompleto;
+            if (isValidDirectorName(dName)) {
+              return dName.trim();
+            }
+          }
+        }
+      } catch {
+        // ignore
+      }
+    }
+
     // 5. Check registered users & active user session for a Diretor Geral of this school
     try {
       const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
@@ -2928,10 +2976,12 @@ export function resolveSchoolDirectorName(
             (u: any) =>
               u &&
               u.role === 'diretor' &&
-              (!u.schoolRole || u.schoolRole === 'diretor_geral') &&
+              !isSubdirectorOrSecretaryEntry(u) &&
               matchesTargetSchool(u.schoolName, u.schoolId)
           );
-          const uFull = matchedUser?.fullName || `${matchedUser?.firstName || ''} ${matchedUser?.lastName || ''}`.trim();
+          const uFull =
+            matchedUser?.fullName ||
+            `${matchedUser?.firstName || ''} ${matchedUser?.lastName || ''}`.trim();
           if (isValidDirectorName(uFull)) {
             return uFull.trim();
           }
@@ -2943,10 +2993,12 @@ export function resolveSchoolDirectorName(
         if (
           activeUser &&
           activeUser.role === 'diretor' &&
-          (!activeUser.schoolRole || activeUser.schoolRole === 'diretor_geral') &&
+          !isSubdirectorOrSecretaryEntry(activeUser) &&
           matchesTargetSchool(activeUser.schoolName, activeUser.schoolId)
         ) {
-          const aFull = activeUser.fullName || `${activeUser.firstName || ''} ${activeUser.lastName || ''}`.trim();
+          const aFull =
+            activeUser.fullName ||
+            `${activeUser.firstName || ''} ${activeUser.lastName || ''}`.trim();
           if (isValidDirectorName(aFull)) {
             return aFull.trim();
           }
@@ -2954,6 +3006,18 @@ export function resolveSchoolDirectorName(
       }
     } catch {
       // ignore
+    }
+
+    // 6. Check canonical seed schools / directors
+    const seedSchool = initialAdminSchools.find((s) => matchesTargetSchool(s.name, s.id));
+    if (seedSchool && isValidDirectorName(seedSchool.directorName)) {
+      return seedSchool.directorName.trim();
+    }
+    const seedDirector = initialAdminDirectors.find((d) =>
+      matchesTargetSchool(d.schoolName, (d as any).schoolId)
+    );
+    if (seedDirector && isValidDirectorName(seedDirector.name)) {
+      return seedDirector.name.trim();
     }
   }
 
