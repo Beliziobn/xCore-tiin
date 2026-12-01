@@ -142,7 +142,16 @@ export function installStaticCdnApiGuard(): void {
         }
 
         const res = await nativeFetch(input, init);
-        checkExpressApiResponse(res);
+        if (!checkExpressApiResponse(res)) {
+          const contentType = (res.headers.get('content-type') || '').toLowerCase();
+          if (!contentType.includes('application/json')) {
+            return new Response(JSON.stringify({ success: false, staticCdnMode: true }), {
+              status: 503,
+              statusText: 'Static CDN Mode',
+              headers: { 'Content-Type': 'application/json' },
+            });
+          }
+        }
         return res;
       };
 

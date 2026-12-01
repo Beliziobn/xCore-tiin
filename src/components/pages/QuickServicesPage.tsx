@@ -34,7 +34,7 @@ import {
   verifyStudentEnrollmentInSchool,
   verifyStudentEnrollmentInSchoolAsync,
 } from '../../utils/quickServicesStorage';
-import { isExpressApiAvailable } from '../../utils/apiAvailability';
+import { isExpressApiAvailable, checkExpressApiResponse } from '../../utils/apiAvailability';
 import { ANGOLA_PROVINCIAS, formatAngolanDateExtenso } from '../../utils/efectividadeStorage';
 import {
   ANGOLA_BANCOS_SERVICO,
@@ -301,8 +301,11 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
     if (isExpressApiAvailable()) {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 7000);
-      fetch('/api/schools', { signal: controller.signal })
-        .then((res) => (res.ok ? res.json() : null))
+      fetch('/api/schools', {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      })
+        .then((res) => (checkExpressApiResponse(res) ? res.json() : null))
         .then((json) => {
           if (json && Array.isArray(json.data) && json.data.length > 0) {
             setSyncedSchools(json.data);
@@ -313,8 +316,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             }
           }
         })
-        .catch((err) => {
-          console.error('[QuickServicesPage] Erro ao obter escolas:', err);
+        .catch(() => {
+          // Fallback to Firestore/local schools when Express API is unavailable or aborted
         })
         .finally(() => clearTimeout(timeoutId));
     }
