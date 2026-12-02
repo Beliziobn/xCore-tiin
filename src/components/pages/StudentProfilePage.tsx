@@ -28,7 +28,11 @@ import { ProfilePhotoUploader } from '../ProfilePhotoUploader';
 import { AnnouncementDetailModal } from '../announcements/AnnouncementDetailModal';
 import { StudentGradeHistoryChart } from '../charts/StudentGradeHistoryChart';
 import { SchoolAnnouncement, TeacherTurmaAssignment, UserAccount } from '../../types';
-import { getStoredTeachers } from '../../utils/teacherStorage';
+import {
+  getStoredTeachers,
+  getEffectiveTeacherAssignments,
+  getTeacherAssignmentTimestamp,
+} from '../../utils/teacherStorage';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
 import { getAssignedDisciplinasForTeacherTurma } from '../../utils/miniPautaStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
@@ -189,6 +193,31 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const isGradeEntryLocked = !demandStatus.isAllowed;
   const isProfessorUser = currentUser?.role === 'professor';
 
+  const [teacherVersion, setTeacherVersion] = useState(0);
+
+  useEffect(() => {
+    const onTeachersUpdated = () => setTeacherVersion((v) => v + 1);
+    const onStorageEvent = (e: StorageEvent) => {
+      if (
+        !e.key ||
+        e.key === 'ucore_registered_teachers_v2' ||
+        e.key === 'ucore_director_teachers_v1' ||
+        e.key === 'ucore_admin_teachers' ||
+        e.key === 'ucore_teachers_sync_ping'
+      ) {
+        setTeacherVersion((v) => v + 1);
+      }
+    };
+    window.addEventListener('ucore-teachers-updated', onTeachersUpdated);
+    window.addEventListener('sigre-data-synced', onTeachersUpdated);
+    window.addEventListener('storage', onStorageEvent);
+    return () => {
+      window.removeEventListener('ucore-teachers-updated', onTeachersUpdated);
+      window.removeEventListener('sigre-data-synced', onTeachersUpdated);
+      window.removeEventListener('storage', onStorageEvent);
+    };
+  }, []);
+
   const teacherAssignmentScope = useMemo(() => {
     if (!isProfessorUser || !currentUser) {
       return { assignedTurmas: [] as TeacherTurmaAssignment[], fallbackDisciplinas: '' };
@@ -214,81 +243,63 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     };
 
     try {
-      const regTeachers = getStoredTeachers();
-      const matchedReg = regTeachers.find((t) =>
-        matchesUser(t.nomeEscola, t.id, t.email, t.nomeCompleto)
-      );
-      if (matchedReg) {
-        if (Array.isArray(matchedReg.assignedTurmas) && matchedReg.assignedTurmas.length > 0) {
-          return {
-            assignedTurmas: matchedReg.assignedTurmas,
-            fallbackDisciplinas: matchedReg.disciplinas || '',
-          };
-        }
-        if (
-          matchedReg.primaryGradeClass &&
-          matchedReg.primaryGradeClass !== 'Sem turma atribuída' &&
-          matchedReg.primaryTurma &&
-          matchedReg.primaryTurma !== '---'
-        ) {
-          return {
-            assignedTurmas: [
-              {
-                id: `primary-${matchedReg.id}`,
-                gradeClass: matchedReg.primaryGradeClass,
-                turma: matchedReg.primaryTurma,
-                room: matchedReg.primaryRoom || 'Sala 01',
-                shift: matchedReg.primaryShift || 'Manhã',
-                subject: matchedReg.disciplinas || 'Ensino Geral',
-                isClassRegent: true,
-              },
-            ],
-            fallbackDisciplinas: matchedReg.disciplinas || '',
-          };
-        }
-      }
+      const candidates: any[] = [];
+      getStoredTeachers().forEach((t) => {
+        if (matchesUser(t.nomeEscola, t.id, t.email, t.nomeCompleto)) candidates.push(t);
+      });
 
       const rawDir = localStorage.getItem('ucore_director_teachers_v1');
       if (rawDir) {
         const parsedDir = JSON.parse(rawDir);
         if (Array.isArray(parsedDir)) {
-          const matchedDir = parsedDir.find((t: any) =>
-            matchesUser(t.schoolName, t.id, t.email, t.name)
-          );
-          if (matchedDir) {
-            if (Array.isArray(matchedDir.assignedTurmas) && matchedDir.assignedTurmas.length > 0) {
-              return {
-                assignedTurmas: matchedDir.assignedTurmas as TeacherTurmaAssignment[],
-                fallbackDisciplinas: matchedDir.subject || '',
-              };
+          parsedDir.forEach((t: any) => {
+            if (matchesUser(t.schoolName, t.id, t.email, t.name)) candidates.push(t);
+          });
+        }
+      }
+
+      const rawAdmin = localStorage.getItem('ucore_admin_teachers');
+      if (rawAdmin) {
+        const parsedAdmin = JSON.parse(rawAdmin);
+        if (Array.isArray(parsedAdmin)) {
+          parsedAdmin.forEach((t: any) => {
+            if (matchesUser(t.schoolName, t.id, t.email || t.registrationData?.email, t.name)) {
+              candidates.push(t);
             }
-            if (
-              matchedDir.gradeClass &&
-              matchedDir.gradeClass !== 'Sem turma atribuída' &&
-              matchedDir.turma &&
-              matchedDir.turma !== '---'
-            ) {
-              return {
-                assignedTurmas: [
-                  {
-                    id: `dir-${matchedDir.id}`,
-                    gradeClass: matchedDir.gradeClass,
-                    turma: matchedDir.turma,
-                    room: matchedDir.room || 'Sala 01',
-                    shift: matchedDir.shift || 'Manhã',
-                    subject: matchedDir.subject || 'Ensino Geral',
-                    isClassRegent: true,
-                  },
-                ],
-                fallbackDisciplinas: matchedDir.subject || '',
-              };
-            }
+          });
+        }
+      }
+
+      if (candidates.length === 0) {
+        return { assignedTurmas: [] as TeacherTurmaAssignment[], fallbackDisciplinas: '' };
+      }
+
+      let bestRec = candidates[0];
+      let bestTs = getTeacherAssignmentTimestamp(bestRec);
+      for (let i = 1; i < candidates.length; i++) {
+        const cand = candidates[i];
+        const candTs = getTeacherAssignmentTimestamp(cand);
+        if (candTs > bestTs) {
+          bestRec = cand;
+          bestTs = candTs;
+        } else if (candTs === bestTs) {
+          const candAsg = getEffectiveTeacherAssignments(cand);
+          const bestAsg = getEffectiveTeacherAssignments(bestRec);
+          if (cand._clearAssignments && !bestRec._clearAssignments && bestAsg.length === 0) {
+            bestRec = cand;
+          } else if (candAsg.length > 0 && bestAsg.length === 0 && !bestRec._clearAssignments) {
+            bestRec = cand;
           }
         }
       }
+
+      return {
+        assignedTurmas: getEffectiveTeacherAssignments(bestRec),
+        fallbackDisciplinas: bestRec.disciplinas || bestRec.subject || '',
+      };
     } catch {}
     return { assignedTurmas: [] as TeacherTurmaAssignment[], fallbackDisciplinas: '' };
-  }, [isProfessorUser, currentUser]);
+  }, [isProfessorUser, currentUser, teacherVersion]);
 
   const matchingAssignmentsForStudent = useMemo(() => {
     const stuC = normalizeClasseName(currentStudent.classe || '');

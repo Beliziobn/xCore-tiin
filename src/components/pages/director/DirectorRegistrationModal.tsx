@@ -65,27 +65,26 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
         defaultProvince="Malanje"
         authorName={directorName}
         onSuccess={(teacherData) => {
-          const firstLevel = teacherData.niveisLecciona[0];
-          const resolvedGradeClass = firstLevel?.detalhe
-            ? firstLevel.id === 'praeer'
-              ? `PRAEER ${firstLevel.detalhe}`
-              : firstLevel.detalhe
-            : firstLevel?.nome || '1ª Classe';
+          const existingAssignments = Array.isArray(teacherData.assignedTurmas)
+            ? teacherData.assignedTurmas
+            : [];
+          const primaryAsg = existingAssignments[0];
           const formattedTeacher = {
             id: teacherData.id,
             name: teacherData.nomeCompleto,
             schoolName: teacherData.nomeEscola || schoolName,
             schoolId: teacherData.escolaId || schoolId,
-            gradeClass: teacherData.primaryGradeClass || resolvedGradeClass,
-            room: teacherData.primaryRoom || 'Sala 03',
-            turma: teacherData.primaryTurma || 'Turma A',
-            shift: teacherData.primaryShift || teacherData.turnos[0] || 'Manhã',
+            gradeClass: primaryAsg?.gradeClass || 'Sem turma atribuída',
+            room: primaryAsg?.room || 'A definir',
+            turma: primaryAsg?.turma || '---',
+            shift: primaryAsg?.shift || teacherData.primaryShift || teacherData.turnos[0] || 'Manhã',
             subject: teacherData.disciplinas || 'Educação Geral',
             phone: teacherData.telefone,
             email: teacherData.email,
             status: teacherData.status || 'Ativo',
             bi: teacherData.biNif,
-            assignedTurmas: teacherData.assignedTurmas,
+            assignedTurmas: existingAssignments,
+            _clearAssignments: existingAssignments.length === 0,
             registrationData: teacherData,
           };
           onSuccess(formattedTeacher);

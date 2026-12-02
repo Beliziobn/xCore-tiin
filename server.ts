@@ -1284,12 +1284,13 @@ async function startServer() {
                   : appItem.subject || (appItem.type === "professor" ? "Língua Portuguesa" : roleCategory),
                 gradeClass: isSubdirectorOrStaffLeadership
                   ? subAreaAtuacao
-                  : appItem.gradeClass || (appItem.type === "professor" ? "Ensino Primário" : "Direcção / Administração"),
-                room: isSubdirectorOrStaffLeadership ? subGabinete : appItem.room || "Sala 01",
-                turma: isSubdirectorOrStaffLeadership ? subTurmaLabel : appItem.turma || "Turma A",
-                numeroTurmas: isSubdirectorOrStaffLeadership ? 0 : 1,
-                numeroAlunosAproximado: isSubdirectorOrStaffLeadership ? 0 : 35,
-                assignedTurmas: isSubdirectorOrStaffLeadership ? [] : undefined,
+                  : appItem.gradeClass || (appItem.type === "professor" ? "Sem turma atribuída" : "Direcção / Administração"),
+                room: isSubdirectorOrStaffLeadership ? subGabinete : appItem.room || "A definir",
+                turma: isSubdirectorOrStaffLeadership ? subTurmaLabel : appItem.turma || "---",
+                numeroTurmas: 0,
+                numeroAlunosAproximado: 0,
+                assignedTurmas: [],
+                _clearAssignments: true,
                 category: roleCategory,
                 funcao: roleCategory,
                 funcaoCategoria: roleCategory,
@@ -1521,16 +1522,34 @@ async function startServer() {
           const prev = result[idx];
           const prevTs = Number(prev._updatedAt || Date.parse(prev.updatedAt || prev.atualizadoEm || "") || 0);
           const nextTs = Number(t._updatedAt || Date.parse(t.updatedAt || t.atualizadoEm || "") || 0);
+          const prevAsgTs = Math.max(
+            Number(prev._assignmentsUpdatedAt || 0),
+            Number(prev.registrationData?._assignmentsUpdatedAt || 0),
+            prevTs
+          );
+          const nextAsgTs = Math.max(
+            Number(t._assignmentsUpdatedAt || 0),
+            Number(t.registrationData?._assignmentsUpdatedAt || 0),
+            nextTs
+          );
           const prevAssigned = Array.isArray(prev.assignedTurmas) ? prev.assignedTurmas : undefined;
           const nextAssigned = Array.isArray(t.assignedTurmas) ? t.assignedTurmas : undefined;
-          const mergedAssigned =
-            nextAssigned && nextAssigned.length > 0
-              ? nextAssigned
-              : t._clearAssignments
-                ? []
-                : prevAssigned && prevAssigned.length > 0
-                  ? prevAssigned
-                  : nextAssigned || prevAssigned;
+          let mergedAssigned: any[] = [];
+          if (nextAsgTs > prevAsgTs && (Array.isArray(nextAssigned) || t._clearAssignments === true)) {
+            mergedAssigned = t._clearAssignments ? [] : nextAssigned ?? [];
+          } else if (prevAsgTs > nextAsgTs && (Array.isArray(prevAssigned) || prev._clearAssignments === true)) {
+            mergedAssigned = prev._clearAssignments ? [] : prevAssigned ?? [];
+          } else if (t._clearAssignments) {
+            mergedAssigned = [];
+          } else if (nextAssigned && nextAssigned.length > 0) {
+            mergedAssigned = nextAssigned;
+          } else if (prevAssigned && prevAssigned.length > 0 && !t._clearAssignments) {
+            mergedAssigned = prevAssigned;
+          } else {
+            mergedAssigned = [];
+          }
+          const winnerAsgTs = Math.max(prevAsgTs, nextAsgTs);
+          const primaryAsg = mergedAssigned[0];
 
           const prevSchoolName = cleanSchoolNameSpaces(prev.schoolName || prev.nomeEscola || "");
           const bestSchoolName =
@@ -1563,6 +1582,8 @@ async function startServer() {
                   escolaId: bestSchoolId || prev.registrationData.escolaId || t.registrationData.escolaId,
                   nomeEscola: bestSchoolName || prev.registrationData.nomeEscola || t.registrationData.nomeEscola,
                   assignedTurmas: mergedAssigned,
+                  _clearAssignments: mergedAssigned.length === 0,
+                  ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs, _updatedAt: winnerAsgTs } : {}),
                   status: mergedStatus,
                 }
               : prev.registrationData || t.registrationData;
@@ -1593,22 +1614,16 @@ async function startServer() {
             nomeEscola: bestSchoolName,
             status: mergedStatus,
             assignedTurmas: mergedAssigned,
+            _clearAssignments: mergedAssigned.length === 0,
+            ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs, _updatedAt: winnerAsgTs } : {}),
             subject:
-              t.subject && (t.subject !== "Língua Portuguesa" || !prev.subject || nextTs > prevTs)
+              primaryAsg?.subject ||
+              (t.subject && (t.subject !== "Língua Portuguesa" || !prev.subject || nextTs > prevTs)
                 ? t.subject
-                : prev.subject || t.subject,
-            gradeClass:
-              t.gradeClass && (t.gradeClass !== "Ensino Primário" || !prev.gradeClass || nextTs > prevTs)
-                ? t.gradeClass
-                : prev.gradeClass || t.gradeClass,
-            room:
-              t.room && (t.room !== "Sala 01" || !prev.room || nextTs > prevTs)
-                ? t.room
-                : prev.room || t.room,
-            turma:
-              t.turma && (t.turma !== "Turma A" || !prev.turma || nextTs > prevTs)
-                ? t.turma
-                : prev.turma || t.turma,
+                : prev.subject || t.subject),
+            gradeClass: primaryAsg ? primaryAsg.gradeClass : "Sem turma atribuída",
+            room: primaryAsg ? primaryAsg.room : "A definir",
+            turma: primaryAsg ? primaryAsg.turma : "---",
             registrationData: mergedReg,
           });
         }
@@ -2032,14 +2047,28 @@ async function startServer() {
             }
           }
 
-          if (Array.isArray(existing.assignedTurmas) && existing.assignedTurmas.length > 0 && !Array.isArray(item.assignedTurmas) && !item._clearAssignments) {
+          const existingAsgTs = Math.max(Number(existing._assignmentsUpdatedAt || 0), existingTs);
+          const incomingAsgTs = Math.max(Number(item._assignmentsUpdatedAt || 0), incomingTs);
+          if (incomingAsgTs > existingAsgTs && (Array.isArray(item.assignedTurmas) || item._clearAssignments === true)) {
+            merged.assignedTurmas = item._clearAssignments ? [] : item.assignedTurmas ?? [];
+            merged._clearAssignments = merged.assignedTurmas.length === 0;
+            merged._assignmentsUpdatedAt = incomingAsgTs;
+          } else if (existingAsgTs > incomingAsgTs && (Array.isArray(existing.assignedTurmas) || existing._clearAssignments === true)) {
+            merged.assignedTurmas = existing._clearAssignments ? [] : existing.assignedTurmas ?? [];
+            merged._clearAssignments = merged.assignedTurmas.length === 0;
+            merged._assignmentsUpdatedAt = existingAsgTs;
+          } else if (item._clearAssignments === true) {
+            merged.assignedTurmas = [];
+            merged._clearAssignments = true;
+          } else if (Array.isArray(existing.assignedTurmas) && existing.assignedTurmas.length > 0 && !Array.isArray(item.assignedTurmas) && !item._clearAssignments) {
             merged.assignedTurmas = existing.assignedTurmas;
           }
           if (existing.registrationData && item.registrationData && typeof existing.registrationData === "object" && typeof item.registrationData === "object") {
             merged.registrationData = {
               ...existing.registrationData,
               ...item.registrationData,
-              ...(merged.assignedTurmas ? { assignedTurmas: merged.assignedTurmas } : {}),
+              ...(Array.isArray(merged.assignedTurmas) ? { assignedTurmas: merged.assignedTurmas, _clearAssignments: merged.assignedTurmas.length === 0 } : {}),
+              ...(merged._assignmentsUpdatedAt ? { _assignmentsUpdatedAt: merged._assignmentsUpdatedAt } : {}),
             };
           }
 

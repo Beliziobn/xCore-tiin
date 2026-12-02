@@ -237,6 +237,9 @@ export interface DirectorTeacher {
   phone?: string;
   email?: string;
   assignedTurmas?: TeacherTurmaAssignment[];
+  _assignmentsUpdatedAt?: number;
+  _clearAssignments?: boolean;
+  _updatedAt?: number;
   registrationData?: TeacherRegistrationData;
   schedule: {
     day: string;
@@ -621,6 +624,9 @@ export interface AdminTeacher {
   gender?: 'F' | 'M' | string;
   qualification?: string;
   assignedTurmas?: TeacherTurmaAssignment[];
+  _assignmentsUpdatedAt?: number;
+  _clearAssignments?: boolean;
+  _updatedAt?: number;
   registrationData?: TeacherRegistrationData;
 }
 
@@ -990,6 +996,9 @@ export interface TeacherRegistrationData {
   necessidadesFormacaoContinua?: string;
   disponibilidadeOutrosNiveis?: string;
   assignedTurmas?: TeacherTurmaAssignment[];
+  _assignmentsUpdatedAt?: number;
+  _clearAssignments?: boolean;
+  _updatedAt?: number;
   primaryGradeClass?: string;
   primaryTurma?: string;
   primaryRoom?: string;

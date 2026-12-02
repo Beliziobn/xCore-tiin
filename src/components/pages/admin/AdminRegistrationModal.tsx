@@ -149,17 +149,17 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
         defaultProvince="Malanje"
         authorName="Administrador Municipal"
         onSuccess={(teacherData) => {
+          const existingAssignments = Array.isArray(teacherData.assignedTurmas)
+            ? teacherData.assignedTurmas
+            : [];
+          const primaryAsg = existingAssignments[0];
           const newTeacher: AdminTeacher = {
             id: teacherData.id,
             name: teacherData.nomeCompleto,
             phone: teacherData.telefone,
-            gradeClass:
-              teacherData.primaryGradeClass ||
-              teacherData.niveisLecciona[0]?.detalhe ||
-              teacherData.niveisLecciona[0]?.nome ||
-              'Ensino Primário',
-            room: teacherData.primaryRoom || 'Sala 01',
-            turma: teacherData.primaryTurma || 'Turma A',
+            gradeClass: primaryAsg?.gradeClass || 'Sem turma atribuída',
+            room: primaryAsg?.room || 'A definir',
+            turma: primaryAsg?.turma || '---',
             category: teacherData.funcaoCategoria,
             location: `${teacherData.municipioEscola} (${teacherData.provinciaEscola})`,
             schoolName: teacherData.nomeEscola,
@@ -167,7 +167,8 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
             status: teacherData.status || 'Ativo',
             presenceRate: 99.0,
             subject: teacherData.disciplinas || 'Língua Portuguesa & Matemática',
-            assignedTurmas: teacherData.assignedTurmas,
+            assignedTurmas: existingAssignments,
+            _clearAssignments: existingAssignments.length === 0,
             registrationData: teacherData,
           };
           onAddTeacher?.(newTeacher);

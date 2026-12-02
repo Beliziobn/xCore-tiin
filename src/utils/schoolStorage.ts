@@ -1390,14 +1390,34 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             });
           } else {
             const prev = mergedTeachersList[idx];
+            const prevAsgTs = Math.max(
+              Number(prev._assignmentsUpdatedAt || 0),
+              Number(prev.registrationData?._assignmentsUpdatedAt || 0),
+              Number(prev._updatedAt || 0)
+            );
+            const nextAsgTs = Math.max(
+              Number(t._assignmentsUpdatedAt || 0),
+              Number(t.registrationData?._assignmentsUpdatedAt || 0),
+              Number(t._updatedAt || 0)
+            );
             const prevAssigned = Array.isArray(prev.assignedTurmas) ? prev.assignedTurmas : undefined;
             const nextAssigned = Array.isArray(t.assignedTurmas) ? t.assignedTurmas : undefined;
-            const mergedAssigned =
-              nextAssigned && nextAssigned.length > 0
-                ? nextAssigned
-                : prevAssigned && prevAssigned.length > 0
-                  ? prevAssigned
-                  : nextAssigned || prevAssigned;
+            let mergedAssigned: any[] = [];
+            if (nextAsgTs > prevAsgTs) {
+              mergedAssigned = t._clearAssignments ? [] : nextAssigned ?? [];
+            } else if (prevAsgTs > nextAsgTs) {
+              mergedAssigned = prev._clearAssignments ? [] : prevAssigned ?? [];
+            } else if (t._clearAssignments || (Array.isArray(nextAssigned) && nextAssigned.length === 0 && !prevAssigned?.length)) {
+              mergedAssigned = [];
+            } else if (nextAssigned && nextAssigned.length > 0) {
+              mergedAssigned = nextAssigned;
+            } else if (prevAssigned && prevAssigned.length > 0 && !t._clearAssignments) {
+              mergedAssigned = prevAssigned;
+            } else {
+              mergedAssigned = [];
+            }
+            const winnerTs = Math.max(prevAsgTs, nextAsgTs);
+            const primaryAsg = mergedAssigned[0];
             const mergedReg =
               prev.registrationData || t.registrationData
                 ? {
@@ -1406,7 +1426,9 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
                     escolaId: resolvedScId || prev.schoolId || t.schoolId,
                     nomeEscola: resolvedScName || prev.schoolName || rawScName,
                     status: cleanStatus,
-                    ...(mergedAssigned ? { assignedTurmas: mergedAssigned } : {}),
+                    assignedTurmas: mergedAssigned,
+                    _clearAssignments: mergedAssigned.length === 0,
+                    ...(winnerTs > 0 ? { _assignmentsUpdatedAt: winnerTs, _updatedAt: winnerTs } : {}),
                   }
                 : undefined;
             mergedTeachersList[idx] = {
@@ -1427,7 +1449,12 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
               schoolName: resolvedScName || prev.schoolName || rawScName,
               nomeEscola: resolvedScName || prev.nomeEscola || rawScName,
               status: cleanStatus,
+              gradeClass: primaryAsg ? primaryAsg.gradeClass : (nextAsgTs >= prevAsgTs ? (t.gradeClass || 'Sem turma atribuída') : (prev.gradeClass || 'Sem turma atribuída')),
+              room: primaryAsg ? primaryAsg.room : (nextAsgTs >= prevAsgTs ? (t.room || 'A definir') : (prev.room || 'A definir')),
+              turma: primaryAsg ? primaryAsg.turma : (nextAsgTs >= prevAsgTs ? (t.turma || '---') : (prev.turma || '---')),
               assignedTurmas: mergedAssigned,
+              _clearAssignments: mergedAssigned.length === 0,
+              ...(winnerTs > 0 ? { _assignmentsUpdatedAt: winnerTs, _updatedAt: winnerTs } : {}),
               ...(mergedReg ? { registrationData: mergedReg } : {}),
             };
           }
@@ -1916,17 +1943,60 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
               ? 'Inativo'
               : 'Ativo';
 
-          const itemAssigned = Array.isArray(item.assignedTurmas) && item.assignedTurmas.length > 0 ? item.assignedTurmas : undefined;
-          const regAssigned = Array.isArray(flatReg?.assignedTurmas) && flatReg.assignedTurmas.length > 0 ? flatReg.assignedTurmas : undefined;
-          const prevAssigned =
-            (Array.isArray(existingAdmin?.assignedTurmas) && existingAdmin.assignedTurmas.length > 0 ? existingAdmin.assignedTurmas : undefined) ||
-            (Array.isArray(existingDir?.assignedTurmas) && existingDir.assignedTurmas.length > 0 ? existingDir.assignedTurmas : undefined) ||
-            (Array.isArray(existingReg?.assignedTurmas) && existingReg.assignedTurmas.length > 0 ? existingReg.assignedTurmas : undefined);
-          const resolvedAssigned = isSubdirectorOrSec
+          const getRecAsgTs = (rec: any): number => {
+            if (!rec || typeof rec !== 'object') return 0;
+            return Math.max(
+              Number(rec._assignmentsUpdatedAt || 0),
+              Number(rec.registrationData?._assignmentsUpdatedAt || 0),
+              Number(rec._updatedAt || 0),
+              Number(rec.registrationData?._updatedAt || 0),
+              0
+            );
+          };
+          const itemAsgTs = Math.max(getRecAsgTs(item), getRecAsgTs(flatReg));
+          const existingCandidates = [existingAdmin, existingDir, existingReg].filter(Boolean);
+          let bestExistingRec: any = undefined;
+          let bestExistingTs = -1;
+          existingCandidates.forEach((rec) => {
+            const ts = getRecAsgTs(rec);
+            if (ts > bestExistingTs) {
+              bestExistingTs = ts;
+              bestExistingRec = rec;
+            }
+          });
+
+          const itemHasExplicit = Array.isArray(item.assignedTurmas) || item._clearAssignments === true || Array.isArray(flatReg?.assignedTurmas);
+          const itemExplicitList = item._clearAssignments
             ? []
-            : item._clearAssignments
-              ? []
-              : itemAssigned || regAssigned || prevAssigned;
+            : Array.isArray(item.assignedTurmas)
+              ? item.assignedTurmas
+              : Array.isArray(flatReg?.assignedTurmas)
+                ? flatReg.assignedTurmas
+                : [];
+          const existingExplicitList = bestExistingRec?._clearAssignments
+            ? []
+            : Array.isArray(bestExistingRec?.assignedTurmas)
+              ? bestExistingRec.assignedTurmas
+              : [];
+
+          let resolvedAssigned: any[] = [];
+          let resolvedAsgTs = Math.max(itemAsgTs, bestExistingTs > 0 ? bestExistingTs : 0);
+          if (isSubdirectorOrSec) {
+            resolvedAssigned = [];
+          } else if (itemAsgTs > Math.max(0, bestExistingTs) && itemHasExplicit) {
+            resolvedAssigned = itemExplicitList;
+          } else if (bestExistingTs > itemAsgTs && bestExistingRec) {
+            resolvedAssigned = existingExplicitList;
+          } else if (item._clearAssignments) {
+            resolvedAssigned = [];
+          } else if (itemExplicitList.length > 0) {
+            resolvedAssigned = itemExplicitList;
+          } else if (existingExplicitList.length > 0 && !item._clearAssignments) {
+            resolvedAssigned = existingExplicitList;
+          } else {
+            resolvedAssigned = [];
+          }
+          const resolvedClearAssignments = isSubdirectorOrSec ? true : resolvedAssigned.length === 0;
 
           const resolvedSchoolName =
             !isPlaceholderSchoolName(schoolName)
@@ -1938,6 +2008,8 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             existingDir?.schoolId ||
             existingReg?.escolaId ||
             schoolId;
+
+          const firstAssigned = Array.isArray(resolvedAssigned) && resolvedAssigned.length > 0 ? resolvedAssigned[0] : undefined;
 
           if (flatReg && flatReg.nomeCompleto) {
             const sanitizedFlatReg: Record<string, any> = isSubdirectorOrSec
@@ -1951,6 +2023,8 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
                   numeroTurmas: 0,
                   numeroAlunosAproximado: 0,
                   assignedTurmas: [],
+                  _clearAssignments: true,
+                  ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
                   primaryGradeClass: subAreaLabel,
                   primaryRoom: subGabinete,
                   primaryTurma: subTurmaLabel,
@@ -1967,7 +2041,13 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
                   escolaId: resolvedSchoolId || flatReg.escolaId,
                   nomeEscola: resolvedSchoolName || flatReg.nomeEscola,
                   status: resolvedStatus,
-                  ...(resolvedAssigned ? { assignedTurmas: resolvedAssigned } : {}),
+                  numeroTurmas: resolvedAssigned.length,
+                  assignedTurmas: resolvedAssigned,
+                  _clearAssignments: resolvedClearAssignments,
+                  ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
+                  primaryGradeClass: firstAssigned ? firstAssigned.gradeClass : '',
+                  primaryRoom: firstAssigned ? firstAssigned.room : '',
+                  primaryTurma: firstAssigned ? firstAssigned.turma : '',
                 };
             const mergedRegObj = {
               ...(existingReg || {}),
@@ -1988,7 +2068,6 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             existingAdmin?.registrationData;
           const { registrationData: _omitItemReg, ...cleanItem } = item;
           const stableId = existingAdmin?.id || existingReg?.id || id || `prof-${Date.now()}`;
-          const firstAssigned = Array.isArray(resolvedAssigned) && resolvedAssigned.length > 0 ? resolvedAssigned[0] : undefined;
 
           const adminEntry = {
             ...(existingAdmin || {}),
@@ -2003,13 +2082,13 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
                 : existingAdmin?.biNif || mergedReg?.biNif || '',
             gradeClass: isSubdirectorOrSec
               ? subAreaLabel
-              : item.gradeClass || firstAssigned?.gradeClass || item.primaryGradeClass || mergedReg?.primaryGradeClass || existingAdmin?.gradeClass || 'Ensino Primário',
+              : firstAssigned?.gradeClass || 'Sem turma atribuída',
             room: isSubdirectorOrSec
               ? subGabinete
-              : item.room || firstAssigned?.room || item.primaryRoom || mergedReg?.primaryRoom || existingAdmin?.room || 'Sala 01',
+              : firstAssigned?.room || 'A definir',
             turma: isSubdirectorOrSec
               ? subTurmaLabel
-              : item.turma || firstAssigned?.turma || item.primaryTurma || mergedReg?.primaryTurma || existingAdmin?.turma || 'Turma A',
+              : firstAssigned?.turma || '---',
             category: isSubdirectorOrSec
               ? subCargoLabel
               : item.category || item.funcaoCategoria || mergedReg?.funcaoCategoria || existingAdmin?.category || 'Docente / Professor',
@@ -2020,10 +2099,12 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             presenceRate: typeof item.presenceRate === 'number' ? item.presenceRate : (existingAdmin?.presenceRate ?? 100),
             subject: isSubdirectorOrSec
               ? subCargoLabel
-              : item.subject || firstAssigned?.subject || item.disciplinas || mergedReg?.disciplinas || existingAdmin?.subject || 'Língua Portuguesa',
+              : firstAssigned?.subject || item.subject || item.disciplinas || mergedReg?.disciplinas || existingAdmin?.subject || 'Língua Portuguesa',
             gender: item.gender || (item.sexo === 'Feminino' || mergedReg?.sexo === 'Feminino' ? 'F' : 'M'),
             qualification: item.qualification || item.nivelAcademico || mergedReg?.nivelAcademico || existingAdmin?.qualification,
             assignedTurmas: resolvedAssigned,
+            _clearAssignments: resolvedClearAssignments,
+            ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
             registrationData: mergedReg,
           };
           if (adminIdx >= 0) {
@@ -2045,11 +2126,13 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             location: adminEntry.location,
             subject: adminEntry.subject,
             presenceRate: adminEntry.presenceRate,
-            shift: item.shift || firstAssigned?.shift || item.primaryShift || mergedReg?.primaryShift || existingDir?.shift || 'Manhã',
+            shift: firstAssigned?.shift || item.shift || item.primaryShift || mergedReg?.primaryShift || existingDir?.shift || 'Manhã',
             status: resolvedStatus,
             phone: adminEntry.phone,
             email: adminEntry.email || mergedReg?.email,
             assignedTurmas: adminEntry.assignedTurmas,
+            _clearAssignments: resolvedClearAssignments,
+            ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
             registrationData: mergedReg,
             schedule: isSubdirectorOrSec
               ? [

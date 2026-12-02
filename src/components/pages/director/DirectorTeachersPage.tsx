@@ -53,6 +53,8 @@ import {
   isSameCanonicalTeacher,
   isSubdirectorOrNonTeachingRole,
   getSubdirectorRoleProfile,
+  getEffectiveTeacherAssignments,
+  resolveLatestAssignedTurmas,
 } from '../../../utils/teacherStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
 import { TeacherApplicationModal } from '../../modals/TeacherApplicationModal';
@@ -307,16 +309,37 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         mergedList.push(formattedCandidate);
       } else {
         const prev = mergedList[idx];
+        const latestAssignments = resolveLatestAssignedTurmas(prev, formattedCandidate);
+        const primaryAsg = latestAssignments.assignedTurmas[0];
         mergedList[idx] = {
           ...prev,
           ...formattedCandidate,
           id: prev.id || formattedCandidate.id,
           schoolId: formattedCandidate.schoolId || prev.schoolId,
           status: formattedCandidate.status || prev.status || 'Ativo',
-          assignedTurmas:
-            Array.isArray(formattedCandidate.assignedTurmas) && formattedCandidate.assignedTurmas.length > 0
-              ? formattedCandidate.assignedTurmas
-              : prev.assignedTurmas,
+          gradeClass: roleProf.isNonTeaching
+            ? roleProf.areaAtuacao
+            : primaryAsg
+              ? primaryAsg.gradeClass
+              : 'Sem turma atribuída',
+          room: roleProf.isNonTeaching
+            ? roleProf.gabinete
+            : primaryAsg
+              ? primaryAsg.room
+              : 'A definir',
+          turma: roleProf.isNonTeaching
+            ? roleProf.turmaLabel
+            : primaryAsg
+              ? primaryAsg.turma
+              : '---',
+          assignedTurmas: roleProf.isNonTeaching ? [] : latestAssignments.assignedTurmas,
+          _clearAssignments: roleProf.isNonTeaching ? true : latestAssignments._clearAssignments,
+          _assignmentsUpdatedAt: latestAssignments._assignmentsUpdatedAt,
+          _updatedAt: Math.max(
+            Number((prev as any)._updatedAt || 0),
+            Number((formattedCandidate as any)._updatedAt || 0),
+            latestAssignments._assignmentsUpdatedAt
+          ),
           registrationData: formattedCandidate.registrationData || prev.registrationData,
         };
       }
@@ -331,10 +354,11 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       detailed.forEach((dt) => {
         if (!dt || !dt.id) return;
         const roleProf = getSubdirectorRoleProfile(dt);
-        const firstAssigned = roleProf.isNonTeaching ? undefined : dt.assignedTurmas?.[0];
+        const effectiveAsg = roleProf.isNonTeaching ? [] : getEffectiveTeacherAssignments(dt);
+        const firstAssigned = effectiveAsg[0];
         const resolvedShift: 'Manhã' | 'Tarde' | 'Integral' =
-          dt.primaryShift ||
           firstAssigned?.shift ||
+          dt.primaryShift ||
           (dt.turnos?.[0] === 'Tarde' ? 'Tarde' : 'Manhã');
         upsertTeacherEntry({
           id: dt.id,
@@ -343,21 +367,23 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
           schoolId: dt.escolaId,
           gradeClass: roleProf.isNonTeaching
             ? roleProf.areaAtuacao
-            : dt.primaryGradeClass ||
-              firstAssigned?.gradeClass ||
-              dt.niveisLecciona?.[0]?.nome ||
-              'Ensino Primário',
-          room: roleProf.isNonTeaching ? roleProf.gabinete : dt.primaryRoom || firstAssigned?.room || 'Sala 01',
-          turma: roleProf.isNonTeaching ? roleProf.turmaLabel : dt.primaryTurma || firstAssigned?.turma || 'Turma A',
+            : firstAssigned?.gradeClass || 'Sem turma atribuída',
+          room: roleProf.isNonTeaching ? roleProf.gabinete : firstAssigned?.room || 'A definir',
+          turma: roleProf.isNonTeaching ? roleProf.turmaLabel : firstAssigned?.turma || '---',
           directorName,
           location: dt.municipioEscola || 'Quêssua',
-          subject: roleProf.isNonTeaching ? roleProf.cargoLabel : dt.disciplinas || firstAssigned?.subject || 'Ensino Geral',
+          subject: roleProf.isNonTeaching
+            ? roleProf.cargoLabel
+            : firstAssigned?.subject || dt.disciplinas || 'Ensino Geral',
           presenceRate: 99,
           shift: resolvedShift,
           status: dt.status || 'Ativo',
           phone: dt.telefone,
           email: dt.email,
-          assignedTurmas: roleProf.isNonTeaching ? [] : dt.assignedTurmas,
+          assignedTurmas: effectiveAsg,
+          _clearAssignments: roleProf.isNonTeaching ? true : effectiveAsg.length === 0,
+          _assignmentsUpdatedAt: (dt as any)._assignmentsUpdatedAt || (dt as any)._updatedAt || 0,
+          _updatedAt: (dt as any)._updatedAt || (dt as any)._assignmentsUpdatedAt || 0,
           registrationData: dt,
           schedule: roleProf.isNonTeaching
             ? [
@@ -373,7 +399,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                   day: 'Segunda',
                   period: resolvedShift === 'Tarde' ? '13h00 - 17h15' : '07h30 - 12h00',
                   subject: dt.disciplinas || 'Ensino Geral',
-                  room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
+                  room: firstAssigned?.room || 'A definir',
                 },
               ],
         });
@@ -418,14 +444,17 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
     null;
 
   const handleCreateSuccess = (newTeacher: any) => {
+    const effectiveAsg = getEffectiveTeacherAssignments(newTeacher);
+    const primaryAsg = effectiveAsg[0];
+    const nowTs = Date.now();
     const formatted: DirectorTeacher = {
       id: newTeacher.id,
       name: newTeacher.name,
       schoolName: newTeacher.schoolName || schoolName,
       schoolId: newTeacher.schoolId || newTeacher.registrationData?.escolaId,
-      gradeClass: newTeacher.gradeClass,
-      room: newTeacher.room,
-      turma: newTeacher.turma,
+      gradeClass: primaryAsg ? primaryAsg.gradeClass : 'Sem turma atribuída',
+      room: primaryAsg ? primaryAsg.room : 'A definir',
+      turma: primaryAsg ? primaryAsg.turma : '---',
       directorName: newTeacher.directorName || directorName,
       location: newTeacher.location || 'Pavilhão 1 - Bloco B',
       subject: newTeacher.subject,
@@ -434,11 +463,24 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       status: 'Ativo',
       phone: newTeacher.phone,
       email: newTeacher.email || newTeacher.registrationData?.email,
-      assignedTurmas: newTeacher.assignedTurmas,
+      assignedTurmas: effectiveAsg,
+      _clearAssignments: effectiveAsg.length === 0,
+      _assignmentsUpdatedAt: nowTs,
+      _updatedAt: nowTs,
       registrationData: newTeacher.registrationData,
       schedule: [
-        { day: 'Segunda', period: '07h30 - 09h10', subject: newTeacher.subject, room: newTeacher.room },
-        { day: 'Quarta', period: '09h30 - 11h10', subject: newTeacher.subject, room: newTeacher.room },
+        {
+          day: 'Segunda',
+          period: '07h30 - 09h10',
+          subject: newTeacher.subject,
+          room: primaryAsg ? primaryAsg.room : 'A definir',
+        },
+        {
+          day: 'Quarta',
+          period: '09h30 - 11h10',
+          subject: newTeacher.subject,
+          room: primaryAsg ? primaryAsg.room : 'A definir',
+        },
       ],
     };
     const syncedTeacher = distributeTeacherTurmas(formatted, directorName);
@@ -462,6 +504,9 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         category: syncedTeacher.registrationData?.funcaoCategoria || 'Professor Primário Efetivo',
         presenceRate: 100,
         assignedTurmas: syncedTeacher.assignedTurmas,
+        _clearAssignments: syncedTeacher._clearAssignments,
+        _assignmentsUpdatedAt: syncedTeacher._assignmentsUpdatedAt,
+        _updatedAt: syncedTeacher._updatedAt,
         registrationData: syncedTeacher.registrationData,
       };
       onAddTeacherGlobal(adminFormatted);
@@ -502,7 +547,18 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       schoolName: updatedTeacher.schoolName || schoolName,
     };
     const syncedTeacher = distributeTeacherTurmas(teacherWithSchool, directorName);
-    mergeIntoTeachersState([syncedTeacher]);
+    // Reload latest director teachers list so any uniqueness eviction is reflected locally too
+    try {
+      const rawLatest = localStorage.getItem('ucore_director_teachers_v1');
+      const latestParsed: DirectorTeacher[] = rawLatest ? JSON.parse(rawLatest) : [];
+      if (Array.isArray(latestParsed) && latestParsed.length > 0) {
+        persistTeachers(latestParsed);
+      } else {
+        mergeIntoTeachersState([syncedTeacher]);
+      }
+    } catch {
+      mergeIntoTeachersState([syncedTeacher]);
+    }
     setSchoolClasses(getOrInitializeSchoolClasses(schoolName));
     setSelectedTeacherId(syncedTeacher.id);
 
@@ -515,19 +571,26 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         gradeClass: syncedTeacher.gradeClass,
         room: syncedTeacher.room,
         schoolName: syncedTeacher.schoolName || schoolName,
+        schoolId: syncedTeacher.schoolId,
         location: syncedTeacher.location || 'Pavilhão 1 - Bloco B',
         turma: syncedTeacher.turma,
-        category: 'Professor Primário Efetivo',
+        category: syncedTeacher.registrationData?.funcaoCategoria || 'Professor Primário Efetivo',
         presenceRate: syncedTeacher.presenceRate,
         assignedTurmas: syncedTeacher.assignedTurmas,
+        _clearAssignments: syncedTeacher._clearAssignments,
+        _assignmentsUpdatedAt: syncedTeacher._assignmentsUpdatedAt,
+        _updatedAt: syncedTeacher._updatedAt,
+        registrationData: syncedTeacher.registrationData,
       });
     }
 
     const turmasCount = syncedTeacher.assignedTurmas?.length || 0;
     setEditToast(
-      `Turmas e alocação do(a) Professor(a) "${syncedTeacher.name}" (${turmasCount} ${
-        turmasCount === 1 ? 'turma sob responsabilidade' : 'turmas sob responsabilidade'
-      }) atualizadas com sucesso pela Direção!`
+      turmasCount === 0
+        ? `Atribuição atualizada: "${syncedTeacher.name}" ficou sem turma atribuída e a alteração foi sincronizada imediatamente.`
+        : `Turmas e alocação do(a) Professor(a) "${syncedTeacher.name}" (${turmasCount} ${
+            turmasCount === 1 ? 'turma sob responsabilidade' : 'turmas sob responsabilidade'
+          }) atualizadas com sucesso pela Direção!`
     );
     setTimeout(() => setEditToast(null), 4500);
   };
@@ -539,11 +602,13 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
     shift: 'Manhã' | 'Tarde' | 'Integral';
     newTeacherId: string;
   }) => {
-    if (!params.newTeacherId) return;
-    const chosenTeacher = schoolTeachers.find((t) => t.id === params.newTeacherId);
-    if (!chosenTeacher) return;
+    const isUnassigning = !params.newTeacherId;
+    const chosenTeacher = isUnassigning
+      ? undefined
+      : schoolTeachers.find((t) => t.id === params.newTeacherId);
+    if (!isUnassigning && !chosenTeacher) return;
 
-    if (isSubdirectorOrNonTeachingRole(chosenTeacher)) {
+    if (chosenTeacher && isSubdirectorOrNonTeachingRole(chosenTeacher)) {
       setEditToast(
         `Ação não permitida: "${chosenTeacher.name}" exerce cargo de Subdirector(a) de Escola e não pode receber atribuição de turma.`
       );
@@ -551,13 +616,22 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       return;
     }
 
+    // Track previous assignments snapshot to notify global store about ALL modified teachers (evicted + assigned)
+    const prevSnapshot = new Map<string, string>();
+    schoolTeachers.forEach((t) => {
+      prevSnapshot.set(
+        t.id,
+        JSON.stringify(getEffectiveTeacherAssignments(t).map((a) => `${a.gradeClass}|${a.turma}`))
+      );
+    });
+
     const nextSchoolTeachers = assignResponsibleTeacherToClassTurma({
       gradeClass: params.gradeClass,
       turma: params.turma,
       room: params.room,
       shift: params.shift,
-      subject: chosenTeacher.subject || 'Regente (Todas as Disciplinas)',
-      newTeacherId: params.newTeacherId,
+      subject: chosenTeacher?.subject || 'Regente (Todas as Disciplinas)',
+      newTeacherId: params.newTeacherId || '',
       allSchoolTeachers: schoolTeachers,
       authorName: directorName,
     });
@@ -565,26 +639,39 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
     mergeIntoTeachersState(nextSchoolTeachers);
     setSchoolClasses(getOrInitializeSchoolClasses(schoolName));
 
-    const refreshedTarget = nextSchoolTeachers.find((t) => t.id === params.newTeacherId);
-    if (onAddTeacherGlobal && refreshedTarget) {
-      onAddTeacherGlobal({
-        id: refreshedTarget.id,
-        name: refreshedTarget.name,
-        phone: refreshedTarget.phone || '+244 923 000 000',
-        subject: refreshedTarget.subject,
-        gradeClass: refreshedTarget.gradeClass,
-        room: refreshedTarget.room,
-        schoolName: refreshedTarget.schoolName || schoolName,
-        location: refreshedTarget.location || 'Pavilhão 1 - Bloco B',
-        turma: refreshedTarget.turma,
-        category: 'Professor Primário Efetivo',
-        presenceRate: refreshedTarget.presenceRate,
-        assignedTurmas: refreshedTarget.assignedTurmas,
+    if (onAddTeacherGlobal) {
+      nextSchoolTeachers.forEach((updatedT) => {
+        const afterSig = JSON.stringify(
+          getEffectiveTeacherAssignments(updatedT).map((a) => `${a.gradeClass}|${a.turma}`)
+        );
+        if (prevSnapshot.get(updatedT.id) !== afterSig || updatedT.id === params.newTeacherId) {
+          onAddTeacherGlobal({
+            id: updatedT.id,
+            name: updatedT.name,
+            phone: updatedT.phone || '+244 923 000 000',
+            subject: updatedT.subject,
+            gradeClass: updatedT.gradeClass,
+            room: updatedT.room,
+            schoolName: updatedT.schoolName || schoolName,
+            schoolId: updatedT.schoolId,
+            location: updatedT.location || 'Pavilhão 1 - Bloco B',
+            turma: updatedT.turma,
+            category: updatedT.registrationData?.funcaoCategoria || 'Professor Primário Efetivo',
+            presenceRate: updatedT.presenceRate,
+            assignedTurmas: updatedT.assignedTurmas,
+            _clearAssignments: updatedT._clearAssignments,
+            _assignmentsUpdatedAt: updatedT._assignmentsUpdatedAt,
+            _updatedAt: updatedT._updatedAt,
+            registrationData: updatedT.registrationData,
+          });
+        }
       });
     }
 
     setEditToast(
-      `Turma redefinida: ${params.gradeClass} (${params.turma}) atribuída à responsabilidade do(a) Prof. ${chosenTeacher.name}!`
+      isUnassigning
+        ? `Turma ${params.gradeClass} (${params.turma}) desvinculada — agora está disponível para atribuição.`
+        : `Turma redefinida: ${params.gradeClass} (${params.turma}) atribuída exclusivamente ao(à) Prof. ${chosenTeacher!.name}!`
     );
     setTimeout(() => setEditToast(null), 4500);
   };
@@ -782,27 +869,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {teachingOnlySchoolTeachers.map((t) => {
                     const isSubdirector = isSubdirectorOrNonTeachingRole(t);
-                    const hasLegacyTurma =
-                      !Array.isArray(t.assignedTurmas) &&
-                      Boolean(t.gradeClass && t.gradeClass !== 'Sem turma atribuída') &&
-                      Boolean(t.turma && t.turma !== '---');
-                    const turmasList = isSubdirector
-                      ? []
-                      : Array.isArray(t.assignedTurmas)
-                        ? t.assignedTurmas
-                        : hasLegacyTurma
-                          ? [
-                              {
-                                id: `default-${t.id}`,
-                                gradeClass: t.gradeClass,
-                                turma: t.turma,
-                                room: t.room || 'Sala 01',
-                                shift: t.shift || 'Manhã',
-                                subject: t.subject || 'Regente',
-                                isClassRegent: true,
-                              },
-                            ]
-                          : [];
+                    const turmasList = isSubdirector ? [] : getEffectiveTeacherAssignments(t);
                     return (
                       <div
                         key={t.id}
@@ -939,27 +1006,26 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                           const targetClsNorm = normalizeClasseName(cls.name);
                           const targetTurmaNorm = normalizeTurmaName(td.name);
                           const responsibleTeacher =
-                            (td.responsibleTeacherId
-                              ? schoolTeachers.find(
-                                  (t) => !isSubdirectorOrNonTeachingRole(t) && t.id === td.responsibleTeacherId
-                                )
-                              : undefined) ||
                             schoolTeachers.find((t) => {
                               if (isSubdirectorOrNonTeachingRole(t)) return false;
-                              if (Array.isArray(t.assignedTurmas) && t.assignedTurmas.length > 0) {
-                                return t.assignedTurmas.some(
-                                  (a) =>
-                                    normalizeClasseName(a.gradeClass) === targetClsNorm &&
-                                    normalizeTurmaName(a.turma) === targetTurmaNorm
-                                );
-                              }
-                              return (
-                                t.gradeClass !== 'Sem turma atribuída' &&
-                                t.turma !== '---' &&
-                                normalizeClasseName(t.gradeClass) === targetClsNorm &&
-                                normalizeTurmaName(t.turma) === targetTurmaNorm
+                              return getEffectiveTeacherAssignments(t).some(
+                                (a) =>
+                                  normalizeClasseName(a.gradeClass) === targetClsNorm &&
+                                  normalizeTurmaName(a.turma) === targetTurmaNorm
                               );
-                            });
+                            }) ||
+                            (td.responsibleTeacherId
+                              ? schoolTeachers.find(
+                                  (t) =>
+                                    !isSubdirectorOrNonTeachingRole(t) &&
+                                    t.id === td.responsibleTeacherId &&
+                                    getEffectiveTeacherAssignments(t).some(
+                                      (a) =>
+                                        normalizeClasseName(a.gradeClass) === targetClsNorm &&
+                                        normalizeTurmaName(a.turma) === targetTurmaNorm
+                                    )
+                                )
+                              : undefined);
 
                           const shiftVal = (
                             td.shift === 'Tarde' ? 'Tarde' : 'Manhã'
@@ -1022,14 +1088,21 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                                   }
                                   className="flex-1 p-2 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-800 focus:border-[#f75142] outline-none"
                                 >
-                                  <option value="">-- Selecionar Professor da Escola --</option>
+                                  <option value="">-- Sem professor designado (Desvincular) --</option>
                                   {schoolTeachers
                                     .filter((t) => !isSubdirectorOrNonTeachingRole(t))
-                                    .map((t) => (
-                                      <option key={t.id} value={t.id}>
-                                        {t.name} ({t.subject} • Atual: {t.gradeClass} {t.turma})
-                                      </option>
-                                    ))}
+                                    .map((t) => {
+                                      const tAsg = getEffectiveTeacherAssignments(t);
+                                      const statusLabel =
+                                        tAsg.length > 0
+                                          ? `Atual: ${tAsg.map((a) => `${a.gradeClass} ${a.turma}`).join(', ')}`
+                                          : 'Sem turma atribuída';
+                                      return (
+                                        <option key={t.id} value={t.id}>
+                                          {t.name} ({t.subject} • {statusLabel})
+                                        </option>
+                                      );
+                                    })}
                                 </select>
                               </div>
                             </div>
@@ -1555,8 +1628,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
               <span className="text-xs text-slate-500 mt-0.5">
                 {isCurrentSubdirector
                   ? currentRoleProfile.cargoLabel
-                  : (currentTeacher.assignedTurmas?.length || 1) > 1
-                  ? `+${(currentTeacher.assignedTurmas?.length || 1) - 1} outra(s) turma(s)`
+                  : getEffectiveTeacherAssignments(currentTeacher).length === 0
+                  ? 'Aguardando atribuição pela Direção'
+                  : getEffectiveTeacherAssignments(currentTeacher).length > 1
+                  ? `+${getEffectiveTeacherAssignments(currentTeacher).length - 1} outra(s) turma(s)`
                   : 'Regência Principal'}
               </span>
             </div>
@@ -1852,6 +1927,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         schoolName={schoolName}
         directorName={directorName}
         initialTab={editModalInitialTab}
+        allSchoolTeachers={teachingOnlySchoolTeachers}
         onSave={handleSaveEditedTeacher}
         onOpenFullDossier={(teacher) => {
           setIsEditModalOpen(false);

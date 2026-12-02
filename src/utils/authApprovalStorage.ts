@@ -1903,7 +1903,9 @@ export function approveApplication(
             : undefined) ||
           [];
 
-        const nowIso = new Date().toISOString();
+        const nowTs = Date.now();
+        const nowIso = new Date(nowTs).toISOString();
+        const firstPreserved = preservedAssignedTurmas[0];
         const regTeacherEntry: any = {
           ...(existingReg || {}),
           id: resolvedRegId,
@@ -1955,18 +1957,21 @@ export function approveApplication(
             existingReg?.possuiValidacaoHabilitacoes ??
             true,
           numeroTurmas: preservedAssignedTurmas.length,
-          numeroAlunosAproximado: existingReg?.numeroAlunosAproximado ?? 0,
+          numeroAlunosAproximado: preservedAssignedTurmas.length > 0 ? (existingReg?.numeroAlunosAproximado ?? 0) : 0,
           turnos: existingReg?.turnos || [teacherShift],
-          primaryGradeClass: existingReg?.primaryGradeClass || teacherClass || '',
-          primaryRoom: existingReg?.primaryRoom || teacherRoom || '',
-          primaryTurma: existingReg?.primaryTurma || teacherTurma || '',
-          primaryShift: existingReg?.primaryShift || teacherShift,
+          primaryGradeClass: firstPreserved?.gradeClass || '',
+          primaryRoom: firstPreserved?.room || '',
+          primaryTurma: firstPreserved?.turma || '',
+          primaryShift: firstPreserved?.shift || existingReg?.primaryShift || teacherShift,
           assignedTurmas: preservedAssignedTurmas,
+          _clearAssignments: preservedAssignedTurmas.length === 0,
+          _assignmentsUpdatedAt: existingReg?._assignmentsUpdatedAt || nowTs,
+          _updatedAt: nowTs,
           status: 'Ativo',
           rejectionReason: '',
           historicoAlteracoes: [
             {
-              id: `log-${Date.now()}`,
+              id: `log-${nowTs}`,
               data: nowIso.replace('T', ' ').substring(0, 16),
               autor: approverName,
               acao: 'Homologação',
@@ -1986,9 +1991,9 @@ export function approveApplication(
         }
         localStorage.setItem('ucore_registered_teachers_v2', JSON.stringify(regTeachers));
 
-        const resolvedGradeDisplay = regTeacherEntry.primaryGradeClass || teacherClass || 'A atribuir';
-        const resolvedRoomDisplay = regTeacherEntry.primaryRoom || teacherRoom || 'A atribuir';
-        const resolvedTurmaDisplay = regTeacherEntry.primaryTurma || teacherTurma || 'A atribuir';
+        const resolvedGradeDisplay = firstPreserved?.gradeClass || 'Sem turma atribuída';
+        const resolvedRoomDisplay = firstPreserved?.room || 'A definir';
+        const resolvedTurmaDisplay = firstPreserved?.turma || '---';
 
         const teacherEntry: any = {
           id: resolvedRegId,
@@ -2018,6 +2023,9 @@ export function approveApplication(
           presenceRate: 100,
           approvedAt: updatedApp.approvedAt,
           assignedTurmas: preservedAssignedTurmas,
+          _clearAssignments: preservedAssignedTurmas.length === 0,
+          _assignmentsUpdatedAt: regTeacherEntry._assignmentsUpdatedAt,
+          _updatedAt: nowTs,
           registrationData: regTeacherEntry,
         };
 
@@ -2044,7 +2052,15 @@ export function approveApplication(
           dirTeachers.unshift(teacherEntry);
         }
         localStorage.setItem('ucore_director_teachers_v1', JSON.stringify(dirTeachers));
-        roleSyncPromises.push(saveTeacherToFirestore(regTeacherEntry).catch(() => {}));
+        localStorage.setItem('ucore_teachers_sync_ping', String(nowTs));
+        roleSyncPromises.push(
+          saveTeacherToFirestore({
+            ...regTeacherEntry,
+            gradeClass: resolvedGradeDisplay,
+            room: resolvedRoomDisplay,
+            turma: resolvedTurmaDisplay,
+          }).catch(() => {})
+        );
         if (typeof window !== 'undefined' && isExpressApiAvailable()) {
           roleSyncPromises.push(
             fetch('/api/network/sync', {

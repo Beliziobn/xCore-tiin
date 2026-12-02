@@ -72,20 +72,20 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       getStoredTeachers().forEach((dt) => {
         if (!dt || !dt.id) return;
         if (!mergedMap.has(dt.id)) {
-          const firstAssigned = dt.assignedTurmas?.[0];
+          const firstAssigned = Array.isArray(dt.assignedTurmas) ? dt.assignedTurmas[0] : undefined;
           mergedMap.set(dt.id, {
             id: dt.id,
             name: dt.nomeCompleto,
             schoolName: dt.nomeEscola,
-            gradeClass: dt.primaryGradeClass || firstAssigned?.gradeClass || dt.niveisLecciona?.[0]?.nome || 'Ensino Primário',
-            room: dt.primaryRoom || firstAssigned?.room || 'Sala 01',
-            turma: dt.primaryTurma || firstAssigned?.turma || 'Turma A',
+            gradeClass: firstAssigned?.gradeClass || 'Sem turma atribuída',
+            room: firstAssigned?.room || 'A definir',
+            turma: firstAssigned?.turma || '---',
             directorName,
             location: dt.municipioEscola || 'Quêssua',
-            subject: dt.disciplinas || firstAssigned?.subject || 'Ensino Geral',
+            subject: firstAssigned?.subject || dt.disciplinas || 'Ensino Geral',
             presenceRate: 99,
-            shift: dt.primaryShift || firstAssigned?.shift || 'Manhã',
-            assignedTurmas: dt.assignedTurmas,
+            shift: firstAssigned?.shift || dt.primaryShift || 'Manhã',
+            assignedTurmas: Array.isArray(dt.assignedTurmas) ? dt.assignedTurmas : [],
             registrationData: dt,
             schedule: [],
           });

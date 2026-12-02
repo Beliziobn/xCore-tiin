@@ -57,7 +57,14 @@ import {
   isBannedSchoolOrEntity,
 } from './utils/firestoreSync';
 import { saveStudent, setActiveDirectorSchoolId, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
-import { getSubdirectorRoleProfile, isSameCanonicalTeacher } from './utils/teacherStorage';
+import {
+  getSubdirectorRoleProfile,
+  isSameCanonicalTeacher,
+  getStoredTeachers,
+  getEffectiveTeacherAssignments,
+  getTeacherAssignmentTimestamp,
+} from './utils/teacherStorage';
+import { normalizeClasseName, normalizeTurmaName } from './utils/turmaStudentsService';
 import {
   initialStudentsData,
   initialTeacherData,
@@ -246,24 +253,31 @@ export default function App() {
             .filter((r: any) => r && !isModeloCentralSchool(r.nomeEscola))
             .map((r: any) => {
               const roleProf = getSubdirectorRoleProfile(r);
+              const effAsg = roleProf.isNonTeaching ? [] : getEffectiveTeacherAssignments(r);
+              const primaryAsg = effAsg[0];
               return {
                 id: r.id,
                 name: r.nomeCompleto,
                 phone: r.telefone || '+244 923 000 000',
                 gradeClass: roleProf.isNonTeaching
                   ? roleProf.areaAtuacao
-                  : r.primaryGradeClass || r.niveisLecciona?.[0]?.nome || 'Ensino Primário',
-                room: roleProf.isNonTeaching ? roleProf.gabinete : r.primaryRoom || 'Sala 01',
-                turma: roleProf.isNonTeaching ? roleProf.turmaLabel : r.primaryTurma || 'Turma A',
+                  : primaryAsg?.gradeClass || 'Sem turma atribuída',
+                room: roleProf.isNonTeaching ? roleProf.gabinete : primaryAsg?.room || 'A definir',
+                turma: roleProf.isNonTeaching ? roleProf.turmaLabel : primaryAsg?.turma || '---',
                 category: roleProf.isNonTeaching ? roleProf.cargoLabel : r.funcaoCategoria || 'Docente / Professor',
                 location: `${r.municipioEscola || 'Quêssua'}`,
                 schoolName: r.nomeEscola || 'Escola Municipal de Quêssua',
                 schoolId: r.escolaId,
                 presenceRate: 99,
-                subject: roleProf.isNonTeaching ? roleProf.cargoLabel : r.disciplinas || 'Língua Portuguesa',
+                subject: roleProf.isNonTeaching
+                  ? roleProf.cargoLabel
+                  : primaryAsg?.subject || r.disciplinas || 'Língua Portuguesa',
                 gender: (r.sexo === 'Feminino' ? 'F' : 'M') as 'M' | 'F',
                 qualification: r.nivelAcademico,
-                assignedTurmas: roleProf.isNonTeaching ? [] : r.assignedTurmas,
+                assignedTurmas: effAsg,
+                _clearAssignments: roleProf.isNonTeaching ? true : effAsg.length === 0,
+                _assignmentsUpdatedAt: r._assignmentsUpdatedAt || r._updatedAt || 0,
+                _updatedAt: r._updatedAt || r._assignmentsUpdatedAt || 0,
                 registrationData: r,
               };
             });
@@ -476,7 +490,9 @@ export default function App() {
     }
   }, [adminStudents]);
 
-  // Listen for sigre-data-synced and ucore-teachers-updated events (debounced to prevent bursts of JSON.parse freezes)
+  const [teacherSyncTick, setTeacherSyncTick] = useState(0);
+
+  // Listen for sigre-data-synced, ucore-teachers-updated, and cross-tab storage events
   useEffect(() => {
     let syncTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -494,6 +510,7 @@ export default function App() {
           const parsed = JSON.parse(savedTeachers);
           if (Array.isArray(parsed)) setAdminTeachers(parsed);
         }
+        setTeacherSyncTick((v) => v + 1);
         const savedSchools = localStorage.getItem('ucore_admin_schools');
         if (savedSchools && savedSchools !== lastRawSyncRef.current.schools) {
           const parsed = JSON.parse(savedSchools);
@@ -538,7 +555,22 @@ export default function App() {
       syncTimer = setTimeout(() => {
         syncTimer = null;
         runSyncNow();
-      }, 120);
+      }, 80);
+    };
+
+    const handleStorageSync = (e: StorageEvent) => {
+      if (
+        !e.key ||
+        e.key === 'ucore_admin_teachers' ||
+        e.key === 'ucore_director_teachers_v1' ||
+        e.key === 'ucore_registered_teachers_v2' ||
+        e.key === 'ucore_teachers_sync_ping' ||
+        e.key === 'ucore_director_classes' ||
+        e.key === 'ucore_admin_students' ||
+        e.key === 'ucore_teacher_students'
+      ) {
+        runSyncNow();
+      }
     };
 
     syncSchoolsFromServer()
@@ -576,13 +608,15 @@ export default function App() {
       .catch(() => {});
 
     window.addEventListener('sigre-data-synced', handleSync);
-    window.addEventListener('ucore-teachers-updated', handleSync);
+    window.addEventListener('ucore-teachers-updated', runSyncNow);
     window.addEventListener('ucore-students-updated', runSyncNow);
+    window.addEventListener('storage', handleStorageSync);
     return () => {
       if (syncTimer) clearTimeout(syncTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
-      window.removeEventListener('ucore-teachers-updated', handleSync);
+      window.removeEventListener('ucore-teachers-updated', runSyncNow);
       window.removeEventListener('ucore-students-updated', runSyncNow);
+      window.removeEventListener('storage', handleStorageSync);
     };
   }, []);
 
@@ -1067,7 +1101,77 @@ export default function App() {
     });
   }, [unifiedDataset, currentUser, activeRole]);
 
-  // Strictly scope teacherStudents to the logged-in teacher's / director's school so students from other schools never appear
+  // Resolve the freshest authoritative record & turma assignments for the logged-in professor across all live stores
+  const loggedInTeacherScope = useMemo(() => {
+    if (!currentUser || currentUser.role !== 'professor') {
+      return { record: null as any, assignments: [] as any[] };
+    }
+    const uEmail = (currentUser.email || '').trim().toLowerCase();
+    const uName = `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim().toLowerCase();
+    const uSchool = (currentUser.schoolName || '').trim();
+    const matchesLoggedTeacher = (cand: any) => {
+      if (!cand || typeof cand !== 'object') return false;
+      const cSchool = String(cand.schoolName || cand.nomeEscola || cand.registrationData?.nomeEscola || '').trim();
+      if (uSchool && cSchool && !schoolsMatch(uSchool, cSchool)) return false;
+      if (cand.id && currentUser.id && cand.id === currentUser.id) return true;
+      const cEmail = String(cand.email || cand.registrationData?.email || '').trim().toLowerCase();
+      if (uEmail && cEmail && uEmail === cEmail) return true;
+      const cName = String(cand.name || cand.nomeCompleto || '').trim().toLowerCase();
+      if (uName && cName && uName === cName) return true;
+      return false;
+    };
+
+    const candidates: any[] = [];
+    adminTeachers.forEach((t) => {
+      if (matchesLoggedTeacher(t)) candidates.push(t);
+    });
+    try {
+      getStoredTeachers().forEach((t) => {
+        if (matchesLoggedTeacher(t)) candidates.push(t);
+      });
+    } catch {}
+    try {
+      const rawDir = localStorage.getItem('ucore_director_teachers_v1');
+      if (rawDir) {
+        const parsedDir = JSON.parse(rawDir);
+        if (Array.isArray(parsedDir)) {
+          parsedDir.forEach((t: any) => {
+            if (matchesLoggedTeacher(t)) candidates.push(t);
+          });
+        }
+      }
+    } catch {}
+
+    if (candidates.length === 0) {
+      return { record: null as any, assignments: [] as any[] };
+    }
+
+    let bestRec = candidates[0];
+    let bestTs = getTeacherAssignmentTimestamp(bestRec);
+    for (let i = 1; i < candidates.length; i++) {
+      const cand = candidates[i];
+      const candTs = getTeacherAssignmentTimestamp(cand);
+      if (candTs > bestTs) {
+        bestRec = cand;
+        bestTs = candTs;
+      } else if (candTs === bestTs) {
+        const candAsg = getEffectiveTeacherAssignments(cand);
+        const bestAsg = getEffectiveTeacherAssignments(bestRec);
+        if (cand._clearAssignments && !bestRec._clearAssignments && bestAsg.length === 0) {
+          bestRec = cand;
+        } else if (candAsg.length > 0 && bestAsg.length === 0 && !bestRec._clearAssignments) {
+          bestRec = cand;
+        }
+      }
+    }
+
+    return {
+      record: bestRec,
+      assignments: getEffectiveTeacherAssignments(bestRec),
+    };
+  }, [currentUser, adminTeachers, teacherSyncTick]);
+
+  // Strictly scope teacherStudents to the logged-in teacher's / director's school AND (for professors) exclusively to their assigned turmas
   const scopedTeacherStudents: StudentProfile[] = useMemo(() => {
     const isNonAdmin = Boolean(currentUser && currentUser.role !== 'admin');
     const resolvedSchool = getActiveDirectorSchool(
@@ -1085,6 +1189,10 @@ export default function App() {
           } as AdminSchool)
         : undefined);
     if (!targetSchool) return isNonAdmin ? [] : teacherStudents;
+
+    if (currentUser?.role === 'professor' && loggedInTeacherScope.assignments.length === 0) {
+      return [];
+    }
 
     const detailedList = getStoredStudents();
     const mergedMap = new Map<string, StudentProfile>();
@@ -1196,8 +1304,83 @@ export default function App() {
       }
     });
 
-    return Array.from(mergedMap.values());
-  }, [teacherStudents, adminStudents, adminSchools, currentUser]);
+    const schoolScoped = Array.from(mergedMap.values());
+    if (currentUser?.role === 'professor') {
+      const assignedPairs = loggedInTeacherScope.assignments.map((a) => ({
+        classe: normalizeClasseName(a.gradeClass),
+        turma: normalizeTurmaName(a.turma),
+      }));
+      return schoolScoped.filter((s) =>
+        assignedPairs.some(
+          (pair) =>
+            normalizeClasseName(s.classe || '') === pair.classe &&
+            normalizeTurmaName(s.turma || '') === pair.turma
+        )
+      );
+    }
+
+    return schoolScoped;
+  }, [teacherStudents, adminStudents, adminSchools, currentUser, loggedInTeacherScope]);
+
+  // Keep teacherProfile immediately synchronized with the Director/Subdirector's latest turma assignment
+  useEffect(() => {
+    if (!currentUser || currentUser.role !== 'professor') return;
+    const rec = loggedInTeacherScope.record;
+    const primaryAsg = loggedInTeacherScope.assignments[0];
+    const resolvedName =
+      `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim() ||
+      rec?.name ||
+      rec?.nomeCompleto ||
+      teacherProfile.name;
+    const resolvedSchool =
+      currentUser.schoolName ||
+      rec?.schoolName ||
+      rec?.nomeEscola ||
+      teacherProfile.escola;
+    const nextClasse = primaryAsg ? primaryAsg.gradeClass : 'Sem turma atribuída';
+    const nextTurma = primaryAsg ? primaryAsg.turma : '---';
+    const nextSala = primaryAsg ? primaryAsg.room : 'A definir';
+    const nextPeriodo = primaryAsg?.shift || rec?.shift || rec?.primaryShift || 'Manhã';
+    const rawDisc = String(primaryAsg?.subject || rec?.subject || rec?.disciplinas || '').trim();
+    const nextDisciplinas: string[] = rawDisc
+      ? rawDisc
+          .split(/[,;/]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : teacherProfile.disciplinas;
+
+    setTeacherProfile((prev) => {
+      const sameDisciplinas =
+        prev.disciplinas.length === nextDisciplinas.length &&
+        prev.disciplinas.every((d, i) => d === nextDisciplinas[i]);
+      if (
+        prev.name === resolvedName &&
+        prev.email === (currentUser.email || rec?.email || prev.email) &&
+        prev.escola === resolvedSchool &&
+        prev.classe === nextClasse &&
+        prev.turma === nextTurma &&
+        prev.sala === nextSala &&
+        prev.periodo === nextPeriodo &&
+        sameDisciplinas &&
+        prev.totalAlunos === scopedTeacherStudents.length
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        name: resolvedName,
+        email: currentUser.email || rec?.email || prev.email,
+        telefone: currentUser.phone || rec?.phone || rec?.telefone || prev.telefone,
+        escola: resolvedSchool,
+        classe: nextClasse,
+        turma: nextTurma,
+        sala: nextSala,
+        periodo: nextPeriodo,
+        disciplinas: nextDisciplinas,
+        totalAlunos: scopedTeacherStudents.length,
+      };
+    });
+  }, [currentUser, loggedInTeacherScope, scopedTeacherStudents.length]);
 
   // Chat System Dynamic State
   const [isChatOpen, setIsChatOpen] = useState(false);
@@ -1686,33 +1869,14 @@ export default function App() {
       };
     }
 
-    // 3. Dynamic real data reflection for Teacher session cards (strictly using scopedTeacherStudents & logged-in teacher record)
+    // 3. Dynamic real data reflection for Teacher session cards (strictly using loggedInTeacherScope & scopedTeacherStudents)
     if (activeRole === 'professor') {
-      const matchedTeacher = unifiedDataset.teachers.find((t) => {
-        const uEmail = (currentUser?.email || '').trim().toLowerCase();
-        const tEmail = (t.email || t.registrationData?.email || '').trim().toLowerCase();
-        if (uEmail && tEmail && uEmail === tEmail) return true;
-        const uName = `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim().toLowerCase();
-        return Boolean(uName && t.name.trim().toLowerCase() === uName);
-      });
-
-      const assignedTurmasList = matchedTeacher?.assignedTurmas || [];
-      const activeTurmaName =
-        assignedTurmasList[0]?.turma ||
-        matchedTeacher?.turma ||
-        scopedTeacherStudents[0]?.turma ||
-        (scopedTeacherStudents.length > 0 ? 'Turma A' : '---');
-      const activeClasseName =
-        assignedTurmasList[0]?.gradeClass ||
-        matchedTeacher?.gradeClass ||
-        scopedTeacherStudents[0]?.classe ||
-        '';
-      const activeTurmaCount =
-        assignedTurmasList.length > 0
-          ? assignedTurmasList.length
-          : scopedTeacherStudents.length > 0 || (activeTurmaName && activeTurmaName !== '---')
-          ? 1
-          : 0;
+      const matchedTeacher = loggedInTeacherScope.record;
+      const assignedTurmasList = loggedInTeacherScope.assignments;
+      const primaryAsg = assignedTurmasList[0];
+      const activeTurmaName = primaryAsg?.turma || '---';
+      const activeClasseName = primaryAsg?.gradeClass || '';
+      const activeTurmaCount = assignedTurmasList.length;
 
       const reinforcingCount = scopedTeacherStudents.filter((s) => {
         if (!s.grades || s.grades.length === 0) return false;
@@ -1729,7 +1893,7 @@ export default function App() {
 
       computedBase = {
         ...base,
-        unit: currentUser?.schoolName || matchedTeacher?.schoolName || base.unit,
+        unit: currentUser?.schoolName || matchedTeacher?.schoolName || matchedTeacher?.nomeEscola || base.unit,
         cards: base.cards.map((c) => {
           if (c.id === 'prof-alunos' || (c.id.includes('aluno') && !c.id.includes('desempenho'))) {
             return { ...c, value: String(scopedTeacherStudents.length) };
@@ -1738,12 +1902,15 @@ export default function App() {
             return { ...c, value: String(activeTurmaCount) };
           }
           if (c.id === 'prof-minha-turma') {
+            const label =
+              assignedTurmasList.length === 0
+                ? 'Sem turma'
+                : assignedTurmasList.length === 1
+                  ? `${activeClasseName} • ${activeTurmaName}`
+                  : `${activeClasseName} • ${activeTurmaName} (+${assignedTurmasList.length - 1})`;
             return {
               ...c,
-              value:
-                activeTurmaName !== '---' && activeClasseName
-                  ? `${activeClasseName} • ${activeTurmaName}`
-                  : activeTurmaName,
+              value: label,
             };
           }
           if (c.id === 'prof-desempenho-alunos') {
@@ -1767,7 +1934,7 @@ export default function App() {
       };
     }
     return computedBase;
-  }, [allSessions, activeRole, currentUser, unifiedDataset, scopedTeacherStudents]);
+  }, [allSessions, activeRole, currentUser, unifiedDataset, scopedTeacherStudents, loggedInTeacherScope]);
 
   const toastTimerRef = useRef<any>(null);
 
@@ -2680,10 +2847,18 @@ export default function App() {
                 ...teacher,
                 id: existing?.id || teacher.id,
                 status: teacher.status || 'Ativo',
-                assignedTurmas:
-                  Array.isArray(teacher.assignedTurmas) && teacher.assignedTurmas.length > 0
-                    ? teacher.assignedTurmas
-                    : existing?.assignedTurmas,
+                assignedTurmas: Array.isArray(teacher.assignedTurmas)
+                  ? teacher.assignedTurmas
+                  : teacher._clearAssignments
+                    ? []
+                    : existing?.assignedTurmas ?? [],
+                _clearAssignments:
+                  Array.isArray(teacher.assignedTurmas)
+                    ? teacher.assignedTurmas.length === 0
+                    : teacher._clearAssignments ?? existing?._clearAssignments,
+                _assignmentsUpdatedAt:
+                  teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || Date.now(),
+                _updatedAt: teacher._updatedAt || Date.now(),
                 registrationData: teacher.registrationData || existing?.registrationData,
               };
               return [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
@@ -2756,10 +2931,18 @@ export default function App() {
                 schoolId: targetSchoolId || existing?.schoolId,
                 schoolName: targetSchoolName || existing?.schoolName || '',
                 status: teacher.status || 'Ativo',
-                assignedTurmas:
-                  Array.isArray(teacher.assignedTurmas) && teacher.assignedTurmas.length > 0
-                    ? teacher.assignedTurmas
-                    : existing?.assignedTurmas,
+                assignedTurmas: Array.isArray(teacher.assignedTurmas)
+                  ? teacher.assignedTurmas
+                  : teacher._clearAssignments
+                    ? []
+                    : existing?.assignedTurmas ?? [],
+                _clearAssignments:
+                  Array.isArray(teacher.assignedTurmas)
+                    ? teacher.assignedTurmas.length === 0
+                    : teacher._clearAssignments ?? existing?._clearAssignments,
+                _assignmentsUpdatedAt:
+                  teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || Date.now(),
+                _updatedAt: teacher._updatedAt || Date.now(),
                 registrationData: teacher.registrationData || existing?.registrationData,
               };
               return [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
@@ -2845,10 +3028,18 @@ export default function App() {
                 school: teacher.school || existing?.school || directorSchoolName,
                 schoolName: teacher.schoolName || existing?.schoolName || directorSchoolName,
                 status: teacher.status || 'Ativo',
-                assignedTurmas:
-                  Array.isArray(teacher.assignedTurmas) && teacher.assignedTurmas.length > 0
-                    ? teacher.assignedTurmas
-                    : existing?.assignedTurmas,
+                assignedTurmas: Array.isArray(teacher.assignedTurmas)
+                  ? teacher.assignedTurmas
+                  : teacher._clearAssignments
+                    ? []
+                    : existing?.assignedTurmas ?? [],
+                _clearAssignments:
+                  Array.isArray(teacher.assignedTurmas)
+                    ? teacher.assignedTurmas.length === 0
+                    : teacher._clearAssignments ?? existing?._clearAssignments,
+                _assignmentsUpdatedAt:
+                  teacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || Date.now(),
+                _updatedAt: teacher._updatedAt || Date.now(),
                 registrationData: teacher.registrationData || existing?.registrationData,
               };
               mergedForSync = enrichedTeacher;
@@ -2929,10 +3120,18 @@ export default function App() {
                 school: updatedTeacher.school || existing?.school || classesSchoolName,
                 schoolName: updatedTeacher.schoolName || existing?.schoolName || classesSchoolName,
                 status: updatedTeacher.status || existing?.status || 'Ativo',
-                assignedTurmas:
+                assignedTurmas: Array.isArray(updatedTeacher.assignedTurmas)
+                  ? updatedTeacher.assignedTurmas
+                  : updatedTeacher._clearAssignments
+                    ? []
+                    : existing?.assignedTurmas ?? [],
+                _clearAssignments:
                   Array.isArray(updatedTeacher.assignedTurmas)
-                    ? updatedTeacher.assignedTurmas
-                    : existing?.assignedTurmas,
+                    ? updatedTeacher.assignedTurmas.length === 0
+                    : updatedTeacher._clearAssignments ?? existing?._clearAssignments,
+                _assignmentsUpdatedAt:
+                  updatedTeacher._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || Date.now(),
+                _updatedAt: updatedTeacher._updatedAt || Date.now(),
                 registrationData: updatedTeacher.registrationData || existing?.registrationData,
               };
               mergedForSync = enrichedTeacher;
@@ -3043,12 +3242,20 @@ export default function App() {
 
     // 2. Teacher & Student Pages
     if (currentView === 'professor-estatisticas') {
+      const assignedLabel =
+        loggedInTeacherScope.assignments.length > 0
+          ? loggedInTeacherScope.assignments.map((a) => `${a.gradeClass} • ${a.turma}`).join(', ')
+          : '';
       return (
         <div className="w-full">
           <Hero
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Analisa as suas estatísticas"
-            customSubtitle="Desempenho acadêmico, assiduidade e notas dos alunos da Turma 1 - 4ª Classe."
+            customSubtitle={
+              assignedLabel
+                ? `Desempenho acadêmico, assiduidade e notas dos alunos (${assignedLabel}).`
+                : 'Nenhuma turma atribuída no momento — aguarde a distribuição pela Direção da Escola.'
+            }
             badge="Corpo Docente"
             breadcrumbs={[
               { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
@@ -3079,12 +3286,20 @@ export default function App() {
       );
     }
     if (currentView === 'professor-turma' || currentView === 'minha-turma' || currentView === 'turma') {
+      const assignedLabel =
+        loggedInTeacherScope.assignments.length > 0
+          ? loggedInTeacherScope.assignments.map((a) => `${a.gradeClass} • ${a.turma}`).join(', ')
+          : '';
       return (
         <div className="w-full">
           <Hero
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Minha Turma"
-            customSubtitle="Gestão acadêmica, fichas cadastrais e acompanhamento pedagógico da 4ª Classe."
+            customSubtitle={
+              assignedLabel
+                ? `Gestão acadêmica, fichas cadastrais e acompanhamento pedagógico (${assignedLabel}).`
+                : 'Nenhuma turma atribuída no momento — aguarde a distribuição pela Direção da Escola.'
+            }
             badge="Corpo Docente"
             breadcrumbs={[
               { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
@@ -4497,10 +4712,18 @@ export default function App() {
                   id: storedMatch?.id || existing?.id || newTeacher.id,
                   status: newTeacher.status || storedMatch?.status || 'Ativo',
                   schoolId: newTeacher.schoolId || storedMatch?.schoolId || existing?.schoolId,
-                  assignedTurmas:
-                    Array.isArray(newTeacher.assignedTurmas) && newTeacher.assignedTurmas.length > 0
-                      ? newTeacher.assignedTurmas
-                      : storedMatch?.assignedTurmas || existing?.assignedTurmas,
+                  assignedTurmas: Array.isArray(newTeacher.assignedTurmas)
+                    ? newTeacher.assignedTurmas
+                    : newTeacher._clearAssignments
+                      ? []
+                      : storedMatch?.assignedTurmas || existing?.assignedTurmas || [],
+                  _clearAssignments:
+                    Array.isArray(newTeacher.assignedTurmas)
+                      ? newTeacher.assignedTurmas.length === 0
+                      : newTeacher._clearAssignments ?? storedMatch?._clearAssignments ?? existing?._clearAssignments,
+                  _assignmentsUpdatedAt:
+                    newTeacher._assignmentsUpdatedAt || storedMatch?._assignmentsUpdatedAt || existing?._assignmentsUpdatedAt || Date.now(),
+                  _updatedAt: newTeacher._updatedAt || Date.now(),
                   registrationData:
                     newTeacher.registrationData || storedMatch?.registrationData || existing?.registrationData,
                 };

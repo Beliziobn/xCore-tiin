@@ -117,17 +117,27 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
     }
   });
 
+  const buildDynamicRoleTitle = () => {
+    const hasAssigned =
+      Boolean(teacher.turma && teacher.turma !== '---') &&
+      Boolean(teacher.classe && teacher.classe !== 'Sem turma atribuída');
+    if (hasAssigned) {
+      return `Docente Titular • ${teacher.classe} (${teacher.turma})`;
+    }
+    return currentUser?.cargoTitle || 'Docente • Sem turma atribuída pela Direção';
+  };
+
   const loadTeacherProfileData = (user?: UserAccount | null): UserProfileData => {
     const key = user?.id ? `${STORAGE_KEY_TEACHER_DATA}_${user.id}` : STORAGE_KEY_TEACHER_DATA;
     const teacherName = user ? `${user.firstName} ${user.lastName}`.trim() : teacher.name;
-    const teacherEmail = user?.email || teacher.email || 'santar.goes@ucore.edu.ao';
-    const school = user?.schoolName || teacher.escola || 'Escola Primária Nº 1024 - Quessua';
+    const teacherEmail = user?.email || teacher.email || '';
+    const school = user?.schoolName || teacher.escola || '';
+    const dynamicRoleTitle = buildDynamicRoleTitle();
     const base: UserProfileData = {
       name: teacherName,
       email: teacherEmail,
-      phone: user?.phone || teacher.telefone || '+244 931 224 550',
-      roleTitle:
-        user?.cargoTitle || `Docente Titular • Turma ${teacher.turma} (${teacher.classe} Classe)`,
+      phone: user?.phone || teacher.telefone || '+244 923 000 000',
+      roleTitle: dynamicRoleTitle,
       schoolName: school,
       biNumber: user?.biNumber || '006849102ME089',
       agentNumber: user?.numeroMecanograficoOuNif || 'PROF-AG-2026',
@@ -137,7 +147,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
       const saved = localStorage.getItem(key) || localStorage.getItem(STORAGE_KEY_TEACHER_DATA);
       if (saved) {
         const parsed = JSON.parse(saved);
-        return { ...base, ...parsed };
+        return { ...base, ...parsed, roleTitle: dynamicRoleTitle, schoolName: school || parsed.schoolName };
       }
     } catch {
       // ignore
@@ -152,7 +162,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
   useEffect(() => {
     if (!currentUser) return;
     setTeacherProfileData(loadTeacherProfileData(currentUser));
-  }, [currentUser?.id]);
+  }, [currentUser?.id, teacher.classe, teacher.turma, teacher.sala, teacher.escola, teacher.disciplinas]);
 
   const handleUpdateTeacherUser = (updated: Partial<UserProfileData>) => {
     const next: UserProfileData = { ...teacherProfileData, ...updated };
@@ -308,12 +318,12 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                   {teacherProfileData.name || teacher.name}
                 </h1>
                 <p className="text-sm font-medium text-[#61788b]">
-                  {teacherProfileData.roleTitle || 'Docente titular da 4ª Classe do Ensino Primário'}
+                  {teacherProfileData.roleTitle || buildDynamicRoleTitle()}
                 </p>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 text-xs text-slate-500 font-medium">
                   <span className="inline-flex items-center gap-1.5">
                     <Mail className="w-3.5 h-3.5 text-[#f75142]" />
-                    <span>{teacherProfileData.email || teacher.email || 'santar.goes@ucore.edu.ao'}</span>
+                    <span>{teacherProfileData.email || teacher.email || 'Sem email registado'}</span>
                   </span>
                   <span className="text-slate-300 hidden sm:inline">·</span>
                   <span className="inline-flex items-center gap-1.5">

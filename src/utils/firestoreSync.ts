@@ -3885,6 +3885,12 @@ function resolveScopeCollections(scope?: RealtimeSyncScope): Set<string> {
     active.add('students');
   }
 
+  // Always keep professors and school leadership subscribed to live teacher & class assignments
+  if (role === 'professor' || role === 'director' || role === 'diretor') {
+    active.add('teachers');
+    active.add('classes');
+  }
+
   return active;
 }
 
@@ -4164,24 +4170,62 @@ export function initViewScopedRealtimeSync(
                   ? 'Inativo'
                   : 'Ativo';
 
-              const itemAssigned =
-                Array.isArray(item.assignedTurmas) && item.assignedTurmas.length > 0 ? item.assignedTurmas : undefined;
-              const regAssigned =
-                Array.isArray(regData?.assignedTurmas) && regData.assignedTurmas.length > 0
-                  ? regData.assignedTurmas
-                  : undefined;
-              const prevAssigned =
-                (Array.isArray(existingAdmin?.assignedTurmas) && existingAdmin.assignedTurmas.length > 0
-                  ? existingAdmin.assignedTurmas
-                  : undefined) ||
-                (Array.isArray(existingDir?.assignedTurmas) && existingDir.assignedTurmas.length > 0
-                  ? existingDir.assignedTurmas
-                  : undefined) ||
-                (Array.isArray(existingReg?.assignedTurmas) && existingReg.assignedTurmas.length > 0
-                  ? existingReg.assignedTurmas
-                  : undefined);
-              const assignedTurmas = item._clearAssignments ? [] : itemAssigned || regAssigned || prevAssigned;
-              const primaryTurmaEntry = assignedTurmas?.[0];
+              const getRecAsgTs = (rec: any): number => {
+                if (!rec || typeof rec !== 'object') return 0;
+                return Math.max(
+                  Number(rec._assignmentsUpdatedAt || 0),
+                  Number(rec.registrationData?._assignmentsUpdatedAt || 0),
+                  Number(rec._updatedAt || 0),
+                  Number(rec.registrationData?._updatedAt || 0),
+                  0
+                );
+              };
+              const itemAsgTs = Math.max(getRecAsgTs(item), getRecAsgTs(regData));
+              const existingCands = [existingAdmin, existingDir, existingReg].filter(Boolean);
+              let bestExisting: any = undefined;
+              let bestExistingTs = -1;
+              existingCands.forEach((rec) => {
+                const ts = getRecAsgTs(rec);
+                if (ts > bestExistingTs) {
+                  bestExistingTs = ts;
+                  bestExisting = rec;
+                }
+              });
+
+              const itemHasExplicit =
+                Array.isArray(item.assignedTurmas) ||
+                item._clearAssignments === true ||
+                Array.isArray(regData?.assignedTurmas);
+              const itemExplicitList = item._clearAssignments
+                ? []
+                : Array.isArray(item.assignedTurmas)
+                  ? item.assignedTurmas
+                  : Array.isArray(regData?.assignedTurmas)
+                    ? regData.assignedTurmas
+                    : [];
+              const existingExplicitList = bestExisting?._clearAssignments
+                ? []
+                : Array.isArray(bestExisting?.assignedTurmas)
+                  ? bestExisting.assignedTurmas
+                  : [];
+
+              let assignedTurmas: any[] = [];
+              const resolvedAsgTs = Math.max(itemAsgTs, bestExistingTs > 0 ? bestExistingTs : 0);
+              if (itemAsgTs > Math.max(0, bestExistingTs) && itemHasExplicit) {
+                assignedTurmas = itemExplicitList;
+              } else if (bestExistingTs > itemAsgTs && bestExisting) {
+                assignedTurmas = existingExplicitList;
+              } else if (item._clearAssignments) {
+                assignedTurmas = [];
+              } else if (itemExplicitList.length > 0) {
+                assignedTurmas = itemExplicitList;
+              } else if (existingExplicitList.length > 0 && !item._clearAssignments) {
+                assignedTurmas = existingExplicitList;
+              } else {
+                assignedTurmas = [];
+              }
+              const resolvedClearAssignments = assignedTurmas.length === 0;
+              const primaryTurmaEntry = assignedTurmas[0];
 
               const resolvedSchoolName =
                 !isPlaceholderSchoolName(schoolName)
@@ -4202,7 +4246,13 @@ export function initViewScopedRealtimeSync(
                   escolaId: resolvedSchoolId || regData.escolaId,
                   nomeEscola: resolvedSchoolName || regData.nomeEscola,
                   status: resolvedStatus,
-                  ...(assignedTurmas ? { assignedTurmas } : {}),
+                  numeroTurmas: assignedTurmas.length,
+                  assignedTurmas,
+                  _clearAssignments: resolvedClearAssignments,
+                  ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
+                  primaryGradeClass: primaryTurmaEntry ? primaryTurmaEntry.gradeClass : '',
+                  primaryRoom: primaryTurmaEntry ? primaryTurmaEntry.room : '',
+                  primaryTurma: primaryTurmaEntry ? primaryTurmaEntry.turma : '',
                 };
                 if (regIdx >= 0) {
                   regList[regIdx] = updatedReg;
@@ -4218,45 +4268,20 @@ export function initViewScopedRealtimeSync(
                 existingAdmin?.registrationData;
 
               const subject = String(
-                item.subject ||
-                  primaryTurmaEntry?.subject ||
+                primaryTurmaEntry?.subject ||
+                  item.subject ||
                   item.disciplinas ||
                   latestReg?.disciplinas ||
                   existingDir?.subject ||
                   'Língua Portuguesa'
               );
-              const gradeClass = String(
-                item.gradeClass ||
-                  item.primaryGradeClass ||
-                  latestReg?.primaryGradeClass ||
-                  primaryTurmaEntry?.gradeClass ||
-                  existingDir?.gradeClass ||
-                  item.niveisLecciona?.[0]?.nome ||
-                  latestReg?.niveisLecciona?.[0]?.nome ||
-                  'Ensino Primário'
-              );
+              const gradeClass = String(primaryTurmaEntry?.gradeClass || 'Sem turma atribuída');
               const phone = String(item.phone || item.telefone || latestReg?.telefone || existingDir?.phone || '+244 923 000 000');
               const email = !isGenEmail(item.email)
                 ? String(item.email)
                 : String((existingAdmin as any)?.email || latestReg?.email || existingDir?.email || item.email || '');
-              const room = String(
-                item.room ||
-                  item.primaryRoom ||
-                  latestReg?.primaryRoom ||
-                  primaryTurmaEntry?.room ||
-                  existingDir?.room ||
-                  existingAdmin?.room ||
-                  'Sala 01'
-              );
-              const turma = String(
-                item.turma ||
-                  item.primaryTurma ||
-                  latestReg?.primaryTurma ||
-                  primaryTurmaEntry?.turma ||
-                  existingDir?.turma ||
-                  existingAdmin?.turma ||
-                  'Turma A'
-              );
+              const room = String(primaryTurmaEntry?.room || 'A definir');
+              const turma = String(primaryTurmaEntry?.turma || '---');
 
               const stableId = existingAdmin?.id || existingReg?.id || id || `prof-${Date.now()}`;
               const adminObj: AdminTeacher = {
@@ -4277,6 +4302,8 @@ export function initViewScopedRealtimeSync(
                 gender: (item.gender || (item.sexo === 'Feminino' || latestReg?.sexo === 'Feminino' ? 'F' : 'M')) as 'M' | 'F',
                 qualification: item.qualification || item.nivelAcademico || latestReg?.nivelAcademico || existingAdmin?.qualification,
                 assignedTurmas,
+                _clearAssignments: resolvedClearAssignments,
+                ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
                 registrationData: latestReg,
               };
               if (adminIdx >= 0) {
@@ -4286,10 +4313,10 @@ export function initViewScopedRealtimeSync(
               }
 
               const shiftVal = (
+                primaryTurmaEntry?.shift ||
                 item.shift ||
                 item.primaryShift ||
                 latestReg?.primaryShift ||
-                primaryTurmaEntry?.shift ||
                 existingDir?.shift ||
                 (item.turnos?.[0] === 'Tarde' || latestReg?.turnos?.[0] === 'Tarde' ? 'Tarde' : 'Manhã')
               ) as 'Manhã' | 'Tarde' | 'Integral';
@@ -4312,6 +4339,8 @@ export function initViewScopedRealtimeSync(
                 phone: adminObj.phone,
                 email: email || undefined,
                 assignedTurmas,
+                _clearAssignments: resolvedClearAssignments,
+                ...(resolvedAsgTs > 0 ? { _assignmentsUpdatedAt: resolvedAsgTs, _updatedAt: resolvedAsgTs } : {}),
                 registrationData: adminObj.registrationData,
                 schedule: item.schedule || existingDir?.schedule || [
                   {

@@ -22,7 +22,13 @@ import {
 } from 'lucide-react';
 import type { DirectorTeacher, TeacherRegistrationData, TeacherTurmaAssignment } from '../../types';
 import { getDisciplinasForClass } from '../../utils/miniPautaStorage';
-import { isSubdirectorOrNonTeachingRole, getSubdirectorRoleProfile } from '../../utils/teacherStorage';
+import {
+  isSubdirectorOrNonTeachingRole,
+  getSubdirectorRoleProfile,
+  getEffectiveTeacherAssignments,
+  findTurmaAssignmentConflict,
+} from '../../utils/teacherStorage';
+import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 
 interface DirectorTeacherEditModalProps {
   isOpen: boolean;
@@ -33,6 +39,7 @@ interface DirectorTeacherEditModalProps {
   schoolName?: string;
   directorName?: string;
   initialTab?: 'alocacao' | 'horario' | 'dossie';
+  allSchoolTeachers?: DirectorTeacher[];
 }
 
 const COMMON_DAYS = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -87,6 +94,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
   schoolName = '',
   directorName = 'Diretor de Escola',
   initialTab = 'alocacao',
+  allSchoolTeachers,
 }) => {
   const [activeTab, setActiveTab] = useState<'alocacao' | 'horario' | 'dossie'>(initialTab);
 
@@ -95,9 +103,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
   const [phone, setPhone] = useState(teacher?.phone || '+244 923 000 000');
   const [email, setEmail] = useState(teacher?.email || '');
   const [targetSchool, setTargetSchool] = useState(teacher?.schoolName || schoolName);
-  const [gradeClass, setGradeClass] = useState(teacher?.gradeClass || '4ª Classe');
-  const [room, setRoom] = useState(teacher?.room || 'Sala 03');
-  const [turma, setTurma] = useState(teacher?.turma || 'Turma A');
+  const [gradeClass, setGradeClass] = useState(teacher?.gradeClass || 'Sem turma atribuída');
+  const [room, setRoom] = useState(teacher?.room || 'A definir');
+  const [turma, setTurma] = useState(teacher?.turma || '---');
   const [shift, setShift] = useState<'Manhã' | 'Tarde' | 'Integral'>(teacher?.shift || 'Manhã');
   const [subject, setSubject] = useState(teacher?.subject || 'Língua Portuguesa');
   const [location, setLocation] = useState(teacher?.location || 'Pavilhão 1 - Bloco B');
@@ -105,9 +113,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
 
   // Turmas Atribuídas (Distribuição e Redefinição de Turmas sob Responsabilidade)
   const [assignedTurmas, setAssignedTurmas] = useState<TeacherTurmaAssignment[]>([]);
-  const [newTurmaGrade, setNewTurmaGrade] = useState('4ª Classe');
-  const [newTurmaName, setNewTurmaName] = useState('Turma B');
-  const [newTurmaRoom, setNewTurmaRoom] = useState('Sala 04');
+  const [newTurmaGrade, setNewTurmaGrade] = useState('1ª Classe');
+  const [newTurmaName, setNewTurmaName] = useState('Turma A');
+  const [newTurmaRoom, setNewTurmaRoom] = useState('Sala 01');
   const [newTurmaShift, setNewTurmaShift] = useState<'Manhã' | 'Tarde' | 'Integral'>('Manhã');
   const [newTurmaSubject, setNewTurmaSubject] = useState('Língua Portuguesa');
   const [newTurmaIsRegent, setNewTurmaIsRegent] = useState(true);
@@ -134,57 +142,85 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       setName(teacher.name);
       setPhone(teacher.phone || '+244 923 000 000');
       setEmail(teacher.email || '');
-      setTargetSchool(teacher.schoolName || schoolName);
-      const hasValidTurma =
-        Boolean(teacher.gradeClass && teacher.gradeClass !== 'Sem turma atribuída') &&
-        Boolean(teacher.turma && teacher.turma !== '---');
-      setGradeClass(hasValidTurma ? teacher.gradeClass : '4ª Classe');
-      setRoom(teacher.room && teacher.room !== 'A definir' ? teacher.room : 'Sala 03');
-      setTurma(hasValidTurma ? teacher.turma : 'Turma A');
-      setShift(teacher.shift || 'Manhã');
-      setSubject(teacher.subject || 'Língua Portuguesa');
+      const resolvedSchool = teacher.schoolName || schoolName;
+      setTargetSchool(resolvedSchool);
+
+      const isSubdirector = isSubdirectorOrNonTeachingRole(teacher);
+      const initialAssignments: TeacherTurmaAssignment[] = isSubdirector
+        ? []
+        : getEffectiveTeacherAssignments(teacher).map((a) => ({ ...a }));
+      const primaryAsg = initialAssignments[0];
+
+      setGradeClass(primaryAsg ? primaryAsg.gradeClass : 'Sem turma atribuída');
+      setRoom(primaryAsg ? primaryAsg.room : 'A definir');
+      setTurma(primaryAsg ? primaryAsg.turma : '---');
+      setShift(primaryAsg?.shift || teacher.shift || 'Manhã');
+      setSubject(primaryAsg?.subject || teacher.subject || 'Língua Portuguesa');
       setLocation(teacher.location || 'Pavilhão 1 - Bloco B');
       setPresenceRate(teacher.presenceRate ?? 98.5);
       setSchedule(teacher.schedule ? [...teacher.schedule] : []);
       setNewSubject(teacher.subject || 'Língua Portuguesa');
-      setNewRoom(teacher.room && teacher.room !== 'A definir' ? teacher.room : 'Sala 03');
+      setNewRoom(primaryAsg?.room && primaryAsg.room !== 'A definir' ? primaryAsg.room : 'Sala 01');
 
-      const isSubdirector = isSubdirectorOrNonTeachingRole(teacher);
-      const isExplicitlyEmpty =
-        Array.isArray(teacher.assignedTurmas) &&
-        teacher.assignedTurmas.length === 0 &&
-        !hasValidTurma;
-
-      const initialAssignments: TeacherTurmaAssignment[] =
-        isSubdirector || isExplicitlyEmpty
-          ? []
-          : Array.isArray(teacher.assignedTurmas) && teacher.assignedTurmas.length > 0
-            ? teacher.assignedTurmas.map((a) => ({ ...a }))
-            : [
-                {
-                  id: `asg-${teacher.id}-primary`,
-                  gradeClass: teacher.gradeClass || '4ª Classe',
-                  turma: teacher.turma || 'Turma A',
-                  room: teacher.room || 'Sala 03',
-                  shift: teacher.shift || 'Manhã',
-                  subject: teacher.subject || 'Regente (Todas as Disciplinas)',
-                  isClassRegent: true,
-                },
-              ];
       setAssignedTurmas(initialAssignments);
-      setNewTurmaGrade(hasValidTurma ? teacher.gradeClass : '4ª Classe');
+
+      const preferredGrade = primaryAsg?.gradeClass || '1ª Classe';
+      const firstFreeTurma =
+        TURMA_PRESETS.find((tm) => {
+          const alreadyOnThis = initialAssignments.some(
+            (a) =>
+              normalizeClasseName(a.gradeClass) === normalizeClasseName(preferredGrade) &&
+              normalizeTurmaName(a.turma) === normalizeTurmaName(tm)
+          );
+          if (alreadyOnThis) return false;
+          return !findTurmaAssignmentConflict({
+            gradeClass: preferredGrade,
+            turma: tm,
+            schoolName: resolvedSchool,
+            schoolId: teacher.schoolId,
+            excludeTeacherId: teacher.id,
+            excludeTeacher: teacher,
+            allSchoolTeachers,
+          }).hasConflict;
+        }) || 'Turma A';
+
+      setNewTurmaGrade(preferredGrade);
+      setNewTurmaName(firstFreeTurma);
       setNewTurmaSubject(teacher.subject || 'Língua Portuguesa');
       setNewTurmaShift(teacher.shift || 'Manhã');
     }
-  }, [teacher, schoolName, isOpen, initialTab]);
+  }, [teacher, schoolName, isOpen, initialTab, allSchoolTeachers]);
 
   // Unconditional hook declarations complete. Guard render if not open or no teacher.
   if (!isOpen || !teacher) return null;
+
+  const getConflictForPair = (g: string, tm: string) =>
+    findTurmaAssignmentConflict({
+      gradeClass: g,
+      turma: tm,
+      schoolName: targetSchool || schoolName || teacher.schoolName,
+      schoolId: teacher.schoolId,
+      excludeTeacherId: teacher.id,
+      excludeTeacher: teacher,
+      allSchoolTeachers,
+    });
+
+  const hasInternalDuplicate = (g: string, tm: string, ignoreIdx?: number) => {
+    const clsKey = normalizeClasseName(g);
+    const turmaKey = normalizeTurmaName(tm);
+    return assignedTurmas.some(
+      (item, i) =>
+        i !== ignoreIdx &&
+        normalizeClasseName(item.gradeClass) === clsKey &&
+        normalizeTurmaName(item.turma) === turmaKey
+    );
+  };
 
   const handleUpdateAssignedTurma = (
     idx: number,
     patch: Partial<TeacherTurmaAssignment>
   ) => {
+    setErrorMsg(null);
     setAssignedTurmas((prev) => {
       const next = prev.map((item, i) => (i === idx ? { ...item, ...patch } : item));
       if (idx === 0 && next[0]) {
@@ -222,6 +258,19 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       setErrorMsg('Informe a Classe e a Turma para atribuir ao professor.');
       return;
     }
+    if (hasInternalDuplicate(newTurmaGrade, newTurmaName)) {
+      setErrorMsg(
+        `A turma ${newTurmaGrade.trim()} • ${newTurmaName.trim()} já consta na lista de turmas atribuídas a este professor.`
+      );
+      return;
+    }
+    const conflict = getConflictForPair(newTurmaGrade, newTurmaName);
+    if (conflict.hasConflict) {
+      setErrorMsg(
+        `Regra de exclusividade: ${newTurmaGrade.trim()} • ${newTurmaName.trim()} já está atribuída ao(à) Prof. ${conflict.ownerName}. Dois professores não podem ter a mesma turma da mesma classe — escolha outra turma disponível ou remova-a primeiro do professor atual.`
+      );
+      return;
+    }
     setErrorMsg(null);
     const newEntry: TeacherTurmaAssignment = {
       id: `asg-${teacher.id}-${Date.now()}`,
@@ -246,10 +295,6 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
   };
 
   const handleRemoveAssignedTurma = (idx: number) => {
-    if (assignedTurmas.length <= 1) {
-      setErrorMsg('O professor deve ter pelo menos 1 turma atribuída sob sua responsabilidade. Pode redefinir a classe/turma diretamente na linha.');
-      return;
-    }
     setErrorMsg(null);
     setAssignedTurmas((prev) => {
       const next = prev.filter((_, i) => i !== idx);
@@ -259,6 +304,10 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
         setRoom(next[0].room);
         setShift(next[0].shift);
         setSubject(next[0].subject);
+      } else {
+        setGradeClass('Sem turma atribuída');
+        setTurma('---');
+        setRoom('A definir');
       }
       return next;
     });
@@ -295,6 +344,8 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
 
     const roleProf = getSubdirectorRoleProfile(teacher);
 
+    const nowTs = Date.now();
+
     if (roleProf.isNonTeaching) {
       const updatedSubdirector: DirectorTeacher = {
         ...teacher,
@@ -311,6 +362,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
         presenceRate: Number(presenceRate) || 99,
         directorName: teacher.directorName || directorName,
         assignedTurmas: [],
+        _clearAssignments: true,
+        _assignmentsUpdatedAt: nowTs,
+        _updatedAt: nowTs,
         schedule,
       };
       onSave(updatedSubdirector);
@@ -318,20 +372,36 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       return;
     }
 
-    const finalAssignments: TeacherTurmaAssignment[] =
-      assignedTurmas.length > 0
-        ? assignedTurmas
-        : [
-            {
-              id: `asg-${teacher.id}-primary`,
-              gradeClass: gradeClass.trim(),
-              turma: turma.trim(),
-              room: room.trim(),
-              shift,
-              subject: subject.trim(),
-              isClassRegent: true,
-            },
-          ];
+    // Validate uniqueness within this teacher AND against all other teachers of the school
+    const seenPairs = new Set<string>();
+    for (const asg of assignedTurmas) {
+      const pairKey = `${normalizeClasseName(asg.gradeClass)}__${normalizeTurmaName(asg.turma)}`;
+      if (seenPairs.has(pairKey)) {
+        setErrorMsg(
+          `Duplicação detectada: a turma ${asg.gradeClass} • ${asg.turma} aparece mais de uma vez para este professor.`
+        );
+        setActiveTab('alocacao');
+        return;
+      }
+      seenPairs.add(pairKey);
+
+      const conflict = getConflictForPair(asg.gradeClass, asg.turma);
+      if (conflict.hasConflict) {
+        setErrorMsg(
+          `Conflito de exclusividade: ${asg.gradeClass} • ${asg.turma} já está sob responsabilidade do(a) Prof. ${conflict.ownerName}. Dois professores não podem partilhar a mesma turma da mesma classe.`
+        );
+        setActiveTab('alocacao');
+        return;
+      }
+    }
+
+    const finalAssignments: TeacherTurmaAssignment[] = assignedTurmas.map((a) => ({
+      ...a,
+      gradeClass: a.gradeClass.trim(),
+      turma: a.turma.trim(),
+      room: a.room.trim() || 'Sala 01',
+      subject: a.subject.trim() || subject.trim() || 'Regente (Todas as Disciplinas)',
+    }));
 
     const primary = finalAssignments[0];
 
@@ -341,15 +411,18 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       phone: phone.trim(),
       email: email.trim(),
       schoolName: targetSchool.trim(),
-      gradeClass: primary.gradeClass.trim(),
-      room: primary.room.trim(),
-      turma: primary.turma.trim(),
-      shift: primary.shift,
-      subject: primary.subject.trim() || subject.trim(),
+      gradeClass: primary ? primary.gradeClass : 'Sem turma atribuída',
+      room: primary ? primary.room : 'A definir',
+      turma: primary ? primary.turma : '---',
+      shift: primary ? primary.shift : shift,
+      subject: primary?.subject || subject.trim() || 'Ensino Geral',
       location: location.trim(),
       presenceRate: Number(presenceRate) || 98,
       directorName: teacher.directorName || directorName,
       assignedTurmas: finalAssignments,
+      _clearAssignments: finalAssignments.length === 0,
+      _assignmentsUpdatedAt: nowTs,
+      _updatedAt: nowTs,
       schedule,
     };
 
@@ -487,174 +560,208 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                 </datalist>
 
                 <div className="space-y-2.5">
-                  {assignedTurmas.map((asg, idx) => (
-                    <div
-                      key={asg.id || idx}
-                      className={`p-3 rounded-xl border transition-all ${
-                        idx === 0
-                          ? 'bg-white border-blue-400 shadow-xs ring-1 ring-blue-400/30'
-                          : 'bg-white/90 border-slate-200'
-                      }`}
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
-                              idx === 0
-                                ? 'bg-[#f75142] text-white'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {idx === 0 ? 'Turma Principal' : `Turma #${idx + 1}`}
-                          </span>
-                          <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              checked={asg.isClassRegent !== false}
-                              onChange={(e) =>
-                                handleUpdateAssignedTurma(idx, {
-                                  isClassRegent: e.target.checked,
-                                })
-                              }
-                              className="rounded border-slate-300 text-[#f75142] focus:ring-[#f75142]"
-                            />
-                            <span>Diretor de Turma / Professor Regente</span>
-                          </label>
-                        </div>
-
-                        <div className="flex items-center gap-1.5">
-                          {idx > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => handleSetPrimaryTurma(idx)}
-                              className="text-[10px] font-bold px-2 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
-                              title="Tornar esta a turma principal do professor"
-                            >
-                              Definir como Principal
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveAssignedTurma(idx)}
-                            className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                            title="Remover esta turma da responsabilidade do professor"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                        <div>
-                          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                            Classe
-                          </label>
-                          <select
-                            value={asg.gradeClass}
-                            onChange={(e) =>
-                              handleUpdateAssignedTurma(idx, {
-                                gradeClass: e.target.value,
-                              })
-                            }
-                            className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
-                          >
-                            {!GRADE_PRESETS.includes(asg.gradeClass) && (
-                              <option value={asg.gradeClass}>{asg.gradeClass}</option>
-                            )}
-                            {GRADE_PRESETS.map((g) => (
-                              <option key={g} value={g}>
-                                {g}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                            Turma
-                          </label>
-                          <select
-                            value={asg.turma}
-                            onChange={(e) =>
-                              handleUpdateAssignedTurma(idx, {
-                                turma: e.target.value,
-                              })
-                            }
-                            className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
-                          >
-                            {!TURMA_PRESETS.includes(asg.turma) && (
-                              <option value={asg.turma}>{asg.turma}</option>
-                            )}
-                            {TURMA_PRESETS.map((tm) => (
-                              <option key={tm} value={tm}>
-                                {tm}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                            Sala
-                          </label>
-                          <select
-                            value={asg.room}
-                            onChange={(e) =>
-                              handleUpdateAssignedTurma(idx, {
-                                room: e.target.value,
-                              })
-                            }
-                            className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
-                          >
-                            {!ROOM_PRESETS.includes(asg.room) && (
-                              <option value={asg.room}>{asg.room}</option>
-                            )}
-                            {ROOM_PRESETS.map((r) => (
-                              <option key={r} value={r}>
-                                {r}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-
-                        <div>
-                          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                            Turno
-                          </label>
-                          <select
-                            value={asg.shift}
-                            onChange={(e) =>
-                              handleUpdateAssignedTurma(idx, {
-                                shift: e.target.value as 'Manhã' | 'Tarde' | 'Integral',
-                              })
-                            }
-                            className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
-                          >
-                            <option value="Manhã">Manhã</option>
-                            <option value="Tarde">Tarde</option>
-                            <option value="Integral">Integral</option>
-                          </select>
-                        </div>
-
-                        <div className="col-span-2 sm:col-span-1">
-                          <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                            Disciplina / Função
-                          </label>
-                          <input
-                            type="text"
-                            value={asg.subject}
-                            onChange={(e) =>
-                              handleUpdateAssignedTurma(idx, {
-                                subject: e.target.value,
-                              })
-                            }
-                            placeholder="Ex: Matemática ou Regente"
-                            className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
-                          />
-                        </div>
+                  {assignedTurmas.length === 0 ? (
+                    <div className="p-4 rounded-xl border border-dashed border-amber-300 bg-amber-50/70 text-amber-900 flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
+                      <div className="text-[11px] leading-relaxed">
+                        <strong className="block text-xs">Nenhuma turma atribuída no momento</strong>
+                        <span>
+                          Este professor ainda não possui turma designada pela Direção. Utilize o painel abaixo para atribuir uma turma disponível (cada turma de cada classe só pode pertencer a um único professor).
+                        </span>
                       </div>
                     </div>
-                  ))}
+                  ) : (
+                    assignedTurmas.map((asg, idx) => {
+                      const rowConflict = getConflictForPair(asg.gradeClass, asg.turma);
+                      const rowDuplicate = hasInternalDuplicate(asg.gradeClass, asg.turma, idx);
+                      return (
+                        <div
+                          key={asg.id || idx}
+                          className={`p-3 rounded-xl border transition-all ${
+                            rowConflict.hasConflict || rowDuplicate
+                              ? 'bg-rose-50/60 border-rose-400 ring-1 ring-rose-300'
+                              : idx === 0
+                                ? 'bg-white border-blue-400 shadow-xs ring-1 ring-blue-400/30'
+                                : 'bg-white/90 border-slate-200'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
+                                  idx === 0
+                                    ? 'bg-[#f75142] text-white'
+                                    : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {idx === 0 ? 'Turma Principal' : `Turma #${idx + 1}`}
+                              </span>
+                              <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={asg.isClassRegent !== false}
+                                  onChange={(e) =>
+                                    handleUpdateAssignedTurma(idx, {
+                                      isClassRegent: e.target.checked,
+                                    })
+                                  }
+                                  className="rounded border-slate-300 text-[#f75142] focus:ring-[#f75142]"
+                                />
+                                <span>Diretor de Turma / Professor Regente</span>
+                              </label>
+                            </div>
+
+                            <div className="flex items-center gap-1.5">
+                              {idx > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetPrimaryTurma(idx)}
+                                  className="text-[10px] font-bold px-2 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
+                                  title="Tornar esta a turma principal do professor"
+                                >
+                                  Definir como Principal
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveAssignedTurma(idx)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                title="Remover esta turma da responsabilidade do professor"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                                Classe
+                              </label>
+                              <select
+                                value={asg.gradeClass}
+                                onChange={(e) =>
+                                  handleUpdateAssignedTurma(idx, {
+                                    gradeClass: e.target.value,
+                                  })
+                                }
+                                className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
+                              >
+                                {!GRADE_PRESETS.includes(asg.gradeClass) && (
+                                  <option value={asg.gradeClass}>{asg.gradeClass}</option>
+                                )}
+                                {GRADE_PRESETS.map((g) => (
+                                  <option key={g} value={g}>
+                                    {g}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                                Turma
+                              </label>
+                              <select
+                                value={asg.turma}
+                                onChange={(e) =>
+                                  handleUpdateAssignedTurma(idx, {
+                                    turma: e.target.value,
+                                  })
+                                }
+                                className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
+                              >
+                                {!TURMA_PRESETS.includes(asg.turma) && (
+                                  <option value={asg.turma}>{asg.turma}</option>
+                                )}
+                                {TURMA_PRESETS.map((tm) => {
+                                  const optConflict = getConflictForPair(asg.gradeClass, tm);
+                                  return (
+                                    <option key={tm} value={tm}>
+                                      {optConflict.hasConflict
+                                        ? `${tm} (Ocupada — ${optConflict.ownerName})`
+                                        : tm}
+                                    </option>
+                                  );
+                                })}
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                                Sala
+                              </label>
+                              <select
+                                value={asg.room}
+                                onChange={(e) =>
+                                  handleUpdateAssignedTurma(idx, {
+                                    room: e.target.value,
+                                  })
+                                }
+                                className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
+                              >
+                                {!ROOM_PRESETS.includes(asg.room) && (
+                                  <option value={asg.room}>{asg.room}</option>
+                                )}
+                                {ROOM_PRESETS.map((r) => (
+                                  <option key={r} value={r}>
+                                    {r}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                                Turno
+                              </label>
+                              <select
+                                value={asg.shift}
+                                onChange={(e) =>
+                                  handleUpdateAssignedTurma(idx, {
+                                    shift: e.target.value as 'Manhã' | 'Tarde' | 'Integral',
+                                  })
+                                }
+                                className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
+                              >
+                                <option value="Manhã">Manhã</option>
+                                <option value="Tarde">Tarde</option>
+                                <option value="Integral">Integral</option>
+                              </select>
+                            </div>
+
+                            <div className="col-span-2 sm:col-span-1">
+                              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                                Disciplina / Função
+                              </label>
+                              <input
+                                type="text"
+                                value={asg.subject}
+                                onChange={(e) =>
+                                  handleUpdateAssignedTurma(idx, {
+                                    subject: e.target.value,
+                                  })
+                                }
+                                placeholder="Ex: Matemática ou Regente"
+                                className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
+                              />
+                            </div>
+                          </div>
+
+                          {(rowConflict.hasConflict || rowDuplicate) && (
+                            <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-rose-100 border border-rose-200 text-[11px] font-semibold text-rose-800 flex items-center gap-1.5">
+                              <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                              <span>
+                                {rowDuplicate
+                                  ? `Turma duplicada na lista deste professor (${asg.gradeClass} • ${asg.turma}).`
+                                  : `Conflito: ${asg.gradeClass} • ${asg.turma} já pertence ao(à) Prof. ${rowConflict.ownerName}. Escolha outra turma disponível.`}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
                 </div>
 
                 {/* Formulário para atribuir mais uma turma ao professor */}
@@ -695,14 +802,25 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                       </label>
                       <select
                         value={newTurmaName}
-                        onChange={(e) => setNewTurmaName(e.target.value)}
+                        onChange={(e) => {
+                          setErrorMsg(null);
+                          setNewTurmaName(e.target.value);
+                        }}
                         className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
                       >
-                        {TURMA_PRESETS.map((tm) => (
-                          <option key={tm} value={tm}>
-                            {tm}
-                          </option>
-                        ))}
+                        {TURMA_PRESETS.map((tm) => {
+                          const optConflict = getConflictForPair(newTurmaGrade, tm);
+                          const alreadyMine = hasInternalDuplicate(newTurmaGrade, tm);
+                          return (
+                            <option key={tm} value={tm}>
+                              {alreadyMine
+                                ? `${tm} (Já atribuída a este professor)`
+                                : optConflict.hasConflict
+                                  ? `${tm} (Ocupada — ${optConflict.ownerName})`
+                                  : tm}
+                            </option>
+                          );
+                        })}
                       </select>
                     </div>
 
