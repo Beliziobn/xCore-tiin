@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, Suspense } from 'react';
 import {
   FileSpreadsheet,
   ArrowDownToLine,
@@ -14,19 +14,82 @@ import { AttendanceAreaChart } from '../../charts/AttendanceAreaChart';
 import { DocumentStatusChart } from '../../charts/DocumentStatusChart';
 import { ChartDrillDownModal, DrillDownFilter } from '../../charts/ChartDrillDownModal';
 import { SchoolAnnouncementsBanner } from '../../announcements/SchoolAnnouncementsBanner';
-import { SigeOfficialViewerModal } from '../../sige/SigeOfficialViewerModal';
 import type { AdminSchool, AdminTeacher, AdminStudent, UserAccount } from '../../../types';
+import type { StudentProfile } from '../../../data/teacherData';
 import {
   getUnifiedSystemDataset,
   filterDatasetForSchoolDirector,
   getOfficialSigeFileName,
-  exportOfficialSigeExcel,
-} from '../../../utils/excelExport';
+} from '../../../utils/systemDataset';
 import { aggregateSigeDataset } from '../../../utils/sigeAggregation';
 import { getActiveDirectorSchool } from '../../../utils/studentStorage';
 import { getSubdirectorRoleProfile } from '../../../utils/teacherStorage';
-import { mapAdminStudentToProfile } from '../admin/AdminStatisticsPage';
-import { normalizeScoreToPercent, resolveStudentHasDocs } from '../../../utils/statisticsFilter';
+import {
+  countRealActiveTurmas,
+  countRealActiveTeachers,
+  computeRealApprovalRate,
+  computeRealAttendanceRate,
+} from '../../../utils/networkCounts';
+import {
+  canonicalDisplayClass,
+  normalizeScoreTo20,
+  normalizeScoreToPercent,
+  resolveStudentHasDocs,
+} from '../../../utils/statisticsFilter';
+import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
+
+const SigeOfficialViewerModal = lazyWithChunkRetry(() =>
+  import('../../sige/SigeOfficialViewerModal').then((m) => ({ default: m.SigeOfficialViewerModal }))
+);
+
+function mapAdminStudentToProfile(st: AdminStudent, idx: number): StudentProfile {
+  const gRaw = (st.gender || '').toUpperCase();
+  const genero: 'F' | 'M' = gRaw.startsWith('F') ? 'F' : 'M';
+  const hasDocs = resolveStudentHasDocs(st);
+  const media20 = normalizeScoreTo20(st.performanceScore ?? (st as any).averageGrade ?? 15);
+  const presenca = Number(st.presenceRate ?? (st as any).attendanceRate ?? 95);
+  const cl = canonicalDisplayClass(st.gradeClass || st.registrationData?.classe || '1ª Classe');
+  const tu = st.turma || st.registrationData?.turma || 'Turma A';
+  const scName = st.schoolName || st.registrationData?.escola || 'Rede Municipal';
+  const regAny = (st.registrationData || {}) as any;
+
+  const docType: 'BI' | 'Cedula pessoal' | 'Assento' | 'sem Documento' = !hasDocs
+    ? 'sem Documento'
+    : st.documentType === 'BI' || st.documentType === 'Cedula pessoal' || st.documentType === 'Assento'
+    ? st.documentType
+    : 'Cedula pessoal';
+
+  return {
+    id: st.id || `st-${idx}`,
+    numeroChamada: idx + 1,
+    name: st.name || 'Estudante',
+    genero,
+    dataNascimento: (st as any).birthDate || st.dataNascimento || regAny.dataNascimento || '2016-05-10',
+    temDocumentos: hasDocs,
+    tipoDocumento: docType,
+    numeroDocumento: (st as any).biNumber || st.numeroDocumento || regAny.numeroDocumento || '—',
+    turma: tu,
+    periodo: regAny.turno || regAny.periodo || 'Manhã',
+    classe: cl,
+    sala: regAny.sala || 'Sala 01',
+    encarregado: `${st.guardianName || regAny.encarregado || regAny.encarregadoNome || 'Encarregado'} (${scName} • ${cl} - ${tu})`,
+    telefone: (st as any).guardianPhone || regAny.telefone || '—',
+    presencaPercent: presenca,
+    faltas: Math.max(0, Math.round(((100 - presenca) / 100) * 180)),
+    disciplinas: ['Língua Portuguesa', 'Matemática', 'Estudo do Meio'],
+    grades: [
+      {
+        subject: 'Média Geral',
+        p1: media20,
+        p2: media20,
+        trabalho: media20,
+        media: media20,
+        status: media20 >= 10 ? 'Aprovado' : 'Recuperação',
+      },
+    ],
+    observacoes: `${scName} • ${cl} (${tu})`,
+  };
+}
 
 interface DirectorStatisticsPageProps {
   onOpenGetStarted: () => void;
@@ -114,15 +177,20 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
   );
 
   const totalStudentsCount = schoolDataset.students.length;
-  const totalTeachersCount = schoolDataset.teachers.filter(
-    (t) => !getSubdirectorRoleProfile(t).isNonTeaching
-  ).length;
-  const totalTurmasCount =
-    sigeReport.totaisGerais.totalTurmas ||
-    schoolDataset.schools.reduce((acc, s) => acc + (Number(s.turmasCount) || 0), 0);
-  const totalSalasCount =
-    sigeReport.totaisGerais.totalSalas ||
-    schoolDataset.schools.reduce((acc, s) => acc + (Number(s.roomsCount) || 0), 0);
+  const totalTeachersCount = countRealActiveTeachers(schoolDataset.teachers);
+  const schoolTurmasInfo = useMemo(
+    () =>
+      countRealActiveTurmas(schoolDataset.teachers, schoolDataset.students, {
+        schools: schoolDataset.schools,
+      }),
+    [schoolDataset.teachers, schoolDataset.students, schoolDataset.schools]
+  );
+  const totalTurmasCount = schoolTurmasInfo.activeTurmasCount;
+  const declaredTurmasCount = schoolTurmasInfo.declaredTurmasCount;
+  const totalSalasCount = schoolDataset.schools.reduce(
+    (acc, s) => acc + (Number(s.roomsCount) || 0),
+    0
+  );
 
   const drillDownStudentProfiles = useMemo(
     () => schoolDataset.students.map((st, idx) => mapAdminStudentToProfile(st, idx)),
@@ -130,24 +198,11 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
   );
 
   const schoolApprovalRate = useMemo(() => {
-    if (schoolDataset.students.length > 0) {
-      const passing = schoolDataset.students.filter(
-        (s) => normalizeScoreToPercent(s.performanceScore ?? (s as any).averageGrade ?? 15) >= 50
-      ).length;
-      return Math.round((passing / schoolDataset.students.length) * 100);
-    }
-    return Number(schoolDataset.schools[0]?.performanceRate) || 85;
+    return computeRealApprovalRate(schoolDataset.students, schoolDataset.schools);
   }, [schoolDataset.students, schoolDataset.schools]);
 
   const schoolAttendanceRate = useMemo(() => {
-    if (schoolDataset.students.length > 0) {
-      const sum = schoolDataset.students.reduce(
-        (acc, s) => acc + Number(s.presenceRate ?? (s as any).attendanceRate ?? 95),
-        0
-      );
-      return Number((sum / schoolDataset.students.length).toFixed(1));
-    }
-    return Number(schoolDataset.schools[0]?.attendanceRate) || 95;
+    return computeRealAttendanceRate(schoolDataset.students, schoolDataset.schools);
   }, [schoolDataset.students, schoolDataset.schools]);
 
   const genderBreakdown = useMemo(() => {
@@ -190,6 +245,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
   const handleDirectSchoolSigeExport = async () => {
     setIsExportingSige(true);
     try {
+      const { exportOfficialSigeExcel } = await import('../../../utils/sigeAggregation');
       await exportOfficialSigeExcel(schoolDataset, officialSchoolFileName);
     } finally {
       setIsExportingSige(false);
@@ -215,17 +271,21 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
         }}
       />
 
-      {/* SIGE Official Viewer Modal (Nível Micro - Isolado para a Escola) */}
-      <SigeOfficialViewerModal
-        isOpen={isSigeViewerOpen}
-        onClose={() => setIsSigeViewerOpen(false)}
-        schools={schoolDataset.schools}
-        teachers={schoolDataset.teachers}
-        directors={schoolDataset.directors}
-        students={schoolDataset.students}
-        currentUser={currentUser}
-        isSchoolScoped={true}
-      />
+      {/* SIGE Official Viewer Modal (Nível Micro - Isolado para a Escola, montado sob demanda) */}
+      {isSigeViewerOpen && (
+        <Suspense fallback={null}>
+          <SigeOfficialViewerModal
+            isOpen={isSigeViewerOpen}
+            onClose={() => setIsSigeViewerOpen(false)}
+            schools={schoolDataset.schools}
+            teachers={schoolDataset.teachers}
+            directors={schoolDataset.directors}
+            students={schoolDataset.students}
+            currentUser={currentUser}
+            isSchoolScoped={true}
+          />
+        </Suspense>
+      )}
 
       {/* Hero: "Analisa as suas estatísticas" matching 5.png */}
       <Hero
@@ -336,7 +396,10 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
               value: String(totalTurmasCount),
               icon: 'home',
               isClickable: false,
-              subtitle: 'Turmas Ativas na Unidade',
+              subtitle:
+                declaredTurmasCount > 0
+                  ? `Activas (Previstas SIGE: ${declaredTurmasCount})`
+                  : 'Turmas Activas na Unidade',
             }}
           />
           <StatCardItem

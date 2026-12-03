@@ -28,6 +28,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { ProfilePhotoUploader } from '../../ProfilePhotoUploader';
+import { countRealActiveTeachers } from '../../../utils/networkCounts';
 import {
   ProfileOptionsSection,
   UserProfileData,
@@ -455,16 +456,9 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
     onUpdateCurrentUser?.({ ...syncedPatch, avatarUrl: newPhoto || undefined });
   };
 
-  const totalStudents =
-    students.length > 0
-      ? students.length
-      : schools.reduce((acc, s) => acc + s.studentsWithDocs + s.studentsWithoutDocs, 0);
-  const totalTeachers =
-    teachers.length > 0
-      ? teachers.length
-      : schools.reduce((acc, s) => acc + s.teachersCount, 0);
-  const totalDirectors =
-    directors.length > 0 ? directors.length : schools.length;
+  const totalStudents = students.length;
+  const totalTeachers = countRealActiveTeachers(teachers);
+  const totalDirectors = directors.length;
 
   const initials =
     adminData.name

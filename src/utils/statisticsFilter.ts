@@ -6,6 +6,7 @@ import {
   doesTeacherBelongToSchool,
 } from './schoolMatcher';
 import { getSubdirectorRoleProfile } from './teacherStorage';
+import { countRealActiveTurmas } from './networkCounts';
 
 export interface FilterResultStats {
   filteredSchools: AdminSchool[];
@@ -13,6 +14,7 @@ export interface FilterResultStats {
   filteredStudents: AdminStudent[];
   filteredDirectors: AdminDirector[];
   uniqueTurmasCount: number;
+  declaredTurmasCount: number;
   totalStudents: number;
   totalTeachers: number;
   totalSchools: number;
@@ -377,11 +379,15 @@ export function applyAdvancedFilters(
       ? []
       : students.filter((st) => matchesStudent(st, filters, filteredSchools, schools));
 
-  // 3. Filtered Teachers
+  // 3. Filtered Teachers (strictly real active teaching professors, excluding non-teaching Subdirectores/Secretários)
   const filteredTeachers =
     filters.userType === 'alunos' || filters.userType === 'diretores'
       ? []
-      : teachers.filter((tch) => matchesTeacher(tch, filters, filteredSchools, schools));
+      : teachers.filter((tch) => {
+          if (String(tch.status || 'Ativo').toLowerCase() === 'inativo') return false;
+          if (getSubdirectorRoleProfile(tch).isNonTeaching) return false;
+          return matchesTeacher(tch, filters, filteredSchools, schools);
+        });
 
   // 4. Filtered Directors (Canonical matching)
   let filteredDirectors =
@@ -394,50 +400,13 @@ export function applyAdvancedFilters(
     );
   }
 
-  // 5. Turmas únicas encontradas (Real reconciliation without fake Math.ceil(students / 28))
-  const turmasSet = new Set<string>();
-  filteredStudents.forEach((st) => {
-    const tName = (st.turma || st.registrationData?.turma || '').trim();
-    const cName = canonicalDisplayClass(st.gradeClass || st.registrationData?.classe || '');
-    if (tName && !isNonTeachingTurmaOrClassLabel(tName)) {
-      turmasSet.add(`${(st.schoolName || 'Escola').trim().toLowerCase()}::${cName.toLowerCase()}::${tName.toLowerCase()}`);
-    }
+  // 5. Turmas reais activas (Single Source of Truth — sem insuflar com capacidade declarada da ficha SIGE)
+  const turmasBreakdown = countRealActiveTurmas(filteredTeachers, filteredStudents, {
+    schools: filteredSchools,
+    allKnownSchools: schools,
   });
-
-  filteredTeachers.forEach((t) => {
-    if (getSubdirectorRoleProfile(t).isNonTeaching) return;
-    const tName = (t.turma || '').trim();
-    const cName = canonicalDisplayClass(t.gradeClass || '');
-    if (tName && !isNonTeachingTurmaOrClassLabel(tName) && !isNonTeachingTurmaOrClassLabel(cName)) {
-      turmasSet.add(`${(t.schoolName || 'Escola').trim().toLowerCase()}::${cName.toLowerCase()}::${tName.toLowerCase()}`);
-    }
-    const assigned = Array.isArray((t as any).assignedTurmas) ? (t as any).assignedTurmas : [];
-    assigned.forEach((a: any) => {
-      const aTurma = String(a?.turma || '').trim();
-      const aClass = canonicalDisplayClass(a?.gradeClass || a?.classe || '');
-      if (aTurma && !isNonTeachingTurmaOrClassLabel(aTurma)) {
-        turmasSet.add(`${(t.schoolName || 'Escola').trim().toLowerCase()}::${aClass.toLowerCase()}::${aTurma.toLowerCase()}`);
-      }
-    });
-  });
-
-  // Has sub-school narrowing filter?
-  const hasSubSchoolFilter =
-    filters.gradeClass !== 'all' ||
-    filters.turma !== 'all' ||
-    filters.shift !== 'all' ||
-    filters.gender !== 'all' ||
-    filters.ageRange !== 'all' ||
-    filters.enrollmentStatus !== 'all' ||
-    filters.documentStatus !== 'all' ||
-    filters.performanceStatus !== 'all' ||
-    filters.attendanceRange !== 'all';
-
-  const schoolsDeclaredTurmas = hasSubSchoolFilter
-    ? 0
-    : filteredSchools.reduce((acc, s) => acc + (Number(s.turmasCount) || 0), 0);
-
-  const uniqueTurmasCount = Math.max(turmasSet.size, schoolsDeclaredTurmas);
+  const uniqueTurmasCount = turmasBreakdown.activeTurmasCount;
+  const declaredTurmasCount = turmasBreakdown.declaredTurmasCount;
 
   // Active filter count & chips
   const activeChips: { key: string; label: string; value: string }[] = [];
@@ -550,6 +519,7 @@ export function applyAdvancedFilters(
     filteredStudents,
     filteredDirectors,
     uniqueTurmasCount,
+    declaredTurmasCount,
     totalStudents: filteredStudents.length,
     totalTeachers: filteredTeachers.length,
     totalSchools: filteredSchools.length,

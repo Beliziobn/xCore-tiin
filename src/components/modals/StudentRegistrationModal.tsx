@@ -204,12 +204,12 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
   const [tipoDocumento, setTipoDocumento] = useState<StudentDocumentType>(initialData?.tipoDocumento || 'BI');
   const [numeroDocumento, setNumeroDocumento] = useState(initialData?.numeroDocumento || '');
   const [genero, setGenero] = useState<'M' | 'F' | 'Outro'>(initialData?.genero || 'F');
-  const [dataNascimento, setDataNascimento] = useState(initialData?.dataNascimento || '2016-04-15');
+  const [dataNascimento, setDataNascimento] = useState(initialData?.dataNascimento || '');
   const [encarregado, setEncarregado] = useState(initialData?.encarregado || '');
   const [parentescoEncarregado, setParentescoEncarregado] = useState(initialData?.parentescoEncarregado || 'Mãe');
-  const [telefone, setTelefone] = useState(initialData?.telefone || '+244 923 000 000');
+  const [telefone, setTelefone] = useState(initialData?.telefone || '');
   const [telefoneAlternativo, setTelefoneAlternativo] = useState(initialData?.telefoneAlternativo || '');
-  const [endereco, setEndereco] = useState(initialData?.endereco || 'Bairro Modelo - Quéssua');
+  const [endereco, setEndereco] = useState(initialData?.endereco || '');
   const [provincia, setProvincia] = useState(initialData?.provincia || 'Malanje');
   const [municipio, setMunicipio] = useState(initialData?.municipio || 'Quéssua');
 
@@ -317,7 +317,9 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
   const [classeEtapaModulo, setClasseEtapaModulo] = useState<string>(() => {
     return (
       initialData?.classeEtapaModulo ||
-      calculateStudentAgeAndFaixa(initialData?.dataNascimento || '2016-04-15', initialData?.tipoEscolaModalidade || 'primario_regular').suggestedClass ||
+      (initialData?.dataNascimento
+        ? calculateStudentAgeAndFaixa(initialData.dataNascimento, initialData?.tipoEscolaModalidade || 'primario_regular').suggestedClass
+        : '') ||
       selectedModalityConfig.etapasOuClasses[0] ||
       '1.ª Classe'
     );
@@ -395,7 +397,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       setTipoDocumento(initialData.tipoDocumento || 'BI');
       setNumeroDocumento(initialData.numeroDocumento || '');
       setGenero(initialData.genero || 'F');
-      setDataNascimento(initialData.dataNascimento || '2016-04-15');
+      setDataNascimento(initialData.dataNascimento || '');
       setEncarregado(initialData.encarregado || '');
       setParentescoEncarregado(initialData.parentescoEncarregado || 'Mãe');
       setTelefone(initialData.telefone || '');
@@ -526,12 +528,12 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     setTipoDocumento('BI');
     setNumeroDocumento('');
     setGenero('F');
-    setDataNascimento('2016-04-15');
+    setDataNascimento('');
     setEncarregado('');
     setParentescoEncarregado('Mãe');
-    setTelefone('+244 923 000 000');
+    setTelefone('');
     setTelefoneAlternativo('');
-    setEndereco('Bairro Modelo - Quéssua');
+    setEndereco('');
     setAlunoRepetente(false);
     setTemNecessidadesEspeciais(false);
     setTransferido(false);
@@ -631,6 +633,49 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     return { isDuplicate: false };
   };
 
+  const checkDuplicateStudentIdentity = (
+    fullName: string,
+    birthDate: string,
+    targetSchoolName: string
+  ): { isDuplicate: boolean; conflictCode?: string } => {
+    const normName = fullName
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ');
+    const normSchool = targetSchoolName
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (!normName || !birthDate) return { isDuplicate: false };
+    const allStudents = getStoredStudents();
+    const conflict = allStudents.find((s) => {
+      if (s.id === initialData?.id) return false;
+      const existingName = (s.nomeCompleto || s.name || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ');
+      const existingSchool = (s.escola || '')
+        .trim()
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '');
+      return (
+        existingName === normName &&
+        s.dataNascimento === birthDate &&
+        (!normSchool || !existingSchool || existingSchool === normSchool)
+      );
+    });
+    if (conflict) {
+      return { isDuplicate: true, conflictCode: conflict.codigoMatricula || conflict.id };
+    }
+    return { isDuplicate: false };
+  };
+
   const handleNextStep = () => {
     setErrorMessage(null);
     if (activeTab === 1) {
@@ -646,14 +691,21 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         setErrorMessage('Informe o número do documento ou seleccione "Sem documento".');
         return;
       }
-      if (tipoDocumento === 'BI' && numeroDocumento.trim()) {
+      if (tipoDocumento !== 'sem Documento' && numeroDocumento.trim()) {
         const dup = checkDuplicateStudentBI(numeroDocumento);
         if (dup.isDuplicate) {
           setErrorMessage(
-            `Não pode haver dois registos com o mesmo nº de BI (${numeroDocumento.trim().toUpperCase()}). Já está atribuído a: ${dup.conflictName}.`
+            `Não pode haver dois registos com o mesmo nº de documento (${numeroDocumento.trim().toUpperCase()}). Já está atribuído a: ${dup.conflictName}.`
           );
           return;
         }
+      }
+      const identityDup = checkDuplicateStudentIdentity(nomeCompleto, dataNascimento, nomeEscola);
+      if (identityDup.isDuplicate) {
+        setErrorMessage(
+          `Este aluno (${nomeCompleto.trim()}, nascido em ${dataNascimento}) já se encontra matriculado nesta escola (${identityDup.conflictCode}).`
+        );
+        return;
       }
       if (!encarregado.trim()) {
         setErrorMessage('Por favor informe o nome do encarregado de educação.');
@@ -712,15 +764,24 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     e.preventDefault();
     setErrorMessage(null);
 
-    if (tipoDocumento === 'BI' && numeroDocumento.trim()) {
+    if (tipoDocumento !== 'sem Documento' && numeroDocumento.trim()) {
       const dup = checkDuplicateStudentBI(numeroDocumento);
       if (dup.isDuplicate) {
         setErrorMessage(
-          `Não pode haver dois registos com o mesmo nº de BI (${numeroDocumento.trim().toUpperCase()}). Já está atribuído a: ${dup.conflictName}.`
+          `Não pode haver dois registos com o mesmo nº de documento (${numeroDocumento.trim().toUpperCase()}). Já está atribuído a: ${dup.conflictName}.`
         );
         setActiveTab(1);
         return;
       }
+    }
+
+    const identityDup = checkDuplicateStudentIdentity(nomeCompleto, dataNascimento, nomeEscola);
+    if (identityDup.isDuplicate) {
+      setErrorMessage(
+        `Este aluno (${nomeCompleto.trim()}, nascido em ${dataNascimento}) já se encontra matriculado nesta escola (${identityDup.conflictCode}).`
+      );
+      setActiveTab(1);
+      return;
     }
 
     const canonicalSubmitSchool =

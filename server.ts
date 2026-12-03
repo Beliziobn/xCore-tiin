@@ -2,6 +2,7 @@ import express from "express";
 import http from "http";
 import path from "path";
 import fs from "fs";
+import zlib from "zlib";
 import { createServer as createViteServer } from "vite";
 import dotenv from "dotenv";
 import { setupSignalingServer, getRoomsList, createOrGetRoom, getRoomPresence, dispatchHttpSignal, getSocketIOServer } from "./server/signaling";
@@ -47,8 +48,27 @@ import {
 
 dotenv.config();
 
+function getClientIp(req: express.Request): string {
+  const cfIp = req.headers["cf-connecting-ip"];
+  if (typeof cfIp === "string" && cfIp.trim()) {
+    return cfIp.split(",")[0].trim();
+  }
+  if (Array.isArray(cfIp) && cfIp[0]?.trim()) {
+    return cfIp[0].split(",")[0].trim();
+  }
+  const forwarded = req.headers["x-forwarded-for"];
+  if (typeof forwarded === "string" && forwarded.trim()) {
+    return forwarded.split(",")[0].trim();
+  }
+  if (Array.isArray(forwarded) && forwarded[0]?.trim()) {
+    return forwarded[0].split(",")[0].trim();
+  }
+  return req.socket.remoteAddress || "127.0.0.1";
+}
+
 async function startServer() {
   const app = express();
+  app.set("trust proxy", true);
   const PORT = 3000;
 
   // SSD: High-Capacity Request Payload Limit (50MB for large batches of alunos, professores & outros funcionários)
@@ -64,6 +84,34 @@ async function startServer() {
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
     // Explicitly grant camera, microphone and display-capture permissions
     res.setHeader("Permissions-Policy", "camera=(self *), microphone=(self *), display-capture=(self *)");
+    next();
+  });
+
+  // Lightweight built-in gzip compression for large /api/* JSON responses (> 16KB)
+  app.use("/api", (req, res, next) => {
+    const acceptEncoding = String(req.headers["accept-encoding"] || "");
+    if (!acceptEncoding.includes("gzip")) return next();
+    const origJson = res.json.bind(res);
+    (res as any).json = (body: any) => {
+      if (res.headersSent || res.getHeader("Content-Encoding")) {
+        return origJson(body);
+      }
+      try {
+        const jsonStr = JSON.stringify(body);
+        if (jsonStr && jsonStr.length > 16384) {
+          const gz = zlib.gzipSync(Buffer.from(jsonStr, "utf-8"), { level: 4 });
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.setHeader("Content-Encoding", "gzip");
+          res.setHeader("Vary", "Accept-Encoding");
+          res.setHeader("Content-Length", gz.length);
+          return res.end(gz);
+        }
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        return res.end(jsonStr);
+      } catch {
+        return origJson(body);
+      }
+    };
     next();
   });
 
@@ -967,13 +1015,37 @@ async function startServer() {
     // First register existing schools in networkStore.schools
     (networkStore.schools || []).forEach(registerSchoolCandidate);
 
+    const isGeneralDirectorRecord = (rec: any): boolean => {
+      if (!rec) return false;
+      const sr = String(rec.schoolRole || "").trim().toLowerCase();
+      const cargo = String(rec.cargo || rec.cargoTitle || rec.roleTitle || rec.roleRequested || "").trim().toLowerCase();
+      const isSubOrSec =
+        sr === "subdiretor_pedagogico" ||
+        sr === "subdiretor_administrativo" ||
+        sr === "secretario_escolar" ||
+        cargo.includes("subdirect") ||
+        cargo.includes("subdiret") ||
+        cargo.includes("secret");
+      if (isSubOrSec) return false;
+      return sr === "diretor_geral" || rec.type === "diretor" || rec.role === "diretor";
+    };
+
+    const resolveLeadershipCargo = (rec: any): string => {
+      const sr = String(rec?.schoolRole || "").trim().toLowerCase();
+      if (sr === "subdiretor_pedagogico") return "Subdirector Pedagógico";
+      if (sr === "subdiretor_administrativo") return "Subdirector Administrativo";
+      if (sr === "secretario_escolar") return "Secretário(a) Escolar";
+      if (sr === "diretor_municipal" || rec?.id === "dir-municipal-quessua") return "Director Municipal da Educação";
+      return rec?.cargo || rec?.cargoTitle || rec?.roleTitle || "Director Geral";
+    };
+
     // Register schools referenced in active/pending applications (never rejected/test or placeholder schools!)
     (networkStore.applications || []).forEach((appItem) => {
       if (!appItem || !appItem.schoolName || appItem.status === "rejeitado") return;
       const sName = cleanSchoolNameSpaces(appItem.schoolName);
       const normS = normalizeAscii(sName);
       if (!normS || isPlaceholderSchoolName(sName)) return;
-      const isApprovedDir = (appItem.type === "diretor" || appItem.schoolRole === "diretor_geral") && appItem.status === "aprovado";
+      const isApprovedGeneralDir = isGeneralDirectorRecord(appItem) && appItem.status === "aprovado";
       const existing = findExistingCanonicalSchool({ id: appItem.schoolId, name: sName });
       if (existing) {
         if (appItem.schoolId && !isRetiredDuplicateOrPlaceholderSchoolId(appItem.schoolId) && String(existing.id || "").startsWith("sch-quessua-") && String(appItem.schoolId).startsWith("sch-179")) {
@@ -981,21 +1053,26 @@ async function startServer() {
           if (existing.registrationData) existing.registrationData.id = appItem.schoolId;
           schoolById.set(String(appItem.schoolId).toLowerCase(), existing);
         }
-        if (isApprovedDir && appItem.fullName && (!existing.directorName || existing.directorName === "Diretor a Designar")) {
+        if (isApprovedGeneralDir && appItem.fullName && (!existing.directorName || existing.directorName === "Diretor a Designar")) {
           existing.directorName = appItem.fullName;
+          if (appItem.email) existing.directorEmail = appItem.email;
+          if (appItem.phone) existing.directorPhone = appItem.phone;
           if (existing.registrationData?.director) {
             existing.registrationData.director.nome = appItem.fullName;
             if (appItem.email) existing.registrationData.director.email = appItem.email;
-            if (appItem.phone) existing.registrationData.director.contacto = appItem.phone;
+            if (appItem.phone) {
+              existing.registrationData.director.contacto = appItem.phone;
+              existing.registrationData.director.telefone = appItem.phone;
+            }
           }
         }
       } else if (!isRetiredDuplicateOrPlaceholderSchoolId(appItem.schoolId)) {
         const candidate = buildDefaultSchoolRecord(
           sName,
           appItem.schoolId,
-          isApprovedDir ? appItem.fullName : undefined,
-          isApprovedDir ? appItem.email : undefined,
-          isApprovedDir ? appItem.phone : undefined
+          isApprovedGeneralDir ? appItem.fullName : undefined,
+          isApprovedGeneralDir ? appItem.email : undefined,
+          isApprovedGeneralDir ? appItem.phone : undefined
         );
         registerSchoolCandidate(candidate);
       }
@@ -1009,19 +1086,28 @@ async function startServer() {
       }
     });
 
-    // Also register any additional real Quêssua schools referenced in directors (ignoring placeholders and duplicates)
+    // Also register any additional real Quêssua schools referenced in directors (ignoring placeholders, duplicates, and non-titular roles)
     (networkStore.directors || []).forEach((dir) => {
       if (dir?.schoolName) {
         const cleanS = cleanSchoolNameSpaces(dir.schoolName);
         if (!cleanS || isPlaceholderSchoolName(cleanS)) return;
+        const isGeneralDir = isGeneralDirectorRecord(dir);
         const existing = findExistingCanonicalSchool({ id: dir.schoolId, name: cleanS });
-        if (existing && (dir.name || dir.nomeCompleto) && (!existing.directorName || existing.directorName === "Diretor a Designar")) {
+        if (existing && isGeneralDir && (dir.name || dir.nomeCompleto) && (!existing.directorName || existing.directorName === "Diretor a Designar")) {
           existing.directorName = dir.name || dir.nomeCompleto;
           if (existing.registrationData?.director) {
             existing.registrationData.director.nome = dir.name || dir.nomeCompleto;
           }
         } else if (!existing && !isRetiredDuplicateOrPlaceholderSchoolId(dir.schoolId)) {
-          registerSchoolCandidate(buildDefaultSchoolRecord(cleanS, dir.schoolId, dir.name || dir.nomeCompleto, dir.email, dir.phone));
+          registerSchoolCandidate(
+            buildDefaultSchoolRecord(
+              cleanS,
+              dir.schoolId,
+              isGeneralDir ? dir.name || dir.nomeCompleto : undefined,
+              isGeneralDir ? dir.email : undefined,
+              isGeneralDir ? dir.phone : undefined
+            )
+          );
         }
       }
     });
@@ -1113,13 +1199,27 @@ async function startServer() {
 
       if (appItem.status === "aprovado" && fullName) {
         if (appItem.type === "diretor" || appItem.schoolRole === "diretor_geral") {
+          const canonDirSchool = findExistingCanonicalSchool({
+            id: appItem.schoolId,
+            name: appItem.schoolName,
+          });
+          const resolvedDirSchoolName =
+            canonDirSchool?.name || cleanSchoolNameSpaces(appItem.schoolName || "Unidade Escolar Municipal");
+          const resolvedDirSchoolId = canonDirSchool?.id || appItem.schoolId;
+          const resolvedRole = appItem.schoolRole || "diretor_geral";
+          const resolvedCargo = resolveLeadershipCargo({ ...appItem, schoolRole: resolvedRole });
+
           const dirEntry = {
             id: stripEntityIdPrefix(userId || appItem.id),
+            userId: existingUser?.id || userId || appItem.id,
             name: fullName,
             nomeCompleto: fullName,
-            schoolName: cleanSchoolNameSpaces(appItem.schoolName || "Unidade Escolar Municipal"),
-            nomeEscola: cleanSchoolNameSpaces(appItem.schoolName || "Unidade Escolar Municipal"),
-            schoolId: appItem.schoolId,
+            schoolName: resolvedDirSchoolName,
+            nomeEscola: resolvedDirSchoolName,
+            schoolId: resolvedDirSchoolId,
+            schoolRole: resolvedRole,
+            cargo: resolvedCargo,
+            roleTitle: resolvedCargo,
             email: appItem.email,
             phone: appItem.phone || "+244 923 000 000",
             biNif: appItem.biNumber,
@@ -1668,6 +1768,12 @@ async function startServer() {
         registrationData: sc.registrationData
           ? {
               ...sc.registrationData,
+              id: sc.id,
+              nomeOficial: sc.name,
+              director: {
+                ...(sc.registrationData.director || {}),
+                nome: sc.directorName || sc.registrationData.director?.nome || "Diretor a Designar",
+              },
               pessoal: {
                 ...(sc.registrationData.pessoal || {}),
                 totalDocentesProfessores: computedTeachersCount || sc.registrationData.pessoal?.totalDocentesProfessores || 18,
@@ -1678,6 +1784,57 @@ async function startServer() {
     });
 
     networkStore.schools = finalSchools;
+
+    // 4. Cross-collection canonical link sync: guarantee schoolId & schoolName match networkStore.schools everywhere
+    const syncSchoolLinkOnRecord = (rec: any, nameField: "schoolName" | "escola" = "schoolName") => {
+      if (!rec) return rec;
+      const matched = findExistingCanonicalSchool({
+        id: rec.schoolId || rec.escolaId,
+        name: rec.schoolName || rec.nomeEscola || rec.escola,
+      });
+      if (!matched) return rec;
+      return {
+        ...rec,
+        schoolId: matched.id,
+        ...("escolaId" in rec ? { escolaId: matched.id } : {}),
+        schoolName: matched.name,
+        ...("nomeEscola" in rec ? { nomeEscola: matched.name } : {}),
+        ...(nameField === "escola" || "escola" in rec ? { escola: matched.name } : {}),
+      };
+    };
+
+    const userByIdMap = new Map<string, any>();
+    const userByEmailMap = new Map<string, any>();
+    networkStore.users = (networkStore.users || []).map((u) => {
+      const synced = syncSchoolLinkOnRecord(u);
+      if (synced?.id) userByIdMap.set(String(synced.id), synced);
+      if (synced?.email) userByEmailMap.set(String(synced.email).trim().toLowerCase(), synced);
+      return synced;
+    });
+
+    networkStore.directors = (networkStore.directors || []).map((d) => {
+      const synced = syncSchoolLinkOnRecord(d);
+      const linkedUser =
+        userByIdMap.get(String(synced.userId || synced.id || "")) ||
+        userByEmailMap.get(String(synced.email || "").trim().toLowerCase());
+      const resolvedRole = synced.schoolRole || linkedUser?.schoolRole || (synced.id === "dir-municipal-quessua" ? "diretor_municipal" : "diretor_geral");
+      const resolvedCargo = resolveLeadershipCargo({
+        ...synced,
+        schoolRole: resolvedRole,
+        cargoTitle: linkedUser?.cargoTitle || synced.cargoTitle,
+      });
+      return {
+        ...synced,
+        ...(linkedUser?.id ? { userId: linkedUser.id } : {}),
+        schoolRole: resolvedRole,
+        cargo: resolvedCargo,
+        roleTitle: resolvedCargo,
+      };
+    });
+
+    networkStore.applications = (networkStore.applications || []).map((a) => syncSchoolLinkOnRecord(a));
+    networkStore.declaracaoServico = (networkStore.declaracaoServico || []).map((d) => syncSchoolLinkOnRecord(d, "escola"));
+    networkStore.guiasFerias = (networkStore.guiasFerias || []).map((g) => syncSchoolLinkOnRecord(g));
   }
 
   function applyStoreSanitization() {
@@ -1745,29 +1902,107 @@ async function startServer() {
   }
 
   let lastBackupWriteTs = 0;
+  let cachedSyncPayloadKey = "";
+  let cachedSyncJsonBuf: Buffer | null = null;
+  let cachedSyncGzipBuf: Buffer | null = null;
+  let pendingDiskSerialized: string | null = null;
+  let diskWriteInFlight = false;
 
-  function persistNetworkStore() {
+  function invalidateSyncResponseCache() {
+    cachedSyncPayloadKey = "";
+    cachedSyncJsonBuf = null;
+    cachedSyncGzipBuf = null;
+  }
+
+  function getNetworkSyncEtag(): string {
+    return `W/"${networkStore.updatedAt || "0"}-${(networkStore.applications || []).length}-${(networkStore.schools || []).length}-${(networkStore.directors || []).length}-${(networkStore.teachers || []).length}-${(networkStore.students || []).length}-${(networkStore.tombstones || []).length}"`;
+  }
+
+  function sendCachedNetworkSyncResponse(req: express.Request, res: express.Response) {
+    const etag = getNetworkSyncEtag();
+    res.setHeader("ETag", etag);
+    res.setHeader("Cache-Control", "no-cache");
+    if (req.method === "GET" && req.headers["if-none-match"] === etag) {
+      return res.status(304).end();
+    }
+    const cacheKey = etag;
+    if (cachedSyncPayloadKey !== cacheKey || !cachedSyncJsonBuf) {
+      cachedSyncJsonBuf = Buffer.from(
+        JSON.stringify({
+          success: true,
+          ...networkStore,
+        }),
+        "utf-8"
+      );
+      cachedSyncGzipBuf = null;
+      cachedSyncPayloadKey = cacheKey;
+    }
+    const acceptEncoding = String(req.headers["accept-encoding"] || "");
+    if (acceptEncoding.includes("gzip") && cachedSyncJsonBuf.length > 4096) {
+      if (!cachedSyncGzipBuf) {
+        cachedSyncGzipBuf = zlib.gzipSync(cachedSyncJsonBuf, { level: 4 });
+      }
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.setHeader("Content-Encoding", "gzip");
+      res.setHeader("Vary", "Accept-Encoding");
+      res.setHeader("Content-Length", cachedSyncGzipBuf.length);
+      return res.end(cachedSyncGzipBuf);
+    }
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Length", cachedSyncJsonBuf.length);
+    return res.end(cachedSyncJsonBuf);
+  }
+
+  function flushDiskWriteQueue() {
+    if (diskWriteInFlight || pendingDiskSerialized === null) return;
+    diskWriteInFlight = true;
+    const payload = pendingDiskSerialized;
+    pendingDiskSerialized = null;
+
+    (async () => {
+      try {
+        await fs.promises.mkdir(networkDataDir, { recursive: true });
+        await fs.promises.writeFile(networkStoreTmpFile, payload, "utf-8");
+        await fs.promises.rename(networkStoreTmpFile, networkStoreFile);
+        const now = Date.now();
+        if (now - lastBackupWriteTs > 30000) {
+          lastBackupWriteTs = now;
+          fs.promises.writeFile(networkStoreBackupFile, payload, "utf-8").catch(() => {});
+        }
+      } catch (err) {
+        console.warn("[NetworkStore] Failed atomic async write, attempting direct write:", err);
+        try {
+          await fs.promises.writeFile(networkStoreFile, payload, "utf-8");
+        } catch {}
+      } finally {
+        diskWriteInFlight = false;
+        if (pendingDiskSerialized !== null) {
+          flushDiskWriteQueue();
+        }
+      }
+    })();
+  }
+
+  function persistNetworkStore(syncImmediate = false) {
     try {
       applyStoreSanitization();
-      if (!fs.existsSync(networkDataDir)) {
-        fs.mkdirSync(networkDataDir, { recursive: true });
-      }
       networkStore.updatedAt = new Date().toISOString();
+      invalidateSyncResponseCache();
       const serialized = JSON.stringify(networkStore);
-      // Atomic write via temporary file then rename
-      fs.writeFileSync(networkStoreTmpFile, serialized, "utf-8");
-      fs.renameSync(networkStoreTmpFile, networkStoreFile);
-      // Async throttled redundant .bak mirror (non-blocking, max once every 15s)
-      const now = Date.now();
-      if (now - lastBackupWriteTs > 15000) {
-        lastBackupWriteTs = now;
-        fs.promises.writeFile(networkStoreBackupFile, serialized, "utf-8").catch(() => {});
+
+      if (syncImmediate) {
+        if (!fs.existsSync(networkDataDir)) {
+          fs.mkdirSync(networkDataDir, { recursive: true });
+        }
+        fs.writeFileSync(networkStoreTmpFile, serialized, "utf-8");
+        fs.renameSync(networkStoreTmpFile, networkStoreFile);
+      } else {
+        // Non-blocking atomic coalesced disk write so Express event loop stays instant
+        pendingDiskSerialized = serialized;
+        flushDiskWriteQueue();
       }
     } catch (err) {
-      console.warn("[NetworkStore] Failed atomic write, attempting direct write:", err);
-      try {
-        fs.writeFileSync(networkStoreFile, JSON.stringify(networkStore), "utf-8");
-      } catch {}
+      console.warn("[NetworkStore] Failed persistNetworkStore:", err);
     }
 
     try {
@@ -2113,7 +2348,7 @@ async function startServer() {
 
   function createRateLimiter(options: { windowMs: number; maxRequests: number; message: string; map: Map<string, RateRecord> }) {
     return (req: express.Request, res: express.Response, next: express.NextFunction) => {
-      const clientIp = (req.headers["x-forwarded-for"] as string) || req.socket.remoteAddress || "127.0.0.1";
+      const clientIp = getClientIp(req);
       const now = Date.now();
       const record = options.map.get(clientIp);
 
@@ -2164,8 +2399,45 @@ async function startServer() {
     map: sensitiveRateMap,
   });
 
-  // Apply standard rate limiting to all /api/ endpoints
+  // Apply standard rate limiting and CSRF/cross-origin mutation protection to all /api/ endpoints
   app.use("/api", standardApiLimiter);
+  app.use("/api", (req, res, next) => {
+    const method = req.method.toUpperCase();
+    if (method === "GET" || method === "HEAD" || method === "OPTIONS") {
+      return next();
+    }
+    const clientToken = String(req.headers["x-sigre-client-request"] || "");
+    const secFetchSite = String(req.headers["sec-fetch-site"] || "").toLowerCase();
+    const origin = String(req.headers["origin"] || "").toLowerCase();
+    const host = String(req.headers["host"] || "").toLowerCase();
+
+    // Block cross-site forged mutations
+    if (secFetchSite === "cross-site") {
+      return res.status(403).json({
+        success: false,
+        error: "Operação bloqueada: requisição cross-site não autorizada.",
+      });
+    }
+    if (origin && host && !origin.includes(host) && !origin.includes("localhost") && !origin.includes(".run.app")) {
+      return res.status(403).json({
+        success: false,
+        error: "Operação bloqueada: origem externa não autorizada.",
+      });
+    }
+    // Require either client request token, JSON content-type, or same-origin fetch metadata
+    const contentType = String(req.headers["content-type"] || "").toLowerCase();
+    if (
+      clientToken !== "sigre-quessua-2026" &&
+      secFetchSite !== "same-origin" &&
+      !contentType.includes("application/json")
+    ) {
+      return res.status(403).json({
+        success: false,
+        error: "Acesso negado: cabeçalho de integridade institucional ausente.",
+      });
+    }
+    next();
+  });
 
   // API routes FIRST
   app.get("/api/health", (req, res) => {
@@ -2255,6 +2527,8 @@ async function startServer() {
         }
       }
       networkStore.schools = deduplicateSchoolsCanonical(nextList);
+      // Cascade canonical schoolId/schoolName to all linked collections on rename/edit
+      reconcileNetworkStore();
       persistNetworkStore();
     }
 
@@ -2457,14 +2731,44 @@ async function startServer() {
           usersPromoted = true;
         }
 
-        // Also update school directorName if an approved director arrived
-        if ((appItem.type === "diretor" || appItem.schoolRole === "diretor_geral") && appItem.schoolName && appItem.fullName) {
+        // ONLY update school directorName when an approved GENERAL Director (Diretor Geral) arrives.
+        // Never let Subdirectores or Secretários overwrite the school's titular Director Geral!
+        const appSchoolRole = String(appItem.schoolRole || "").trim().toLowerCase();
+        const appRoleReq = String(appItem.roleRequested || "").trim().toLowerCase();
+        const appIsSubOrSec =
+          appSchoolRole === "subdiretor_pedagogico" ||
+          appSchoolRole === "subdiretor_administrativo" ||
+          appSchoolRole === "secretario_escolar" ||
+          appRoleReq.includes("subdirect") ||
+          appRoleReq.includes("subdiret") ||
+          appRoleReq.includes("secret");
+        const appIsRealGeneralDirector =
+          (appItem.schoolRole === "diretor_geral" || (appItem.type === "diretor" && !appSchoolRole)) &&
+          !appIsSubOrSec;
+
+        if (appIsRealGeneralDirector && appItem.schoolName && appItem.fullName) {
           const normTargetSchool = normalizeAscii(cleanSchoolNameSpaces(appItem.schoolName));
           networkStore.schools = (networkStore.schools || []).map((sc: any) => {
             if (!sc) return sc;
             const scNorm = normalizeAscii(cleanSchoolNameSpaces(sc.name || sc.nomeOficial || ""));
             if ((appItem.schoolId && sc.id === appItem.schoolId) || (normTargetSchool && scNorm === normTargetSchool)) {
-              return { ...sc, directorName: appItem.fullName };
+              return {
+                ...sc,
+                directorName: appItem.fullName,
+                ...(appItem.email ? { directorEmail: appItem.email } : {}),
+                ...(appItem.phone ? { directorPhone: appItem.phone } : {}),
+                registrationData: sc.registrationData
+                  ? {
+                      ...sc.registrationData,
+                      director: {
+                        ...(sc.registrationData.director || {}),
+                        nome: appItem.fullName,
+                        ...(appItem.email ? { email: appItem.email } : {}),
+                        ...(appItem.phone ? { contacto: appItem.phone, telefone: appItem.phone } : {}),
+                      },
+                    }
+                  : sc.registrationData,
+              };
             }
             return sc;
           });
@@ -2930,47 +3234,19 @@ async function startServer() {
   app.post("/api/network/clear-homologated", clearHomologadosHandler);
 
   app.get("/api/network/sync", (req, res) => {
-    const etag = `W/"${networkStore.updatedAt || "0"}-${(networkStore.applications || []).length}-${(networkStore.schools || []).length}-${(networkStore.directors || []).length}-${(networkStore.teachers || []).length}-${(networkStore.students || []).length}-${(networkStore.tombstones || []).length}"`;
-    res.setHeader("ETag", etag);
-    res.setHeader("Cache-Control", "no-cache");
-    if (req.headers["if-none-match"] === etag) {
-      return res.status(304).end();
+    const since = String(req.query.since || "").trim();
+    if (since && networkStore.updatedAt && since === networkStore.updatedAt) {
+      res.setHeader("Cache-Control", "no-cache");
+      return res.json({
+        success: true,
+        unchanged: true,
+        updatedAt: networkStore.updatedAt,
+      });
     }
-    res.json({
-      success: true,
-      ...networkStore,
-    });
+    return sendCachedNetworkSyncResponse(req, res);
   });
 
   app.post("/api/network/sync", (req, res) => {
-    const beforeSnapshot = JSON.stringify({
-      schools: networkStore.schools,
-      directors: networkStore.directors,
-      teachers: networkStore.teachers,
-      students: networkStore.students,
-      staff: networkStore.staff,
-      dmeStaff: networkStore.dmeStaff,
-      applications: networkStore.applications,
-      efectividade: networkStore.efectividade,
-      declaracaoServico: networkStore.declaracaoServico,
-      guiasFerias: networkStore.guiasFerias,
-      guiasColocacao: networkStore.guiasColocacao,
-      fichasAvaliacao: networkStore.fichasAvaliacao,
-      cadastroDocente: networkStore.cadastroDocente,
-      miniPautas: networkStore.miniPautas,
-      rooms: networkStore.rooms,
-      classes: networkStore.classes,
-      users: networkStore.users,
-      quickRequests: networkStore.quickRequests,
-      announcements: networkStore.announcements,
-      studentAttendance: networkStore.studentAttendance,
-      teacherAttendance: networkStore.teacherAttendance,
-      attendanceNotes: networkStore.attendanceNotes,
-      chatChannels: networkStore.chatChannels,
-      chatMessages: networkStore.chatMessages,
-      kvStore: networkStore.kvStore,
-      tombstones: networkStore.tombstones,
-    });
     const {
       schools,
       directors,
@@ -3384,47 +3660,10 @@ async function startServer() {
     }
 
     if (changed) {
-      const afterSnapshot = JSON.stringify({
-        schools: networkStore.schools,
-        directors: networkStore.directors,
-        teachers: networkStore.teachers,
-        students: networkStore.students,
-        staff: networkStore.staff,
-        dmeStaff: networkStore.dmeStaff,
-        applications: networkStore.applications,
-        efectividade: networkStore.efectividade,
-        declaracaoServico: networkStore.declaracaoServico,
-        guiasFerias: networkStore.guiasFerias,
-        guiasColocacao: networkStore.guiasColocacao,
-        fichasAvaliacao: networkStore.fichasAvaliacao,
-        cadastroDocente: networkStore.cadastroDocente,
-        miniPautas: networkStore.miniPautas,
-        rooms: networkStore.rooms,
-        classes: networkStore.classes,
-        users: networkStore.users,
-        quickRequests: networkStore.quickRequests,
-        announcements: networkStore.announcements,
-        studentAttendance: networkStore.studentAttendance,
-        teacherAttendance: networkStore.teacherAttendance,
-        attendanceNotes: networkStore.attendanceNotes,
-        chatChannels: networkStore.chatChannels,
-        chatMessages: networkStore.chatMessages,
-        kvStore: networkStore.kvStore,
-        tombstones: networkStore.tombstones,
-      });
-      if (afterSnapshot !== beforeSnapshot) {
-        persistNetworkStore();
-      } else {
-        reconcileNetworkStore();
-      }
-    } else {
-      reconcileNetworkStore();
+      persistNetworkStore();
     }
 
-    res.json({
-      success: true,
-      ...networkStore,
-    });
+    return sendCachedNetworkSyncResponse(req, res);
   });
 
   // ============================================================================
@@ -4064,7 +4303,7 @@ async function startServer() {
       targetType: targetType ? String(targetType).substring(0, 50) : undefined,
       details: String(details).substring(0, 500),
       timestamp: new Date().toISOString(),
-      ipAddress: (req.headers["x-forwarded-for"] as string) || req.socket.remoteAddress,
+      ipAddress: getClientIp(req),
     };
 
     auditLogsStore.push(logEntry);
@@ -4168,7 +4407,7 @@ async function startServer() {
         actorRole: "visitante",
         details: `[IDOR BLOQUEADO] Tentativa de acesso não autenticado a ${target?.type} ID: ${target?.id}`,
         timestamp: new Date().toISOString(),
-        ipAddress: (req.headers["x-forwarded-for"] as string) || req.socket.remoteAddress,
+        ipAddress: getClientIp(req),
       });
       return res.status(403).json({
         allowed: false,
@@ -4197,7 +4436,7 @@ async function startServer() {
           actorRole: actor.role,
           details: `[IDOR BLOQUEADO] Estudante ${actor.name || actor.id} tentou aceder/modificar registo alheio ${target?.id}`,
           timestamp: new Date().toISOString(),
-          ipAddress: (req.headers["x-forwarded-for"] as string) || req.socket.remoteAddress,
+          ipAddress: getClientIp(req),
         });
         return res.status(403).json({
           allowed: false,
@@ -4222,7 +4461,7 @@ async function startServer() {
           actorRole: actor.role,
           details: `[IDOR BLOQUEADO] ${actor.role} da escola "${actorSchool}" tentou aceder a recurso da escola "${targetSchool}"`,
           timestamp: new Date().toISOString(),
-          ipAddress: (req.headers["x-forwarded-for"] as string) || req.socket.remoteAddress,
+          ipAddress: getClientIp(req),
         });
         return res.status(403).json({
           allowed: false,
@@ -4301,7 +4540,7 @@ async function startServer() {
       targetType: tx.entityType,
       details: `[ROLLBACK] Reversão executada com sucesso para a transação ${tx.id} (${tx.action} em ${tx.entityType} ID: ${tx.entityId}) por ${performerName}.`,
       timestamp: new Date().toISOString(),
-      ipAddress: (req.headers["x-forwarded-for"] as string) || req.socket.remoteAddress,
+      ipAddress: getClientIp(req),
     });
 
     res.json({
@@ -4444,7 +4683,7 @@ async function startServer() {
         targetType: "rag_document",
         details: `[RAG INGESTÃO] Documento "${ingested.document.title}" indexado com ${ingested.newChunks.length} chunks vetoriais.`,
         timestamp: new Date().toISOString(),
-        ipAddress: (req.headers["x-forwarded-for"] as string) || req.socket.remoteAddress,
+        ipAddress: getClientIp(req),
       });
 
       res.status(201).json({

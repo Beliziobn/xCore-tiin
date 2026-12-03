@@ -121,6 +121,16 @@ export const CloudFooter: React.FC<CloudFooterProps> = ({
                     <span className="font-medium text-white">Casos de Sucesso Escolar</span>
                   </button>
                 </li>
+                <li>
+                  <button
+                    id="footer-link-mapas-escolas"
+                    onClick={handleMaps}
+                    className="text-white/85 hover:text-white transition-colors cursor-pointer text-left flex items-center gap-2 group py-0.5"
+                  >
+                    <span className="w-1 h-1 rounded-full bg-[#002133] group-hover:bg-white transition-colors"></span>
+                    <span className="font-medium text-white">Mapa de Escolas & Rotas</span>
+                  </button>
+                </li>
               </ul>
             </div>
 

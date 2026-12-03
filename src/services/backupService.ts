@@ -1,10 +1,19 @@
 /**
  * Serviço de Gerenciamento de Backups e Cofre de Restauração em 1 Clique (SIGRE Angola)
- * Fornece sincronização diária, snapshots de integridade e restauração restrita ao Administrador Máximo (Belízio).
+ * Funciona nativamente via Cloud Firestore (Vercel + Cloudflare) e sincroniza também com o servidor Express quando disponível.
  */
 
+import { collection, doc, getDoc, getDocs, limit, query, setDoc } from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../firebase';
 import { flushAllLocalDataToCloudAndServer } from '../utils/firestoreSync';
 import { syncSchoolsFromServer } from '../utils/schoolStorage';
+import { isExpressApiAvailable, checkExpressApiResponse } from '../utils/apiAvailability';
+import {
+  initialAdminSchools,
+  initialAdminDirectors,
+  initialAdminTeachers,
+  initialAdminStudents,
+} from '../data/adminData';
 
 export interface BackupItem {
   id: string;
@@ -41,32 +50,258 @@ export interface BackupListResponse {
 export const SUPER_ADMIN_EMAIL = 'beliziodos20@gmail.com';
 export const MASTER_CONFIRMATION_CODE = 'SIGRE-BELIZIO-2026';
 
+function safeParseLocalArray(key: string, fallback: any[] = []): any[] {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function getCurrentLocalStats() {
+  const schools = safeParseLocalArray('ucore_admin_schools', initialAdminSchools);
+  const directors = safeParseLocalArray('ucore_admin_directors', initialAdminDirectors);
+  const teachers = safeParseLocalArray('ucore_admin_teachers', initialAdminTeachers);
+  const students = safeParseLocalArray('ucore_admin_students', initialAdminStudents);
+  const applications = safeParseLocalArray('ucore_pending_applications', []);
+  const efectividadeRaw = (() => {
+    try {
+      const raw = localStorage.getItem('sigre_efectividade_db');
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : Object.values(parsed || {});
+    } catch {
+      return [];
+    }
+  })();
+
+  return {
+    schools: schools.length,
+    directors: directors.length,
+    teachers: teachers.length,
+    students: students.length,
+    applications: applications.length,
+    efectividade: efectividadeRaw.length,
+    totalRecords:
+      schools.length +
+      directors.length +
+      teachers.length +
+      students.length +
+      applications.length +
+      efectividadeRaw.length,
+  };
+}
+
 /**
- * Consulta a lista de backups disponíveis no servidor
+ * Strips heavy inline base64 blobs from snapshot copies so Firestore documents stay comfortably below 1 MB.
+ */
+function stripHeavyBase64(value: any): any {
+  if (typeof value === 'string') {
+    if (value.startsWith('data:') && value.length > 4096) {
+      return '';
+    }
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return value.map(stripHeavyBase64);
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, any> = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (v === undefined) continue;
+      out[k] = stripHeavyBase64(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+function buildCompactSnapshotPayload(): { payloadJson: string; sizeBytes: number; stats: BackupItem['stats'] } {
+  const schools = safeParseLocalArray('ucore_admin_schools', initialAdminSchools);
+  const directors = safeParseLocalArray('ucore_admin_directors', initialAdminDirectors);
+  const teachers = safeParseLocalArray('ucore_admin_teachers', initialAdminTeachers);
+  const students = safeParseLocalArray('ucore_admin_students', initialAdminStudents);
+  const applications = safeParseLocalArray('ucore_pending_applications', []);
+  let efectividade: any = null;
+  try {
+    const rawEf = localStorage.getItem('sigre_efectividade_db');
+    if (rawEf) efectividade = JSON.parse(rawEf);
+  } catch {
+    efectividade = null;
+  }
+
+  const stats = getCurrentLocalStats();
+  const fullBundle = stripHeavyBase64({
+    version: 1,
+    capturedAt: new Date().toISOString(),
+    schools,
+    directors,
+    teachers,
+    students,
+    applications,
+    efectividade,
+  });
+
+  let payloadJson = JSON.stringify(fullBundle);
+  const MAX_FIRESTORE_PAYLOAD = 720_000; // Safe margin below 1 MiB Firestore document cap
+
+  if (payloadJson.length > MAX_FIRESTORE_PAYLOAD) {
+    // Keep core structural records compact (strip nested verbose registrationData forms if needed)
+    const trimmedBundle = {
+      version: 1,
+      capturedAt: new Date().toISOString(),
+      compact: true,
+      schools: schools.map((s: any) => ({
+        id: s.id,
+        name: s.name,
+        codigoSIGE: s.codigoSIGE,
+        directorName: s.directorName,
+        location: s.location,
+        nivelEnsino: s.nivelEnsino,
+        status: s.status,
+        teachersCount: s.teachersCount,
+        declaredStudentsCount: s.declaredStudentsCount,
+      })),
+      directors: directors.map((d: any) => ({
+        id: d.id,
+        name: d.name,
+        email: d.email,
+        schoolId: d.schoolId,
+        schoolName: d.schoolName,
+        cargo: d.cargo,
+        schoolRole: d.schoolRole,
+        status: d.status,
+      })),
+      teachers: teachers.map((t: any) => ({
+        id: t.id,
+        name: t.name,
+        email: t.email,
+        schoolId: t.schoolId,
+        schoolName: t.schoolName,
+        subject: t.subject,
+        status: t.status,
+        assignedTurmas: t.assignedTurmas || [],
+      })),
+      students: students.slice(0, 600).map((st: any) => ({
+        id: st.id,
+        name: st.name,
+        bi: st.bi,
+        schoolId: st.schoolId,
+        schoolName: st.schoolName,
+        gradeClass: st.gradeClass,
+        turma: st.turma,
+        status: st.status,
+      })),
+      applications: applications.slice(0, 200),
+    };
+    payloadJson = JSON.stringify(trimmedBundle);
+  }
+
+  return {
+    payloadJson,
+    sizeBytes: new Blob([payloadJson]).size,
+    stats,
+  };
+}
+
+/**
+ * Consulta a lista de backups disponíveis (Cloud Firestore + Express quando ativo)
  */
 export async function fetchBackupsList(): Promise<BackupListResponse> {
+  const localStats = getCurrentLocalStats();
+  const merged = new Map<string, BackupItem>();
+
   try {
-    const res = await fetch('/api/backup/list');
-    if (!res.ok) {
-      throw new Error(`Falha ao obter lista de backups: status ${res.status}`);
+    // 1. Express API when running with local Node backend
+    if (isExpressApiAvailable()) {
+      try {
+        const res = await fetch('/api/backup/list');
+        if (checkExpressApiResponse(res)) {
+          const data = await res.json();
+          if (data?.backups && Array.isArray(data.backups)) {
+            data.backups.forEach((b: BackupItem) => merged.set(b.id, b));
+          }
+          if (data?.currentStats && merged.size > 0) {
+            return {
+              success: true,
+              count: merged.size,
+              backups: Array.from(merged.values()),
+              currentStats: data.currentStats,
+            };
+          }
+        }
+      } catch {
+        // Continue to Firestore cloud vault
+      }
     }
-    const data = await res.json();
-    return data;
+
+    // 2. Cloud Firestore vault (primary on Vercel Static CDN + Cloudflare)
+    const snap = await getDocs(query(collection(db, 'backups'), limit(25)));
+    snap.forEach((docSnap) => {
+      const d = docSnap.data() as Partial<BackupItem>;
+      merged.set(docSnap.id, {
+        id: d.id || docSnap.id,
+        filename: d.filename || `${docSnap.id}.json`,
+        timestamp: d.timestamp || d.isoDate || new Date().toISOString(),
+        isoDate: d.isoDate || d.timestamp || new Date().toISOString(),
+        label: d.label || 'snapshot',
+        actor: d.actor || SUPER_ADMIN_EMAIL,
+        stats: d.stats || {
+          schools: 0,
+          directors: 0,
+          teachers: 0,
+          students: 0,
+          applications: 0,
+          efectividade: 0,
+          totalRecords: 0,
+        },
+        sizeBytes: Number(d.sizeBytes || 0),
+      });
+    });
+
+    const sorted = Array.from(merged.values()).sort(
+      (a, b) => Date.parse(b.isoDate || b.timestamp) - Date.parse(a.isoDate || a.timestamp)
+    );
+
+    return {
+      success: true,
+      count: sorted.length,
+      backups: sorted,
+      currentStats: {
+        schools: localStats.schools,
+        directors: localStats.directors,
+        teachers: localStats.teachers,
+        students: localStats.students,
+        efectividade: localStats.efectividade,
+      },
+    };
   } catch (err) {
-    console.warn('[backupService] Falha ao comunicar com o servidor de backups:', err);
+    handleFirestoreError(err, OperationType.LIST, 'backups');
     return {
       success: false,
       count: 0,
       backups: [],
-      currentStats: { schools: 0, directors: 0, teachers: 0, students: 0, efectividade: 0 },
+      currentStats: {
+        schools: localStats.schools,
+        directors: localStats.directors,
+        teachers: localStats.teachers,
+        students: localStats.students,
+        efectividade: localStats.efectividade,
+      },
     };
   }
 }
 
 /**
- * Cria um snapshot de backup manual ou de segurança (sincronizando antes todos os dados locais com o servidor e Firestore)
+ * Cria um snapshot de backup manual ou de segurança no Cofre Cloud Firestore (e Express quando disponível)
  */
-export async function createManualBackup(label: string = 'manual', actorEmail: string = SUPER_ADMIN_EMAIL): Promise<{
+export async function createManualBackup(
+  label: string = 'manual',
+  actorEmail: string = SUPER_ADMIN_EMAIL
+): Promise<{
   success: boolean;
   message?: string;
   backup?: BackupItem;
@@ -74,23 +309,67 @@ export async function createManualBackup(label: string = 'manual', actorEmail: s
 }> {
   try {
     await flushAllLocalDataToCloudAndServer(false);
-    const res = await fetch('/api/backup/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label, actorEmail }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      return { success: false, error: data.error || 'Erro ao criar ponto de restauro.' };
+
+    if (isExpressApiAvailable()) {
+      try {
+        const res = await fetch('/api/backup/create', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ label, actorEmail }),
+        });
+        if (checkExpressApiResponse(res)) {
+          const data = await res.json();
+          if (data?.success && data.backup) {
+            return { success: true, message: data.message, backup: data.backup };
+          }
+        }
+      } catch {
+        // Fallback seamlessly to Cloud Firestore vault
+      }
     }
-    return { success: true, message: data.message, backup: data.backup };
+
+    const nowIso = new Date().toISOString();
+    const safeLabel = String(label || 'manual')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '-')
+      .slice(0, 28);
+    const id = `bkp_${Date.now()}_${safeLabel || 'manual'}`;
+    const filename = `${id}.json`;
+    const { payloadJson, sizeBytes, stats } = buildCompactSnapshotPayload();
+
+    const backupItem: BackupItem = {
+      id,
+      filename,
+      timestamp: nowIso,
+      isoDate: nowIso,
+      label: label || 'manual',
+      actor: actorEmail || SUPER_ADMIN_EMAIL,
+      stats,
+      sizeBytes,
+    };
+
+    await setDoc(doc(db, 'backups', id), {
+      ...backupItem,
+      payloadJson,
+      createdAt: Date.now(),
+    });
+
+    return {
+      success: true,
+      message: `Ponto de restauro "${filename}" gravado no Cofre Cloud Firestore (${stats.totalRecords} registos).`,
+      backup: backupItem,
+    };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Falha na conexão com o servidor.' };
+    handleFirestoreError(err, OperationType.WRITE, 'backups');
+    return {
+      success: false,
+      error: err?.message || 'Falha ao gravar ponto de restauro no Cofre Cloud.',
+    };
   }
 }
 
 /**
- * Restaura o banco de dados a partir de um arquivo de backup
+ * Restaura o banco de dados a partir de um ponto de restauro (Cloud Firestore ou Express)
  * Restrito ao Super Admin Belízio com o código mestre SIGRE-BELIZIO-2026
  */
 export async function restoreDatabaseFromBackup(
@@ -98,35 +377,101 @@ export async function restoreDatabaseFromBackup(
   adminEmail: string = SUPER_ADMIN_EMAIL,
   confirmationCode: string = MASTER_CONFIRMATION_CODE
 ): Promise<{ success: boolean; message?: string; stats?: any; error?: string }> {
-  try {
-    const res = await fetch('/api/backup/restore', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        backupId: backupIdOrFilename,
-        filename: backupIdOrFilename.endsWith('.json') ? backupIdOrFilename : undefined,
-        adminEmail,
-        confirmationCode,
-      }),
-    });
+  if (
+    adminEmail.trim().toLowerCase() !== SUPER_ADMIN_EMAIL.toLowerCase() ||
+    confirmationCode.trim() !== MASTER_CONFIRMATION_CODE
+  ) {
+    return {
+      success: false,
+      error: 'Acesso negado: apenas o Super Administrador autorizado com o código mestre válido pode restaurar snapshots.',
+    };
+  }
 
-    const data = await res.json();
-    if (!res.ok || !data.success) {
-      return { success: false, error: data.error || 'Falha ao restaurar dados.' };
+  try {
+    if (isExpressApiAvailable()) {
+      try {
+        const res = await fetch('/api/backup/restore', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            backupId: backupIdOrFilename,
+            filename: backupIdOrFilename.endsWith('.json') ? backupIdOrFilename : undefined,
+            adminEmail,
+            confirmationCode,
+          }),
+        });
+        if (checkExpressApiResponse(res)) {
+          const data = await res.json();
+          if (data?.success) {
+            await syncSchoolsFromServer();
+            await flushAllLocalDataToCloudAndServer(false);
+            dispatchRestoreRefreshEvents(data);
+            return { success: true, message: data.message, stats: data.stats };
+          }
+        }
+      } catch {
+        // Fallback to Cloud Firestore restore
+      }
     }
 
-    await syncSchoolsFromServer();
+    const cleanId = backupIdOrFilename.replace(/\.json$/i, '');
+    const snap = await getDoc(doc(db, 'backups', cleanId));
+    if (!snap.exists()) {
+      return {
+        success: false,
+        error: `Ponto de restauro "${cleanId}" não encontrado no Cofre Cloud Firestore.`,
+      };
+    }
+
+    const docData = snap.data() as BackupItem & { payloadJson?: string };
+    if (!docData.payloadJson) {
+      return {
+        success: false,
+        error: 'O registo selecionado contém apenas metadados e não possui conteúdo restaurável.',
+      };
+    }
+
+    const parsed = JSON.parse(docData.payloadJson);
+    if (Array.isArray(parsed.schools) && parsed.schools.length > 0) {
+      localStorage.setItem('ucore_admin_schools', JSON.stringify(parsed.schools));
+    }
+    if (Array.isArray(parsed.directors)) {
+      localStorage.setItem('ucore_admin_directors', JSON.stringify(parsed.directors));
+    }
+    if (Array.isArray(parsed.teachers)) {
+      localStorage.setItem('ucore_admin_teachers', JSON.stringify(parsed.teachers));
+    }
+    if (Array.isArray(parsed.students)) {
+      localStorage.setItem('ucore_admin_students', JSON.stringify(parsed.students));
+    }
+    if (Array.isArray(parsed.applications)) {
+      localStorage.setItem('ucore_pending_applications', JSON.stringify(parsed.applications));
+    }
+    if (parsed.efectividade) {
+      localStorage.setItem('sigre_efectividade_db', JSON.stringify(parsed.efectividade));
+    }
+
     await flushAllLocalDataToCloudAndServer(false);
+    dispatchRestoreRefreshEvents({ id: cleanId, stats: docData.stats });
 
-    // Trigger local storage refresh events so all components and open tabs reload immediately
-    window.dispatchEvent(new CustomEvent('sigre-database-restored', { detail: data }));
-    window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { restored: true } }));
-    window.dispatchEvent(new CustomEvent('sigre-data-synced', { detail: { source: 'backup-restore' } }));
-    window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
-    window.dispatchEvent(new CustomEvent('storage'));
-
-    return { success: true, message: data.message, stats: data.stats };
+    return {
+      success: true,
+      message: `Base de dados restaurada com sucesso a partir do Cofre Cloud (${docData.filename}).`,
+      stats: docData.stats,
+    };
   } catch (err: any) {
-    return { success: false, error: err?.message || 'Falha ao comunicar com o motor de restauração.' };
+    handleFirestoreError(err, OperationType.GET, `backups/${backupIdOrFilename}`);
+    return {
+      success: false,
+      error: err?.message || 'Falha ao restaurar dados a partir do Cofre Cloud.',
+    };
   }
+}
+
+function dispatchRestoreRefreshEvents(detail: any) {
+  window.dispatchEvent(new CustomEvent('sigre-database-restored', { detail }));
+  window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { restored: true } }));
+  window.dispatchEvent(new CustomEvent('sigre-data-synced', { detail: { source: 'backup-restore' } }));
+  window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
+  window.dispatchEvent(new CustomEvent('storage'));
 }

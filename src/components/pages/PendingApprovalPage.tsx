@@ -48,7 +48,6 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
 }) => {
   const [checking, setChecking] = useState(false);
   const [isClockAccelerated, setIsClockAccelerated] = useState(false);
-  const [simulating, setSimulating] = useState(false);
   const [lastCheckedTime, setLastCheckedTime] = useState<string>('há instantes');
   const [syncTick, setSyncTick] = useState(0);
 
@@ -218,29 +217,6 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
         );
       }
     }, 800);
-  };
-
-  const handleSimulateInstantApproval = () => {
-    setSimulating(true);
-    setTimeout(() => {
-      setSimulating(false);
-      const apps = getPendingApplications();
-      const targetApp = apps.find(
-        (a) => a.userId === currentUser.id || a.email.toLowerCase() === currentUser.email.toLowerCase()
-      );
-      const approverLabel = `Administrador Central (${OFFICIAL_DME_ADMIN_EMAIL})`;
-      if (targetApp) {
-        approveApplication(targetApp.id, approverLabel);
-      }
-      const approvedUser: UserAccount = {
-        ...currentUser,
-        status: 'ativo',
-        approvedAt: new Date().toLocaleString('pt-AO'),
-        approvedBy: approverLabel,
-      };
-      showToast?.(`Conta homologada com sucesso por ${approverLabel}! Bem-vindo(a) à plataforma Sigre, ${currentUser.firstName}.`);
-      onApprovalConfirmed(approvedUser);
-    }, 700);
   };
 
   return (

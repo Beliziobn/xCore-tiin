@@ -77,10 +77,10 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
   const [nomeCompleto, setNomeCompleto] = useState('');
   const [biNif, setBiNif] = useState('');
   const [sexo, setSexo] = useState<'Masculino' | 'Feminino' | 'Outro'>('Feminino');
-  const [dataNascimento, setDataNascimento] = useState('1992-06-15');
-  const [telefone, setTelefone] = useState('+244 923 000 000');
-  const [email, setEmail] = useState('professor@ucore.edu.ao');
-  const [morada, setMorada] = useState('Bairro Central');
+  const [dataNascimento, setDataNascimento] = useState('');
+  const [telefone, setTelefone] = useState('');
+  const [email, setEmail] = useState('');
+  const [morada, setMorada] = useState('');
   const [provinciaResidencia, setProvinciaResidencia] = useState(defaultProvince);
   const [municipioResidencia, setMunicipioResidencia] = useState(defaultMunicipality);
 
@@ -388,10 +388,10 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
     setNomeCompleto('');
     setBiNif('');
     setSexo('Feminino');
-    setDataNascimento('1992-06-15');
-    setTelefone('+244 923 000 000');
-    setEmail('professor@ucore.edu.ao');
-    setMorada('Bairro Central');
+    setDataNascimento('');
+    setTelefone('');
+    setEmail('');
+    setMorada('');
     setSelectedLevels({ primario: { selected: true, detalhe: '1ª Classe' } });
     setFuncaoCategoria('Docente / Professor');
     setTemFormacaoPedagogica(true);
@@ -587,22 +587,35 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
     });
   };
 
-  // File upload simulation
+  // Real file attachment upload via FileReader (capped at 500KB for cloud persistence)
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
     const file = files[0];
-    const newDoc: TeacherAttachedDoc = {
-      id: `doc-${Date.now()}`,
-      nome: file.name,
-      tamanho: `${(file.size / 1024).toFixed(1)} KB`,
-      tipo: file.type || 'Ficheiro',
-      data: new Date().toISOString().substring(0, 10),
-    };
-    setDocumentosAnexos((prev) => [newDoc, ...prev]);
-    if (!documentoValidacaoNome) {
-      setDocumentoValidacaoNome(file.name);
+    if (file.size > 512 * 1024) {
+      setErrorMessage(
+        `O ficheiro "${file.name}" excede o limite de 500 KB (${(file.size / 1024).toFixed(0)} KB). Comprima o PDF/imagem antes de anexar.`
+      );
+      return;
     }
+    setErrorMessage(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : undefined;
+      const newDoc: TeacherAttachedDoc = {
+        id: `doc-${Date.now()}`,
+        nome: file.name,
+        tamanho: `${(file.size / 1024).toFixed(1)} KB`,
+        tipo: file.type || 'Ficheiro',
+        data: new Date().toISOString().substring(0, 10),
+        url: dataUrl,
+      };
+      setDocumentosAnexos((prev) => [newDoc, ...prev]);
+      if (!documentoValidacaoNome) {
+        setDocumentoValidacaoNome(file.name);
+      }
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleRemoveDoc = (id: string) => {

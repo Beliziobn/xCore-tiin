@@ -550,6 +550,18 @@ const STORAGE_KEY = 'ucore_registered_students_v2';
  */
 export const initialDetailedStudents: StudentRegistrationData[] = [];
 
+let _cachedStudentsRaw: string | null = null;
+let _cachedStudentsSchoolsRef: AdminSchool[] | null = null;
+let _cachedStudentsResult: StudentRegistrationData[] | null = null;
+
+let _cachedSchoolsKey: {
+  rawAdmin: string | null;
+  rawV1: string | null;
+  rawReg: string | null;
+  rawTomb: string | null;
+  result: AdminSchool[];
+} | null = null;
+
 export function getStoredStudents(): StudentRegistrationData[] {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
     return [];
@@ -557,11 +569,21 @@ export function getStoredStudents(): StudentRegistrationData[] {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
+      _cachedStudentsRaw = null;
+      _cachedStudentsResult = null;
       return [];
     }
+    const schools = getRegisteredSchoolsFromStorage();
+    if (
+      raw === _cachedStudentsRaw &&
+      schools === _cachedStudentsSchoolsRef &&
+      _cachedStudentsResult !== null
+    ) {
+      return _cachedStudentsResult;
+    }
+
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) {
-      const schools = getRegisteredSchoolsFromStorage();
       let didHeal = false;
       const filtered = parsed
         .filter((s: any) => {
@@ -587,9 +609,14 @@ export function getStoredStudents(): StudentRegistrationData[] {
           }
           return s;
         });
+      let finalRaw = raw;
       if (didHeal || filtered.length !== parsed.length) {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
+        finalRaw = JSON.stringify(filtered);
+        localStorage.setItem(STORAGE_KEY, finalRaw);
       }
+      _cachedStudentsRaw = finalRaw;
+      _cachedStudentsSchoolsRef = schools;
+      _cachedStudentsResult = filtered;
       return filtered;
     }
     return [];
@@ -605,10 +632,24 @@ export function getRegisteredSchoolsFromStorage(): AdminSchool[] {
   }
 
   try {
+    const raw = localStorage.getItem('ucore_admin_schools');
+    const rawV1 = raw ? null : localStorage.getItem('ucore_registered_schools_v1');
+    const rawReg = localStorage.getItem('sigre_school_registrations');
+    const rawTomb = localStorage.getItem('sigre_deleted_entities_tombstones_v1');
+
+    if (
+      _cachedSchoolsKey &&
+      _cachedSchoolsKey.rawAdmin === raw &&
+      _cachedSchoolsKey.rawV1 === rawV1 &&
+      _cachedSchoolsKey.rawReg === rawReg &&
+      _cachedSchoolsKey.rawTomb === rawTomb
+    ) {
+      return _cachedSchoolsKey.result;
+    }
+
     let sourceList: AdminSchool[] = [];
 
     // Authoritative primary store (exact same source as AdminSchoolsPage "Minhas Escolas")
-    const raw = localStorage.getItem('ucore_admin_schools');
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
@@ -618,9 +659,9 @@ export function getRegisteredSchoolsFromStorage(): AdminSchool[] {
 
     // Fallback to v1 mirror ONLY if primary store is empty
     if (sourceList.length === 0) {
-      const rawV1 = localStorage.getItem('ucore_registered_schools_v1');
-      if (rawV1) {
-        const parsedV1 = JSON.parse(rawV1);
+      const fallbackRawV1 = rawV1 ?? localStorage.getItem('ucore_registered_schools_v1');
+      if (fallbackRawV1) {
+        const parsedV1 = JSON.parse(fallbackRawV1);
         if (Array.isArray(parsedV1) && parsedV1.length > 0) {
           sourceList = parsedV1;
         }
@@ -628,7 +669,6 @@ export function getRegisteredSchoolsFromStorage(): AdminSchool[] {
     }
 
     // Attach missing registrationData from sigre_school_registrations without resurrecting deleted schools
-    const rawReg = localStorage.getItem('sigre_school_registrations');
     if (rawReg && sourceList.length > 0) {
       const parsedReg = JSON.parse(rawReg);
       if (Array.isArray(parsedReg)) {
@@ -644,13 +684,21 @@ export function getRegisteredSchoolsFromStorage(): AdminSchool[] {
       }
     }
 
-    return deduplicateSchoolsCanonical(
+    const deduped = deduplicateSchoolsCanonical(
       sourceList,
       (sc) =>
         isBannedSchoolOrEntity(sc) ||
         isEntityTombstoned('schools', sc.id) ||
         isEntityTombstoned('schools', sc.name)
     );
+    _cachedSchoolsKey = {
+      rawAdmin: raw,
+      rawV1,
+      rawReg,
+      rawTomb,
+      result: deduped,
+    };
+    return deduped;
   } catch {
     return [];
   }

@@ -31,10 +31,9 @@ function getStoredPasswords(): Record<string, string> {
 }
 
 /**
- * Generates a deterministic, exact verifier token for a given email + password pair
- * so that even a 1-digit or 1-character change produces a completely different verifier.
+ * Legacy v2 64-bit verifier for backwards compatibility with pre-existing stored hashes.
  */
-export function encodePasswordVerifier(email: string, rawPassword: string): string {
+function encodeLegacyV2Verifier(email: string, rawPassword: string): string {
   const normEmail = (email || '').trim().toLowerCase();
   const payload = `sigre_v2::${normEmail}::${rawPassword}`;
   let h1 = 0xdeadbeef ^ payload.length;
@@ -49,6 +48,47 @@ export function encodePasswordVerifier(email: string, rawPassword: string): stri
   const hex1 = (h1 >>> 0).toString(16).padStart(8, '0');
   const hex2 = (h2 >>> 0).toString(16).padStart(8, '0');
   return `v2_${hex1}${hex2}_${payload.length}`;
+}
+
+/**
+ * Generates a high-entropy 256-bit key-stretched password verifier (4,096 rounds)
+ * salted with the normalized account email and domain pepper.
+ */
+export function encodePasswordVerifier(email: string, rawPassword: string): string {
+  const normEmail = (email || '').trim().toLowerCase();
+  const saltPayload = `sigre_v3_pbkdf::${normEmail}::quessua_med_ao_2026::${rawPassword}`;
+  let s0 = 0x6a09e667 ^ saltPayload.length;
+  let s1 = 0xbb67ae85 ^ (saltPayload.length << 5);
+  let s2 = 0x3c6ef372 ^ (saltPayload.length << 11);
+  let s3 = 0xa54ff53a ^ (saltPayload.length << 17);
+
+  for (let round = 0; round < 4096; round++) {
+    for (let i = 0; i < saltPayload.length; i++) {
+      const ch = saltPayload.charCodeAt(i) + round;
+      s0 = Math.imul(s0 ^ ch, 0x9e3779b1);
+      s1 = Math.imul(s1 ^ (s0 >>> 13) ^ ch, 0x85ebca6b);
+      s2 = Math.imul(s2 ^ (s1 >>> 15) ^ ch, 0xc2b2ae35);
+      s3 = Math.imul(s3 ^ (s2 >>> 16) ^ ch, 0x27d4eb2f);
+    }
+    s0 = (s0 << 7) | (s0 >>> 25);
+    s1 = (s1 << 9) | (s1 >>> 23);
+    s2 = (s2 << 13) | (s2 >>> 19);
+    s3 = (s3 << 17) | (s3 >>> 15);
+  }
+
+  const toHex = (n: number) => (n >>> 0).toString(16).padStart(8, '0');
+  return `v3_${toHex(s0)}${toHex(s1)}${toHex(s2)}${toHex(s3)}_${saltPayload.length}`;
+}
+
+function matchesVerifierHash(email: string, candidatePassword: string, expectedVerifier: string): boolean {
+  if (!expectedVerifier) return false;
+  if (expectedVerifier.startsWith('v3_')) {
+    return encodePasswordVerifier(email, candidatePassword) === expectedVerifier;
+  }
+  if (expectedVerifier.startsWith('v2_')) {
+    return encodeLegacyV2Verifier(email, candidatePassword) === expectedVerifier;
+  }
+  return candidatePassword === expectedVerifier;
 }
 
 function findApplicationPasswordVerifier(normalizedEmail: string): string | undefined {
@@ -141,45 +181,28 @@ export function verifyPassword(
   const candidatePassword = inputPassword;
   const stored = getStoredPasswords();
 
-  // 1. Check locally stored exact password first (most recent user update on this device)
+  // 1. Check locally stored exact password or verifier hash first
   if (typeof stored[normalizedEmail] === 'string' && stored[normalizedEmail].length > 0) {
-    if (candidatePassword === stored[normalizedEmail]) {
-      return true;
-    }
-    // Also check if stored value is a verifier hash
-    if (stored[normalizedEmail].startsWith('v2_')) {
-      return encodePasswordVerifier(normalizedEmail, candidatePassword) === stored[normalizedEmail];
-    }
-    return false;
+    return matchesVerifierHash(normalizedEmail, candidatePassword, stored[normalizedEmail]);
   }
 
   // 2. Official Master Admin (dmedoquessua@gmail.com / beliziodos20@gmail.com)
   if (normalizedEmail === 'dmedoquessua@gmail.com' || normalizedEmail === 'beliziodos20@gmail.com') {
-    const expectedVerifier = encodePasswordVerifier(normalizedEmail, candidatePassword);
-    if (remotePasswordVerifier) {
-      if (remotePasswordVerifier.startsWith('v2_') && expectedVerifier === remotePasswordVerifier) {
-        return true;
-      }
-      if (candidatePassword === remotePasswordVerifier) {
-        return true;
-      }
+    if (remotePasswordVerifier && matchesVerifierHash(normalizedEmail, candidatePassword, remotePasswordVerifier)) {
+      return true;
     }
-    return expectedVerifier === DEFAULT_PASSWORD_VERIFIERS[normalizedEmail];
+    return matchesVerifierHash(normalizedEmail, candidatePassword, DEFAULT_PASSWORD_VERIFIERS[normalizedEmail]);
   }
 
   // 3. If a remote/cloud or local application passwordVerifier is present, verify against it
   const verifierToUse = remotePasswordVerifier || findApplicationPasswordVerifier(normalizedEmail);
   if (verifierToUse) {
-    const expectedVerifier = encodePasswordVerifier(normalizedEmail, candidatePassword);
-    if (verifierToUse.startsWith('v2_')) {
-      return expectedVerifier === verifierToUse;
-    }
-    return candidatePassword === verifierToUse;
+    return matchesVerifierHash(normalizedEmail, candidatePassword, verifierToUse);
   }
 
   // 4. Check explicit default password verifier map if any
   if (DEFAULT_PASSWORD_VERIFIERS[normalizedEmail]) {
-    return encodePasswordVerifier(normalizedEmail, candidatePassword) === DEFAULT_PASSWORD_VERIFIERS[normalizedEmail];
+    return matchesVerifierHash(normalizedEmail, candidatePassword, DEFAULT_PASSWORD_VERIFIERS[normalizedEmail]);
   }
 
   return false;

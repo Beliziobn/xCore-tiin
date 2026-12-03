@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   Check,
@@ -6,21 +6,19 @@ import {
   Trash2,
   Clock,
   User,
-  BookOpen,
   Building2,
-  Calendar,
   Edit3,
-  FileText,
   Save,
-  Phone,
-  Mail,
-  MapPin,
   GraduationCap,
-  Award,
   AlertCircle,
-  Briefcase
+  CheckCircle2,
+  Ban,
+  ChevronRight,
+  Sun,
+  Sunset,
+  Layers,
 } from 'lucide-react';
-import type { DirectorTeacher, TeacherRegistrationData, TeacherTurmaAssignment } from '../../types';
+import type { DirectorTeacher, TeacherTurmaAssignment } from '../../types';
 import { getDisciplinasForClass } from '../../utils/miniPautaStorage';
 import {
   isSubdirectorOrNonTeachingRole,
@@ -51,7 +49,7 @@ const PERIOD_PRESETS = [
   '15h00 - 16h40',
   '17h00 - 18h40',
 ];
-const GRADE_PRESETS = [
+const PRIMARY_GRADES = [
   'Classe de Iniciação',
   '1ª Classe',
   '2ª Classe',
@@ -59,16 +57,21 @@ const GRADE_PRESETS = [
   '4ª Classe',
   '5ª Classe',
   '6ª Classe',
+];
+const SECONDARY_GRADES = [
   '7ª Classe',
   '8ª Classe',
   '9ª Classe',
   '10ª Classe',
   '11ª Classe',
   '12ª Classe',
+];
+const SPECIAL_GRADES = [
   'PRAEER - Etapa 1',
   'PRAEER - Etapa 2',
   'PRAEER - Etapa 3',
 ];
+const ALL_GRADES = [...PRIMARY_GRADES, ...SECONDARY_GRADES, ...SPECIAL_GRADES];
 const TURMA_PRESETS = ['Turma A', 'Turma B', 'Turma C', 'Turma D', 'Turma Única'];
 const ROOM_PRESETS = [
   'Sala 01',
@@ -85,6 +88,10 @@ const ROOM_PRESETS = [
   'Sala 12',
 ];
 
+function isPrimaryGrade(grade: string): boolean {
+  return PRIMARY_GRADES.includes(grade) || SPECIAL_GRADES.includes(grade);
+}
+
 export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> = ({
   isOpen,
   onClose,
@@ -98,49 +105,73 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
 }) => {
   const [activeTab, setActiveTab] = useState<'alocacao' | 'horario' | 'dossie'>(initialTab);
 
-  // Form State - safely default when teacher is null
+  // Basic teacher profile fields (kept neatly in tab 3 so tab 1 stays ultra-simple)
   const [name, setName] = useState(teacher?.name || '');
-  const [phone, setPhone] = useState(teacher?.phone || '+244 923 000 000');
+  const [phone, setPhone] = useState(teacher?.phone || '');
   const [email, setEmail] = useState(teacher?.email || '');
   const [targetSchool, setTargetSchool] = useState(teacher?.schoolName || schoolName);
-  const [gradeClass, setGradeClass] = useState(teacher?.gradeClass || 'Sem turma atribuída');
-  const [room, setRoom] = useState(teacher?.room || 'A definir');
-  const [turma, setTurma] = useState(teacher?.turma || '---');
   const [shift, setShift] = useState<'Manhã' | 'Tarde' | 'Integral'>(teacher?.shift || 'Manhã');
   const [subject, setSubject] = useState(teacher?.subject || 'Língua Portuguesa');
-  const [location, setLocation] = useState(teacher?.location || 'Pavilhão 1 - Bloco B');
+  const [location, setLocation] = useState(teacher?.location || 'Pavilhão 1');
   const [presenceRate, setPresenceRate] = useState<number>(teacher?.presenceRate ?? 98.5);
 
-  // Turmas Atribuídas (Distribuição e Redefinição de Turmas sob Responsabilidade)
+  // Assigned Turmas state
   const [assignedTurmas, setAssignedTurmas] = useState<TeacherTurmaAssignment[]>([]);
-  const [newTurmaGrade, setNewTurmaGrade] = useState('1ª Classe');
-  const [newTurmaName, setNewTurmaName] = useState('Turma A');
-  const [newTurmaRoom, setNewTurmaRoom] = useState('Sala 01');
-  const [newTurmaShift, setNewTurmaShift] = useState<'Manhã' | 'Tarde' | 'Integral'>('Manhã');
-  const [newTurmaSubject, setNewTurmaSubject] = useState('Língua Portuguesa');
-  const [newTurmaIsRegent, setNewTurmaIsRegent] = useState(true);
+  const [gradeGroup, setGradeGroup] = useState<'primario' | 'secundario' | 'praeer'>('primario');
+  const [selectedGrade, setSelectedGrade] = useState('1ª Classe');
+  const [selectedTurma, setSelectedTurma] = useState('Turma A');
+  const [selectedRoom, setSelectedRoom] = useState('Sala 01');
+  const [selectedShift, setSelectedShift] = useState<'Manhã' | 'Tarde' | 'Integral'>('Manhã');
+  const [selectedSubject, setSelectedSubject] = useState('Regente (Todas as Disciplinas)');
+  const [selectedIsRegent, setSelectedIsRegent] = useState(true);
+  const [justAddedNotice, setJustAddedNotice] = useState<string | null>(null);
 
   // Schedule State
-  const [schedule, setSchedule] = useState<{ day: string; period: string; subject: string; room: string }[]>(
-    teacher?.schedule ? [...teacher.schedule] : []
-  );
-
-  // New Schedule Item Inputs
+  const [schedule, setSchedule] = useState<
+    { day: string; period: string; subject: string; room: string }[]
+  >(teacher?.schedule ? [...teacher.schedule] : []);
   const [newDay, setNewDay] = useState('Segunda');
   const [newPeriod, setNewPeriod] = useState('07h30 - 09h10');
   const [newSubject, setNewSubject] = useState(teacher?.subject || 'Língua Portuguesa');
-  const [newRoom, setNewRoom] = useState(teacher?.room || 'Sala 03');
+  const [newRoom, setNewRoom] = useState(teacher?.room || 'Sala 01');
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const findFirstFreeTurmaForGrade = (
+    grade: string,
+    currentAssigned: TeacherTurmaAssignment[],
+    resolvedSchool: string,
+    targetTeacher: DirectorTeacher
+  ): string => {
+    const free = TURMA_PRESETS.find((tm) => {
+      const alreadyHere = currentAssigned.some(
+        (a) =>
+          normalizeClasseName(a.gradeClass) === normalizeClasseName(grade) &&
+          normalizeTurmaName(a.turma) === normalizeTurmaName(tm)
+      );
+      if (alreadyHere) return false;
+      return !findTurmaAssignmentConflict({
+        gradeClass: grade,
+        turma: tm,
+        schoolName: resolvedSchool,
+        schoolId: targetTeacher.schoolId,
+        excludeTeacherId: targetTeacher.id,
+        excludeTeacher: targetTeacher,
+        allSchoolTeachers,
+      }).hasConflict;
+    });
+    return free || '';
+  };
 
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
       setErrorMsg(null);
+      setJustAddedNotice(null);
     }
     if (teacher) {
       setName(teacher.name);
-      setPhone(teacher.phone || '+244 923 000 000');
+      setPhone(teacher.phone || '');
       setEmail(teacher.email || '');
       const resolvedSchool = teacher.schoolName || schoolName;
       setTargetSchool(resolvedSchool);
@@ -151,48 +182,58 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
         : getEffectiveTeacherAssignments(teacher).map((a) => ({ ...a }));
       const primaryAsg = initialAssignments[0];
 
-      setGradeClass(primaryAsg ? primaryAsg.gradeClass : 'Sem turma atribuída');
-      setRoom(primaryAsg ? primaryAsg.room : 'A definir');
-      setTurma(primaryAsg ? primaryAsg.turma : '---');
       setShift(primaryAsg?.shift || teacher.shift || 'Manhã');
       setSubject(primaryAsg?.subject || teacher.subject || 'Língua Portuguesa');
-      setLocation(teacher.location || 'Pavilhão 1 - Bloco B');
+      setLocation(teacher.location || 'Pavilhão 1');
       setPresenceRate(teacher.presenceRate ?? 98.5);
       setSchedule(teacher.schedule ? [...teacher.schedule] : []);
       setNewSubject(teacher.subject || 'Língua Portuguesa');
       setNewRoom(primaryAsg?.room && primaryAsg.room !== 'A definir' ? primaryAsg.room : 'Sala 01');
-
       setAssignedTurmas(initialAssignments);
 
-      const preferredGrade = primaryAsg?.gradeClass || '1ª Classe';
-      const firstFreeTurma =
-        TURMA_PRESETS.find((tm) => {
-          const alreadyOnThis = initialAssignments.some(
-            (a) =>
-              normalizeClasseName(a.gradeClass) === normalizeClasseName(preferredGrade) &&
-              normalizeTurmaName(a.turma) === normalizeTurmaName(tm)
-          );
-          if (alreadyOnThis) return false;
-          return !findTurmaAssignmentConflict({
-            gradeClass: preferredGrade,
-            turma: tm,
-            schoolName: resolvedSchool,
-            schoolId: teacher.schoolId,
-            excludeTeacherId: teacher.id,
-            excludeTeacher: teacher,
-            allSchoolTeachers,
-          }).hasConflict;
-        }) || 'Turma A';
+      const preferredGrade =
+        primaryAsg?.gradeClass && ALL_GRADES.includes(primaryAsg.gradeClass)
+          ? primaryAsg.gradeClass
+          : '1ª Classe';
 
-      setNewTurmaGrade(preferredGrade);
-      setNewTurmaName(firstFreeTurma);
-      setNewTurmaSubject(teacher.subject || 'Língua Portuguesa');
-      setNewTurmaShift(teacher.shift || 'Manhã');
+      if (SECONDARY_GRADES.includes(preferredGrade)) {
+        setGradeGroup('secundario');
+      } else if (SPECIAL_GRADES.includes(preferredGrade)) {
+        setGradeGroup('praeer');
+      } else {
+        setGradeGroup('primario');
+      }
+
+      const firstFree = findFirstFreeTurmaForGrade(
+        preferredGrade,
+        initialAssignments,
+        resolvedSchool,
+        teacher
+      );
+
+      setSelectedGrade(preferredGrade);
+      setSelectedTurma(firstFree);
+      setSelectedRoom(primaryAsg?.room && ROOM_PRESETS.includes(primaryAsg.room) ? primaryAsg.room : 'Sala 01');
+      setSelectedShift(primaryAsg?.shift || teacher.shift || 'Manhã');
+      setSelectedSubject(
+        isPrimaryGrade(preferredGrade)
+          ? 'Regente (Todas as Disciplinas)'
+          : teacher.subject || getDisciplinasForClass(preferredGrade)[0] || 'Língua Portuguesa'
+      );
+      setSelectedIsRegent(true);
     }
   }, [teacher, schoolName, isOpen, initialTab, allSchoolTeachers]);
 
-  // Unconditional hook declarations complete. Guard render if not open or no teacher.
+  const displayedGrades = useMemo(() => {
+    if (gradeGroup === 'secundario') return SECONDARY_GRADES;
+    if (gradeGroup === 'praeer') return SPECIAL_GRADES;
+    return PRIMARY_GRADES;
+  }, [gradeGroup]);
+
   if (!isOpen || !teacher) return null;
+
+  const isNonTeaching = isSubdirectorOrNonTeachingRole(teacher);
+  const roleProf = getSubdirectorRoleProfile(teacher);
 
   const getConflictForPair = (g: string, tm: string) =>
     findTurmaAssignmentConflict({
@@ -216,106 +257,110 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     );
   };
 
-  const handleUpdateAssignedTurma = (
-    idx: number,
-    patch: Partial<TeacherTurmaAssignment>
-  ) => {
+  const handleSelectGrade = (grade: string) => {
     setErrorMsg(null);
-    setAssignedTurmas((prev) => {
-      const next = prev.map((item, i) => (i === idx ? { ...item, ...patch } : item));
-      if (idx === 0 && next[0]) {
-        setGradeClass(next[0].gradeClass);
-        setTurma(next[0].turma);
-        setRoom(next[0].room);
-        setShift(next[0].shift);
-        setSubject(next[0].subject);
+    setJustAddedNotice(null);
+    setSelectedGrade(grade);
+
+    // Automatically select the first FREE turma in this class so the user never hits a conflict
+    const firstFree = findFirstFreeTurmaForGrade(
+      grade,
+      assignedTurmas,
+      targetSchool || schoolName || teacher.schoolName,
+      teacher
+    );
+    setSelectedTurma(firstFree);
+
+    // Smart subject default: Primary -> Regente, Secondary -> Teacher's own subject or class first subject
+    if (isPrimaryGrade(grade)) {
+      setSelectedSubject('Regente (Todas as Disciplinas)');
+    } else {
+      const classSubjects = getDisciplinasForClass(grade);
+      if (teacher.subject && classSubjects.includes(teacher.subject)) {
+        setSelectedSubject(teacher.subject);
+      } else if (classSubjects.length > 0) {
+        setSelectedSubject(classSubjects[0]);
       }
-      return next;
-    });
+    }
   };
 
-  const handleSetPrimaryTurma = (idx: number) => {
-    setAssignedTurmas((prev) => {
-      if (idx <= 0 || idx >= prev.length) return prev;
-      const chosen = prev[idx];
-      const rest = prev.filter((_, i) => i !== idx);
-      const next = [chosen, ...rest];
-      setGradeClass(chosen.gradeClass);
-      setTurma(chosen.turma);
-      setRoom(chosen.room);
-      setShift(chosen.shift);
-      setSubject(chosen.subject);
-      return next;
-    });
+  const buildPendingEntry = (): TeacherTurmaAssignment | null => {
+    if (!selectedGrade || !selectedTurma) return null;
+    if (hasInternalDuplicate(selectedGrade, selectedTurma)) return null;
+    if (getConflictForPair(selectedGrade, selectedTurma).hasConflict) return null;
+    return {
+      id: `asg-${teacher.id}-${Date.now()}`,
+      gradeClass: selectedGrade.trim(),
+      turma: selectedTurma.trim(),
+      room: selectedRoom.trim() || 'Sala 01',
+      shift: selectedShift,
+      subject: selectedSubject.trim() || subject || 'Regente (Todas as Disciplinas)',
+      isClassRegent: selectedIsRegent,
+    };
   };
 
   const handleAddAssignedTurma = () => {
-    if (isSubdirectorOrNonTeachingRole(teacher)) {
-      setErrorMsg('Subdirectores de Escola exercem cargos diretivos e não podem ter turmas atribuídas.');
+    if (isNonTeaching) {
+      setErrorMsg('Subdirectores e Secretários exercem cargos diretivos e não leccionam turmas.');
       return;
     }
-    if (!newTurmaGrade.trim() || !newTurmaName.trim()) {
-      setErrorMsg('Informe a Classe e a Turma para atribuir ao professor.');
+    if (!selectedGrade || !selectedTurma) {
+      setErrorMsg('Escolha primeiro uma Classe (Passo 1) e uma Turma livre (Passo 2).');
       return;
     }
-    if (hasInternalDuplicate(newTurmaGrade, newTurmaName)) {
-      setErrorMsg(
-        `A turma ${newTurmaGrade.trim()} • ${newTurmaName.trim()} já consta na lista de turmas atribuídas a este professor.`
-      );
+    if (hasInternalDuplicate(selectedGrade, selectedTurma)) {
+      setErrorMsg(`Este professor já tem ${selectedGrade} · ${selectedTurma}.`);
       return;
     }
-    const conflict = getConflictForPair(newTurmaGrade, newTurmaName);
+    const conflict = getConflictForPair(selectedGrade, selectedTurma);
     if (conflict.hasConflict) {
       setErrorMsg(
-        `Regra de exclusividade: ${newTurmaGrade.trim()} • ${newTurmaName.trim()} já está atribuída ao(à) Prof. ${conflict.ownerName}. Dois professores não podem ter a mesma turma da mesma classe — escolha outra turma disponível ou remova-a primeiro do professor atual.`
+        `A turma ${selectedGrade} · ${selectedTurma} já pertence ao(à) Prof. ${conflict.ownerName}. Escolha uma turma livre (marcada a verde).`
       );
       return;
     }
+
+    const newEntry = buildPendingEntry();
+    if (!newEntry) return;
+
     setErrorMsg(null);
-    const newEntry: TeacherTurmaAssignment = {
-      id: `asg-${teacher.id}-${Date.now()}`,
-      gradeClass: newTurmaGrade.trim(),
-      turma: newTurmaName.trim(),
-      room: newTurmaRoom.trim() || 'Sala 01',
-      shift: newTurmaShift,
-      subject: newTurmaSubject.trim() || subject || 'Regente (Todas as Disciplinas)',
-      isClassRegent: newTurmaIsRegent,
-    };
-    setAssignedTurmas((prev) => {
-      const next = [...prev, newEntry];
-      if (next.length === 1) {
-        setGradeClass(newEntry.gradeClass);
-        setTurma(newEntry.turma);
-        setRoom(newEntry.room);
-        setShift(newEntry.shift);
-        setSubject(newEntry.subject);
-      }
-      return next;
-    });
+    const nextList = [...assignedTurmas, newEntry];
+    setAssignedTurmas(nextList);
+    setJustAddedNotice(
+      `Turma ${newEntry.gradeClass} · ${newEntry.turma} adicionada! Pode adicionar outra ou clicar em "Guardar Turmas".`
+    );
+
+    // Advance automatically to the next free turma in the same class
+    const nextFree = findFirstFreeTurmaForGrade(
+      selectedGrade,
+      nextList,
+      targetSchool || schoolName || teacher.schoolName,
+      teacher
+    );
+    setSelectedTurma(nextFree);
   };
 
   const handleRemoveAssignedTurma = (idx: number) => {
     setErrorMsg(null);
-    setAssignedTurmas((prev) => {
-      const next = prev.filter((_, i) => i !== idx);
-      if (next[0]) {
-        setGradeClass(next[0].gradeClass);
-        setTurma(next[0].turma);
-        setRoom(next[0].room);
-        setShift(next[0].shift);
-        setSubject(next[0].subject);
-      } else {
-        setGradeClass('Sem turma atribuída');
-        setTurma('---');
-        setRoom('A definir');
-      }
-      return next;
-    });
+    setJustAddedNotice(null);
+    const removed = assignedTurmas[idx];
+    const next = assignedTurmas.filter((_, i) => i !== idx);
+    setAssignedTurmas(next);
+    if (removed && removed.gradeClass === selectedGrade && !selectedTurma) {
+      setSelectedTurma(removed.turma);
+    }
+  };
+
+  const handleSetPrimaryTurma = (idx: number) => {
+    if (idx <= 0 || idx >= assignedTurmas.length) return;
+    const chosen = assignedTurmas[idx];
+    const rest = assignedTurmas.filter((_, i) => i !== idx);
+    setAssignedTurmas([chosen, ...rest]);
   };
 
   const handleAddScheduleItem = () => {
     if (!newDay || !newPeriod || !newSubject) {
-      setErrorMsg('Por favor informe o Dia, Período e Disciplina para a nova aula.');
+      setErrorMsg('Informe o Dia, Horário e Disciplina antes de adicionar.');
       return;
     }
     setErrorMsg(null);
@@ -325,7 +370,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
         day: newDay,
         period: newPeriod,
         subject: newSubject,
-        room: newRoom || room,
+        room: newRoom || selectedRoom || 'Sala 01',
       },
     ]);
   };
@@ -338,11 +383,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     if (e) e.preventDefault();
     if (!name.trim()) {
       setErrorMsg('O nome do professor é obrigatório.');
-      setActiveTab('alocacao');
+      setActiveTab('dossie');
       return;
     }
-
-    const roleProf = getSubdirectorRoleProfile(teacher);
 
     const nowTs = Date.now();
 
@@ -372,14 +415,23 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       return;
     }
 
-    // Validate uniqueness within this teacher AND against all other teachers of the school
+    // ANTI-ERROR GUARD:
+    // If a beginner picked a free Classe + Turma in the 3 steps while the teacher has 0 turmas
+    // and clicked "Guardar" directly without clicking "+ Adicionar esta Turma" first,
+    // automatically include their selection so their work is NEVER lost!
+    let workingList = [...assignedTurmas];
+    if (workingList.length === 0 && activeTab === 'alocacao') {
+      const pending = buildPendingEntry();
+      if (pending) {
+        workingList = [pending];
+      }
+    }
+
     const seenPairs = new Set<string>();
-    for (const asg of assignedTurmas) {
+    for (const asg of workingList) {
       const pairKey = `${normalizeClasseName(asg.gradeClass)}__${normalizeTurmaName(asg.turma)}`;
       if (seenPairs.has(pairKey)) {
-        setErrorMsg(
-          `Duplicação detectada: a turma ${asg.gradeClass} • ${asg.turma} aparece mais de uma vez para este professor.`
-        );
+        setErrorMsg(`A turma ${asg.gradeClass} · ${asg.turma} aparece duplicada.`);
         setActiveTab('alocacao');
         return;
       }
@@ -388,14 +440,14 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       const conflict = getConflictForPair(asg.gradeClass, asg.turma);
       if (conflict.hasConflict) {
         setErrorMsg(
-          `Conflito de exclusividade: ${asg.gradeClass} • ${asg.turma} já está sob responsabilidade do(a) Prof. ${conflict.ownerName}. Dois professores não podem partilhar a mesma turma da mesma classe.`
+          `${asg.gradeClass} · ${asg.turma} já pertence ao(à) Prof. ${conflict.ownerName}. Remova-a ou escolha outra turma livre.`
         );
         setActiveTab('alocacao');
         return;
       }
     }
 
-    const finalAssignments: TeacherTurmaAssignment[] = assignedTurmas.map((a) => ({
+    const finalAssignments: TeacherTurmaAssignment[] = workingList.map((a) => ({
       ...a,
       gradeClass: a.gradeClass.trim(),
       turma: a.turma.trim(),
@@ -430,594 +482,463 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     onClose();
   };
 
-  const availableSubjectsForNewTurma = getDisciplinasForClass(newTurmaGrade);
+  const availableSubjectsForGrade = getDisciplinasForClass(selectedGrade);
+  const canAddSelected = Boolean(buildPendingEntry());
+  const willAutoAssignOnSave = assignedTurmas.length === 0 && canAddSelected && !isNonTeaching;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[92vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
-        {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#f75142] text-white flex items-center justify-center font-bold text-sm shrink-0 shadow-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-xs">
+      <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[94vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden">
+        {/* Clean Header */}
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-[#002133] text-white flex items-center justify-center font-bold text-base shrink-0">
               {teacher.name.charAt(0).toUpperCase()}
             </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-tight">
-                  Distribuir & Redefinir Turmas do Professor
-                </h3>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200">
-                  Gestão do Diretor
+            <div className="min-w-0">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+                {teacher.name}
+              </h3>
+              <p className="text-xs text-slate-600 flex items-center gap-1.5 flex-wrap">
+                <span>Atribuir Turmas ao Professor</span>
+                <span aria-hidden="true">·</span>
+                <span className="font-semibold text-slate-800 tabular-nums">
+                  {assignedTurmas.length === 0
+                    ? 'Ainda sem turma'
+                    : `${assignedTurmas.length} ${assignedTurmas.length === 1 ? 'turma atribuída' : 'turmas atribuídas'}`}
                 </span>
-              </div>
-              <p className="text-xs text-slate-500">
-                {teacher.name} • {assignedTurmas.length}{' '}
-                {assignedTurmas.length === 1 ? 'turma atribuída' : 'turmas atribuídas'}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+            className="min-w-[40px] min-h-[40px] rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 flex items-center justify-center transition-colors cursor-pointer"
             title="Fechar"
+            aria-label="Fechar janela"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Tab Navigation */}
-        <div className="flex items-center gap-1 px-4 sm:px-6 pt-3 border-b border-slate-100 bg-white shrink-0">
+        {/* Simple 3-Tab Navigation */}
+        <div className="flex items-center gap-1 px-4 sm:px-6 pt-3 border-b border-slate-200 bg-white shrink-0 overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveTab('alocacao')}
-            className={`px-3 py-2 text-xs font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-1.5 border-b-2 ${
+            className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl transition-colors cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap shrink-0 ${
               activeTab === 'alocacao'
-                ? 'text-[#f75142] border-[#f75142] bg-[#fef2f1]/50'
-                : 'text-slate-500 border-transparent hover:text-slate-800'
+                ? 'text-[#f75142] border-[#f75142] bg-rose-50/40'
+                : 'text-slate-600 border-transparent hover:text-slate-900'
             }`}
           >
-            <Building2 className="w-3.5 h-3.5" />
-            <span>Distribuição & Redefinição de Turmas</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-rose-100 text-[#f75142] font-bold ml-0.5">
-              {assignedTurmas.length}
-            </span>
+            <Building2 className="w-4 h-4" />
+            <span>Atribuir Turmas ({assignedTurmas.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('horario')}
-            className={`px-3 py-2 text-xs font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-1.5 border-b-2 ${
+            className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl transition-colors cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap shrink-0 ${
               activeTab === 'horario'
-                ? 'text-[#f75142] border-[#f75142] bg-[#fef2f1]/50'
-                : 'text-slate-500 border-transparent hover:text-slate-800'
+                ? 'text-[#f75142] border-[#f75142] bg-rose-50/40'
+                : 'text-slate-600 border-transparent hover:text-slate-900'
             }`}
           >
-            <Clock className="w-3.5 h-3.5" />
-            <span>Horário Semanal de Aulas</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 text-slate-700 font-semibold ml-0.5">
-              {schedule.length}
-            </span>
+            <Clock className="w-4 h-4" />
+            <span>Horário ({schedule.length})</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('dossie')}
-            className={`px-3 py-2 text-xs font-bold rounded-t-xl transition-all cursor-pointer flex items-center gap-1.5 border-b-2 ${
+            className={`px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl transition-colors cursor-pointer flex items-center gap-2 border-b-2 whitespace-nowrap shrink-0 ${
               activeTab === 'dossie'
-                ? 'text-[#f75142] border-[#f75142] bg-[#fef2f1]/50'
-                : 'text-slate-500 border-transparent hover:text-slate-800'
+                ? 'text-[#f75142] border-[#f75142] bg-rose-50/40'
+                : 'text-slate-600 border-transparent hover:text-slate-900'
             }`}
           >
-            <GraduationCap className="w-3.5 h-3.5" />
-            <span>Dossiê & Habilitações</span>
+            <User className="w-4 h-4" />
+            <span>Dados do Professor</span>
           </button>
         </div>
 
-        {/* Scrollable Modal Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-4 text-xs">
+        {/* Scrollable Body */}
+        <div className="p-4 sm:p-6 overflow-y-auto flex-1 space-y-6 text-sm">
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
-              <span>{errorMsg}</span>
+            <div
+              role="alert"
+              className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-2.5 text-xs sm:text-sm"
+            >
+              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <span className="font-medium leading-relaxed">{errorMsg}</span>
             </div>
           )}
 
-          {/* TAB 1: DISTRIBUIÇÃO & REDEFINIÇÃO DE TURMAS */}
+          {justAddedNotice && (
+            <div
+              role="status"
+              className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-2.5 text-xs sm:text-sm"
+            >
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <span className="font-medium leading-relaxed">{justAddedNotice}</span>
+            </div>
+          )}
+
+          {/* TAB 1: ULTRA-SIMPLE GUIDED TURMA ASSIGNMENT */}
           {activeTab === 'alocacao' && (
-            <div className="space-y-4">
-              {/* QUADRO DE TURMAS SOB RESPONSABILIDADE DO PROFESSOR */}
-              <div className="p-4 bg-blue-50/50 rounded-xl border border-blue-200/80 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="font-bold text-blue-950 block text-xs flex items-center gap-1.5">
-                      <Building2 className="w-4 h-4 text-blue-700" />
-                      <span>1. Turmas Atribuídas sob Responsabilidade do Professor</span>
-                    </span>
-                    <p className="text-[11px] text-blue-800/80 mt-0.5">
-                      Redefina a classe, turma, sala, turno ou disciplina de cada turma, ou adicione novas turmas ao docente.
-                    </p>
-                  </div>
-                  <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg bg-blue-900 text-white">
-                    {assignedTurmas.length} {assignedTurmas.length === 1 ? 'Turma Atribuída' : 'Turmas Atribuídas'}
-                  </span>
+            <div className="space-y-6">
+              {isNonTeaching ? (
+                <div className="p-5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 space-y-1">
+                  <p className="font-bold text-slate-900 text-sm">
+                    Cargo Diretivo ({roleProf.cargoLabel})
+                  </p>
+                  <p className="text-xs leading-relaxed">
+                    Subdirectores e Secretários Escolares exercem funções administrativas e de coordenação, pelo que não recebem turmas de aula.
+                  </p>
                 </div>
-
-                <datalist id="grade-presets">
-                  {GRADE_PRESETS.map((g) => (
-                    <option key={g} value={g} />
-                  ))}
-                </datalist>
-                <datalist id="room-presets">
-                  {ROOM_PRESETS.map((r) => (
-                    <option key={r} value={r} />
-                  ))}
-                </datalist>
-                <datalist id="turma-presets">
-                  {TURMA_PRESETS.map((tm) => (
-                    <option key={tm} value={tm} />
-                  ))}
-                </datalist>
-
-                <div className="space-y-2.5">
-                  {assignedTurmas.length === 0 ? (
-                    <div className="p-4 rounded-xl border border-dashed border-amber-300 bg-amber-50/70 text-amber-900 flex items-start gap-2.5">
-                      <AlertCircle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
-                      <div className="text-[11px] leading-relaxed">
-                        <strong className="block text-xs">Nenhuma turma atribuída no momento</strong>
-                        <span>
-                          Este professor ainda não possui turma designada pela Direção. Utilize o painel abaixo para atribuir uma turma disponível (cada turma de cada classe só pode pertencer a um único professor).
-                        </span>
-                      </div>
+              ) : (
+                <>
+                  {/* SECTION A: TURMAS ALREADY ASSIGNED TO THIS TEACHER */}
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-sm font-bold text-slate-900">
+                        Turmas atuais deste professor
+                      </h4>
+                      <span className="text-xs text-slate-500 tabular-nums">
+                        {assignedTurmas.length}{' '}
+                        {assignedTurmas.length === 1 ? 'turma' : 'turmas'}
+                      </span>
                     </div>
-                  ) : (
-                    assignedTurmas.map((asg, idx) => {
-                      const rowConflict = getConflictForPair(asg.gradeClass, asg.turma);
-                      const rowDuplicate = hasInternalDuplicate(asg.gradeClass, asg.turma, idx);
-                      return (
-                        <div
-                          key={asg.id || idx}
-                          className={`p-3 rounded-xl border transition-all ${
-                            rowConflict.hasConflict || rowDuplicate
-                              ? 'bg-rose-50/60 border-rose-400 ring-1 ring-rose-300'
-                              : idx === 0
-                                ? 'bg-white border-blue-400 shadow-xs ring-1 ring-blue-400/30'
-                                : 'bg-white/90 border-slate-200'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                            <div className="flex items-center gap-2">
-                              <span
-                                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md ${
-                                  idx === 0
-                                    ? 'bg-[#f75142] text-white'
-                                    : 'bg-slate-100 text-slate-700'
-                                }`}
-                              >
-                                {idx === 0 ? 'Turma Principal' : `Turma #${idx + 1}`}
-                              </span>
-                              <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={asg.isClassRegent !== false}
-                                  onChange={(e) =>
-                                    handleUpdateAssignedTurma(idx, {
-                                      isClassRegent: e.target.checked,
-                                    })
-                                  }
-                                  className="rounded border-slate-300 text-[#f75142] focus:ring-[#f75142]"
-                                />
-                                <span>Diretor de Turma / Professor Regente</span>
-                              </label>
+
+                    {assignedTurmas.length === 0 ? (
+                      <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 text-amber-950 text-xs sm:text-sm">
+                        Este professor ainda não tem nenhuma turma. Siga os <strong>3 passos abaixo</strong> e clique em <strong>Guardar</strong>.
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl bg-white overflow-hidden">
+                        {assignedTurmas.map((asg, idx) => (
+                          <div
+                            key={asg.id || idx}
+                            className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
+                          >
+                            <div className="space-y-0.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-bold text-slate-900 text-sm sm:text-base">
+                                  {asg.gradeClass} · {asg.turma}
+                                </span>
+                                {idx === 0 && (
+                                  <span className="text-xs font-semibold text-[#f75142]">
+                                    Principal
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-xs text-slate-600 flex items-center gap-1.5 flex-wrap">
+                                <span>{asg.room}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>Turno da {asg.shift}</span>
+                                <span aria-hidden="true">·</span>
+                                <span>{asg.subject}</span>
+                              </div>
                             </div>
 
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-2 shrink-0">
                               {idx > 0 && (
                                 <button
                                   type="button"
                                   onClick={() => handleSetPrimaryTurma(idx)}
-                                  className="text-[10px] font-bold px-2 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 border border-blue-200 transition-colors cursor-pointer"
-                                  title="Tornar esta a turma principal do professor"
+                                  className="min-h-[40px] px-3 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                                 >
-                                  Definir como Principal
+                                  Tornar principal
                                 </button>
                               )}
                               <button
                                 type="button"
                                 onClick={() => handleRemoveAssignedTurma(idx)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                                title="Remover esta turma da responsabilidade do professor"
+                                className="min-h-[40px] px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-4 h-4" />
+                                <span>Retirar</span>
                               </button>
                             </div>
                           </div>
-
-                          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                                Classe
-                              </label>
-                              <select
-                                value={asg.gradeClass}
-                                onChange={(e) =>
-                                  handleUpdateAssignedTurma(idx, {
-                                    gradeClass: e.target.value,
-                                  })
-                                }
-                                className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
-                              >
-                                {!GRADE_PRESETS.includes(asg.gradeClass) && (
-                                  <option value={asg.gradeClass}>{asg.gradeClass}</option>
-                                )}
-                                {GRADE_PRESETS.map((g) => (
-                                  <option key={g} value={g}>
-                                    {g}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                                Turma
-                              </label>
-                              <select
-                                value={asg.turma}
-                                onChange={(e) =>
-                                  handleUpdateAssignedTurma(idx, {
-                                    turma: e.target.value,
-                                  })
-                                }
-                                className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
-                              >
-                                {!TURMA_PRESETS.includes(asg.turma) && (
-                                  <option value={asg.turma}>{asg.turma}</option>
-                                )}
-                                {TURMA_PRESETS.map((tm) => {
-                                  const optConflict = getConflictForPair(asg.gradeClass, tm);
-                                  return (
-                                    <option key={tm} value={tm}>
-                                      {optConflict.hasConflict
-                                        ? `${tm} (Ocupada — ${optConflict.ownerName})`
-                                        : tm}
-                                    </option>
-                                  );
-                                })}
-                              </select>
-                            </div>
-
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                                Sala
-                              </label>
-                              <select
-                                value={asg.room}
-                                onChange={(e) =>
-                                  handleUpdateAssignedTurma(idx, {
-                                    room: e.target.value,
-                                  })
-                                }
-                                className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
-                              >
-                                {!ROOM_PRESETS.includes(asg.room) && (
-                                  <option value={asg.room}>{asg.room}</option>
-                                )}
-                                {ROOM_PRESETS.map((r) => (
-                                  <option key={r} value={r}>
-                                    {r}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-
-                            <div>
-                              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                                Turno
-                              </label>
-                              <select
-                                value={asg.shift}
-                                onChange={(e) =>
-                                  handleUpdateAssignedTurma(idx, {
-                                    shift: e.target.value as 'Manhã' | 'Tarde' | 'Integral',
-                                  })
-                                }
-                                className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-800"
-                              >
-                                <option value="Manhã">Manhã</option>
-                                <option value="Tarde">Tarde</option>
-                                <option value="Integral">Integral</option>
-                              </select>
-                            </div>
-
-                            <div className="col-span-2 sm:col-span-1">
-                              <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                                Disciplina / Função
-                              </label>
-                              <input
-                                type="text"
-                                value={asg.subject}
-                                onChange={(e) =>
-                                  handleUpdateAssignedTurma(idx, {
-                                    subject: e.target.value,
-                                  })
-                                }
-                                placeholder="Ex: Matemática ou Regente"
-                                className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
-                              />
-                            </div>
-                          </div>
-
-                          {(rowConflict.hasConflict || rowDuplicate) && (
-                            <div className="mt-2 px-2.5 py-1.5 rounded-lg bg-rose-100 border border-rose-200 text-[11px] font-semibold text-rose-800 flex items-center gap-1.5">
-                              <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                              <span>
-                                {rowDuplicate
-                                  ? `Turma duplicada na lista deste professor (${asg.gradeClass} • ${asg.turma}).`
-                                  : `Conflito: ${asg.gradeClass} • ${asg.turma} já pertence ao(à) Prof. ${rowConflict.ownerName}. Escolha outra turma disponível.`}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-
-                {/* Formulário para atribuir mais uma turma ao professor */}
-                <div className="p-3 bg-white rounded-xl border border-dashed border-blue-300 space-y-2.5">
-                  <span className="text-[11px] font-bold text-blue-900 flex items-center gap-1.5">
-                    <Plus className="w-3.5 h-3.5 text-[#f75142]" />
-                    <span>Distribuir / Atribuir Nova Turma a este Professor</span>
-                  </span>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                        Classe
-                      </label>
-                      <select
-                        value={newTurmaGrade}
-                        onChange={(e) => {
-                          const g = e.target.value;
-                          setNewTurmaGrade(g);
-                          const discs = getDisciplinasForClass(g);
-                          if (discs.length > 0) {
-                            setNewTurmaSubject(discs[0]);
-                          }
-                        }}
-                        className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
-                      >
-                        {GRADE_PRESETS.map((g) => (
-                          <option key={g} value={g}>
-                            {g}
-                          </option>
                         ))}
-                      </select>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* SECTION B: GUIDED 3-STEP PICKER */}
+                  <div className="border-t border-slate-200 pt-5 space-y-5">
+                    <div>
+                      <h4 className="text-sm sm:text-base font-bold text-slate-900">
+                        {assignedTurmas.length === 0
+                          ? 'Escolher a turma para este professor'
+                          : 'Adicionar mais uma turma (opcional)'}
+                      </h4>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        Basta tocar nas opções abaixo. Turmas já ocupadas por outro professor ficam bloqueadas para evitar erros.
+                      </p>
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                        Turma
-                      </label>
-                      <select
-                        value={newTurmaName}
-                        onChange={(e) => {
-                          setErrorMsg(null);
-                          setNewTurmaName(e.target.value);
-                        }}
-                        className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
-                      >
-                        {TURMA_PRESETS.map((tm) => {
-                          const optConflict = getConflictForPair(newTurmaGrade, tm);
-                          const alreadyMine = hasInternalDuplicate(newTurmaGrade, tm);
+                    {/* STEP 1: CHOOSE GRADE */}
+                    <div className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs sm:text-sm font-bold text-slate-900">
+                          Passo 1. Escolha a Classe
+                        </span>
+                        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGradeGroup('primario');
+                              handleSelectGrade('1ª Classe');
+                            }}
+                            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                              gradeGroup === 'primario'
+                                ? 'bg-white text-slate-900 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            Primário (Ini–6ª)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGradeGroup('secundario');
+                              handleSelectGrade('7ª Classe');
+                            }}
+                            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                              gradeGroup === 'secundario'
+                                ? 'bg-white text-slate-900 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            Secundário (7ª–12ª)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setGradeGroup('praeer');
+                              handleSelectGrade('PRAEER - Etapa 1');
+                            }}
+                            className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                              gradeGroup === 'praeer'
+                                ? 'bg-white text-slate-900 shadow-xs'
+                                : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                          >
+                            PRAEER
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        {displayedGrades.map((grade) => {
+                          const isSelected = selectedGrade === grade;
                           return (
-                            <option key={tm} value={tm}>
-                              {alreadyMine
-                                ? `${tm} (Já atribuída a este professor)`
-                                : optConflict.hasConflict
-                                  ? `${tm} (Ocupada — ${optConflict.ownerName})`
-                                  : tm}
-                            </option>
+                            <button
+                              key={grade}
+                              type="button"
+                              onClick={() => handleSelectGrade(grade)}
+                              className={`min-h-[44px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-semibold border transition-all cursor-pointer text-center ${
+                                isSelected
+                                  ? 'bg-[#002133] text-white border-[#002133] shadow-xs'
+                                  : 'bg-white text-slate-800 border-slate-200 hover:border-slate-400 hover:bg-slate-50'
+                              }`}
+                            >
+                              {grade}
+                            </button>
                           );
                         })}
-                      </select>
+                      </div>
                     </div>
 
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                        Sala
-                      </label>
-                      <select
-                        value={newTurmaRoom}
-                        onChange={(e) => setNewTurmaRoom(e.target.value)}
-                        className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
+                    {/* STEP 2: CHOOSE TURMA (VISUAL AVAILABILITY — IMPOSSIBLE TO PICK OCCUPIED) */}
+                    <div className="space-y-2.5">
+                      <span className="block text-xs sm:text-sm font-bold text-slate-900">
+                        Passo 2. Escolha uma Turma livre de {selectedGrade}
+                      </span>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        {TURMA_PRESETS.map((tm) => {
+                          const alreadyMine = hasInternalDuplicate(selectedGrade, tm);
+                          const conflict = getConflictForPair(selectedGrade, tm);
+                          const isUnavailable = alreadyMine || conflict.hasConflict;
+                          const isSelected = !isUnavailable && selectedTurma === tm;
+
+                          return (
+                            <button
+                              key={tm}
+                              type="button"
+                              disabled={isUnavailable}
+                              onClick={() => {
+                                setErrorMsg(null);
+                                setSelectedTurma(tm);
+                              }}
+                              className={`min-h-[56px] p-3 rounded-xl border text-left transition-all flex items-center justify-between gap-2 ${
+                                isUnavailable
+                                  ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                                  : isSelected
+                                    ? 'bg-[#f75142] text-white border-[#f75142] shadow-xs cursor-pointer'
+                                    : 'bg-white text-slate-900 border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 cursor-pointer'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="font-bold text-sm leading-tight">{tm}</div>
+                                <div
+                                  className={`text-[11px] mt-0.5 truncate ${
+                                    isSelected
+                                      ? 'text-white/90'
+                                      : isUnavailable
+                                        ? 'text-slate-500'
+                                        : 'text-emerald-700 font-medium'
+                                  }`}
+                                >
+                                  {alreadyMine
+                                    ? 'Já atribuída aqui'
+                                    : conflict.hasConflict
+                                      ? `Ocupada: ${conflict.ownerName}`
+                                      : 'Livre para atribuir'}
+                                </div>
+                              </div>
+                              {isSelected ? (
+                                <Check className="w-5 h-5 text-white shrink-0" />
+                              ) : isUnavailable ? (
+                                <Ban className="w-4 h-4 text-slate-400 shrink-0" />
+                              ) : (
+                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    {/* STEP 3: SHIFT, ROOM & SUBJECT (SIMPLE BIG CONTROLS) */}
+                    <div className="space-y-3">
+                      <span className="block text-xs sm:text-sm font-bold text-slate-900">
+                        Passo 3. Confirme o Turno, Sala e Disciplina
+                      </span>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {/* Shift buttons */}
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                            Turno
+                          </label>
+                          <div className="grid grid-cols-3 gap-1.5">
+                            {(['Manhã', 'Tarde', 'Integral'] as const).map((sh) => {
+                              const active = selectedShift === sh;
+                              return (
+                                <button
+                                  key={sh}
+                                  type="button"
+                                  onClick={() => setSelectedShift(sh)}
+                                  className={`min-h-[42px] px-2 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center justify-center gap-1 ${
+                                    active
+                                      ? 'bg-[#002133] text-white border-[#002133]'
+                                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                                  }`}
+                                >
+                                  {sh === 'Manhã' && <Sun className="w-3.5 h-3.5 shrink-0" />}
+                                  {sh === 'Tarde' && <Sunset className="w-3.5 h-3.5 shrink-0" />}
+                                  {sh === 'Integral' && <Layers className="w-3.5 h-3.5 shrink-0" />}
+                                  <span>{sh}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        {/* Room */}
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                            Sala de Aula
+                          </label>
+                          <select
+                            value={selectedRoom}
+                            onChange={(e) => setSelectedRoom(e.target.value)}
+                            className="w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                          >
+                            {ROOM_PRESETS.map((r) => (
+                              <option key={r} value={r}>
+                                {r}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        {/* Subject */}
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
+                            Disciplina
+                          </label>
+                          <select
+                            value={selectedSubject}
+                            onChange={(e) => setSelectedSubject(e.target.value)}
+                            className="w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                          >
+                            <option value="Regente (Todas as Disciplinas)">
+                              Regente (Todas as Disciplinas)
+                            </option>
+                            {availableSubjectsForGrade.map((dName) => (
+                              <option key={dName} value={dName}>
+                                {dName}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* PLAIN-PORTUGUESE CONFIRMATION STRIP */}
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <p className="text-xs text-slate-500 font-medium">Resumo da escolha:</p>
+                        {canAddSelected ? (
+                          <p className="text-sm font-bold text-slate-900">
+                            {selectedGrade} · {selectedTurma} · {selectedRoom} · Turno da {selectedShift}
+                          </p>
+                        ) : (
+                          <p className="text-xs font-semibold text-amber-800">
+                            Todas as turmas de {selectedGrade} já estão atribuídas. Escolha outra classe no Passo 1.
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={!canAddSelected}
+                        onClick={handleAddAssignedTurma}
+                        className="min-h-[44px] px-5 py-2.5 bg-[#002133] hover:bg-[#00314d] disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                       >
-                        {ROOM_PRESETS.map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                        Turno
-                      </label>
-                      <select
-                        value={newTurmaShift}
-                        onChange={(e) =>
-                          setNewTurmaShift(e.target.value as 'Manhã' | 'Tarde' | 'Integral')
-                        }
-                        className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
-                      >
-                        <option value="Manhã">Manhã</option>
-                        <option value="Tarde">Tarde</option>
-                        <option value="Integral">Integral</option>
-                      </select>
-                    </div>
-
-                    <div className="col-span-2 sm:col-span-1">
-                      <label className="block text-[10px] font-bold text-slate-500 mb-0.5">
-                        Disciplina
-                      </label>
-                      <select
-                        value={newTurmaSubject}
-                        onChange={(e) => setNewTurmaSubject(e.target.value)}
-                        className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-800"
-                      >
-                        <option value="Regente (Todas as Disciplinas)">
-                          Regente (Todas as Disciplinas)
-                        </option>
-                        {availableSubjectsForNewTurma.map((dName) => (
-                          <option key={dName} value={dName}>
-                            {dName}
-                          </option>
-                        ))}
-                      </select>
+                        <Plus className="w-4 h-4" />
+                        <span>Adicionar esta Turma</span>
+                      </button>
                     </div>
                   </div>
-
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={newTurmaIsRegent}
-                        onChange={(e) => setNewTurmaIsRegent(e.target.checked)}
-                        className="rounded border-slate-300 text-[#f75142] focus:ring-[#f75142]"
-                      />
-                      <span>Designar como Diretor de Turma / Professor Regente desta turma</span>
-                    </label>
-
-                    <button
-                      type="button"
-                      onClick={handleAddAssignedTurma}
-                      className="px-3.5 py-1.5 bg-[#002133] hover:bg-[#00334e] text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-[#f75142]" />
-                      <span>Atribuir Turma ao Professor</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Identificação Geral & Contacto */}
-              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-3">
-                <span className="font-bold text-slate-800 block text-xs flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-[#f75142]" />
-                  <span>2. Identificação Básica, Contacto & Localização</span>
-                </span>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Nome Completo do Professor *
-                    </label>
-                    <input
-                      type="text"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#f75142]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Escola de Lotação
-                    </label>
-                    <input
-                      type="text"
-                      value={targetSchool}
-                      onChange={(e) => setTargetSchool(e.target.value)}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Contacto Telefónico
-                    </label>
-                    <input
-                      type="text"
-                      value={phone}
-                      onChange={(e) => setPhone(e.target.value)}
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Correio Electrónico (Email)
-                    </label>
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="professor@ucore.edu.ao"
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {/* Localização / Pavilhão */}
-                  <div>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Localização Física na Escola
-                    </label>
-                    <input
-                      type="text"
-                      value={location}
-                      onChange={(e) => setLocation(e.target.value)}
-                      placeholder="Ex.: Pavilhão 1 - Bloco B"
-                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]"
-                    />
-                  </div>
-
-                  {/* Taxa de Presença / Assiduidade */}
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-[11px] font-bold text-slate-700">
-                        Assiduidade / Taxa de Presença
-                      </label>
-                      <span className="font-bold text-[#f75142]">{presenceRate}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={60}
-                      max={100}
-                      step={0.5}
-                      value={presenceRate}
-                      onChange={(e) => setPresenceRate(parseFloat(e.target.value))}
-                      className="w-full accent-[#f75142] cursor-pointer"
-                    />
-                  </div>
-                </div>
-              </div>
+                </>
+              )}
             </div>
           )}
 
-          {/* TAB 2: HORÁRIO SEMANAL DE AULAS */}
+          {/* TAB 2: HORÁRIO SEMANAL */}
           {activeTab === 'horario' && (
-            <div className="space-y-4">
-              <div className="p-3.5 bg-amber-50/60 rounded-xl border border-amber-200/80">
-                <span className="font-bold text-amber-950 block text-xs flex items-center gap-1.5 mb-2">
-                  <Clock className="w-3.5 h-3.5 text-amber-700" />
-                  <span>Adicionar Novo Tempo Lectivo ao Horário</span>
-                </span>
+            <div className="space-y-5">
+              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                <h4 className="font-bold text-slate-900 text-sm">
+                  Adicionar aula ao horário semanal
+                </h4>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
                       Dia da Semana
                     </label>
                     <select
                       value={newDay}
                       onChange={(e) => setNewDay(e.target.value)}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
+                      className="w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900"
                     >
                       {COMMON_DAYS.map((d) => (
                         <option key={d} value={d}>
@@ -1028,104 +949,101 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-600 mb-1">
-                      Período / Horário
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Horário
                     </label>
-                    <input
-                      type="text"
-                      list="period-presets"
+                    <select
                       value={newPeriod}
                       onChange={(e) => setNewPeriod(e.target.value)}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800"
-                    />
-                    <datalist id="period-presets">
+                      className="w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900"
+                    >
                       {PERIOD_PRESETS.map((p) => (
-                        <option key={p} value={p} />
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
                       ))}
-                    </datalist>
+                    </select>
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
                       Disciplina
                     </label>
                     <input
                       type="text"
                       value={newSubject}
                       onChange={(e) => setNewSubject(e.target.value)}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800"
+                      className="w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-[10px] font-bold text-slate-600 mb-1">
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
                       Sala
                     </label>
-                    <input
-                      type="text"
+                    <select
                       value={newRoom}
                       onChange={(e) => setNewRoom(e.target.value)}
-                      className="w-full p-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800"
-                    />
+                      className="w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900"
+                    >
+                      {ROOM_PRESETS.map((r) => (
+                        <option key={r} value={r}>
+                          {r}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
-                <div className="mt-3 flex justify-end">
+                <div className="flex justify-end pt-1">
                   <button
                     type="button"
                     onClick={handleAddScheduleItem}
-                    className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-2xs"
+                    className="min-h-[42px] px-4 py-2 bg-[#002133] hover:bg-[#00314d] text-white rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5"
                   >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Adicionar Tempo Lectivo</span>
+                    <Plus className="w-4 h-4" />
+                    <span>Adicionar Aula</span>
                   </button>
                 </div>
               </div>
 
-              {/* Lista dos Tempos Lectivos Atuais */}
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
-                    Grade Semanal de Aulas ({schedule.length} tempos cadastrados)
+                <div className="flex items-center justify-between mb-2.5">
+                  <h4 className="text-sm font-bold text-slate-900">
+                    Aulas registadas ({schedule.length})
                   </h4>
-                  <span className="text-[11px] text-slate-500">
-                    Carga horária estimada: <strong>{schedule.length * 2} horas/semana</strong>
+                  <span className="text-xs text-slate-600 tabular-nums">
+                    Estimativa: <strong>{schedule.length * 2} horas/semana</strong>
                   </span>
                 </div>
 
                 {schedule.length === 0 ? (
-                  <div className="p-6 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200 text-slate-500">
-                    Nenhum tempo lectivo cadastrado para este professor. Utilize o formulário acima para adicionar aulas.
+                  <div className="p-6 text-center bg-slate-50 rounded-xl border border-slate-200 text-slate-500 text-xs sm:text-sm">
+                    Nenhuma aula registada no horário semanal.
                   </div>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl overflow-hidden bg-white">
                     {schedule.map((item, idx) => (
                       <div
                         key={idx}
-                        className="p-3 bg-white border border-slate-200 rounded-xl flex items-center justify-between gap-3 hover:border-slate-300 transition-colors"
+                        className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50"
                       >
-                        <div className="flex items-center gap-3">
-                          <span className="w-20 font-black text-xs text-[#f75142] uppercase tracking-wider">
-                            {item.day}
-                          </span>
-                          <span className="text-[11px] font-mono font-bold bg-slate-100 px-2 py-0.5 rounded-md text-slate-700">
+                        <div className="flex items-center gap-3 flex-wrap text-xs sm:text-sm">
+                          <span className="font-bold text-[#f75142] min-w-[76px]">{item.day}</span>
+                          <span className="font-mono font-semibold text-slate-700 tabular-nums">
                             {item.period}
                           </span>
-                          <span className="font-bold text-xs text-slate-900">
-                            {item.subject}
-                          </span>
-                          <span className="text-[11px] text-slate-500">
-                            em {item.room}
-                          </span>
+                          <span className="font-bold text-slate-900">{item.subject}</span>
+                          <span className="text-slate-500">· {item.room}</span>
                         </div>
 
                         <button
                           type="button"
                           onClick={() => handleRemoveScheduleItem(idx)}
-                          className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
-                          title="Remover este tempo"
+                          className="min-w-[38px] min-h-[38px] flex items-center justify-center text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
+                          title="Remover aula"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     ))}
@@ -1135,99 +1053,130 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
             </div>
           )}
 
-          {/* TAB 3: DOSSIÊ & HABILITAÇÕES OFICIAIS */}
+          {/* TAB 3: DADOS DO PROFESSOR & DOSSIÊ */}
           {activeTab === 'dossie' && (
-            <div className="space-y-4">
-              <div className="p-4 bg-emerald-50/70 border border-emerald-200/80 rounded-xl space-y-3">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <GraduationCap className="w-4 h-4 text-emerald-700" />
-                    <h4 className="text-xs font-bold text-emerald-950">
-                      Dossiê Oficial e Habilitações Pedagógicas (SIGE/MED)
-                    </h4>
-                  </div>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                    Homologado
-                  </span>
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Nome Completo do Professor
+                  </label>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                  />
                 </div>
 
-                <p className="text-[11px] text-emerald-900/80 leading-relaxed">
-                  Como Diretor de Escola, tem competência para atualizar o dossiê cadastral completo deste docente, incluindo habilitações literárias, magistério, vínculo ministerial (Efectivo/Contratado) e histórico de auditoria.
-                </p>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Escola de Lotação
+                  </label>
+                  <input
+                    type="text"
+                    value={targetSchool}
+                    readOnly
+                    className="w-full min-h-[42px] px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-sm text-slate-600"
+                  />
+                </div>
 
-                <div className="pt-2 flex flex-wrap items-center gap-2">
-                  {onOpenFullDossier && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenFullDossier(teacher);
-                      }}
-                      className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                      <span>Abrir Dossiê Completo de 8 Etapas</span>
-                    </button>
-                  )}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Telefone
+                  </label>
+                  <input
+                    type="text"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+244 923 000 000"
+                    className="w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Email
+                  </label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="professor@escola.ao"
+                    className="w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                  />
                 </div>
               </div>
 
-              {/* Resumo Rápido do Dossiê */}
-              <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80 space-y-2 text-xs">
-                <span className="font-bold text-slate-800 block mb-1">
-                  Resumo das Habilitações Registadas
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                  <div className="flex justify-between p-2 bg-white rounded-lg border border-slate-200/60">
-                    <span className="text-slate-500">Nível Académico:</span>
-                    <strong className="text-slate-900">
-                      {teacher.registrationData?.nivelAcademico || 'Licenciado'}
-                    </strong>
-                  </div>
-                  <div className="flex justify-between p-2 bg-white rounded-lg border border-slate-200/60">
-                    <span className="text-slate-500">Regime de Trabalho:</span>
-                    <strong className="text-slate-900">
-                      {teacher.registrationData?.regimeTrabalho || 'Efectivo'}
-                    </strong>
-                  </div>
-                  <div className="flex justify-between p-2 bg-white rounded-lg border border-slate-200/60">
-                    <span className="text-slate-500">Classif. Pedagógica:</span>
-                    <span className="font-semibold text-slate-900 text-right truncate max-w-[180px]">
-                      {teacher.registrationData?.classificacaoPedagogica || 'Com magistério e IMNE'}
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <GraduationCap className="w-4 h-4 text-slate-700" />
+                    <span className="font-bold text-slate-900 text-sm">
+                      Dossiê Oficial Completo (SIGE/MED)
                     </span>
                   </div>
-                  <div className="flex justify-between p-2 bg-white rounded-lg border border-slate-200/60">
-                    <span className="text-slate-500">Anos de Serviço:</span>
-                    <strong className="text-slate-900">
-                      {teacher.registrationData?.anosServico ?? 8} anos
-                    </strong>
-                  </div>
+                  <p className="text-xs text-slate-600">
+                    Nível: {teacher.registrationData?.nivelAcademico || 'Licenciado'} · Vínculo:{' '}
+                    {teacher.registrationData?.regimeTrabalho || 'Efectivo'}
+                  </p>
                 </div>
+
+                {onOpenFullDossier && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenFullDossier(teacher);
+                    }}
+                    className="min-h-[42px] px-4 py-2 bg-white hover:bg-slate-100 text-slate-900 border border-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <Edit3 className="w-4 h-4" />
+                    <span>Abrir Dossiê Completo</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
           )}
         </div>
 
-        {/* Footer */}
-        <div className="p-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
-          <div className="text-[11px] text-slate-500 hidden sm:block">
-            Modo Diretor de Escola • Atualizações gravadas com trilha de auditoria
+        {/* Clean High-Clarity Footer */}
+        <div className="px-5 py-4 border-t border-slate-200 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-slate-50 shrink-0">
+          <div className="text-xs text-slate-600">
+            {willAutoAssignOnSave ? (
+              <span>
+                Ao clicar em guardar, será atribuída automaticamente:{' '}
+                <strong className="text-slate-900">
+                  {selectedGrade} · {selectedTurma}
+                </strong>
+              </span>
+            ) : (
+              <span>
+                As alterações ficam gravadas de imediato na conta do professor.
+              </span>
+            )}
           </div>
-          <div className="flex items-center gap-2 ml-auto">
+
+          <div className="flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200/70 rounded-xl transition-colors cursor-pointer"
+              className="min-h-[44px] px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-200/70 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="px-5 py-2 text-xs font-bold bg-[#f75142] hover:bg-[#e04436] text-white rounded-xl cursor-pointer shadow-xs flex items-center gap-1.5 transition-all"
+              className="min-h-[44px] px-6 py-2 text-xs sm:text-sm font-bold bg-[#f75142] hover:bg-[#e04436] text-white rounded-xl cursor-pointer shadow-xs inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
             >
               <Save className="w-4 h-4" />
-              <span>Salvar Alterações</span>
+              <span>
+                {willAutoAssignOnSave
+                  ? `Guardar e Atribuir (${selectedGrade} · ${selectedTurma})`
+                  : 'Guardar Alterações'}
+              </span>
             </button>
           </div>
         </div>

@@ -41,14 +41,23 @@ import { canUserAccessView } from '../../utils/authGuard';
 import { lazyWithChunkRetry } from '../../utils/runtimeRecovery';
 
 const BackupManagerModal = lazyWithChunkRetry(() => import('../modals/BackupManagerModal').then((m) => ({ default: m.BackupManagerModal })));
-import { QuickRequestsManagementView } from '../quick-services/QuickRequestsManagementView';
-import { DeclaracaoServicoSection } from './DeclaracaoServicoSection';
-import { GuiaFeriasSection } from './GuiaFeriasSection';
-import { GuiaColocacaoSection } from './GuiaColocacaoSection';
-import { FichaAvaliacaoSection } from './FichaAvaliacaoSection';
-import { CadastroDocenteVagaSection } from './CadastroDocenteVagaSection';
+const QuickRequestsManagementView = lazyWithChunkRetry(() => import('../quick-services/QuickRequestsManagementView').then((m) => ({ default: m.QuickRequestsManagementView })));
+const DeclaracaoServicoSection = lazyWithChunkRetry(() => import('./DeclaracaoServicoSection').then((m) => ({ default: m.DeclaracaoServicoSection })));
+const GuiaFeriasSection = lazyWithChunkRetry(() => import('./GuiaFeriasSection').then((m) => ({ default: m.GuiaFeriasSection })));
+const GuiaColocacaoSection = lazyWithChunkRetry(() => import('./GuiaColocacaoSection').then((m) => ({ default: m.GuiaColocacaoSection })));
+const FichaAvaliacaoSection = lazyWithChunkRetry(() => import('./FichaAvaliacaoSection').then((m) => ({ default: m.FichaAvaliacaoSection })));
+const CadastroDocenteVagaSection = lazyWithChunkRetry(() => import('./CadastroDocenteVagaSection').then((m) => ({ default: m.CadastroDocenteVagaSection })));
 
-const TabSectionFallback: React.FC = () => null;
+const TabSectionFallback: React.FC = () => (
+  <div className="bg-white rounded-[24px] border border-slate-200 p-6 sm:p-8 space-y-4 animate-pulse">
+    <div className="h-6 w-52 rounded-lg bg-slate-200/80" />
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="h-12 rounded-xl bg-slate-100" />
+      <div className="h-12 rounded-xl bg-slate-100" />
+    </div>
+    <div className="h-44 rounded-2xl bg-slate-100" />
+  </div>
+);
 import {
   CadastramentoEfectividadeRecord,
   ANGOLA_PROVINCIAS,
@@ -784,8 +793,9 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
   }, [records, isAdmin, currentUser?.schoolName]);
 
   const filteredRecords = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    const sf = schoolFilter === 'ALL' ? '' : schoolFilter.toLowerCase();
     return schoolScopedRecords.filter((r) => {
-      const q = searchQuery.toLowerCase().trim();
       const matchQuery =
         !q ||
         r.nome.toLowerCase().includes(q) ||
@@ -794,12 +804,26 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
         r.escola.toLowerCase().includes(q) ||
         r.categoria.toLowerCase().includes(q);
 
-      const matchSchool =
-        schoolFilter === 'ALL' || r.escola.toLowerCase().includes(schoolFilter.toLowerCase());
+      const matchSchool = !sf || r.escola.toLowerCase().includes(sf);
 
       return matchQuery && matchSchool;
     });
   }, [schoolScopedRecords, searchQuery, schoolFilter]);
+
+  const RECORDS_PAGE_SIZE = 20;
+  const [recordsPage, setRecordsPage] = useState(1);
+
+  useEffect(() => {
+    setRecordsPage(1);
+  }, [searchQuery, schoolFilter, activeTab]);
+
+  const totalRecordPages = Math.max(1, Math.ceil(filteredRecords.length / RECORDS_PAGE_SIZE));
+  const safeRecordsPage = Math.min(recordsPage, totalRecordPages);
+  const recordsPageOffset = (safeRecordsPage - 1) * RECORDS_PAGE_SIZE;
+  const paginatedRecords = useMemo(
+    () => filteredRecords.slice(recordsPageOffset, recordsPageOffset + RECORDS_PAGE_SIZE),
+    [filteredRecords, recordsPageOffset]
+  );
 
   const uniqueSchools = useMemo(() => {
     const set = new Set<string>();
@@ -1769,7 +1793,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                               </td>
                             </tr>
                           ) : (
-                            filteredRecords.map((item, idx) => (
+                            paginatedRecords.map((item, idx) => (
                               <tr
                                 key={item.id}
                                 className={`hover:bg-slate-50/90 transition-colors ${
@@ -1777,7 +1801,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                 }`}
                               >
                                 <td className="px-3 py-2.5 text-center font-mono text-slate-400 tabular-nums">
-                                  {String(idx + 1).padStart(2, '0')}
+                                  {String(recordsPageOffset + idx + 1).padStart(2, '0')}
                                 </td>
                                 <td className="px-3.5 py-2.5 font-bold text-[#c00000] whitespace-nowrap">
                                   {item.nome}
@@ -1841,6 +1865,34 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         </tbody>
                       </table>
                     </div>
+                    {totalRecordPages > 1 && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs text-slate-600">
+                        <span>
+                          A mostrar <strong>{recordsPageOffset + 1}–{Math.min(recordsPageOffset + RECORDS_PAGE_SIZE, filteredRecords.length)}</strong> de <strong>{filteredRecords.length}</strong> registos
+                        </span>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={safeRecordsPage <= 1}
+                            onClick={() => setRecordsPage((p) => Math.max(1, p - 1))}
+                            className="px-3 py-1 rounded-full border border-slate-200 bg-white font-semibold hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            Anterior
+                          </button>
+                          <span className="px-2 font-semibold text-slate-800">
+                            {safeRecordsPage} / {totalRecordPages}
+                          </span>
+                          <button
+                            type="button"
+                            disabled={safeRecordsPage >= totalRecordPages}
+                            onClick={() => setRecordsPage((p) => Math.min(totalRecordPages, p + 1))}
+                            className="px-3 py-1 rounded-full border border-slate-200 bg-white font-semibold hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            Próxima
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </section>
                 )}
 
@@ -2784,10 +2836,10 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {filteredRecords.map((item, index) => (
+                          {paginatedRecords.map((item, index) => (
                             <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
                               <td className="py-3 px-4 text-center font-bold text-slate-400 tabular-nums">
-                                {String(index + 1).padStart(2, '0')}
+                                {String(recordsPageOffset + index + 1).padStart(2, '0')}
                               </td>
                               <td className="py-3 px-4">
                                 <div className="font-bold text-[#c00000] text-sm">{item.nome}</div>
@@ -2854,6 +2906,34 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           ))}
                         </tbody>
                       </table>
+                      {totalRecordPages > 1 && (
+                        <div className="px-4 py-3 bg-[#f8f9fa] border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                          <span>
+                            A mostrar <strong>{recordsPageOffset + 1}–{Math.min(recordsPageOffset + RECORDS_PAGE_SIZE, filteredRecords.length)}</strong> de <strong>{filteredRecords.length}</strong> registos
+                          </span>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={safeRecordsPage <= 1}
+                              onClick={() => setRecordsPage((p) => Math.max(1, p - 1))}
+                              className="px-3 py-1 rounded-full border border-slate-200 bg-white font-semibold hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                            >
+                              Anterior
+                            </button>
+                            <span className="px-2 font-semibold text-slate-800">
+                              {safeRecordsPage} / {totalRecordPages}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={safeRecordsPage >= totalRecordPages}
+                              onClick={() => setRecordsPage((p) => Math.min(totalRecordPages, p + 1))}
+                              className="px-3 py-1 rounded-full border border-slate-200 bg-white font-semibold hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                            >
+                              Próxima
+                            </button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

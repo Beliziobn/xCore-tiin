@@ -577,6 +577,106 @@
         "totalDeclaracaoServico": { "type": "number", "description": "Total de declarações de serviço" },
         "updatedAt": { "type": "string", "description": "Data ISO da última atualização" }
       }
+    },
+    "MeetingRoom": {
+      "title": "MeetingRoom",
+      "description": "Sala virtual de videoconferência WebRTC sinalizada via Cloud Firestore",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "hostName": { "type": "string" },
+        "hostId": { "type": "string" },
+        "schoolName": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "participantCount": { "type": "number" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "muteAllAt": { "type": "number" },
+        "endedAt": { "type": "number" }
+      },
+      "required": ["id", "title", "status"]
+    },
+    "MeetingParticipant": {
+      "title": "MeetingParticipant",
+      "description": "Presença e estado de áudio/vídeo de participante numa sala virtual",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "socketId": { "type": "string" },
+        "name": { "type": "string" },
+        "role": { "type": "string" },
+        "schoolName": { "type": "string" },
+        "audioMuted": { "type": "boolean" },
+        "videoOff": { "type": "boolean" },
+        "handRaised": { "type": "boolean" },
+        "isScreenSharing": { "type": "boolean" },
+        "lastSeen": { "type": "number" }
+      },
+      "required": ["id", "socketId", "name"]
+    },
+    "MeetingSignal": {
+      "title": "MeetingSignal",
+      "description": "Mensagem efémera de sinalização WebRTC (Offer, Answer, ICE Candidate)",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "fromPeerId": { "type": "string" },
+        "toPeerId": { "type": "string" },
+        "payload": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["fromPeerId", "toPeerId", "payload"]
+    },
+    "MeetingChatMessage": {
+      "title": "MeetingChatMessage",
+      "description": "Mensagem de chat enviada durante uma reunião virtual",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string" },
+        "text": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "senderName", "text"]
+    },
+    "BackupSnapshot": {
+      "title": "BackupSnapshot",
+      "description": "Ponto de restauro imutável no Cofre Cloud Firestore",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "filename": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "isoDate": { "type": "string" },
+        "label": { "type": "string" },
+        "actor": { "type": "string" },
+        "sizeBytes": { "type": "number" },
+        "payloadJson": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "filename", "actor"]
+    },
+    "RagDocument": {
+      "title": "RagDocument",
+      "description": "Documento normativo indexado na Base de Conhecimento RAG SIGRE",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "summary": { "type": "string" },
+        "author": { "type": "string" },
+        "legalReference": { "type": "string" },
+        "chunkCount": { "type": "number" },
+        "content": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "isCustom": { "type": "boolean" }
+      },
+      "required": ["id", "title", "category", "content"]
     }
   },
   "firestore": {
@@ -729,6 +829,42 @@
         "$ref": "#/entities/AuditLog"
       },
       "description": "Marcadores de exclusão para impedir ressurreição de registos apagados durante a sincronização"
+    },
+    "/meetings/{roomId}": {
+      "schema": {
+        "$ref": "#/entities/MeetingRoom"
+      },
+      "description": "Salas virtuais WebRTC ativas sincronizadas via Cloud Firestore"
+    },
+    "/meetings/{roomId}/participants/{peerId}": {
+      "schema": {
+        "$ref": "#/entities/MeetingParticipant"
+      },
+      "description": "Participantes ativos em cada sala de videoconferência"
+    },
+    "/meetings/{roomId}/signals/{signalId}": {
+      "schema": {
+        "$ref": "#/entities/MeetingSignal"
+      },
+      "description": "Fila efémera de sinalização WebRTC (SDP/ICE)"
+    },
+    "/meetings/{roomId}/chat/{messageId}": {
+      "schema": {
+        "$ref": "#/entities/MeetingChatMessage"
+      },
+      "description": "Mensagens de chat em tempo real dentro da sala de reunião"
+    },
+    "/backups/{backupId}": {
+      "schema": {
+        "$ref": "#/entities/BackupSnapshot"
+      },
+      "description": "Cofre imutável de snapshots de backup e restauração SIGRE"
+    },
+    "/rag_documents/{docId}": {
+      "schema": {
+        "$ref": "#/entities/RagDocument"
+      },
+      "description": "Base normativa e documentos institucionais indexados no motor RAG"
     }
   }
 }

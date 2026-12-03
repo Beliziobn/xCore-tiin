@@ -14,6 +14,7 @@ import {
   ArrowRight,
   School
 } from 'lucide-react';
+import { saveQuickRequestToFirestore } from '../../utils/firestoreSync';
 
 interface DemoRequestModalProps {
   isOpen: boolean;
@@ -44,19 +45,35 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    // Simulate successful request persistence
+    const requestId = `inst-${Date.now()}`;
+    const nowIso = new Date().toISOString();
     try {
       const existing = localStorage.getItem('ucore_demo_requests');
       const list = existing ? JSON.parse(existing) : [];
       list.push({
         ...formData,
-        id: `demo-${Date.now()}`,
-        date: new Date().toISOString(),
+        id: requestId,
+        date: nowIso,
       });
       localStorage.setItem('ucore_demo_requests', JSON.stringify(list));
-    } catch {
-      // ignore
-    }
+    } catch {}
+    // Persist institutional contact request to Cloud Firestore so DME receives it across all devices
+    saveQuickRequestToFirestore({
+      id: requestId,
+      protocolNumber: `INST-${String(Date.now()).slice(-6)}`,
+      serviceType: 'outro',
+      serviceTitle: `Contacto Institucional — ${formData.cargo}`,
+      applicantName: formData.nome.trim() || 'Gestor Escolar',
+      applicantBi: '',
+      applicantPhone: formData.telefone.trim(),
+      applicantEmail: formData.email.trim(),
+      schoolName: formData.escola.trim() || 'Instituição de Ensino',
+      municipality: formData.municipio.trim() || 'Quêssua',
+      details: `${formData.numAlunos} | ${formData.mensagem.trim() || 'Pedido de apresentação institucional SIGRE.'}`,
+      status: 'PENDENTE',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    } as any).catch(() => {});
     setSubmitted(true);
   };
 
@@ -245,10 +262,10 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                 </button>
               </div>
 
-              {/* Fast Test Alternative */}
+              {/* Institutional Access */}
               <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
                 <span className="text-xs text-slate-500">
-                  Quer experimentar a plataforma agora sem esperar?
+                  Já possui conta homologada pela DME ou escola?
                 </span>
                 <button
                   type="button"
@@ -258,7 +275,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                   }}
                   className="text-xs font-bold text-slate-800 hover:text-black hover:underline cursor-pointer flex items-center gap-1"
                 >
-                  <span>Acessar demonstração imediata</span>
+                  <span>Entrar no Portal Institucional</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -272,22 +289,22 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
             </div>
 
             <span className="text-xs font-bold uppercase tracking-widest text-emerald-600">
-              Solicitação Enviada com Sucesso!
+              Solicitação Registada com Sucesso!
             </span>
             <h3 className="text-2xl sm:text-3xl font-black text-[#002133] mt-1 mb-3">
               Obrigado, {formData.nome.split(' ')[0] || 'Gestor(a)'}!
             </h3>
             <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
-              Recebemos os dados da instituição <strong className="text-slate-800">{formData.escola || 'sua escola'}</strong>. Nossa equipe de governança pedagógica entrará em contato via WhatsApp e e-mail com a proposta personalizada.
+              O pedido da instituição <strong className="text-slate-800">{formData.escola || 'sua escola'}</strong> foi enviado para a Direcção Municipal da Educação do Quêssua.
             </p>
 
             <div className="mt-8 p-5 bg-slate-50 rounded-2xl border border-slate-200 text-left max-w-md mx-auto">
               <div className="flex items-center gap-2 text-xs font-bold text-[#002133] mb-2">
                 <ShieldCheck className="w-4 h-4 text-[#f75142]" />
-                <span>Enquanto isso, explore o ambiente ao vivo:</span>
+                <span>Acesso Oficial ao SIGRE:</span>
               </div>
               <p className="text-xs text-slate-500 mb-4 leading-relaxed">
-                Você pode iniciar agora uma sessão de teste com dados reais homologados do Complexo Escolar para ver na prática o painel de direção.
+                Para entrar no painel da escola ou submeter o seu cadastro oficial para homologação, utilize o acesso autenticado.
               </p>
 
               <button
@@ -299,7 +316,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                 className="w-full py-3 px-4 rounded-xl bg-[#002133] hover:bg-[#001726] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md mb-2.5"
               >
                 <GraduationCap className="w-4 h-4 text-[#f75142]" />
-                <span>Entrar no Sistema como Diretor(a) (Demo)</span>
+                <span>Entrar ou Criar Conta Oficial</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
 

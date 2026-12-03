@@ -117,8 +117,8 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
           status: 'Ativo',
           appointmentYear: 2026,
           performanceRating: 9.8,
-          teachersCount: 24,
-          studentsCount: 650,
+          teachersCount: 0,
+          studentsCount: 0,
           location: updated.municipality || 'Luanda',
         };
         onAddDirector(newDirector);
@@ -235,8 +235,8 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
       appointmentYear: parseInt(saved.dataNomeacao.split('-')[0], 10) || 2025,
       status: saved.situacaoMandato === 'Anterior / Histórico' ? 'Anterior' : 'Ativo',
       performanceRating: 92,
-      teachersCount: saved.professoresSobDirecao || 22,
-      studentsCount: saved.alunosSobDirecao || 450,
+      teachersCount: saved.professoresSobDirecao || 0,
+      studentsCount: saved.alunosSobDirecao || 0,
       location: `${saved.municipioEscola} (${saved.provinciaEscola})`,
       registrationData: saved,
     };

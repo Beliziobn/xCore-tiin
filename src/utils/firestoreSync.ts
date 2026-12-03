@@ -102,9 +102,17 @@ const BANNED_ENTITY_IDS = new Set([
   'std-1793575332234',
   'std-1793568820276',
   'std-1794515948755',
+  'std-1793574061873',
+  'std-1793574186170',
   'efec-1792754014681-206',
   'efec-1792944193609-356',
   'efec-1792963605316-86',
+  'usr_cand_01',
+  'usr_test1',
+  'app-professor-cand_01',
+  'app-professor-test1',
+  'guia-colocacao-default-1',
+  'ficha-avaliacao-default-1',
 ]);
 
 let firestoreReadCooldownUntil = 0;
@@ -467,6 +475,104 @@ export async function fetchCollectionPage<T = any>(
   }
 }
 
+/**
+ * Cursor-based multi-page reader (`startAfter`) that strictly respects per-query
+ * `limit(<= 50)` (or `<= 100` for `schools`) required by Firestore security rules.
+ * Stops immediately on the first partial page (zero extra reads on small collections)
+ * while ensuring large schools/municipalities never silently truncate records after #50.
+ */
+export async function fetchCollectionPaginated<T = any>(
+  colName: string,
+  options?: {
+    pageSize?: number;
+    maxItems?: number;
+    constraints?: QueryConstraint[];
+    orderField?: string;
+    orderDirection?: 'asc' | 'desc';
+    timeoutMs?: number;
+  }
+): Promise<T[]> {
+  if (isFirestoreReadQuotaExhausted()) return [];
+  const maxRuleLimit =
+    colName === SCHOOLS_COL
+      ? SCHOOLS_LIST_LIMIT
+      : colName === ANNOUNCEMENTS_COL
+      ? ANNOUNCEMENTS_LIMIT
+      : 50;
+  const pageSize = Math.min(Math.max(options?.pageSize ?? maxRuleLimit, 1), maxRuleLimit);
+  const maxItems = Math.max(options?.maxItems ?? 500, pageSize);
+  const orderField = options?.orderField;
+  const orderDirection = options?.orderDirection || 'desc';
+  const timeoutMs = options?.timeoutMs ?? 4500;
+  const baseConstraints = options?.constraints || [];
+
+  const collected: T[] = [];
+  const seenIds = new Set<string>();
+  let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
+  const maxPages = Math.ceil(maxItems / pageSize);
+
+  for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
+    if (isFirestoreReadQuotaExhausted()) break;
+    const remaining = maxItems - collected.length;
+    if (remaining <= 0) break;
+    const batchLimit = Math.min(pageSize, remaining);
+
+    try {
+      const parts: QueryConstraint[] = [
+        ...baseConstraints,
+        ...(orderField ? [orderBy(orderField, orderDirection)] : []),
+        ...(cursor ? [startAfter(cursor)] : []),
+        limit(batchLimit),
+      ];
+      const snap = await Promise.race([
+        getDocs(query(collection(db, colName), ...parts)),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+      ]);
+      if (!snap || snap.empty) break;
+
+      snap.forEach((d) => {
+        const data = d.data() as any;
+        const key = String(data?.id || d.id || '');
+        if (key && seenIds.has(key)) return;
+        if (key) seenIds.add(key);
+        collected.push(data as T);
+      });
+
+      if (snap.docs.length < batchLimit) break;
+      cursor = snap.docs[snap.docs.length - 1];
+    } catch (err) {
+      const errMsg = String((err as any)?.message || err || '').toLowerCase();
+      if (
+        pageIdx === 0 &&
+        orderField &&
+        baseConstraints.length > 0 &&
+        (errMsg.includes('index') || errMsg.includes('failed-precondition'))
+      ) {
+        try {
+          const fallbackSnap = await Promise.race([
+            getDocs(query(collection(db, colName), ...baseConstraints, limit(batchLimit))),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+          ]);
+          if (fallbackSnap && !fallbackSnap.empty) {
+            fallbackSnap.forEach((d) => {
+              const data = d.data() as any;
+              const key = String(data?.id || d.id || '');
+              if (key && seenIds.has(key)) return;
+              if (key) seenIds.add(key);
+              collected.push(data as T);
+            });
+          }
+        } catch {}
+        break;
+      }
+      logFirestorePermissionOrQuotaError(err, OperationType.LIST, colName);
+      break;
+    }
+  }
+
+  return collected;
+}
+
 export function isBannedSchoolOrEntity(item: any): boolean {
   if (!item) return false;
   if (typeof item === 'string') {
@@ -479,6 +585,7 @@ export function isBannedSchoolOrEntity(item: any): boolean {
       s.includes('so ciencia da educacao') ||
       s === 'só da educação' ||
       s === 'so da educacao' ||
+      s === 'escola oficial' ||
       s.includes('sige-113013')
     );
   }
@@ -820,9 +927,14 @@ export async function fetchApplicationsFromFirestoreWithStatus(
   }
 }
 
-export async function fetchApplicationsFromFirestore(): Promise<PendingApplication[]> {
-  const res = await fetchApplicationsFromFirestoreWithStatus('pendente', REALTIME_LISTENER_LIMIT);
-  return res.apps;
+export async function fetchApplicationsFromFirestore(maxItems: number = 300): Promise<PendingApplication[]> {
+  return fetchCollectionPaginated<PendingApplication>(APPLICATIONS_COL, {
+    pageSize: 50,
+    maxItems,
+    constraints: [where('status', '==', 'pendente')],
+    orderField: 'updatedAt',
+    orderDirection: 'desc',
+  });
 }
 
 export async function updateApplicationInFirestore(
@@ -1552,28 +1664,19 @@ export async function deleteSchoolFromFirestore(schoolId: string, schoolName?: s
   }
 }
 
-export async function fetchSchoolsFromFirestore(limitCount: number = SCHOOLS_LIST_LIMIT): Promise<AdminSchool[]> {
+export async function fetchSchoolsFromFirestore(limitCount: number = 300): Promise<AdminSchool[]> {
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), SCHOOLS_LIST_LIMIT);
-    const q = query(
-      collection(db, SCHOOLS_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await Promise.race([
-      getDocs(q),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
-    ]);
-    if (!snapshot) return [];
-    const list: AdminSchool[] = [];
-    snapshot.forEach((d) => {
-      const data = d.data() as AdminSchool;
-      if (data && data.name && !data.name.toLowerCase().includes('modelo central')) {
-        list.push(data);
-      }
+    const rawList = await fetchCollectionPaginated<AdminSchool>(SCHOOLS_COL, {
+      pageSize: SCHOOLS_LIST_LIMIT,
+      maxItems: Math.max(limitCount, SCHOOLS_LIST_LIMIT),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+      timeoutMs: 3500,
     });
-    return list;
+    return rawList.filter(
+      (data) => data && data.name && !data.name.toLowerCase().includes('modelo central')
+    );
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.LIST, SCHOOLS_COL);
     return [];
@@ -1784,32 +1887,36 @@ export async function fetchTeachersFromFirestore(options?: {
 }): Promise<any[]> {
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
-    const safeLimit = Math.min(Math.max(options?.limitCount ?? PAGINATION_PAGE_SIZE, 1), 50);
+    const maxItems = Math.max(options?.limitCount ?? 500, 50);
     const mergedMap = new Map<string, any>();
-    const ingestSnap = (snap: any) => {
-      snap.forEach((d: any) => {
-        const data = d.data();
-        const key = String(data?.id || d.id || '');
+    const ingestList = (items: any[]) => {
+      items.forEach((data) => {
+        const key = String(data?.id || '');
         if (key) mergedMap.set(key, data);
       });
     };
 
     const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
-    const queriesToRun: Promise<any>[] = [
-      getDocs(query(collection(db, TEACHERS_COL), orderBy('updatedAt', 'desc'), limit(safeLimit))).catch(() => null),
+    const queriesToRun: Promise<any[]>[] = [
+      fetchCollectionPaginated<any>(TEACHERS_COL, {
+        pageSize: 50,
+        maxItems,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      }).catch(() => []),
     ];
     if (canonicalScopeId) {
       queriesToRun.push(
-        getDocs(query(collection(db, TEACHERS_COL), where('schoolId', '==', canonicalScopeId), limit(safeLimit))).catch(
-          () => null
-        )
+        fetchCollectionPaginated<any>(TEACHERS_COL, {
+          pageSize: 50,
+          maxItems,
+          constraints: [where('schoolId', '==', canonicalScopeId)],
+        }).catch(() => [])
       );
     }
 
-    const snapshots = await Promise.all(queriesToRun);
-    snapshots.forEach((snap) => {
-      if (snap) ingestSnap(snap);
-    });
+    const batches = await Promise.all(queriesToRun);
+    batches.forEach((items) => ingestList(items));
 
     const list = Array.from(mergedMap.values());
     const scoped = filterCloudTeachersForSchoolScope(list, options);
@@ -2091,32 +2198,36 @@ export async function fetchStudentsFromFirestore(options?: {
 }): Promise<any[]> {
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
-    const safeLimit = Math.min(Math.max(options?.limitCount ?? PAGINATION_PAGE_SIZE, 1), 50);
+    const maxItems = Math.max(options?.limitCount ?? 1000, 50);
     const mergedMap = new Map<string, any>();
-    const ingestSnap = (snap: any) => {
-      snap.forEach((d: any) => {
-        const data = d.data();
-        const key = String(data?.id || d.id || '');
+    const ingestList = (items: any[]) => {
+      items.forEach((data) => {
+        const key = String(data?.id || '');
         if (key) mergedMap.set(key, data);
       });
     };
 
     const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
-    const queriesToRun: Promise<any>[] = [
-      getDocs(query(collection(db, STUDENTS_COL), orderBy('updatedAt', 'desc'), limit(safeLimit))).catch(() => null),
+    const queriesToRun: Promise<any[]>[] = [
+      fetchCollectionPaginated<any>(STUDENTS_COL, {
+        pageSize: 50,
+        maxItems,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      }).catch(() => []),
     ];
     if (canonicalScopeId) {
       queriesToRun.push(
-        getDocs(query(collection(db, STUDENTS_COL), where('schoolId', '==', canonicalScopeId), limit(safeLimit))).catch(
-          () => null
-        )
+        fetchCollectionPaginated<any>(STUDENTS_COL, {
+          pageSize: 50,
+          maxItems,
+          constraints: [where('schoolId', '==', canonicalScopeId)],
+        }).catch(() => [])
       );
     }
 
-    const snapshots = await Promise.all(queriesToRun);
-    snapshots.forEach((snap) => {
-      if (snap) ingestSnap(snap);
-    });
+    const batches = await Promise.all(queriesToRun);
+    batches.forEach((items) => ingestList(items));
 
     const list = Array.from(mergedMap.values());
     const scoped = filterCloudStudentsForSchoolScope(list, options);
@@ -2270,23 +2381,13 @@ export async function deleteDirectorFromFirestore(directorId: string): Promise<v
   }
 }
 
-export async function fetchDirectorsFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, DIRECTORS_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, DIRECTORS_COL);
-    return [];
-  }
+export async function fetchDirectorsFromFirestore(limitCount: number = 250): Promise<any[]> {
+  return fetchCollectionPaginated<any>(DIRECTORS_COL, {
+    pageSize: 50,
+    maxItems: Math.max(limitCount, 50),
+    orderField: 'updatedAt',
+    orderDirection: 'desc',
+  });
 }
 
 export function subscribeToDirectors(onUpdate: (directors: any[]) => void): Unsubscribe {
@@ -2454,23 +2555,13 @@ export async function deleteStaffFromFirestore(staffId: string): Promise<void> {
   }
 }
 
-export async function fetchStaffFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, STAFF_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, STAFF_COL);
-    return [];
-  }
+export async function fetchStaffFromFirestore(limitCount: number = 250): Promise<any[]> {
+  return fetchCollectionPaginated<any>(STAFF_COL, {
+    pageSize: 50,
+    maxItems: Math.max(limitCount, 50),
+    orderField: 'updatedAt',
+    orderDirection: 'desc',
+  });
 }
 
 export function subscribeToStaff(onUpdate: (staff: any[]) => void): Unsubscribe {
@@ -2918,23 +3009,13 @@ export async function saveMiniPautaToFirestore(record: Record<string, any>): Pro
   }
 }
 
-export async function fetchMiniPautasFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, GRADES_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, GRADES_COL);
-    return [];
-  }
+export async function fetchMiniPautasFromFirestore(limitCount: number = 300): Promise<any[]> {
+  return fetchCollectionPaginated<any>(GRADES_COL, {
+    pageSize: 50,
+    maxItems: Math.max(limitCount, 50),
+    orderField: 'updatedAt',
+    orderDirection: 'desc',
+  });
 }
 
 export function subscribeToMiniPautas(onUpdate: (records: any[]) => void): Unsubscribe {
@@ -3911,7 +3992,17 @@ export function initViewScopedRealtimeSync(
   if (typeof window === 'undefined') return () => {};
   if (isFirestoreReadQuotaExhausted()) return () => {};
 
-  const scopeKey = `${scope?.view || 'default'}::${scope?.role || 'default'}::${scope?.schoolId || 'all'}::${scope?.schoolName || ''}`;
+  const enabledCols = resolveScopeCollections(scope);
+  const roleLower = String(scope?.role || '').toLowerCase();
+  const isSchoolScopedRole =
+    roleLower === 'director' || roleLower === 'diretor' || roleLower === 'teacher' || roleLower === 'professor';
+  const scopedSchoolId = isSchoolScopedRole ? scope?.schoolId : undefined;
+  const scopedSchoolName = isSchoolScopedRole ? scope?.schoolName : undefined;
+
+  // Key strictly by effective collection set + school scope so navigating between tabs
+  // that share the same collections reuses live listeners with zero Firestore re-reads.
+  const sortedCols = Array.from(enabledCols).sort().join(',');
+  const scopeKey = `${sortedCols}::${scopedSchoolId || 'all'}::${scopedSchoolName || ''}`;
   if (globalRealtimeUnsubscribe && activeRealtimeScopeKey === scopeKey) {
     return globalRealtimeUnsubscribe;
   }
@@ -3919,23 +4010,8 @@ export function initViewScopedRealtimeSync(
     globalRealtimeUnsubscribe();
   }
 
-  const enabledCols = resolveScopeCollections(scope);
-  const roleLower = String(scope?.role || '').toLowerCase();
-  const isSchoolScopedRole =
-    roleLower === 'director' || roleLower === 'diretor' || roleLower === 'teacher' || roleLower === 'professor';
-  const scopedSchoolId = isSchoolScopedRole ? scope?.schoolId : undefined;
-  const scopedSchoolName = isSchoolScopedRole ? scope?.schoolName : undefined;
   const unsubs: Unsubscribe[] = [];
   const norm = (s?: string) => (s || '').trim().toLowerCase();
-
-  // 0. DASHBOARD AGGREGATOR LISTENER (Single doc: stats/dashboard)
-  unsubs.push(
-    subscribeToDashboardStats((stats) => {
-      try {
-        window.dispatchEvent(new CustomEvent('sigre-dashboard-stats-updated', { detail: { stats } }));
-      } catch {}
-    })
-  );
 
   // 0B. REAL-TIME TOMBSTONES MERGE (Bounded limit 30)
   if (enabledCols.has('tombstones')) {

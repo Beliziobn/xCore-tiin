@@ -87,6 +87,8 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
   const [newContent, setNewContent] = useState('');
   const [isIngesting, setIsIngesting] = useState(false);
   const [ingestSuccessMsg, setIngestSuccessMsg] = useState<string | null>(null);
+  const [ragErrorMsg, setRagErrorMsg] = useState<string | null>(null);
+  const [pendingDeleteDocId, setPendingDeleteDocId] = useState<string | null>(null);
 
   // Inspector State
   const [inspectorQuery, setInspectorQuery] = useState('');
@@ -142,7 +144,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
         setExpandedChunkId(result.retrievedChunks[0].id);
       }
     } catch (err: any) {
-      alert(err?.message || 'Falha ao executar consulta RAG.');
+      setRagErrorMsg(err?.message || 'Falha ao executar consulta na base documental.');
     } finally {
       setIsLoading(false);
     }
@@ -160,6 +162,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
 
     setIsIngesting(true);
     setIngestSuccessMsg(null);
+    setRagErrorMsg(null);
 
     try {
       const res = await ragService.ingestDocument({
@@ -171,28 +174,28 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
         author: currentUser?.name || 'Direção Escolar',
       });
 
-      setIngestSuccessMsg(`Documento indexado com sucesso! Foram gerados ${res.chunksCreated} novos vetores no motor RAG.`);
+      setIngestSuccessMsg(`Documento registado com sucesso! Foram criadas ${res.chunksCreated} secções de consulta.`);
       setNewTitle('');
       setNewSummary('');
       setNewLegalRef('');
       setNewContent('');
       loadStatsAndDocs();
     } catch (err: any) {
-      alert(err?.message || 'Erro ao indexar novo documento.');
+      setRagErrorMsg(err?.message || 'Erro ao indexar novo documento.');
     } finally {
       setIsIngesting(false);
     }
   };
 
-  const handleDeleteDocument = async (id: string, e: React.MouseEvent) => {
+  const handleConfirmDeleteDocument = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!confirm('Deseja realmente remover este documento e seus vetores da base de conhecimento RAG?')) return;
-
+    setRagErrorMsg(null);
     try {
       await ragService.deleteDocument(id);
+      setPendingDeleteDocId(null);
       loadStatsAndDocs();
-    } catch (err) {
-      alert('Erro ao eliminar documento.');
+    } catch {
+      setRagErrorMsg('Erro ao eliminar documento da base documental.');
     }
   };
 
@@ -226,23 +229,23 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-bold tracking-tight text-white">
-                  Sigre RAG Inteligente
+                  Base Inteligente de Legislação e Normas
                 </h2>
                 <span className="px-2 py-0.5 text-[10px] font-black uppercase tracking-wider bg-blue-500 text-white rounded-full">
-                  Vector Engine v3
+                  MED Angola
                 </span>
                 {stats?.geminiConfigured ? (
                   <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-full">
-                    <CheckCircle2 className="w-3 h-3" /> Gemini 3.8 Flash
+                    <CheckCircle2 className="w-3 h-3" /> Consulta Assistida Ativa
                   </span>
                 ) : (
                   <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-blue-500/20 text-blue-200 border border-blue-400/30 rounded-full">
-                    <Database className="w-3 h-3" /> Motor Heurístico Ativo
+                    <Database className="w-3 h-3" /> Pesquisa Rápida Local
                   </span>
                 )}
               </div>
               <p className="text-xs text-slate-300 mt-0.5 line-clamp-1">
-                Recuperação Aumentada com Normativos Oficiais do MED Angola e Base Institucional Sigre
+                Consulta rápida de Decretos, Regulamentos de Avaliação do MED Angola e Circulares Escolares
               </p>
             </div>
           </div>
@@ -300,7 +303,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
               }`}
             >
               <UploadCloud className="w-4 h-4 text-purple-600" />
-              <span>Ingestão de Documentos</span>
+              <span>Adicionar Documento</span>
             </button>
 
             <button
@@ -312,7 +315,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
               }`}
             >
               <Sliders className="w-4 h-4 text-amber-600" />
-              <span>Inspetor de Similaridade</span>
+              <span>Pesquisar Artigos</span>
             </button>
           </div>
 
@@ -320,7 +323,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
             <div className="hidden md:flex items-center gap-3 text-xs text-slate-500">
               <span className="flex items-center gap-1.5">
                 <Database className="w-3.5 h-3.5 text-blue-600" />
-                <strong>{stats.totalChunks}</strong> chunks vetoriais
+                <strong>{stats.totalChunks}</strong> secções disponíveis
               </span>
             </div>
           )}
@@ -633,15 +636,47 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                         </div>
 
                         {doc.isCustom && (
-                          <button
-                            onClick={(e) => handleDeleteDocument(doc.id, e)}
-                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                            title="Eliminar documento"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          pendingDeleteDocId === doc.id ? (
+                            <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1">
+                              <span className="text-[11px] font-semibold text-rose-800">Remover?</span>
+                              <button
+                                type="button"
+                                onClick={(e) => handleConfirmDeleteDocument(doc.id, e)}
+                                className="px-2 py-0.5 text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white rounded cursor-pointer"
+                              >
+                                Sim
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setPendingDeleteDocId(null);
+                                }}
+                                className="px-2 py-0.5 text-[11px] font-semibold bg-white text-slate-600 border border-slate-200 rounded cursor-pointer"
+                              >
+                                Não
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setPendingDeleteDocId(doc.id);
+                              }}
+                              className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
+                              title="Eliminar documento"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )
                         )}
                       </div>
+                      {ragErrorMsg && (
+                        <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-1.5">
+                          {ragErrorMsg}
+                        </div>
+                      )}
 
                       <p className="text-xs text-slate-600 leading-relaxed">
                         {doc.summary}
@@ -672,10 +707,10 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
             <div className="max-w-2xl mx-auto bg-white p-6 rounded-xl border border-slate-200 shadow-xs space-y-4">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Ingestão e Indexação Vetorial de Documentos
+                  Registar Novo Documento Oficial ou Circular Escolar
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  Adicione circulares internas, regulamentos pedagógicos específicos da escola ou aditamentos. O motor RAG irá fragmentar o texto em chunks semânticos e indexá-los imediatamente para futuras consultas.
+                  Adicione circulares internas, regulamentos pedagógicos da escola ou comunicados oficiais. O sistema organiza o texto em secções para que qualquer professor ou diretor possa consultar rapidamente.
                 </p>
               </div>
 
@@ -769,12 +804,12 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                     {isIngesting ? (
                       <>
                         <RefreshCw className="w-4 h-4 animate-spin" />
-                        <span>A processar vetores...</span>
+                        <span>A guardar documento...</span>
                       </>
                     ) : (
                       <>
                         <UploadCloud className="w-4 h-4" />
-                        <span>Indexar na Base RAG</span>
+                        <span>Guardar na Base de Normas</span>
                       </>
                     )}
                   </button>
@@ -784,17 +819,17 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
           )}
 
           {/* ========================================================================= */}
-          {/* TAB 4: INSPETOR DE SIMILARIDADE VETORIAL */}
+          {/* TAB 4: PESQUISA POR PALAVRAS-CHAVE */}
           {/* ========================================================================= */}
           {activeTab === 'inspetor' && (
             <div className="max-w-3xl mx-auto space-y-4">
               <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-3">
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">
-                    Simulador e Inspetor de Similaridade Vetorial
+                    Pesquisa Direta de Artigos e Secções Normativas
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Teste o algoritmo de recuperação semântica: insira qualquer termo ou frase para verificar como os chunks são pontuados e ordenados em tempo real.
+                    Escreva uma palavra ou frase para encontrar rapidamente os trechos exatos dos regulamentos e circulares registados.
                   </p>
                 </div>
 
@@ -860,7 +895,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
         <div className="px-5 py-3 border-t border-slate-200 bg-white flex items-center justify-between shrink-0 text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="font-medium">Motor RAG Sigre Ativo</span>
+            <span className="font-medium">Base de Normas e Legislação SIGRE Ativa</span>
           </div>
           <button
             onClick={onClose}

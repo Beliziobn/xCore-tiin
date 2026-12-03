@@ -29,7 +29,7 @@ import {
 import {
   getUnifiedSystemDataset,
   filterDatasetForSchoolDirector,
-} from './utils/excelExport';
+} from './utils/systemDataset';
 import {
   syncApplicationsFromServer,
   initRealtimeApplicationsSync,
@@ -66,6 +66,11 @@ import {
 } from './utils/teacherStorage';
 import { normalizeClasseName, normalizeTurmaName } from './utils/turmaStudentsService';
 import {
+  countRealActiveTurmas,
+  countRealActiveTeachers,
+  computeRealApprovalRate,
+} from './utils/networkCounts';
+import {
   initialStudentsData,
   initialTeacherData,
   StudentProfile,
@@ -83,44 +88,74 @@ import { lazyWithChunkRetry } from './utils/runtimeRecovery';
 import { Sparkles, X } from 'lucide-react';
 
 // Core entry & shell components imported statically for instant initial render and unified React pre-bundling
-import { AuthPage } from './components/pages/AuthPage';
+const AuthPage = lazyWithChunkRetry(() => import('./components/pages/AuthPage').then((m) => ({ default: m.AuthPage })));
 import { PublicLandingPage } from './components/pages/PublicLandingPage';
 import { PendingApprovalPage } from './components/pages/PendingApprovalPage';
 import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
-import { CyanCardsSection } from './components/CyanCardsSection';
 import { CloudFooter } from './components/CloudFooter';
-import SchoolTeamSection from './components/ui/school-team-section';
 import { CookieConsentBanner } from './components/cookies/CookieConsentBanner';
 import { FloatingChatButton } from './components/chat/FloatingChatButton';
 
-// Main Navigation Pages imported statically for 0ms instant navigation without loading spinners
-import { DirectorStatisticsPage } from './components/pages/director/DirectorStatisticsPage';
-import { DirectorTeachersPage } from './components/pages/director/DirectorTeachersPage';
-import { DirectorStudentsPage } from './components/pages/director/DirectorStudentsPage';
-import { DirectorRoomsPage } from './components/pages/director/DirectorRoomsPage';
-import { DirectorClassesPage } from './components/pages/director/DirectorClassesPage';
-import { DirectorProfilePage } from './components/pages/director/DirectorProfilePage';
-import { DirectorAttendancePage } from './components/pages/director/DirectorAttendancePage';
-import { DirectorApprovalsPage } from './components/pages/director/DirectorApprovalsPage';
-import { DirectorPautasPage } from './components/pages/director/DirectorPautasPage';
+// Below-the-fold Home sections lazy-loaded (already wrapped in Suspense)
+const CyanCardsSection = lazyWithChunkRetry(() => import('./components/CyanCardsSection').then((m) => ({ default: m.CyanCardsSection })));
+const SchoolTeamSection = lazyWithChunkRetry(() => import('./components/ui/school-team-section'));
 
-import { AdminStatisticsPage } from './components/pages/admin/AdminStatisticsPage';
-import { AdminSchoolsPage } from './components/pages/admin/AdminSchoolsPage';
-import { AdminTeachersPage } from './components/pages/admin/AdminTeachersPage';
-import { AdminStudentsPage } from './components/pages/admin/AdminStudentsPage';
-import { AdminDirectorsPage } from './components/pages/admin/AdminDirectorsPage';
-import { AdminProfilePage } from './components/pages/admin/AdminProfilePage';
-import { AdminAnnouncementsPage } from './components/pages/admin/AdminAnnouncementsPage';
-import { AdminApprovalsPage } from './components/pages/admin/AdminApprovalsPage';
+// Role Pages code-split on demand (keeps initial bundle ultra-fast by deferring Recharts, jsPDF, ExcelJS, html2canvas & 20k+ lines of role UI)
+const loadDirectorStatisticsPage = () => import('./components/pages/director/DirectorStatisticsPage').then((m) => ({ default: m.DirectorStatisticsPage }));
+const loadDirectorTeachersPage = () => import('./components/pages/director/DirectorTeachersPage').then((m) => ({ default: m.DirectorTeachersPage }));
+const loadDirectorStudentsPage = () => import('./components/pages/director/DirectorStudentsPage').then((m) => ({ default: m.DirectorStudentsPage }));
+const loadDirectorRoomsPage = () => import('./components/pages/director/DirectorRoomsPage').then((m) => ({ default: m.DirectorRoomsPage }));
+const loadDirectorClassesPage = () => import('./components/pages/director/DirectorClassesPage').then((m) => ({ default: m.DirectorClassesPage }));
+const loadDirectorProfilePage = () => import('./components/pages/director/DirectorProfilePage').then((m) => ({ default: m.DirectorProfilePage }));
+const loadDirectorAttendancePage = () => import('./components/pages/director/DirectorAttendancePage').then((m) => ({ default: m.DirectorAttendancePage }));
+const loadDirectorApprovalsPage = () => import('./components/pages/director/DirectorApprovalsPage').then((m) => ({ default: m.DirectorApprovalsPage }));
+const loadDirectorPautasPage = () => import('./components/pages/director/DirectorPautasPage').then((m) => ({ default: m.DirectorPautasPage }));
 
-import { TeacherStatisticsPage } from './components/pages/TeacherStatisticsPage';
-import { TeacherClassPage } from './components/pages/TeacherClassPage';
-import { TeacherProfilePage } from './components/pages/TeacherProfilePage';
-import { TeacherAttendancePage } from './components/pages/TeacherAttendancePage';
-import { StudentProfilePage } from './components/pages/StudentProfilePage';
+const loadAdminStatisticsPage = () => import('./components/pages/admin/AdminStatisticsPage').then((m) => ({ default: m.AdminStatisticsPage }));
+const loadAdminSchoolsPage = () => import('./components/pages/admin/AdminSchoolsPage').then((m) => ({ default: m.AdminSchoolsPage }));
+const loadAdminTeachersPage = () => import('./components/pages/admin/AdminTeachersPage').then((m) => ({ default: m.AdminTeachersPage }));
+const loadAdminStudentsPage = () => import('./components/pages/admin/AdminStudentsPage').then((m) => ({ default: m.AdminStudentsPage }));
+const loadAdminDirectorsPage = () => import('./components/pages/admin/AdminDirectorsPage').then((m) => ({ default: m.AdminDirectorsPage }));
+const loadAdminProfilePage = () => import('./components/pages/admin/AdminProfilePage').then((m) => ({ default: m.AdminProfilePage }));
+const loadAdminAnnouncementsPage = () => import('./components/pages/admin/AdminAnnouncementsPage').then((m) => ({ default: m.AdminAnnouncementsPage }));
+const loadAdminApprovalsPage = () => import('./components/pages/admin/AdminApprovalsPage').then((m) => ({ default: m.AdminApprovalsPage }));
 
-import { DeclaracaoEfectividadePage } from './components/pages/DeclaracaoEfectividadePage';
-import { QuickServicesPage } from './components/pages/QuickServicesPage';
+const loadTeacherStatisticsPage = () => import('./components/pages/TeacherStatisticsPage').then((m) => ({ default: m.TeacherStatisticsPage }));
+const loadTeacherClassPage = () => import('./components/pages/TeacherClassPage').then((m) => ({ default: m.TeacherClassPage }));
+const loadTeacherProfilePage = () => import('./components/pages/TeacherProfilePage').then((m) => ({ default: m.TeacherProfilePage }));
+const loadTeacherAttendancePage = () => import('./components/pages/TeacherAttendancePage').then((m) => ({ default: m.TeacherAttendancePage }));
+const loadStudentProfilePage = () => import('./components/pages/StudentProfilePage').then((m) => ({ default: m.StudentProfilePage }));
+
+const loadDeclaracaoEfectividadePage = () => import('./components/pages/DeclaracaoEfectividadePage').then((m) => ({ default: m.DeclaracaoEfectividadePage }));
+const loadQuickServicesPage = () => import('./components/pages/QuickServicesPage').then((m) => ({ default: m.QuickServicesPage }));
+
+const DirectorStatisticsPage = lazyWithChunkRetry(loadDirectorStatisticsPage);
+const DirectorTeachersPage = lazyWithChunkRetry(loadDirectorTeachersPage);
+const DirectorStudentsPage = lazyWithChunkRetry(loadDirectorStudentsPage);
+const DirectorRoomsPage = lazyWithChunkRetry(loadDirectorRoomsPage);
+const DirectorClassesPage = lazyWithChunkRetry(loadDirectorClassesPage);
+const DirectorProfilePage = lazyWithChunkRetry(loadDirectorProfilePage);
+const DirectorAttendancePage = lazyWithChunkRetry(loadDirectorAttendancePage);
+const DirectorApprovalsPage = lazyWithChunkRetry(loadDirectorApprovalsPage);
+const DirectorPautasPage = lazyWithChunkRetry(loadDirectorPautasPage);
+
+const AdminStatisticsPage = lazyWithChunkRetry(loadAdminStatisticsPage);
+const AdminSchoolsPage = lazyWithChunkRetry(loadAdminSchoolsPage);
+const AdminTeachersPage = lazyWithChunkRetry(loadAdminTeachersPage);
+const AdminStudentsPage = lazyWithChunkRetry(loadAdminStudentsPage);
+const AdminDirectorsPage = lazyWithChunkRetry(loadAdminDirectorsPage);
+const AdminProfilePage = lazyWithChunkRetry(loadAdminProfilePage);
+const AdminAnnouncementsPage = lazyWithChunkRetry(loadAdminAnnouncementsPage);
+const AdminApprovalsPage = lazyWithChunkRetry(loadAdminApprovalsPage);
+
+const TeacherStatisticsPage = lazyWithChunkRetry(loadTeacherStatisticsPage);
+const TeacherClassPage = lazyWithChunkRetry(loadTeacherClassPage);
+const TeacherProfilePage = lazyWithChunkRetry(loadTeacherProfilePage);
+const TeacherAttendancePage = lazyWithChunkRetry(loadTeacherAttendancePage);
+const StudentProfilePage = lazyWithChunkRetry(loadStudentProfilePage);
+
+const DeclaracaoEfectividadePage = lazyWithChunkRetry(loadDeclaracaoEfectividadePage);
+const QuickServicesPage = lazyWithChunkRetry(loadQuickServicesPage);
 
 // Secondary Institutional & Legal Pages (wrapped with lazyWithChunkRetry for automatic chunk error recovery after Vercel deploys)
 const AboutPlatformPage = lazyWithChunkRetry(() => import('./components/pages/legal/AboutPlatformPage').then((m) => ({ default: m.AboutPlatformPage })));
@@ -131,6 +166,7 @@ const MeetingsHubPage = lazyWithChunkRetry(() => import('./components/pages/Meet
 const NotFoundPage = lazyWithChunkRetry(() => import('./components/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
 const ThankYouPage = lazyWithChunkRetry(() => import('./components/pages/ThankYouPage').then((m) => ({ default: m.ThankYouPage })));
 const CasesPage = lazyWithChunkRetry(() => import('./components/pages/CasesPage').then((m) => ({ default: m.CasesPage })));
+const MapsRoutesPage = lazyWithChunkRetry(() => import('./components/pages/MapsRoutesPage').then((m) => ({ default: m.MapsRoutesPage })));
 
 // Lazy-loaded Heavy Modals (mounted strictly on demand with zero visual spinner fallback + automatic chunk recovery)
 const StatDetailModal = lazyWithChunkRetry(() => import('./components/StatDetailModal').then((m) => ({ default: m.StatDetailModal })));
@@ -147,7 +183,17 @@ const ZoomMeetingModal = lazyWithChunkRetry(() => import('./components/meetings/
 const RagIntelligenceModal = lazyWithChunkRetry(() => import('./components/rag/RagIntelligenceModal').then((m) => ({ default: m.RagIntelligenceModal })));
 const BackupManagerModal = lazyWithChunkRetry(() => import('./components/modals/BackupManagerModal').then((m) => ({ default: m.BackupManagerModal })));
 
-const RouteFallback: React.FC = () => null;
+const RouteFallback: React.FC = () => (
+  <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-28 pb-16 animate-pulse">
+    <div className="h-8 w-56 rounded-xl bg-slate-200/80 mb-6" />
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+      <div className="h-28 rounded-2xl bg-slate-100 border border-slate-200/70" />
+      <div className="h-28 rounded-2xl bg-slate-100 border border-slate-200/70" />
+      <div className="h-28 rounded-2xl bg-slate-100 border border-slate-200/70" />
+    </div>
+    <div className="h-64 rounded-2xl bg-slate-100 border border-slate-200/70" />
+  </div>
+);
 
 import type { 
   EducationalModule, 
@@ -189,7 +235,14 @@ export default function App() {
   const [selectedModule, setSelectedModule] = useState<EducationalModule | null>(null);
   const [infoModalType, setInfoModalType] = useState<InfoModalType>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
   const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
+
+  useEffect(() => {
+    const handleGmpQuotaExceeded = () => setGmpQuotaExceeded(true);
+    window.addEventListener('gmp-quota-exceeded', handleGmpQuotaExceeded);
+    return () => window.removeEventListener('gmp-quota-exceeded', handleGmpQuotaExceeded);
+  }, []);
   const [isGlobalBackupModalOpen, setIsGlobalBackupModalOpen] = useState(false);
   const [isQuickServicesModalOpen, setIsQuickServicesModalOpen] = useState(false);
   const [thankYouConfig, setThankYouConfig] = useState<{
@@ -504,13 +557,27 @@ export default function App() {
           const parsed = JSON.parse(savedStudents);
           if (Array.isArray(parsed)) setAdminStudents(parsed);
         }
+        let teacherDataChanged = false;
         const savedTeachers = localStorage.getItem('ucore_admin_teachers');
         if (savedTeachers && savedTeachers !== lastRawSyncRef.current.teachers) {
           lastRawSyncRef.current.teachers = savedTeachers;
           const parsed = JSON.parse(savedTeachers);
           if (Array.isArray(parsed)) setAdminTeachers(parsed);
+          teacherDataChanged = true;
         }
-        setTeacherSyncTick((v) => v + 1);
+        const savedRegTeachers = localStorage.getItem('ucore_registered_teachers_v2');
+        if (savedRegTeachers !== lastRawSyncRef.current.regTeachers) {
+          lastRawSyncRef.current.regTeachers = savedRegTeachers;
+          teacherDataChanged = true;
+        }
+        const savedDirTeachers = localStorage.getItem('ucore_director_teachers_v1');
+        if (savedDirTeachers !== lastRawSyncRef.current.dirTeachers) {
+          lastRawSyncRef.current.dirTeachers = savedDirTeachers;
+          teacherDataChanged = true;
+        }
+        if (teacherDataChanged) {
+          setTeacherSyncTick((v) => v + 1);
+        }
         const savedSchools = localStorage.getItem('ucore_admin_schools');
         if (savedSchools && savedSchools !== lastRawSyncRef.current.schools) {
           const parsed = JSON.parse(savedSchools);
@@ -872,13 +939,16 @@ export default function App() {
 
   // View-scoped, role-scoped & session-gated real-time Firestore listeners (Rules 1-5):
   // Attaches ONLY listeners needed for the current view/role + single-doc stats/dashboard,
-  // and cleanly tears down previous listeners on tab/view change or logout.
+  // Session-level Firestore listeners (dashboard stats, applications, quick requests)
+  // Kept alive across tab switches so navigating never tears down or re-reads Firestore.
   useEffect(() => {
-    if (!currentUser || currentUser.status !== 'ativo') return;
+    if (!currentUser || currentUser.status !== 'ativo') {
+      resetRealtimeSyncScopeCache();
+      return;
+    }
     if (isFirestoreReadQuotaExhausted()) return;
 
     const cleanups: Array<() => void> = [];
-    const viewLow = String(currentView || 'home').toLowerCase();
 
     fetchDashboardStats()
       .then((stats) => {
@@ -898,32 +968,34 @@ export default function App() {
     );
     cleanups.push(unsubStats);
 
-    if (
-      currentUser.role === 'admin' &&
-      (viewLow === 'home' ||
-        viewLow.includes('dashboard') ||
-        viewLow.includes('aprovac') ||
-        viewLow.includes('approvals') ||
-        viewLow.includes('inscric'))
-    ) {
+    if (currentUser.role === 'admin') {
       const unsubApps = initRealtimeApplicationsSync(undefined, (err) => {
         console.error('[App] Erro no listener onSnapshot de candidaturas:', err);
       });
       if (typeof unsubApps === 'function') cleanups.push(unsubApps);
     }
 
-    if (
-      (currentUser.role === 'admin' || currentUser.role === 'diretor') &&
-      (viewLow === 'home' ||
-        viewLow.includes('dashboard') ||
-        viewLow.includes('servicos') ||
-        viewLow.includes('quick'))
-    ) {
+    if (currentUser.role === 'admin' || currentUser.role === 'diretor') {
       const unsubQuick = initRealtimeQuickRequestsSync(undefined, (err) => {
         console.error('[App] Erro no listener onSnapshot de serviços rápidos:', err);
       });
       if (typeof unsubQuick === 'function') cleanups.push(unsubQuick);
     }
+
+    return () => {
+      cleanups.forEach((fn) => {
+        try {
+          fn();
+        } catch {}
+      });
+      resetRealtimeSyncScopeCache();
+    };
+  }, [currentUser?.id, currentUser?.role, currentUser?.status, firestoreReinitTick]);
+
+  // View-scoped Firestore listener — reuses live subscriptions whenever the collection set is unchanged
+  useEffect(() => {
+    if (!currentUser || currentUser.status !== 'ativo') return;
+    if (isFirestoreReadQuotaExhausted()) return;
 
     const resolvedSyncSchool =
       currentUser.role !== 'admin'
@@ -937,7 +1009,7 @@ export default function App() {
           })()
         : { schoolId: undefined, schoolName: undefined };
 
-    const unsubViewScoped = initViewScopedRealtimeSync(
+    initViewScopedRealtimeSync(
       {
         view: currentView,
         role: activeRole,
@@ -948,16 +1020,36 @@ export default function App() {
         console.error('[App] Erro no listener onSnapshot da vista atual:', err);
       }
     );
-    if (typeof unsubViewScoped === 'function') cleanups.push(unsubViewScoped);
+  }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName, currentView, activeRole, firestoreReinitTick]);
 
-    return () => {
-      cleanups.forEach((fn) => {
-        try {
-          fn();
-        } catch {}
+  // Idle prefetch of the 2–3 most common pages for the authenticated role so tab navigation feels instantaneous
+  useEffect(() => {
+    if (!currentUser || currentUser.status !== 'ativo') return;
+    const rolePrefetchers: Array<() => Promise<unknown>> =
+      activeRole === 'admin'
+        ? [loadAdminSchoolsPage, loadAdminTeachersPage, loadAdminApprovalsPage]
+        : activeRole === 'diretor'
+        ? [loadDirectorTeachersPage, loadDirectorStudentsPage, loadDirectorClassesPage]
+        : [loadTeacherClassPage, loadTeacherAttendancePage, loadTeacherProfilePage];
+
+    const runPrefetch = () => {
+      rolePrefetchers.forEach((loader) => {
+        loader().catch(() => {});
       });
     };
-  }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName, currentView, activeRole, firestoreReinitTick]);
+
+    const ric = (window as any).requestIdleCallback;
+    if (typeof ric === 'function') {
+      const id = ric(runPrefetch, { timeout: 2500 });
+      return () => {
+        if (typeof (window as any).cancelIdleCallback === 'function') {
+          (window as any).cancelIdleCallback(id);
+        }
+      };
+    }
+    const timer = setTimeout(runPrefetch, 1200);
+    return () => clearTimeout(timer);
+  }, [currentUser?.id, currentUser?.status, activeRole]);
 
   const hasShownWriteQuotaToastRef = useRef(false);
   useEffect(() => {
@@ -1688,62 +1780,24 @@ export default function App() {
     const base = allSessions[activeRole] || allSessions.diretor;
     let computedBase = { ...base };
 
-    // Helper to count unique active turmas across a dataset (excluding non-teaching Subdirectores/Secretários)
-    const countUniqueTurmas = (
-      schoolsList: AdminSchool[],
-      teachersList: AdminTeacher[],
-      studentsList: AdminStudent[]
-    ): number => {
-      const turmasSet = new Set<string>();
-      studentsList.forEach((st) => {
-        const t = (st.turma || st.registrationData?.turma || '').trim();
-        const c = (st.gradeClass || st.registrationData?.classe || '').trim();
-        const s = (st.schoolName || st.registrationData?.escola || 'Escola').trim();
-        if (t && !t.toLowerCase().includes('sem turma')) {
-          turmasSet.add(`${s.toLowerCase()}::${c.toLowerCase()}::${t.toLowerCase()}`);
-        }
-      });
-      teachersList.forEach((tch) => {
-        const roleProf = getSubdirectorRoleProfile(tch);
-        if (roleProf.isNonTeaching) return;
-        const s = (tch.schoolName || tch.registrationData?.nomeEscola || 'Escola').trim();
-        if (Array.isArray(tch.assignedTurmas) && tch.assignedTurmas.length > 0) {
-          tch.assignedTurmas.forEach((at) => {
-            if (at.turma) {
-              turmasSet.add(`${s.toLowerCase()}::${(at.gradeClass || '').toLowerCase()}::${at.turma.toLowerCase()}`);
-            }
-          });
-        } else if (tch.turma && !tch.turma.toLowerCase().includes('sem turma') && !tch.turma.toLowerCase().includes('direcção')) {
-          turmasSet.add(`${s.toLowerCase()}::${(tch.gradeClass || '').toLowerCase()}::${tch.turma.toLowerCase()}`);
-        }
-      });
-      const declaredTurmasSum = schoolsList.reduce((acc, s) => acc + (Number(s.turmasCount) || 0), 0);
-      return Math.max(turmasSet.size, declaredTurmasSum);
-    };
-
     // 1. Dynamic real data reflection for Admin session cards (100% consistent with AdminSchoolsPage, AdminTeachersPage, AdminStudentsPage & AdminStatisticsPage)
     if (activeRole === 'admin') {
       const totalSchoolsVal = unifiedDataset.schools.length;
-      const totalTeachers = unifiedDataset.teachers.filter(
-        (t) => !getSubdirectorRoleProfile(t).isNonTeaching
-      ).length;
+      const totalTeachers = countRealActiveTeachers(unifiedDataset.teachers);
       const totalStudents = unifiedDataset.students.length;
-      const totalTurmas = countUniqueTurmas(
-        unifiedDataset.schools,
+      const turmasInfo = countRealActiveTurmas(
         unifiedDataset.teachers,
-        unifiedDataset.students
+        unifiedDataset.students,
+        { schools: unifiedDataset.schools }
       );
-      const avgPerf =
-        unifiedDataset.schools.length > 0
-          ? Math.round(
-              unifiedDataset.schools.reduce((acc, s) => acc + (Number(s.performanceRate) || 85), 0) /
-                unifiedDataset.schools.length
-            )
-          : 0;
-      const lowPerfCount = unifiedDataset.schools.filter((s) => (Number(s.performanceRate) || 85) < 70).length;
+      const totalTurmas = turmasInfo.activeTurmasCount;
+      const declaredTurmas = turmasInfo.declaredTurmasCount;
+      const avgPerf = computeRealApprovalRate(unifiedDataset.students, unifiedDataset.schools);
+      const schoolsWithPerf = unifiedDataset.schools.filter((s) => Number(s.performanceRate) > 0);
+      const lowPerfCount = schoolsWithPerf.filter((s) => Number(s.performanceRate) < 70).length;
       const lowPerfPct =
-        unifiedDataset.schools.length > 0
-          ? Math.round((lowPerfCount / unifiedDataset.schools.length) * 100)
+        schoolsWithPerf.length > 0
+          ? Math.round((lowPerfCount / schoolsWithPerf.length) * 100)
           : 0;
 
       computedBase = {
@@ -1759,7 +1813,14 @@ export default function App() {
             return { ...c, value: String(totalStudents) };
           }
           if (c.id === 'admin-turmas' || c.id.includes('turma')) {
-            return { ...c, value: String(totalTurmas) };
+            return {
+              ...c,
+              value: String(totalTurmas),
+              subtitle:
+                declaredTurmas > 0
+                  ? `Activas com registo (Previstas SIGE: ${declaredTurmas})`
+                  : 'Turmas activas registadas',
+            };
           }
           if (c.id === 'admin-desempenho-escolas') {
             return { ...c, value: `${avgPerf}%` };
@@ -1786,14 +1847,14 @@ export default function App() {
         activeDirectorSchool?.name || currentUser?.schoolName
       );
       const dirStudentsCount = schoolDataset.students.length;
-      const dirTeachersCount = schoolDataset.teachers.filter(
-        (t) => !getSubdirectorRoleProfile(t).isNonTeaching
-      ).length;
-      const dirTurmasCount = countUniqueTurmas(
-        schoolDataset.schools,
+      const dirTeachersCount = countRealActiveTeachers(schoolDataset.teachers);
+      const dirTurmasInfo = countRealActiveTurmas(
         schoolDataset.teachers,
-        schoolDataset.students
+        schoolDataset.students,
+        { schools: schoolDataset.schools, allKnownSchools: unifiedDataset.schools }
       );
+      const dirTurmasCount = dirTurmasInfo.activeTurmasCount;
+      const dirDeclaredTurmas = dirTurmasInfo.declaredTurmasCount;
 
       let dirSalasCount = schoolDataset.schools.reduce((acc, s) => acc + (Number(s.roomsCount) || 0), 0);
       if (dirSalasCount === 0) {
@@ -1810,19 +1871,7 @@ export default function App() {
         dirSalasCount = roomsSet.size;
       }
 
-      const dirPerf =
-        activeDirectorSchool?.performanceRate ??
-        (schoolDataset.schools[0]?.performanceRate ||
-          (schoolDataset.students.length > 0
-            ? Math.round(
-                (schoolDataset.students.filter((s) => {
-                  const sc = s.performanceScore ?? 14;
-                  return sc > 10 ? sc >= 10 : sc >= 5;
-                }).length /
-                  schoolDataset.students.length) *
-                  100
-              )
-            : 0));
+      const dirPerf = computeRealApprovalRate(schoolDataset.students, schoolDataset.schools);
 
       computedBase = {
         ...base,
@@ -1833,7 +1882,14 @@ export default function App() {
               return { ...c, value: String(dirStudentsCount) };
             }
             if (c.id === 'diretor-turmas' || c.id.includes('turma')) {
-              return { ...c, value: String(dirTurmasCount) };
+              return {
+                ...c,
+                value: String(dirTurmasCount),
+                subtitle:
+                  dirDeclaredTurmas > 0
+                    ? `Activas (Previstas SIGE: ${dirDeclaredTurmas})`
+                    : 'Turmas activas na unidade',
+              };
             }
             if (c.id === 'diretor-salas' || c.id.includes('sala')) {
               return { ...c, value: String(dirSalasCount) };
@@ -2561,7 +2617,7 @@ export default function App() {
           <PublicLandingPage
             onAcessarPlataforma={() => handleOpenAuth('login')}
             onOpenDemoModal={() => setIsDemoModalOpen(true)}
-            onDirectLogin={(role) => handleDirectDemoLogin(role)}
+            onDirectLogin={() => handleOpenAuth('login')}
             onOpenAbout={() => setInfoModalType('about')}
             onOpenSupport={() => setInfoModalType('support')}
             onOpenQuickServices={() => {
@@ -2671,6 +2727,8 @@ export default function App() {
         <AdminSchoolsPage
           onOpenGetStarted={() => handleOpenAuth('login')}
           schools={adminSchools}
+          teachers={unifiedDataset.teachers}
+          students={unifiedDataset.students}
           onOpenRegisterModal={() => setAdminModalType('school')}
           onUpdateSchool={(updated) => {
             const nextSchools = saveRegisteredSchool(updated);
@@ -3618,7 +3676,53 @@ export default function App() {
                   ? updated
                   : { ...updated, grades: prev?.grades || updated.grades }
               );
-              showToast(`Ficha de ${updated.name} atualizada com sucesso!`);
+              setAdminStudents((prev) => {
+                const idx = prev.findIndex((st) => st.id === updated.id);
+                if (idx === -1) return prev;
+                const copy = [...prev];
+                const mergedAdminStudent = {
+                  ...copy[idx],
+                  guardianName: updated.encarregado || copy[idx].guardianName,
+                  foto: updated.foto || copy[idx].foto,
+                  registrationData: copy[idx].registrationData
+                    ? {
+                        ...copy[idx].registrationData,
+                        encarregado: updated.encarregado || copy[idx].registrationData.encarregado,
+                        telefone: updated.telefone || copy[idx].registrationData.telefone,
+                        foto: updated.foto || copy[idx].registrationData.foto,
+                      }
+                    : copy[idx].registrationData,
+                  _updatedAt: Date.now(),
+                };
+                copy[idx] = mergedAdminStudent;
+                saveStudentToFirestore(mergedAdminStudent).catch(() => {});
+                return copy;
+              });
+              try {
+                ['ucore_registered_students_v2', 'ucore_admin_students', 'ucore_director_students'].forEach((storageKey) => {
+                  const raw = localStorage.getItem(storageKey);
+                  if (!raw) return;
+                  const arr = JSON.parse(raw);
+                  if (!Array.isArray(arr)) return;
+                  let touched = false;
+                  const nextArr = arr.map((item: any) => {
+                    if (!item || item.id !== updated.id) return item;
+                    touched = true;
+                    return {
+                      ...item,
+                      encarregado: updated.encarregado || item.encarregado,
+                      guardianName: updated.encarregado || item.guardianName,
+                      telefone: updated.telefone || item.telefone,
+                      foto: updated.foto || item.foto,
+                      _updatedAt: Date.now(),
+                    };
+                  });
+                  if (touched) {
+                    localStorage.setItem(storageKey, JSON.stringify(nextArr));
+                  }
+                });
+              } catch {}
+              showToast(`Ficha de ${updated.name} atualizada e sincronizada com sucesso!`);
             }}
           />
         </div>
@@ -3982,6 +4086,29 @@ export default function App() {
           }}
           onNavigateToLogin={() => handleOpenAuth('login')}
           availableSchools={adminSchools}
+        />
+      );
+    }
+
+    // 9. Interactive School Network Map & Route Planner (Google Maps Platform)
+    if (currentView === 'mapas' || currentView === 'rotas' || currentView === 'mapa') {
+      return (
+        <MapsRoutesPage
+          schools={adminSchools}
+          onNavigateHome={() => {
+            setCurrentView('home');
+            setCurrentPage('home');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigateCases={() => {
+            setCurrentView('cases');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigateMeetings={() => {
+            setCurrentView('reunioes');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenDemoRequest={() => setIsDemoModalOpen(true)}
         />
       );
     }
@@ -4438,6 +4565,22 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#1D1D1F] flex flex-col font-sans selection:bg-[#1D1D1F] selection:text-white relative">
+      {gmpQuotaExceeded && (
+        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+          <span>
+            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            <a
+              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline font-semibold text-amber-950 hover:text-amber-800"
+            >
+              maps developer site
+            </a>{' '}
+            for instructions to update your account.
+          </span>
+        </div>
+      )}
       {/* Toast Alert Notification (Posicionado no canto inferior direito com região viva acessível WCAG 4.1.3) */}
       {toastMessage && (
         <div 
@@ -4593,6 +4736,10 @@ export default function App() {
               setCurrentView('cases');
               scrollToTop(true);
             }}
+            onOpenMaps={() => {
+              setCurrentView('mapas');
+              scrollToTop(true);
+            }}
             onOpenCookieSettings={() => window.dispatchEvent(new CustomEvent('open-ucore-cookie-preferences'))}
             onOpenSupport={() => setInfoModalType('support')}
           />
@@ -4633,7 +4780,7 @@ export default function App() {
           <DemoRequestModal
             isOpen={isDemoModalOpen}
             onClose={() => setIsDemoModalOpen(false)}
-            onStartDemoSession={(role) => handleDirectDemoLogin(role || 'diretor')}
+            onStartDemoSession={() => handleOpenAuth('login')}
             onOpenThankYouPage={(details) => {
               setThankYouConfig({
                 type: 'school-registration',

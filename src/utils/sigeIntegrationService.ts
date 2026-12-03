@@ -5,7 +5,7 @@ import type {
   StudentRegistrationData,
   TeacherRegistrationData 
 } from '../types';
-import { getUnifiedSystemDataset } from './excelExport';
+import { getUnifiedSystemDataset } from './systemDataset';
 
 export interface SigeExtractionOptions {
   provincia?: string;

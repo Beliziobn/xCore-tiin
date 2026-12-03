@@ -1,4 +1,3 @@
-import * as XLSX from 'xlsx';
 import type { 
   AdminSchool, 
   AdminTeacher, 
@@ -7,8 +6,8 @@ import type {
   TeacherRegistrationData,
   StudentRegistrationData
 } from '../types';
-import type { SystemDataset } from './excelExport';
-import { getOfficialSigeFileName } from './excelExport';
+import type { SystemDataset } from './systemDataset';
+import { getOfficialSigeFileName } from './systemDataset';
 import { initialAdminSchools } from '../data/adminData';
 import { getStoredTeachers } from './teacherStorage';
 import { getStoredStudents } from './studentStorage';
@@ -755,18 +754,9 @@ function calculateColumnWidths(data: Record<string, any>[]): { wch: number }[] {
  * Zero dados nominais!
  * ============================================================================
  */
-import { exportOfficialSigeExcel as exportStyledSigeExcel, exportStandaloneSigeHtml } from './sigeStyledExport';
-
 /**
  * ============================================================================
- * EXPORTAÇÃO OFICIAL EXCEL (.XLSX) COM DESIGN SIGE
- * Utiliza o ExcelJS para aplicar fielmente a identidade visual do SIGE:
- * - Cabeçalhos em Azul-Petróleo Oficial (#0B3D5C) com texto em branco
- * - Linhas de dados zebradas (#FFFFFF e #F8FAFC) com bordas finas (#E2E8F0)
- * - Badges de Natureza Jurídica (Pública: Azul, Privada: Rosa, Público-Privada: Âmbar)
- * - Validação Oficial com pill verde (#D1FAE5 / #065F46) para "● Correcto"
- * - Folha CAPA estruturada como painel institucional
- * - Auto-filtros e congelamento de cabeçalhos
+ * EXPORTAÇÃO OFICIAL EXCEL (.XLSX) COM DESIGN SIGE (carregamento dinâmico sob demanda)
  * ============================================================================
  */
 export async function exportOfficialSigeExcel(
@@ -783,9 +773,11 @@ export async function exportOfficialSigeExcel(
     });
 
   try {
+    const { exportOfficialSigeExcel: exportStyledSigeExcel } = await import('./sigeStyledExport');
     await exportStyledSigeExcel(dataset, resolvedFileName);
   } catch (err) {
     console.warn('Falha na exportação com estilos ExcelJS, a recorrer ao fallback XLSX:', err);
+    const XLSX = await import('xlsx');
     const report = aggregateSigeDataset(dataset);
     const wb = XLSX.utils.book_new();
     const capaRows = buildSigeCapaRows(report);
@@ -803,7 +795,13 @@ export async function exportOfficialSigeExcel(
   }
 }
 
-export { exportStandaloneSigeHtml };
+export async function exportStandaloneSigeHtml(
+  dataset: SystemDataset,
+  customFileName?: string
+): Promise<void> {
+  const mod = await import('./sigeStyledExport');
+  return mod.exportStandaloneSigeHtml(dataset, customFileName);
+}
 
 
 /**

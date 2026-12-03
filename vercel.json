@@ -13,6 +13,10 @@
         {
           "key": "CDN-Cache-Control",
           "value": "public, max-age=31536000, immutable"
+        },
+        {
+          "key": "Cloudflare-CDN-Cache-Control",
+          "value": "public, max-age=31536000, immutable"
         }
       ]
     },
@@ -26,6 +30,10 @@
         {
           "key": "CDN-Cache-Control",
           "value": "public, max-age=31536000, immutable"
+        },
+        {
+          "key": "Cloudflare-CDN-Cache-Control",
+          "value": "public, max-age=31536000, immutable"
         }
       ]
     },
@@ -35,6 +43,10 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, s-maxage=31536000, immutable"
+        },
+        {
+          "key": "Cloudflare-CDN-Cache-Control",
+          "value": "public, max-age=31536000, immutable"
         }
       ]
     },
@@ -110,11 +122,6 @@
     {
       "source": "/((?!api/|assets/|favicon\\.ico|favicon\\.png|robots\\.txt|sitemap\\.xml|sige_schema\\.json|.*\\.(?:svg|png|jpg|jpeg|gif|webp|avif|ico|woff2|woff|ttf|otf|js|css|json)$).*)",
       "destination": "/index.html"
-    },
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
     }
   ]
 }
-

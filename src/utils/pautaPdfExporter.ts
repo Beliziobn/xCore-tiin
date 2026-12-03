@@ -1,4 +1,3 @@
-import jsPDF from 'jspdf';
 import { StudentProfile, StudentGrade } from '../data/teacherData';
 import {
   consolidateTurmaPauta,
@@ -7,21 +6,18 @@ import {
   getDisciplinasForClass,
   formatGradeForClass,
   isPassingGradeForClass,
+  calculateTrimesterAverage,
+  normalizeGradeForClassScale,
 } from './miniPautaStorage';
 import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from './authApprovalStorage';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 
-function getJsPDFConstructor(): any {
-  if (typeof (jsPDF as any)?.jsPDF === 'function') {
-    return (jsPDF as any).jsPDF;
-  }
-  if (typeof jsPDF === 'function') {
-    return jsPDF;
-  }
-  if (typeof (jsPDF as any)?.default?.jsPDF === 'function') {
-    return (jsPDF as any).default.jsPDF;
-  }
-  return (jsPDF as any).default || jsPDF;
+async function getJsPDFConstructor(): Promise<any> {
+  const mod: any = await import('jspdf');
+  const jsPDF = mod?.jsPDF || mod?.default || mod;
+  if (typeof jsPDF?.jsPDF === 'function') return jsPDF.jsPDF;
+  if (typeof jsPDF === 'function') return jsPDF;
+  return jsPDF?.default || jsPDF;
 }
 
 export interface PautaMetadata {
@@ -82,7 +78,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
 
   onProgress?.('Iniciando compilação da pauta oficial com jsPDF...');
 
-  const Ctor = getJsPDFConstructor();
+  const Ctor = await getJsPDFConstructor();
 
   const isAllDisciplines = mode === 'geral' || selectedDiscipline === 'TODAS';
   const isFinal = periodo === 'FINAL';
@@ -183,11 +179,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       }),
   };
   const normValForClass = (raw: number) =>
-    classScale.maxNumeric === 10 && raw > 10
-      ? Number((raw / 2).toFixed(1))
-      : classScale.maxNumeric === 20 && raw <= 10 && raw > 0
-      ? Number((raw * 2).toFixed(1))
-      : Number(raw.toFixed(1));
+    normalizeGradeForClassScale(raw, classScale.maxNumeric);
 
   // Helper to get trimester-specific or final values for a student & discipline from consolidated mini-pautas
   const getStudentDisciplineMetrics = (student: StudentProfile, subj: string) => {
@@ -221,7 +213,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
     const baseMac = normValForClass(g.p1);
     const baseNpp = normValForClass(g.p2);
     const baseNpt = normValForClass(g.trabalho);
-    const mt1 = Number(((baseMac + baseNpp + baseNpt) / 3).toFixed(1));
+    const mt1 = calculateTrimesterAverage(baseMac, baseNpp, baseNpt);
 
     return {
       t1: { mac: baseMac, npp: baseNpp, npt: baseNpt, mt: mt1 },

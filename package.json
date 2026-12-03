@@ -15,7 +15,6 @@
   "dependencies": {
     "@google/genai": ">=1.0.0",
     "@radix-ui/react-slot": ">=1.1.0",
-    "@supabase/supabase-js": ">=2.45.0",
     "@tailwindcss/vite": ">=4.0.0",
     "@vis.gl/react-google-maps": ">=1.4.0",
     "@vitejs/plugin-react": ">=4.3.0",

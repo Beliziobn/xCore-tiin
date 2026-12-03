@@ -141,7 +141,11 @@ export function installStaticCdnApiGuard(): void {
           });
         }
 
-        const res = await nativeFetch(input, init);
+        const nextHeaders = new Headers(init?.headers || (input instanceof Request ? input.headers : undefined));
+        if (!nextHeaders.has('X-SIGRE-Client-Request')) {
+          nextHeaders.set('X-SIGRE-Client-Request', 'sigre-quessua-2026');
+        }
+        const res = await nativeFetch(input, { ...init, headers: nextHeaders });
         if (!checkExpressApiResponse(res)) {
           const contentType = (res.headers.get('content-type') || '').toLowerCase();
           if (!contentType.includes('application/json')) {

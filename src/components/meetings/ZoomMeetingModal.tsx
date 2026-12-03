@@ -142,11 +142,9 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
     initialAudio,
     enabled: Boolean(isOpen && cleanRoomId),
     onKicked: () => {
-      alert('Foi desconectado da reunião pelo anfitrião.');
       onClose();
     },
     onMeetingEnded: () => {
-      alert('A reunião foi encerrada pelo anfitrião.');
       onClose();
     },
   });

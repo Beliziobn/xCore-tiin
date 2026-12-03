@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { Search, Plus, School as SchoolIcon, ChevronRight, Check, MapPin, Phone, Mail, UserCheck, Award, RotateCcw, Layers, FileCheck, ArrowUpRight, BarChart3, FileText, Edit3, ShieldCheck, Sparkles, SlidersHorizontal, X, LayoutGrid, List, ArrowUpDown, Trash2 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { QuessuaMunicipalitiesMap } from './QuessuaMunicipalitiesMap';
@@ -8,7 +8,7 @@ import {
   getZoneFromSchoolLocation,
   MunicipalitySummary,
 } from '../../../data/municipalitiesData';
-import type { AdminSchool, SchoolNatureza } from '../../../types';
+import type { AdminSchool, AdminStudent, AdminTeacher, SchoolNatureza } from '../../../types';
 import { StatCardItem } from '../../StatCardItem';
 import { SectionShader } from '../../SectionShader';
 import { SchoolDetailModal } from '../../modals/SchoolDetailModal';
@@ -21,10 +21,21 @@ import { getSchoolRegistrationData, deleteSchoolAndRelatedData } from '../../../
 import { getSchoolTeacherQuotaStatus } from '../../../utils/teacherStorage';
 import { getSchoolStudentQuotaStatus } from '../../../utils/studentStorage';
 import { sanitizeSvgMarkup } from '../../../utils/svgSanitizer';
+import { getUnifiedSystemDataset } from '../../../utils/systemDataset';
+import { doesStudentBelongToSchool, doesTeacherBelongToSchool } from '../../../utils/schoolMatcher';
+import {
+  countRealActiveTurmas,
+  countRealActiveTeachers,
+  countRealStudentDocuments,
+  computeRealApprovalRate,
+  computeRealAttendanceRate,
+} from '../../../utils/networkCounts';
 
 interface AdminSchoolsPageProps {
   onOpenGetStarted: () => void;
   schools: AdminSchool[];
+  teachers?: AdminTeacher[];
+  students?: AdminStudent[];
   onOpenRegisterModal: () => void;
   onUpdateSchool?: (school: AdminSchool) => void;
   onDeleteSchool?: (schoolId: string, schoolName: string) => void;
@@ -33,12 +44,20 @@ interface AdminSchoolsPageProps {
 
 export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
   schools,
+  teachers: teachersProp,
+  students: studentsProp,
   onOpenRegisterModal,
   onUpdateSchool,
   onDeleteSchool,
   onOpenGetStarted,
   isLoggedIn,
 }) => {
+  const unifiedLive = useMemo(
+    () => getUnifiedSystemDataset({ schools, teachers: teachersProp, students: studentsProp }),
+    [schools, teachersProp, studentsProp]
+  );
+  const allLiveTeachers = unifiedLive.teachers;
+  const allLiveStudents = unifiedLive.students;
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
   const [advancedFilters, setAdvancedFilters] = useState<AdvancedSchoolFilterCriteria>(defaultSchoolFilterCriteria);
   const [selectedMunicipality, setSelectedMunicipality] = useState<string>('Todas as Escolas');
@@ -116,6 +135,21 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
     return list;
   }, [schoolsToDisplay, quickNatureFilter, catalogSearchQuery, sortBy]);
 
+  const SCHOOLS_PAGE_SIZE = 18;
+  const [schoolsPage, setSchoolsPage] = useState(1);
+
+  useEffect(() => {
+    setSchoolsPage(1);
+  }, [quickNatureFilter, catalogSearchQuery, sortBy, selectedMunicipality, advancedFilters]);
+
+  const totalSchoolPages = Math.max(1, Math.ceil(processedSchools.length / SCHOOLS_PAGE_SIZE));
+  const safeSchoolsPage = Math.min(schoolsPage, totalSchoolPages);
+  const schoolsPageStart = (safeSchoolsPage - 1) * SCHOOLS_PAGE_SIZE;
+  const paginatedSchools = useMemo(
+    () => processedSchools.slice(schoolsPageStart, schoolsPageStart + SCHOOLS_PAGE_SIZE),
+    [processedSchools, schoolsPageStart]
+  );
+
   // Active individual school if selected by click
   const activeSchool = useMemo(() => {
     if (!selectedSchoolId) return null;
@@ -138,41 +172,102 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
     setSelectedSchoolId(null);
   };
 
-  // Values to display in the cards (either specific school or active filtered schools)
+  // Real operational students/teachers scoped to the active selection (either single school or filtered schools)
+  const scopedEntities = useMemo(() => {
+    const targetSchools = activeSchool ? [activeSchool] : schoolsToDisplay;
+    const isFullNetwork = !activeSchool && targetSchools.length === schools.length;
+
+    const scopedTeachers = isFullNetwork
+      ? allLiveTeachers
+      : allLiveTeachers.filter((t) =>
+          targetSchools.some((sc) => doesTeacherBelongToSchool(t as any, sc, schools))
+        );
+    const scopedStudents = isFullNetwork
+      ? allLiveStudents
+      : allLiveStudents.filter((st) =>
+          targetSchools.some((sc) => doesStudentBelongToSchool(st as any, sc, schools))
+        );
+
+    const turmasInfo = countRealActiveTurmas(scopedTeachers, scopedStudents, {
+      schools: targetSchools,
+      allKnownSchools: schools,
+    });
+    const docsInfo = countRealStudentDocuments(scopedStudents);
+    const activeTeachers = countRealActiveTeachers(scopedTeachers);
+    const declaredTeachers = targetSchools.reduce(
+      (acc, s) =>
+        acc +
+        (Number(s.registrationData?.pessoal?.totalDocentesProfessores) ||
+          Number(s.teachersCount) ||
+          0),
+      0
+    );
+
+    return {
+      targetSchools,
+      scopedTeachers,
+      scopedStudents,
+      turmasInfo,
+      docsInfo,
+      activeTeachers,
+      declaredTeachers,
+    };
+  }, [activeSchool, schoolsToDisplay, schools, allLiveTeachers, allLiveStudents]);
+
+  // Per-school real active turmas map for paginated cards/rows
+  const schoolRealTurmasMap = useMemo(() => {
+    const map = new Map<string, number>();
+    paginatedSchools.forEach((sc) => {
+      const scTeachers = allLiveTeachers.filter((t) => doesTeacherBelongToSchool(t as any, sc, schools));
+      const scStudents = allLiveStudents.filter((st) => doesStudentBelongToSchool(st as any, sc, schools));
+      const info = countRealActiveTurmas(scTeachers, scStudents, {
+        schools: [sc],
+        allKnownSchools: schools,
+      });
+      map.set(sc.id, info.activeTurmasCount);
+    });
+    return map;
+  }, [paginatedSchools, allLiveTeachers, allLiveStudents, schools]);
+
+  // Values to display in the cards (real registered/active metrics + declared SIGE capacity as transparent reference)
   const displayValues = useMemo(() => {
+    const {
+      targetSchools,
+      scopedStudents,
+      turmasInfo,
+      docsInfo,
+      activeTeachers,
+      declaredTeachers,
+    } = scopedEntities;
+
+    const avgPerf = computeRealApprovalRate(scopedStudents, targetSchools);
+    const avgAtt = computeRealAttendanceRate(scopedStudents, targetSchools);
+
     if (activeSchool) {
       return {
         name: activeSchool.name,
         subtitle: activeSchool.category,
         schoolsCount: '1 Escola',
         directorsCount: activeSchool.directorName || '1 Director',
-        classesCount: activeSchool.classesCount,
-        teachersCount: activeSchool.teachersCount,
-        roomsCount: activeSchool.roomsCount,
-        turmasCount: activeSchool.turmasCount,
+        classesCount: turmasInfo.activeClassesCount,
+        declaredClassesCount: Number(activeSchool.classesCount) || 0,
+        teachersCount: activeTeachers,
+        declaredTeachersCount: declaredTeachers,
+        roomsCount: Number(activeSchool.roomsCount) || 0,
+        turmasCount: turmasInfo.activeTurmasCount,
+        declaredTurmasCount: turmasInfo.declaredTurmasCount,
         location: activeSchool.location,
-        performanceRate: `${activeSchool.performanceRate}%`,
-        studentsWithDocs: activeSchool.studentsWithDocs.toLocaleString('pt-AO'),
-        studentsWithoutDocs: activeSchool.studentsWithoutDocs.toLocaleString('pt-AO'),
-        attendanceRate: `${activeSchool.attendanceRate}%`,
+        performanceRate: `${avgPerf}%`,
+        studentsWithDocs: docsInfo.withDocs.toLocaleString('pt-AO'),
+        studentsWithoutDocs: docsInfo.withoutDocs.toLocaleString('pt-AO'),
+        attendanceRate: `${avgAtt}%`,
         isIndividualSchool: true,
       };
     }
 
-    const count = schoolsToDisplay.length;
-    const totalTeachers = schoolsToDisplay.reduce((acc, s) => acc + (s.teachersCount || 0), 0);
-    const totalClasses = schoolsToDisplay.reduce((acc, s) => acc + (s.classesCount || 0), 0);
-    const totalRooms = schoolsToDisplay.reduce((acc, s) => acc + (s.roomsCount || 0), 0);
-    const totalTurmas = schoolsToDisplay.reduce((acc, s) => acc + (s.turmasCount || 0), 0);
-    const totalDocs = schoolsToDisplay.reduce((acc, s) => acc + (s.studentsWithDocs || 0), 0);
-    const totalNoDocs = schoolsToDisplay.reduce((acc, s) => acc + (s.studentsWithoutDocs || 0), 0);
-    const avgPerf = count
-      ? Math.round(schoolsToDisplay.reduce((acc, s) => acc + (s.performanceRate || 0), 0) / count)
-      : 0;
-    const avgAtt = count
-      ? Math.round((schoolsToDisplay.reduce((acc, s) => acc + (s.attendanceRate || 0), 0) / count) * 10) / 10
-      : 0;
-    const directorsCount = schoolsToDisplay.filter((s) => !!s.directorName).length;
+    const count = targetSchools.length;
+    const totalRooms = targetSchools.reduce((acc, s) => acc + (Number(s.roomsCount) || 0), 0);
+    const directorsCount = targetSchools.filter((s) => !!s.directorName).length;
 
     let locLabel = 'Município do Quêssua';
     if (advancedFilters.zone !== 'all') {
@@ -193,34 +288,32 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
       subtitle: `${count} ${count === 1 ? 'escola correspondente' : 'escolas correspondentes'} aos filtros`,
       schoolsCount: `${count}`,
       directorsCount: `${directorsCount}`,
-      classesCount: totalClasses,
-      teachersCount: totalTeachers,
+      classesCount: turmasInfo.activeClassesCount,
+      declaredClassesCount: 0,
+      teachersCount: activeTeachers,
+      declaredTeachersCount: declaredTeachers,
       roomsCount: totalRooms,
-      turmasCount: totalTurmas,
+      turmasCount: turmasInfo.activeTurmasCount,
+      declaredTurmasCount: turmasInfo.declaredTurmasCount,
       location: locLabel,
       performanceRate: `${avgPerf}%`,
-      studentsWithDocs: totalDocs.toLocaleString('pt-AO'),
-      studentsWithoutDocs: totalNoDocs.toLocaleString('pt-AO'),
+      studentsWithDocs: docsInfo.withDocs.toLocaleString('pt-AO'),
+      studentsWithoutDocs: docsInfo.withoutDocs.toLocaleString('pt-AO'),
       attendanceRate: `${avgAtt}%`,
       isIndividualSchool: false,
     };
-  }, [activeSchool, schoolsToDisplay, advancedFilters.zone, selectedMunicipality, filterResult.activeChips.length]);
+  }, [activeSchool, scopedEntities, advancedFilters.zone, selectedMunicipality, filterResult.activeChips.length]);
 
-  // Document regularization calculation for the census section
+  // Document regularization calculation from REAL registered students
   const docsStats = useMemo(() => {
-    if (activeSchool) {
-      const withDocs = activeSchool.studentsWithDocs;
-      const withoutDocs = activeSchool.studentsWithoutDocs;
-      const total = withDocs + withoutDocs;
-      const rate = total > 0 ? Math.round((withDocs / total) * 100) : 0;
-      return { withDocs, withoutDocs, total, rate };
-    }
-    const withDocs = schoolsToDisplay.reduce((acc, s) => acc + (s.studentsWithDocs || 0), 0);
-    const withoutDocs = schoolsToDisplay.reduce((acc, s) => acc + (s.studentsWithoutDocs || 0), 0);
-    const total = withDocs + withoutDocs;
-    const rate = total > 0 ? Math.round((withDocs / total) * 100) : 0;
-    return { withDocs, withoutDocs, total, rate };
-  }, [activeSchool, schoolsToDisplay]);
+    const { docsInfo } = scopedEntities;
+    return {
+      withDocs: docsInfo.withDocs,
+      withoutDocs: docsInfo.withoutDocs,
+      total: docsInfo.total,
+      rate: docsInfo.rate,
+    };
+  }, [scopedEntities]);
 
   return (
     <div id="admin-schools-page" className="w-full min-h-screen bg-[#fafafa]">
@@ -502,7 +595,11 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                 <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight block">
                   {displayValues.classesCount}
                 </span>
-                <span className="text-[11px] text-slate-500 font-medium block mt-0.5">Níveis de Ensino</span>
+                <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
+                  {displayValues.isIndividualSchool && displayValues.declaredClassesCount > 0
+                    ? `Activas (Oferta: ${displayValues.declaredClassesCount})`
+                    : 'Níveis Activos'}
+                </span>
               </div>
             </div>
 
@@ -521,7 +618,11 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                 <span className="text-2xl sm:text-3xl font-black text-slate-900 group-hover:text-[#f75142] tracking-tight block transition-colors">
                   {displayValues.teachersCount}
                 </span>
-                <span className="text-[11px] text-slate-500 font-medium block mt-0.5">Corpo Ativo</span>
+                <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
+                  {displayValues.declaredTeachersCount > 0
+                    ? `Cadastrados (SIGE: ${displayValues.declaredTeachersCount})`
+                    : 'Corpo Activo'}
+                </span>
               </div>
             </div>
 
@@ -549,7 +650,11 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                 <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight block">
                   {displayValues.turmasCount}
                 </span>
-                <span className="text-[11px] text-slate-500 font-medium block mt-0.5">Formadas</span>
+                <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
+                  {displayValues.declaredTurmasCount > 0
+                    ? `Activas (SIGE: ${displayValues.declaredTurmasCount})`
+                    : 'Activas'}
+                </span>
               </div>
             </div>
 
@@ -794,7 +899,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
           ) : viewMode === 'grid' ? (
             /* Minimalist Apple HIG / Dieter Rams Grid View */
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {processedSchools.map((school) => {
+              {paginatedSchools.map((school) => {
                 const isSelected = school.id === selectedSchoolId;
                 const regData = getSchoolRegistrationData(school);
                 const isEspecial = regData.oferta?.ensinoEspecial?.activo;
@@ -883,15 +988,15 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                           </div>
                         </div>
 
-                        <div>
+                        <div title={`Turmas Activas: ${schoolRealTurmasMap.get(school.id) ?? 0} / Previstas SIGE: ${school.turmasCount || 0}`}>
                           <div className="text-[11px] uppercase tracking-[0.04em] text-[#86868B] mb-1">
                             Turmas
                           </div>
                           <div className="text-[15px] font-semibold tabular-nums text-[#1D1D1F]">
-                            {school.turmasCount}
+                            {schoolRealTurmasMap.get(school.id) ?? 0}/{school.turmasCount || 0}
                           </div>
-                          <div className="text-[11px] text-[#86868B] mt-0.5">
-                            ativas
+                          <div className="text-[11px] text-[#86868B] mt-0.5 tabular-nums">
+                            {Math.max(0, (school.turmasCount || 0) - (schoolRealTurmasMap.get(school.id) ?? 0))} pend.
                           </div>
                         </div>
 
@@ -954,7 +1059,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
           ) : (
             /* Minimalist List View (Consistent Apple HIG / Dieter Rams Aesthetic) */
             <div className="bg-white rounded-[14px] border border-[#E5E5EA] overflow-hidden divide-y divide-[#E5E5EA]">
-              {processedSchools.map((school) => {
+              {paginatedSchools.map((school) => {
                 const isSelected = school.id === selectedSchoolId;
                 const regData = getSchoolRegistrationData(school);
                 const isEspecial = regData.oferta?.ensinoEspecial?.activo;
@@ -1012,10 +1117,14 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                         </div>
                         <div className="text-[11px] text-[#86868B] tabular-nums">{q.pendingCount} pend.</div>
                       </div>
-                      <div>
+                      <div title={`Turmas Activas: ${schoolRealTurmasMap.get(school.id) ?? 0} / Previstas SIGE: ${school.turmasCount || 0}`}>
                         <div className="text-[10px] uppercase tracking-[0.04em] text-[#86868B]">Turmas</div>
-                        <div className="text-[14px] font-semibold tabular-nums text-[#1D1D1F]">{school.turmasCount}</div>
-                        <div className="text-[11px] text-[#86868B]">ativas</div>
+                        <div className="text-[14px] font-semibold tabular-nums text-[#1D1D1F]">
+                          {schoolRealTurmasMap.get(school.id) ?? 0}/{school.turmasCount || 0}
+                        </div>
+                        <div className="text-[11px] text-[#86868B] tabular-nums">
+                          {Math.max(0, (school.turmasCount || 0) - (schoolRealTurmasMap.get(school.id) ?? 0))} pend.
+                        </div>
                       </div>
                       <div title={`F: ${sq.registeredFemaleCount} | M: ${sq.registeredMaleCount}`}>
                         <div className="text-[10px] uppercase tracking-[0.04em] text-[#86868B]">Alunos</div>
@@ -1070,6 +1179,41 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                   </div>
                 );
               })}
+            </div>
+          )}
+
+          {totalSchoolPages > 1 && (
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 bg-white border border-[#E5E5EA] rounded-[12px] px-4 py-3 text-[13px] text-[#6E6E73]">
+              <span>
+                A mostrar <strong className="text-[#1D1D1F]">{schoolsPageStart + 1}–{Math.min(schoolsPageStart + SCHOOLS_PAGE_SIZE, processedSchools.length)}</strong> de <strong className="text-[#1D1D1F]">{processedSchools.length}</strong> escolas
+              </span>
+              <div className="inline-flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={safeSchoolsPage <= 1}
+                  onClick={() => {
+                    setSchoolsPage((p) => Math.max(1, p - 1));
+                    document.getElementById('admin-schools-explorer')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="px-3.5 py-1.5 rounded-[8px] border border-[#E5E5EA] bg-white text-[#1D1D1F] font-medium hover:bg-[#F5F5F7] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                >
+                  Anterior
+                </button>
+                <span className="px-2 font-semibold text-[#1D1D1F] tabular-nums">
+                  {safeSchoolsPage} / {totalSchoolPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safeSchoolsPage >= totalSchoolPages}
+                  onClick={() => {
+                    setSchoolsPage((p) => Math.min(totalSchoolPages, p + 1));
+                    document.getElementById('admin-schools-explorer')?.scrollIntoView({ behavior: 'smooth' });
+                  }}
+                  className="px-3.5 py-1.5 rounded-[8px] border border-[#E5E5EA] bg-white text-[#1D1D1F] font-medium hover:bg-[#F5F5F7] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors"
+                >
+                  Próxima
+                </button>
+              </div>
             </div>
           )}
         </div>

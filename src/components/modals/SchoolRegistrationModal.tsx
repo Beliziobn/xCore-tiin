@@ -91,14 +91,14 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
   const [comuna, setComuna] = useState('Quêssua Sede');
   const [municipio, setMunicipio] = useState(defaultMunicipality);
   const [provincia, setProvincia] = useState(defaultProvince);
-  const [latitude, setLatitude] = useState('-9.47214');
-  const [longitude, setLongitude] = useState('16.48391');
-  const [contactoTelefonico, setContactoTelefonico] = useState('+244 923 456 789');
+  const [latitude, setLatitude] = useState('');
+  const [longitude, setLongitude] = useState('');
+  const [contactoTelefonico, setContactoTelefonico] = useState('');
   const [emailDireccao, setEmailDireccao] = useState('');
   const [directorNome, setDirectorNome] = useState('');
   const [directorContacto, setDirectorContacto] = useState('');
   const [directorEmail, setDirectorEmail] = useState('');
-  const [anoCriacao, setAnoCriacao] = useState<string | number>(1984);
+  const [anoCriacao, setAnoCriacao] = useState<string | number>('');
 
   // 2. Natureza da Escola
   const [natureza, setNatureza] = useState<SchoolNatureza>('Pública');
@@ -140,45 +140,43 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
   });
 
   // 4. Infra-estruturas e Capacidade
-  const [salasDefinitivas, setSalasDefinitivas] = useState(8);
-  const [salasProvisorias, setSalasProvisorias] = useState(2);
+  const [salasDefinitivas, setSalasDefinitivas] = useState(0);
+  const [salasProvisorias, setSalasProvisorias] = useState(0);
   const [salasImprovisadas, setSalasImprovisadas] = useState(0);
   const [salasAoArLivre, setSalasAoArLivre] = useState(0);
-  const [turmasFuncionamento, setTurmasFuncionamento] = useState(12);
-  const [turnos, setTurnos] = useState<('Manhã' | 'Tarde' | 'Noite')[]>(['Manhã', 'Tarde']);
-  const [temBiblioteca, setTemBiblioteca] = useState(true);
-  const [temCantinaRefeitorio, setTemCantinaRefeitorio] = useState(true);
-  const [temAguaPotavel, setTemAguaPotavel] = useState(true);
-  const [tipoAgua, setTipoAgua] = useState('Furo Artesiano e Rede Pública');
-  const [temElectricidade, setTemElectricidade] = useState(true);
-  const [tipoElectricidade, setTipoElectricidade] = useState('Rede Elétrica e Gerador Auxiliar');
-  const [acessibilidadeDeficiencia, setAcessibilidadeDeficiencia] = useState(true);
-  const [detalhesAcessibilidade, setDetalhesAcessibilidade] = useState('Rampas nas entradas e sanitários adaptados');
+  const [turmasFuncionamento, setTurmasFuncionamento] = useState(0);
+  const [turnos, setTurnos] = useState<('Manhã' | 'Tarde' | 'Noite')[]>(['Manhã']);
+  const [temBiblioteca, setTemBiblioteca] = useState(false);
+  const [temCantinaRefeitorio, setTemCantinaRefeitorio] = useState(false);
+  const [temAguaPotavel, setTemAguaPotavel] = useState(false);
+  const [tipoAgua, setTipoAgua] = useState('');
+  const [temElectricidade, setTemElectricidade] = useState(false);
+  const [tipoElectricidade, setTipoElectricidade] = useState('');
+  const [acessibilidadeDeficiencia, setAcessibilidadeDeficiencia] = useState(false);
+  const [detalhesAcessibilidade, setDetalhesAcessibilidade] = useState('');
 
   // 5. Pessoal e Quota de Alunos da Escola
-  const [totalAlunosDeclarados, setTotalAlunosDeclarados] = useState(567);
-  const [totalEducadoresInfancia, setTotalEducadoresInfancia] = useState(2);
-  const [totalAuxiliaresAccaoEducativa, setTotalAuxiliaresAccaoEducativa] = useState(2);
-  const [totalDocentesProfessores, setTotalDocentesProfessores] = useState(32);
+  const [totalAlunosDeclarados, setTotalAlunosDeclarados] = useState(0);
+  const [totalEducadoresInfancia, setTotalEducadoresInfancia] = useState(0);
+  const [totalAuxiliaresAccaoEducativa, setTotalAuxiliaresAccaoEducativa] = useState(0);
+  const [totalDocentesProfessores, setTotalDocentesProfessores] = useState(0);
   const [totalAlfabetizadores, setTotalAlfabetizadores] = useState(0);
-  const [totalPessoalNaoDocente, setTotalPessoalNaoDocente] = useState(6);
-  const [docentesComFormacao, setDocentesComFormacao] = useState(26);
-  const [docentesSemFormacao, setDocentesSemFormacao] = useState(6);
+  const [totalPessoalNaoDocente, setTotalPessoalNaoDocente] = useState(0);
+  const [docentesComFormacao, setDocentesComFormacao] = useState(0);
+  const [docentesSemFormacao, setDocentesSemFormacao] = useState(0);
 
   // 6. Situação de Funcionamento
   const [emPlenoFuncionamento, setEmPlenoFuncionamento] = useState(true);
   const [escolaNovaCriada, setEscolaNovaCriada] = useState(false);
   const [regimeComplexoEscolar, setRegimeComplexoEscolar] = useState(false);
-  const [observacoesDificuldades, setObservacoesDificuldades] = useState(
-    'Escola em funcionamento regular. Apoio contínuo do município para reforço de material escolar e equipamentos pedagógicos.'
-  );
+  const [observacoesDificuldades, setObservacoesDificuldades] = useState('');
 
   // 7. Validação e Documentos
-  const [documentoCriacaoNumero, setDocumentoCriacaoNumero] = useState('Despacho Executivo n.º 41/2021');
-  const [dataDocumentoCriacao, setDataDocumentoCriacao] = useState('2021-02-15');
-  const [orgaoEmissor, setOrgaoEmissor] = useState('Direcção Municipal de Educação de Quêssua');
-  const [responsavelNome, setResponsavelNome] = useState('Dr. António Manuel Quissola');
-  const [responsavelCargo, setResponsavelCargo] = useState('Técnico Superior de Planeamento e Estatística');
+  const [documentoCriacaoNumero, setDocumentoCriacaoNumero] = useState('');
+  const [dataDocumentoCriacao, setDataDocumentoCriacao] = useState('');
+  const [orgaoEmissor, setOrgaoEmissor] = useState('');
+  const [responsavelNome, setResponsavelNome] = useState('');
+  const [responsavelCargo, setResponsavelCargo] = useState('');
 
   // Error feedback
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -204,16 +202,16 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       setComuna(effectiveInitialData.endereco?.comuna || 'Quêssua Sede');
       setMunicipio(effectiveInitialData.endereco?.municipio || defaultMunicipality);
       setProvincia(effectiveInitialData.endereco?.provincia || defaultProvince);
-      setLatitude(effectiveInitialData.coordenadas?.latitude || '-9.47214');
-      setLongitude(effectiveInitialData.coordenadas?.longitude || '16.48391');
+      setLatitude(effectiveInitialData.coordenadas?.latitude || '');
+      setLongitude(effectiveInitialData.coordenadas?.longitude || '');
       setContactoTelefonico(
-        existingSchool?.phone || effectiveInitialData.contactoTelefonico || '+244 923 456 789'
+        existingSchool?.phone || effectiveInitialData.contactoTelefonico || ''
       );
       setEmailDireccao(existingSchool?.email || effectiveInitialData.emailDireccao || '');
       setDirectorNome(existingSchool?.directorName || effectiveInitialData.director?.nome || '');
       setDirectorContacto(effectiveInitialData.director?.contacto || existingSchool?.phone || '');
       setDirectorEmail(effectiveInitialData.director?.email || '');
-      setAnoCriacao(effectiveInitialData.anoCriacao || 1984);
+      setAnoCriacao(effectiveInitialData.anoCriacao || '');
       setNatureza(existingSchool?.natureza || effectiveInitialData.natureza || 'Pública');
       if (effectiveInitialData.oferta) {
         setOferta(effectiveInitialData.oferta);
@@ -232,15 +230,15 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       setTurmasFuncionamento(
         effectiveInitialData.infraestrutura?.turmasFuncionamento ??
           existingSchool?.turmasCount ??
-          12
+          0
       );
-      setTurnos(effectiveInitialData.infraestrutura?.turnos || ['Manhã', 'Tarde']);
+      setTurnos(effectiveInitialData.infraestrutura?.turnos || ['Manhã']);
       setTemBiblioteca(Boolean(effectiveInitialData.infraestrutura?.temBiblioteca));
       setTemCantinaRefeitorio(Boolean(effectiveInitialData.infraestrutura?.temCantinaRefeitorio));
       setTemAguaPotavel(Boolean(effectiveInitialData.infraestrutura?.temAguaPotavel));
-      setTipoAgua(effectiveInitialData.infraestrutura?.tipoAgua || 'Furo Artesiano');
+      setTipoAgua(effectiveInitialData.infraestrutura?.tipoAgua || '');
       setTemElectricidade(Boolean(effectiveInitialData.infraestrutura?.temElectricidade));
-      setTipoElectricidade(effectiveInitialData.infraestrutura?.tipoElectricidade || 'Rede Elétrica');
+      setTipoElectricidade(effectiveInitialData.infraestrutura?.tipoElectricidade || '');
       setAcessibilidadeDeficiencia(Boolean(effectiveInitialData.infraestrutura?.acessibilidadeDeficiencia));
       setDetalhesAcessibilidade(effectiveInitialData.infraestrutura?.detalhesAcessibilidade || '');
 
@@ -255,7 +253,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       setTotalPessoalNaoDocente(effectiveInitialData.pessoal?.totalPessoalNaoDocente || 0);
       setDocentesComFormacao(
         effectiveInitialData.pessoal?.docentesComFormacaoPedagogica ??
-          (existingSchool ? Math.max(1, Math.round(existingSchool.teachersCount * 0.85)) : 0)
+          (existingSchool ? Math.max(0, Math.round(existingSchool.teachersCount * 0.85)) : 0)
       );
       setDocentesSemFormacao(
         effectiveInitialData.pessoal?.docentesSemFormacaoPedagogica ??
@@ -265,7 +263,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
         typeof effectiveInitialData.pessoal?.totalAlunosDeclarados === 'number'
           ? effectiveInitialData.pessoal.totalAlunosDeclarados
           : existingSchool?.declaredStudentsCount ??
-            ((existingSchool?.studentsWithDocs || 0) + (existingSchool?.studentsWithoutDocs || 0) || 567)
+            ((existingSchool?.studentsWithDocs || 0) + (existingSchool?.studentsWithoutDocs || 0))
       );
 
       setEmPlenoFuncionamento(effectiveInitialData.situacao?.emPlenoFuncionamento ?? true);
@@ -279,11 +277,11 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       setResponsavelNome(effectiveInitialData.validacao?.responsavelPreenchimentoNome || '');
       setResponsavelCargo(effectiveInitialData.validacao?.responsavelPreenchimentoCargo || '');
     } else {
-      // Clean defaults
+      // Clean defaults for new school registration (no fabricated numbers or sample identities)
       const template = createNewSchoolRegistrationData({
         endereco: {
-          rua: 'Rua Principal da Missão',
-          bairro: 'Bairro Central',
+          rua: '',
+          bairro: '',
           comuna: 'Quêssua Sede',
           municipio: defaultMunicipality,
           provincia: defaultProvince,
@@ -291,52 +289,52 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       });
       setNomeOficial('');
       setCodigoSIGE(`SIGE-${Math.floor(100000 + Math.random() * 900000)}`);
-      setRua('Rua Principal da Missão');
-      setBairro('Bairro Central');
+      setRua('');
+      setBairro('');
       setComuna('Quêssua Sede');
       setMunicipio(defaultMunicipality);
       setProvincia(defaultProvince);
-      setLatitude('-9.47214');
-      setLongitude('16.48391');
-      setContactoTelefonico('+244 923 456 789');
+      setLatitude('');
+      setLongitude('');
+      setContactoTelefonico('');
       setEmailDireccao('');
       setDirectorNome('');
-      setDirectorContacto('+244 923 000 111');
+      setDirectorContacto('');
       setDirectorEmail('');
-      setAnoCriacao(1984);
+      setAnoCriacao('');
       setNatureza('Pública');
       setOferta(template.oferta);
-      setSalasDefinitivas(8);
-      setSalasProvisorias(2);
+      setSalasDefinitivas(0);
+      setSalasProvisorias(0);
       setSalasImprovisadas(0);
       setSalasAoArLivre(0);
-      setTurmasFuncionamento(12);
-      setTurnos(['Manhã', 'Tarde']);
-      setTemBiblioteca(true);
-      setTemCantinaRefeitorio(true);
-      setTemAguaPotavel(true);
-      setTipoAgua('Furo Artesiano e Rede Pública');
-      setTemElectricidade(true);
-      setTipoElectricidade('Rede Elétrica e Gerador Auxiliar');
-      setAcessibilidadeDeficiencia(true);
-      setDetalhesAcessibilidade('Rampas nas entradas e sanitários adaptados');
-      setTotalEducadoresInfancia(2);
-      setTotalAuxiliaresAccaoEducativa(2);
-      setTotalDocentesProfessores(32);
+      setTurmasFuncionamento(0);
+      setTurnos(['Manhã']);
+      setTemBiblioteca(false);
+      setTemCantinaRefeitorio(false);
+      setTemAguaPotavel(false);
+      setTipoAgua('');
+      setTemElectricidade(false);
+      setTipoElectricidade('');
+      setAcessibilidadeDeficiencia(false);
+      setDetalhesAcessibilidade('');
+      setTotalEducadoresInfancia(0);
+      setTotalAuxiliaresAccaoEducativa(0);
+      setTotalDocentesProfessores(0);
       setTotalAlfabetizadores(0);
-      setTotalPessoalNaoDocente(6);
-      setDocentesComFormacao(26);
-      setDocentesSemFormacao(6);
-      setTotalAlunosDeclarados(567);
+      setTotalPessoalNaoDocente(0);
+      setDocentesComFormacao(0);
+      setDocentesSemFormacao(0);
+      setTotalAlunosDeclarados(0);
       setEmPlenoFuncionamento(true);
       setEscolaNovaCriada(false);
       setRegimeComplexoEscolar(false);
-      setObservacoesDificuldades('Escola em funcionamento regular.');
-      setDocumentoCriacaoNumero('Despacho Executivo Municipal n.º 12/2021');
-      setDataDocumentoCriacao('2021-03-10');
-      setOrgaoEmissor('Administração Municipal do Quêssua');
-      setResponsavelNome('Dr. António Manuel Quissola');
-      setResponsavelCargo('Técnico de Planeamento e Estatística');
+      setObservacoesDificuldades('');
+      setDocumentoCriacaoNumero('');
+      setDataDocumentoCriacao('');
+      setOrgaoEmissor('');
+      setResponsavelNome('');
+      setResponsavelCargo('');
     }
     setActiveTab(1);
     setErrorMessage(null);

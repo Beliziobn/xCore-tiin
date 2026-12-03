@@ -134,7 +134,7 @@ export function getDemandStatus(demandType: SchoolDemandType): {
     return {
       isAllowed: true,
       activeAnnouncement: activeOne,
-      formattedExpirationDate: expDate.toLocaleString('pt-BR', {
+      formattedExpirationDate: expDate.toLocaleString('pt-AO', {
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
@@ -157,14 +157,14 @@ export function getDemandStatus(demandType: SchoolDemandType): {
   return {
     isAllowed: false,
     expiredAnnouncement: latestExpired,
-    formattedExpirationDate: expDate.toLocaleString('pt-BR', {
+    formattedExpirationDate: expDate.toLocaleString('pt-AO', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
     }),
-    message: `O prazo para ${demandLabels[demandType]} encerrou em ${expDate.toLocaleString('pt-BR', {
+    message: `O prazo para ${demandLabels[demandType]} encerrou em ${expDate.toLocaleString('pt-AO', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',

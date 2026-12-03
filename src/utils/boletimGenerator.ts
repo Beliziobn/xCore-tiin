@@ -15,10 +15,14 @@ export interface CurricularSubject {
  * Retorna os componentes curriculares oficiais de acordo com o nível / classe em Angola
  */
 export function getCurricularSubjects(classe: string = ''): CurricularSubject[] {
-  const norm = classe.toLowerCase();
+  const norm = classe
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
 
   // Pré-Escolar / Iniciação
-  if (norm.includes('pré') || norm.includes('iniciação') || norm.includes('creche') || norm.includes('jardim')) {
+  if (norm.includes('pre') || norm.includes('iniciacao') || norm.includes('creche') || norm.includes('jardim')) {
     return [
       { nome: 'Linguagem e Comunicação Oral', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
       { nome: 'Desenvolvimento do Raciocínio Lógico', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
@@ -28,35 +32,28 @@ export function getCurricularSubjects(classe: string = ''): CurricularSubject[] 
     ];
   }
 
-  // 1ª à 4ª Classe (Ensino Primário Regular)
-  if (norm.includes('1') || norm.includes('2') || norm.includes('3') || norm.includes('4')) {
+  // II Ciclo / Ensino Secundário Geral / Técnico (10ª, 11ª, 12ª, 13ª Classe) — verificar ANTES de 1ª-4ª!
+  if (
+    /(^|\s)(10|11|12|13)(ª|a|\b)/.test(norm) ||
+    norm.includes('ii ciclo') ||
+    norm.includes('2º ciclo') ||
+    norm.includes('2o ciclo')
+  ) {
     return [
-      { nome: 'Língua Portuguesa', cargaHoraria: '8 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Matemática', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Estudo do Meio', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Expressão Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
-      { nome: 'Expressão Musical', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
-      { nome: 'Expressão Motora / Ed. Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
-      { nome: 'Educação Moral e Cívica', cargaHoraria: '1 Tempo/Sem', tipo: 'Geral' },
-    ];
-  }
-
-  // 5ª e 6ª Classe (Ensino Primário Pluridocência)
-  if (norm.includes('5') || norm.includes('6')) {
-    return [
-      { nome: 'Língua Portuguesa', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Língua Portuguesa', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Língua Inglesa', cargaHoraria: '3 Tempos/Sem', tipo: 'Geral' },
       { nome: 'Matemática', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Ciências da Natureza', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'História e Geografia de Angola', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Educação Visual e Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
-      { nome: 'Educação Musical', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
-      { nome: 'Educação Moral e Cívica', cargaHoraria: '1 Tempo/Sem', tipo: 'Geral' },
+      { nome: 'Física', cargaHoraria: '4 Tempos/Sem', tipo: 'Específica' },
+      { nome: 'Química', cargaHoraria: '4 Tempos/Sem', tipo: 'Específica' },
+      { nome: 'Biologia', cargaHoraria: '4 Tempos/Sem', tipo: 'Específica' },
+      { nome: 'Informática / TIC', cargaHoraria: '3 Tempos/Sem', tipo: 'Específica' },
+      { nome: 'Filosofia', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
       { nome: 'Educação Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
     ];
   }
 
   // 7ª à 9ª Classe (I Ciclo do Ensino Secundário)
-  if (norm.includes('7') || norm.includes('8') || norm.includes('9')) {
+  if (/(^|\s)(7|8|9)(ª|a|\b)/.test(norm)) {
     return [
       { nome: 'Língua Portuguesa', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
       { nome: 'Matemática', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
@@ -73,7 +70,34 @@ export function getCurricularSubjects(classe: string = ''): CurricularSubject[] 
     ];
   }
 
-  // II Ciclo / Ensino Secundário Geral / Técnico
+  // 5ª e 6ª Classe (Ensino Primário Pluridocência)
+  if (/(^|\s)(5|6)(ª|a|\b)/.test(norm)) {
+    return [
+      { nome: 'Língua Portuguesa', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Matemática', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Ciências da Natureza', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'História e Geografia de Angola', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Educação Visual e Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Educação Musical', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Educação Moral e Cívica', cargaHoraria: '1 Tempo/Sem', tipo: 'Geral' },
+      { nome: 'Educação Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+    ];
+  }
+
+  // 1ª à 4ª Classe (Ensino Primário Regular)
+  if (/(^|\s)(1|2|3|4)(ª|a|\b)/.test(norm)) {
+    return [
+      { nome: 'Língua Portuguesa', cargaHoraria: '8 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Matemática', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Estudo do Meio', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Expressão Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Expressão Musical', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Expressão Motora / Ed. Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Educação Moral e Cívica', cargaHoraria: '1 Tempo/Sem', tipo: 'Geral' },
+    ];
+  }
+
+  // Fallback Ensino Secundário II Ciclo
   return [
     { nome: 'Língua Portuguesa', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
     { nome: 'Língua Inglesa', cargaHoraria: '3 Tempos/Sem', tipo: 'Geral' },
@@ -566,15 +590,15 @@ export function generateBoletimHTML(student: StudentRegistrationData): string {
         </div>
       </div>
 
-      <!-- Selo Criptográfico Digital -->
+      <!-- Selo Institucional de Verificação -->
       <div class="director-seal">
         <div style="font-weight: 900; border-bottom: 1px solid #a7f3d0; padding-bottom: 2px; margin-bottom: 3px; display: flex; align-items: center; gap: 4px;">
-          <span>🔒 ASSINATURA DIGITAL CERTIFICADA</span>
+          <span>🔒 REGISTO OFICIAL VERIFICADO</span>
         </div>
-        <div>Norma: ICP-Angola / Sigre ID</div>
-        <div>Hash SHA-256: e8f4${(student.codigoMatricula || '0000').slice(-4)}...9b21</div>
-        <div>Timestamp: ${new Date().toISOString().replace('T', ' ').slice(0, 19)} UTC</div>
-        <div style="color: #059669; font-weight: 800; margin-top: 2px;">● CERTIFICADO VÁLIDO</div>
+        <div>Sistema: SIGRE • DME Quêssua</div>
+        <div>Processo: ${student.codigoMatricula || student.id || 'MAT-2026'}</div>
+        <div>Emissão: ${new Date().toLocaleDateString('pt-AO')} ${new Date().toLocaleTimeString('pt-AO', { hour: '2-digit', minute: '2-digit' })}</div>
+        <div style="color: #059669; font-weight: 800; margin-top: 2px;">● DOCUMENTO AUTÊNTICO</div>
       </div>
     </div>
 
@@ -586,19 +610,19 @@ export function generateBoletimHTML(student: StudentRegistrationData): string {
       </div>
       <div>
         <div class="sig-line">${schoolDirectorName}</div>
-        <div style="font-size: 8px; color: #64748b; margin-top: 2px;">O Director da Escola</div>
+        <div style="font-size: 8px; color: #64748b; margin-top: 2px;">O(A) Director(a) da Escola</div>
       </div>
       <div style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
-        <div style="width: 50px; height: 50px; border: 1px solid #cbd5e1; background: #ffffff; padding: 2px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 7px; font-mono: monospace; color: #0b3d5c; font-weight: 800; text-align: center;">
-          QR CODE<br>VALIDAÇÃO
+        <div style="padding: 4px 6px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 4px; font-size: 7.5px; font-mono: monospace; color: #0b3d5c; font-weight: 800; text-align: center;">
+          CÓD. VERIFICAÇÃO<br>${(student.codigoMatricula || student.id || 'SIGRE').slice(0, 14).toUpperCase()}
         </div>
-        <span style="font-size: 7px; color: #64748b; margin-top: 2px;">Autenticidade Sigre</span>
+        <span style="font-size: 7px; color: #64748b; margin-top: 2px;">Autenticidade SIGRE</span>
       </div>
     </div>
 
     <div class="footer-note">
-      Documento processado por computador via <strong>Sigre Central • Sistema de Gestão Educacional Integrado</strong>.<br>
-      Código de Validação Digital: <code>VAL-${student.id}-${new Date().getFullYear()}</code> • Conservar este comprovativo durante todo o ano lectivo.
+      Documento processado por computador via <strong>SIGRE • Direcção Municipal da Educação do Quêssua</strong>.<br>
+      Código Oficial de Matrícula: <code>${student.codigoMatricula || `VAL-${student.id}`}</code> • Conservar este comprovativo durante todo o ano lectivo.
     </div>
   </div>
 

@@ -329,6 +329,64 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ==========================================
+    // Collection: /meetings/{roomId} (limit <= 30)
+    // Real-time WebRTC room metadata & signaling subcollections
+    // ==========================================
+    match /meetings/{roomId} {
+      allow get: if isValidId(roomId);
+      allow list: if hasBoundedQueryLimit(30);
+      allow create, update: if isValidEntityWrite(roomId);
+      allow delete: if isValidId(roomId);
+
+      match /participants/{peerId} {
+        allow get: if isValidId(peerId);
+        allow list: if hasBoundedQueryLimit(50);
+        allow create, update: if isValidEntityWrite(peerId);
+        allow delete: if isValidId(peerId);
+      }
+
+      match /signals/{signalId} {
+        allow get: if isValidId(signalId);
+        allow list: if hasBoundedQueryLimit(50);
+        allow create, update: if isValidEntityWrite(signalId);
+        allow delete: if isValidId(signalId);
+      }
+
+      match /chat/{messageId} {
+        allow get: if isValidId(messageId);
+        allow list: if hasBoundedQueryLimit(50);
+        allow create, update: if isValidEntityWrite(messageId);
+        allow delete: if isValidId(messageId);
+      }
+    }
+
+    // ==========================================
+    // Collection: /backups/{backupId} (limit <= 25)
+    // Immutable append-only Cloud backup vault snapshots
+    // ==========================================
+    match /backups/{backupId} {
+      allow get: if isValidId(backupId);
+      allow list: if hasBoundedQueryLimit(25);
+      allow create: if isValidEntityWrite(backupId)
+        && request.resource.data.actor is string
+        && request.resource.data.actor.size() <= 180;
+      allow update, delete: if false;
+    }
+
+    // ==========================================
+    // Collection: /rag_documents/{docId} (limit <= 50)
+    // Normative RAG knowledge base documents
+    // ==========================================
+    match /rag_documents/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if hasBoundedQueryLimit(50);
+      allow create, update: if isValidEntityWrite(docId)
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 300;
+      allow delete: if isValidId(docId);
+    }
+
     // Connection test document
     match /test/connection {
       allow get: if true;

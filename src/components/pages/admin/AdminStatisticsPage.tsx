@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { Hero } from '../../Hero';
 import type { AdminSchool, AdminTeacher, AdminStudent, AdminDirector } from '../../../types';
 import type { DashboardStats } from '../../../utils/firestoreSync';
@@ -14,15 +14,10 @@ import { AttendanceAreaChart } from '../../charts/AttendanceAreaChart';
 import { DocumentStatusChart } from '../../charts/DocumentStatusChart';
 import { ChartDrillDownModal, DrillDownFilter } from '../../charts/ChartDrillDownModal';
 import {
-  exportConsolidatedExcel,
-  exportTeachersExcel,
-  exportDirectorsExcel,
-  exportStudentsExcel,
   getUnifiedSystemDataset,
-  exportOfficialSigeExcel,
-  exportStandaloneSigeHtml,
   getOfficialSigeFileName,
-} from '../../../utils/excelExport';
+} from '../../../utils/systemDataset';
+import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import { AdminAdvancedFilter } from './AdminAdvancedFilter';
 import type { AdvancedFilterCriteria } from '../../../types/filterTypes';
 import { defaultFilterCriteria } from '../../../types/filterTypes';
@@ -40,6 +35,11 @@ import {
 } from '../../../utils/schoolMatcher';
 import { getSubdirectorRoleProfile } from '../../../utils/teacherStorage';
 import {
+  countRealActiveTurmas,
+  computeRealApprovalRate,
+  computeRealAttendanceRate,
+} from '../../../utils/networkCounts';
+import {
   ArrowDownToLine,
   Building2,
   CheckCircle2,
@@ -55,7 +55,9 @@ import {
   Table,
   Users,
 } from 'lucide-react';
-import { SigeOfficialViewerModal } from '../../sige/SigeOfficialViewerModal';
+const SigeOfficialViewerModal = lazyWithChunkRetry(() =>
+  import('../../sige/SigeOfficialViewerModal').then((m) => ({ default: m.SigeOfficialViewerModal }))
+);
 
 interface AdminStatisticsPageProps {
   onOpenGetStarted: () => void;
@@ -273,42 +275,14 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
     };
   }, [filterStats.filteredStudents]);
 
-  // Attendance rate for filtered cohort
+  // Attendance rate for filtered cohort (honest real data — returns 0 when no attendance records exist)
   const averageAttendanceRate = useMemo(() => {
-    if (filterStats.filteredStudents.length > 0) {
-      const sum = filterStats.filteredStudents.reduce(
-        (acc, s) => acc + Number(s.presenceRate ?? (s as any).attendanceRate ?? 95),
-        0
-      );
-      return Number((sum / filterStats.filteredStudents.length).toFixed(1));
-    }
-    if (filterStats.filteredSchools.length > 0) {
-      const sum = filterStats.filteredSchools.reduce(
-        (acc, s) => acc + (Number(s.attendanceRate) || 95),
-        0
-      );
-      return Number((sum / filterStats.filteredSchools.length).toFixed(1));
-    }
-    return 0;
+    return computeRealAttendanceRate(filterStats.filteredStudents, filterStats.filteredSchools);
   }, [filterStats.filteredStudents, filterStats.filteredSchools]);
 
-  // Overall approval rate for filtered cohort (correctly normalized across 0-10, 0-20, 0-100 scales)
+  // Overall approval rate for filtered cohort (honest real data — returns 0 when no grades exist)
   const overallApprovalRate = useMemo(() => {
-    if (filterStats.filteredStudents.length > 0) {
-      const passing = filterStats.filteredStudents.filter((s) => {
-        const pct = normalizeScoreToPercent(s.performanceScore ?? (s as any).averageGrade ?? 15);
-        return pct >= 50;
-      }).length;
-      return Math.round((passing / filterStats.filteredStudents.length) * 100);
-    }
-    if (filterStats.filteredSchools.length > 0) {
-      const sum = filterStats.filteredSchools.reduce(
-        (acc, s) => acc + (Number(s.performanceRate) || 85),
-        0
-      );
-      return Math.round(sum / filterStats.filteredSchools.length);
-    }
-    return 0;
+    return computeRealApprovalRate(filterStats.filteredStudents, filterStats.filteredSchools);
   }, [filterStats.filteredStudents, filterStats.filteredSchools]);
 
   // Performance Chart Data adapted for filter period & scope
@@ -399,71 +373,16 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
         const withDocs = scStudents.filter((s) => resolveStudentHasDocs(s)).length;
         const withoutDocs = Math.max(0, scStudents.length - withDocs);
 
-        // Compute unique turmas for this school
-        const tSet = new Set<string>();
-        scStudents.forEach((st) => {
-          const tu = (st.turma || st.registrationData?.turma || '').trim();
-          const cl = canonicalDisplayClass(st.gradeClass || st.registrationData?.classe || '');
-          if (tu && !isNonTeachingTurmaOrClassLabel(tu)) {
-            tSet.add(`${cl.toLowerCase()}::${tu.toLowerCase()}`);
-          }
+        // Compute real active turmas for this school (Single Source of Truth — never inflated by declared sc.turmasCount)
+        const scTurmasInfo = countRealActiveTurmas(scTeachers, scStudents, {
+          schools: [sc],
+          allKnownSchools: unifiedDataset.schools,
         });
-        scTeachers.forEach((tc) => {
-          if (getSubdirectorRoleProfile(tc).isNonTeaching) return;
-          const tu = (tc.turma || '').trim();
-          const cl = canonicalDisplayClass(tc.gradeClass || '');
-          if (tu && !isNonTeachingTurmaOrClassLabel(tu) && !isNonTeachingTurmaOrClassLabel(cl)) {
-            tSet.add(`${cl.toLowerCase()}::${tu.toLowerCase()}`);
-          }
-          const assigned = Array.isArray((tc as any).assignedTurmas)
-            ? (tc as any).assignedTurmas
-            : [];
-          assigned.forEach((a: any) => {
-            const atu = String(a?.turma || '').trim();
-            const acl = canonicalDisplayClass(a?.gradeClass || a?.classe || '');
-            if (atu && !isNonTeachingTurmaOrClassLabel(atu)) {
-              tSet.add(`${acl.toLowerCase()}::${atu.toLowerCase()}`);
-            }
-          });
-        });
+        const turmasCount = scTurmasInfo.activeTurmasCount;
+        const declaredTurmasCount = scTurmasInfo.declaredTurmasCount;
 
-        const hasSubSchoolFilter =
-          filters.gradeClass !== 'all' ||
-          filters.turma !== 'all' ||
-          filters.shift !== 'all' ||
-          filters.gender !== 'all' ||
-          filters.ageRange !== 'all' ||
-          filters.documentStatus !== 'all' ||
-          filters.performanceStatus !== 'all';
-
-        const turmasCount = hasSubSchoolFilter
-          ? tSet.size
-          : Math.max(tSet.size, Number(sc.turmasCount) || 0);
-
-        const approvalPct =
-          scStudents.length > 0
-            ? Math.round(
-                (scStudents.filter(
-                  (s) =>
-                    normalizeScoreToPercent(s.performanceScore ?? (s as any).averageGrade ?? 15) >=
-                    50
-                ).length /
-                  scStudents.length) *
-                  100
-              )
-            : Number(sc.performanceRate) || 85;
-
-        const attendancePct =
-          scStudents.length > 0
-            ? Number(
-                (
-                  scStudents.reduce(
-                    (acc, s) => acc + Number(s.presenceRate ?? (s as any).attendanceRate ?? 95),
-                    0
-                  ) / scStudents.length
-                ).toFixed(1)
-              )
-            : Number(sc.attendanceRate) || 95;
+        const approvalPct = computeRealApprovalRate(scStudents, [sc]);
+        const attendancePct = computeRealAttendanceRate(scStudents, [sc]);
 
         return {
           school: sc,
@@ -474,6 +393,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
           withoutDocs,
           teachersCount: scTeachers.length,
           turmasCount,
+          declaredTurmasCount,
           roomsCount: Number(sc.roomsCount) || 0,
           approvalPct,
           attendancePct,
@@ -488,30 +408,31 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
     schoolTableSearch,
   ]);
 
-  // Export filtered datasets (Consolidated Excel)
-  const handleExportFilteredAll = () => {
+  // Export filtered datasets (Consolidated Excel - dynamically loaded on click)
+  const handleExportFilteredAll = async () => {
     setIsExporting(true);
-    setTimeout(() => {
+    try {
+      const excelMod = await import('../../../utils/excelExport');
       const dateTag = new Date().toISOString().substring(0, 10);
       const safeContext = filterStats.contextLabel.replace(/[^a-zA-Z0-9]/g, '_');
 
       if (filters.userType === 'professores') {
-        exportTeachersExcel(
+        excelMod.exportTeachersExcel(
           filterStats.filteredTeachers,
           `Sigre_Professores_Filtrados_${safeContext}_${dateTag}.xlsx`
         );
       } else if (filters.userType === 'alunos') {
-        exportStudentsExcel(
+        excelMod.exportStudentsExcel(
           filterStats.filteredStudents,
           `Sigre_Alunos_Filtrados_${safeContext}_${dateTag}.xlsx`
         );
       } else if (filters.userType === 'diretores') {
-        exportDirectorsExcel(
+        excelMod.exportDirectorsExcel(
           filterStats.filteredDirectors,
           `Sigre_Diretores_Filtrados_${safeContext}_${dateTag}.xlsx`
         );
       } else {
-        exportConsolidatedExcel(
+        excelMod.exportConsolidatedExcel(
           {
             schools: filterStats.filteredSchools,
             teachers: filterStats.filteredTeachers,
@@ -521,14 +442,16 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
           `Sigre_Estatisticas_Filtradas_${safeContext}_${dateTag}.xlsx`
         );
       }
+    } finally {
       setIsExporting(false);
-    }, 300);
+    }
   };
 
   // Export Official SIGE 2026/2027 Workbook for current filtered scope
   const handleExportOfficialSige = async () => {
     setIsExportingSige(true);
     try {
+      const { exportOfficialSigeExcel } = await import('../../../utils/sigeAggregation');
       await exportOfficialSigeExcel(
         {
           schools: filterStats.filteredSchools,
@@ -544,9 +467,10 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
   };
 
   // Export Standalone SIGE HTML Report
-  const handleExportOfficialHtml = () => {
+  const handleExportOfficialHtml = async () => {
+    const { exportStandaloneSigeHtml } = await import('../../../utils/sigeAggregation');
     const htmlFilename = officialMacroFileName.replace(/\.xlsx$/i, '.html');
-    exportStandaloneSigeHtml(
+    await exportStandaloneSigeHtml(
       {
         schools: filterStats.filteredSchools,
         teachers: filterStats.filteredTeachers,
@@ -755,7 +679,10 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               id: 'turmas',
               title: 'Nº Turmas',
               value: String(uniqueTurmas),
-              subtitle: `${uniqueTurmas} turmas · ${filterStats.contextLabel}`,
+              subtitle:
+                filterStats.declaredTurmasCount > 0
+                  ? `${uniqueTurmas} activas (Previstas SIGE: ${filterStats.declaredTurmasCount})`
+                  : `${uniqueTurmas} turmas · ${filterStats.contextLabel}`,
               icon: 'home',
               isClickable: false,
             }}
@@ -1033,8 +960,16 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                             {row.withoutDocs}
                           </span>
                         </td>
-                        <td className="py-3.5 px-3 text-center font-bold text-slate-800">
-                          {row.turmasCount}
+                        <td
+                          className="py-3.5 px-3 text-center font-bold text-slate-800"
+                          title={`Turmas activas: ${row.turmasCount} | Previstas na ficha SIGE: ${row.declaredTurmasCount}`}
+                        >
+                          <span>{row.turmasCount}</span>
+                          {row.declaredTurmasCount > 0 && (
+                            <span className="text-[10px] font-medium text-slate-400 ml-1">
+                              /{row.declaredTurmasCount}
+                            </span>
+                          )}
                         </td>
                         <td className="py-3.5 px-3 text-center font-medium text-slate-600">
                           {row.roomsCount}
@@ -1139,15 +1074,19 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
         </section>
       </div>
 
-      <SigeOfficialViewerModal
-        isOpen={isSigeViewerOpen}
-        onClose={() => setIsSigeViewerOpen(false)}
-        schools={filterStats.filteredSchools}
-        teachers={filterStats.filteredTeachers}
-        directors={filterStats.filteredDirectors}
-        students={filterStats.filteredStudents}
-        onOpenGoogleSheets={onOpenGoogleSheets}
-      />
+      {isSigeViewerOpen && (
+        <Suspense fallback={null}>
+          <SigeOfficialViewerModal
+            isOpen={isSigeViewerOpen}
+            onClose={() => setIsSigeViewerOpen(false)}
+            schools={filterStats.filteredSchools}
+            teachers={filterStats.filteredTeachers}
+            directors={filterStats.filteredDirectors}
+            students={filterStats.filteredStudents}
+            onOpenGoogleSheets={onOpenGoogleSheets}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

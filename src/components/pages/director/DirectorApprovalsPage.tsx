@@ -119,13 +119,6 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
   const [rejectReason, setRejectReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Quick Demo Simulator
-  const [showSimulateModal, setShowSimulateModal] = useState(false);
-  const [simName, setSimName] = useState('');
-  const [simRole, setSimRole] = useState<'professor' | 'aluno' | 'funcionario'>('professor');
-  const [simSubject, setSimSubject] = useState('Matemática');
-  const [simBi, setSimBi] = useState('');
-
   const loadApplications = async () => {
     let directorApps: PendingApplication[] = [];
     try {
@@ -493,60 +486,6 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
       setIsRejectModalOpen(false);
       setAppToReject(null);
     }, 400);
-  };
-
-  // Create simulated candidate for demo testing
-  const handleSimulateCandidate = async () => {
-    if (!simName.trim()) return;
-    const cleanName = normalizeSchoolText(simName);
-    const cleanBi = simBi.trim().toUpperCase();
-    const existingDuplicate = schoolScopedApps.find(
-      (a) =>
-        (cleanBi && a.biNumber && a.biNumber.trim().toUpperCase() === cleanBi) ||
-        (normalizeSchoolText(a.fullName) === cleanName && a.type === simRole)
-    );
-    if (existingDuplicate) {
-      const notify = showToast || alert;
-      notify(
-        `O candidato "${existingDuplicate.fullName}" já possui registo (${
-          existingDuplicate.status === 'aprovado' ? 'Homologado' : 'Pendente'
-        }) nesta escola. Duplicação impedida.`
-      );
-      setShowSimulateModal(false);
-      return;
-    }
-
-    const newId = 'app-sim-' + Date.now();
-    const newApp: PendingApplication = {
-      id: newId,
-      userId: 'usr-sim-' + Date.now(),
-      type: simRole,
-      roleRequested: simRole === 'professor' ? 'Professor(a) Efetivo' : simRole === 'aluno' ? 'Aluno(a) Transferido' : 'Auxiliar de Secretaria',
-      fullName: simName.trim(),
-      email: `${simName.toLowerCase().replace(/\s+/g, '.')}@ucore.edu.ao`,
-      phone: '+244 923 111 222',
-      biNumber: simBi.trim() || '00' + Math.floor(1000000 + Math.random() * 9000000) + 'LA042',
-      schoolName: schoolName,
-      municipality: 'Quêssua (Malanje)',
-      targetApproverRole: 'admin',
-      targetApproverEmail: OFFICIAL_DME_ADMIN_EMAIL,
-      approverDirectorName: `Director Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL})`,
-      subject: simRole === 'professor' ? simSubject : undefined,
-      gradeClass: simRole === 'aluno' ? '7ª Classe' : undefined,
-      status: 'pendente',
-      isPreRegistered: true,
-      preRegisteredDetails: `Simulação encaminhada à conta central da DME (${OFFICIAL_DME_ADMIN_EMAIL}).`,
-      createdAt: new Date().toLocaleString('pt-AO'),
-      notes: `Candidatura de teste encaminhada para homologação central em ${OFFICIAL_DME_ADMIN_EMAIL}.`,
-    };
-
-    await savePendingApplicationAsync(newApp);
-    await loadApplications();
-    setShowSimulateModal(false);
-    setSimName('');
-    setSimBi('');
-    const notify = showToast || alert;
-    notify(`Nova candidatura simulada criada e sincronizada com sucesso para ${newApp.fullName}!`);
   };
 
   return (
@@ -1347,58 +1286,83 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                     </div>
                   </div>
                 </div>
-              ) : (
+              ) : (() => {
+                const standardTurmas = ['Turma A', 'Turma B', 'Turma C', 'Turma D', 'Turma E', 'Turma Única'];
+                const turmaChoices =
+                  assignedTurma && !standardTurmas.includes(assignedTurma)
+                    ? [assignedTurma, ...standardTurmas]
+                    : standardTurmas;
+                const standardRooms = Array.from({ length: 12 }, (_, idx) => `Sala ${String(idx + 1).padStart(2, '0')}`);
+                const roomChoices =
+                  assignedRoom && !standardRooms.includes(assignedRoom)
+                    ? [assignedRoom, ...standardRooms]
+                    : standardRooms;
+
+                return (
                 <div className="border border-slate-200 rounded-xl p-4 bg-white shadow-xs space-y-3">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                    <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                       <BookOpen className="w-4 h-4 text-[#f75142]" />
-                      Atribuição Pedagógica & Turma
+                      Escolher Turma, Sala e Turno
                     </span>
-                    <span className="text-[10px] text-slate-400 font-medium">Turma, Sala e Turno</span>
+                    <span className="text-[11px] text-slate-500 font-medium">
+                      Escolha nas listas — não precisa digitar
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                        Atribuir Turma
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Turma
                       </label>
-                      <input
-                        type="text"
+                      <select
                         value={assignedTurma}
                         onChange={(e) => setAssignedTurma(e.target.value)}
-                        placeholder="Ex: Turma A, 6ª Classe"
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#f75142]"
-                      />
+                        className="w-full min-h-[42px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#f75142] cursor-pointer"
+                      >
+                        <option value="">Sem turma por agora</option>
+                        {turmaChoices.map((tOpt) => (
+                          <option key={tOpt} value={tOpt}>
+                            {tOpt}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                        Atribuir Sala
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Sala
                       </label>
-                      <input
-                        type="text"
+                      <select
                         value={assignedRoom}
                         onChange={(e) => setAssignedRoom(e.target.value)}
-                        placeholder="Ex: Sala 03, Sala 12"
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#f75142]"
-                      />
+                        className="w-full min-h-[42px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#f75142] cursor-pointer"
+                      >
+                        <option value="">A definir depois</option>
+                        {roomChoices.map((rOpt) => (
+                          <option key={rOpt} value={rOpt}>
+                            {rOpt}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                        Turno de Atuação
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Turno
                       </label>
                       <select
                         value={assignedShift}
                         onChange={(e) => setAssignedShift(e.target.value as any)}
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#f75142]"
+                        className="w-full min-h-[42px] px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#f75142] cursor-pointer"
                       >
-                        <option value="Manhã">Turno da Manhã</option>
-                        <option value="Tarde">Turno da Tarde</option>
-                        <option value="Noite">Turno da Noite</option>
+                        <option value="Manhã">Manhã</option>
+                        <option value="Tarde">Tarde</option>
+                        <option value="Noite">Noite</option>
                       </select>
                     </div>
                   </div>
                 </div>
-              )}
+                );
+              })()}
 
               {/* SEÇÃO 2: DADOS COMPLEMENTARES (DOCUMENTOS EM MÃOS) */}
               <div className="border border-amber-200/90 rounded-xl p-4 bg-gradient-to-b from-amber-50/40 via-white to-white shadow-xs space-y-4">
@@ -1924,106 +1888,6 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
               >
                 Fechar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* SIMULATE CANDIDATE MODAL (FOR TESTING) */}
-      {showSimulateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <span className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center">
-                  <Plus className="w-5 h-5" />
-                </span>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">Simular Nova Inscrição</h3>
-                  <p className="text-xs text-slate-500">Cria uma candidatura para testar homologação</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowSimulateModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Tipo de Usuário
-                </label>
-                <select
-                  value={simRole}
-                  onChange={(e) => setSimRole(e.target.value as any)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800"
-                >
-                  <option value="professor">Professor(a)</option>
-                  <option value="aluno">Aluno(a)</option>
-                  <option value="funcionario">Colaborador(a) / Secretaria</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nome Completo
-                </label>
-                <input
-                  type="text"
-                  value={simName}
-                  onChange={(e) => setSimName(e.target.value)}
-                  placeholder="Ex: Prof. Celestino Muxito"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nº do BI (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={simBi}
-                  onChange={(e) => setSimBi(e.target.value)}
-                  placeholder="Ex: 005423891LA044"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]"
-                />
-              </div>
-
-              {simRole === 'professor' && (
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Disciplina
-                  </label>
-                  <input
-                    type="text"
-                    value={simSubject}
-                    onChange={(e) => setSimSubject(e.target.value)}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#f75142]"
-                  />
-                </div>
-              )}
-            </div>
-
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowSimulateModal(false)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={!simName.trim()}
-                onClick={handleSimulateCandidate}
-                className="px-5 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl shadow-xs"
-              >
-                Criar Inscrição
               </button>
             </div>
           </div>

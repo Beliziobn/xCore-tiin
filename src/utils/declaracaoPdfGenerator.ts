@@ -1,6 +1,15 @@
-import { jsPDF } from 'jspdf';
-import { toCanvas } from 'html-to-image';
+import type { jsPDF as JsPDFInstance } from 'jspdf';
 import emblemAngolaImg from '../assets/images/Emblem_of_Angola.svg.webp';
+
+async function loadJsPDF(): Promise<any> {
+  const mod: any = await import('jspdf');
+  return mod?.jsPDF || mod?.default?.jsPDF || mod?.default || mod;
+}
+
+async function loadToCanvas(): Promise<(node: HTMLElement, options?: any) => Promise<HTMLCanvasElement>> {
+  const mod: any = await import('html-to-image');
+  return mod.toCanvas;
+}
 import type { CadastramentoEfectividadeRecord } from './efectividadeStorage';
 import type { DeclaracaoServicoRecord } from './declaracaoServicoStorage';
 import { fmtDateDeclaracaoServico, fmtKz } from './declaracaoServicoStorage';
@@ -189,6 +198,7 @@ async function captureSinglePageA4DomToPdf(
     await new Promise((r) => requestAnimationFrame(() => r(null)));
 
     const captureH = Math.max(1123, clone.scrollHeight, clone.offsetHeight);
+    const toCanvas = await loadToCanvas();
     const canvas = await toCanvas(clone, {
       width: 794,
       height: captureH,
@@ -197,7 +207,8 @@ async function captureSinglePageA4DomToPdf(
       backgroundColor: '#ffffff',
     });
 
-    const doc = new jsPDF({
+    const JsPDFCtor = await loadJsPDF();
+    const doc = new JsPDFCtor({
       orientation: 'portrait',
       unit: 'mm',
       format: 'a4',
@@ -280,7 +291,9 @@ async function captureMultiPageFichaDomToPdf(
   document.body.appendChild(stage);
 
   try {
-    const doc = new jsPDF({
+    const JsPDFCtor = await loadJsPDF();
+    const toCanvas = await loadToCanvas();
+    const doc = new JsPDFCtor({
       orientation: 'portrait',
       unit: 'mm',
       format: 'a4',
@@ -355,7 +368,7 @@ async function captureMultiPageFichaDomToPdf(
  * trechos em negrito e recuo na primeira linha (1.25cm = 12.5mm).
  */
 function renderJustifiedParagraph(
-  doc: jsPDF,
+  doc: JsPDFInstance,
   segments: TextSegment[],
   startX: number,
   startY: number,
@@ -521,7 +534,8 @@ export async function downloadDeclaracaoEfectividadePdf(
   );
   if (captured) return;
 
-  const doc = new jsPDF({
+  const JsPDFCtor = await loadJsPDF();
+  const doc = new JsPDFCtor({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
@@ -1340,7 +1354,8 @@ export async function downloadQuickServiceDocumentPdf(
     return;
   }
 
-  const doc = new jsPDF({
+  const JsPDFCtor = await loadJsPDF();
+  const doc = new JsPDFCtor({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
@@ -1734,7 +1749,8 @@ export async function downloadDeclaracaoServicoPdf(
   );
   if (captured) return;
 
-  const doc = new jsPDF({
+  const JsPDFCtor = await loadJsPDF();
+  const doc = new JsPDFCtor({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
@@ -1895,7 +1911,8 @@ export async function downloadGuiaFeriasPdf(
   );
   if (captured) return;
 
-  const doc = new jsPDF({
+  const JsPDFCtor = await loadJsPDF();
+  const doc = new JsPDFCtor({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
@@ -2060,7 +2077,8 @@ export async function downloadGuiaColocacaoPdf(
   );
   if (captured) return;
 
-  const doc = new jsPDF({
+  const JsPDFCtor = await loadJsPDF();
+  const doc = new JsPDFCtor({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
@@ -2248,7 +2266,8 @@ export async function downloadCadastroDocenteVagaPdf(
   );
   if (captured) return;
 
-  const doc = new jsPDF({
+  const JsPDFCtor = await loadJsPDF();
+  const doc = new JsPDFCtor({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
@@ -2710,7 +2729,8 @@ export async function downloadFichaAvaliacaoPdf(
   );
   if (captured) return;
 
-  const doc = new jsPDF({
+  const JsPDFCtor = await loadJsPDF();
+  const doc = new JsPDFCtor({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',
@@ -3275,7 +3295,8 @@ export async function downloadQuickServiceReceiptPdf(
   if (captured) return;
 
   // Fallback vectorial formal A4 em Times New Roman
-  const doc = new jsPDF({
+  const JsPDFCtor = await loadJsPDF();
+  const doc = new JsPDFCtor({
     orientation: 'portrait',
     unit: 'mm',
     format: 'a4',

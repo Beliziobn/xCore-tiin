@@ -34,6 +34,8 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
   const [searchTerm, setSearchTerm] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [rollbackStatusMessage, setRollbackStatusMessage] = useState<string | null>(null);
+  const [rollbackErrorMessage, setRollbackErrorMessage] = useState<string | null>(null);
+  const [pendingRollbackTxId, setPendingRollbackTxId] = useState<string | null>(null);
 
   const loadData = () => {
     setIsRefreshing(true);
@@ -55,12 +57,9 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
 
   if (!isOpen) return null;
 
-  const handleRollback = (txId: string) => {
+  const handleConfirmRollback = (txId: string) => {
     const tx = transactions.find((t) => t.id === txId);
     if (!tx) return;
-
-    const confirmMsg = `Tem a certeza de que pretende reverter a operação "${tx.description}" (${tx.entityType} ID: ${tx.entityId})? Esta ação restaurará o estado anterior.`;
-    if (!window.confirm(confirmMsg)) return;
 
     const result = RollbackManager.rollback(txId, {
       id: 'admin-current',
@@ -68,14 +67,18 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
       role: 'admin',
     });
 
+    setPendingRollbackTxId(null);
+
     if (result.success) {
+      setRollbackErrorMessage(null);
       setRollbackStatusMessage(result.message);
       loadData();
+      setTimeout(() => setRollbackStatusMessage(null), 5000);
     } else {
-      alert(`Falha no rollback: ${result.message}`);
+      setRollbackStatusMessage(null);
+      setRollbackErrorMessage(`Falha no rollback: ${result.message}`);
+      setTimeout(() => setRollbackErrorMessage(null), 6000);
     }
-
-    setTimeout(() => setRollbackStatusMessage(null), 5000);
   };
 
   const filteredLogs = logs.filter((log) => {
@@ -155,14 +158,14 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-xl font-bold tracking-tight text-white">
-                  Segurança, Auditoria & Rollback (SSD)
+                  Histórico de Segurança, Registos e Restauro
                 </h2>
                 <span className="px-2 py-0.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded text-xs font-mono">
-                  Zero Trust / Atomic Rollback
+                  Proteção Ativa
                 </span>
               </div>
               <p className="text-sm text-slate-300">
-                Trilha imutável de auditoria, proteção contra IDOR, validação simultânea e reversão atómica de estado
+                Consulte quem realizou cada operação no sistema e restaure registos alterados ou apagados por engano
               </p>
             </div>
           </div>
@@ -196,31 +199,31 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
           <div className="flex items-center gap-2 text-slate-700">
             <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>
-              <strong>RLS:</strong> Least-Privilege
+              <strong>Acesso:</strong> Por Perfil
             </span>
           </div>
           <div className="flex items-center gap-2 text-slate-700">
             <ShieldAlert className="w-4 h-4 text-purple-600 shrink-0" />
             <span>
-              <strong>IDOR:</strong> Protegido
+              <strong>Escolas:</strong> Isoladas
             </span>
           </div>
           <div className="flex items-center gap-2 text-slate-700">
             <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
             <span>
-              <strong>Dual Valid.:</strong> Síncrona
+              <strong>Validação:</strong> Dupla
             </span>
           </div>
           <div className="flex items-center gap-2 text-slate-700">
             <RotateCcw className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              <strong>Rollback:</strong> Ativo ({transactions.length})
+              <strong>Restauro:</strong> Ativo ({transactions.length})
             </span>
           </div>
           <div className="flex items-center gap-2 text-slate-700">
             <Lock className="w-4 h-4 text-rose-600 shrink-0" />
             <span>
-              <strong>Anti-Cópia:</strong> Ativo
+              <strong>Proteção:</strong> Ativa
             </span>
           </div>
         </div>
@@ -235,7 +238,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <FileText className="w-4 h-4" /> Trilha de Auditoria ({logs.length})
+            <FileText className="w-4 h-4" /> Registo de Atividades ({logs.length})
           </button>
           <button
             onClick={() => setActiveTab('rollback')}
@@ -245,7 +248,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
-            <RotateCcw className="w-4 h-4" /> Histórico de Transações & Rollback ({transactions.length})
+            <RotateCcw className="w-4 h-4" /> Histórico de Alterações & Restauro ({transactions.length})
           </button>
         </div>
 
@@ -357,9 +360,25 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
             <div className="mb-4 p-3 bg-amber-50/80 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-start gap-2">
               <RotateCcw className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <div>
-                <strong>Mecanismo de Rollback Atómico:</strong> Permite anular operações indevidas e restaurar o estado cadastral anterior de Estudantes, Docentes e Instituições com preservação integral de rastreabilidade.
+                <strong>Restauro Seguro de Registos:</strong> Permite desfazer alterações ou exclusões feitas por engano e recuperar os dados anteriores de Alunos, Professores e Escolas.
               </div>
             </div>
+
+            {rollbackErrorMessage && (
+              <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-medium text-rose-800 flex items-center justify-between gap-2">
+                <span className="flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  {rollbackErrorMessage}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setRollbackErrorMessage(null)}
+                  className="text-rose-500 hover:text-rose-700"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
 
             {filteredTransactions.length === 0 ? (
               <div className="text-center py-12 text-slate-400">
@@ -413,12 +432,33 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
 
                       <div className="flex items-center gap-2">
                         {!tx.rolledBack && (
-                          <button
-                            onClick={() => handleRollback(tx.id)}
-                            className="flex items-center gap-1 px-3 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" /> Reverter (Rollback)
-                          </button>
+                          pendingRollbackTxId === tx.id ? (
+                            <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1">
+                              <span className="text-[11px] font-semibold text-rose-800">Confirmar reversão?</span>
+                              <button
+                                type="button"
+                                onClick={() => handleConfirmRollback(tx.id)}
+                                className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold transition-colors cursor-pointer"
+                              >
+                                Sim, reverter
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setPendingRollbackTxId(null)}
+                                className="px-2 py-0.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded text-[11px] font-semibold transition-colors cursor-pointer"
+                              >
+                                Cancelar
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setPendingRollbackTxId(tx.id)}
+                              className="flex items-center gap-1 px-3 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" /> Desfazer Alteração
+                            </button>
+                          )
                         )}
                         <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
                           {new Date(tx.timestamp).toLocaleString('pt-AO')}
@@ -436,11 +476,11 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
 
                       {tx.rolledBack && tx.rolledBackBy && (
                         <span className="text-amber-700">
-                          Revertido por: {tx.rolledBackBy} às {tx.rolledBackAt ? new Date(tx.rolledBackAt).toLocaleTimeString('pt-AO') : ''}
+                          Restaurado por: {tx.rolledBackBy} às {tx.rolledBackAt ? new Date(tx.rolledBackAt).toLocaleTimeString('pt-AO') : ''}
                         </span>
                       )}
 
-                      <span className="text-slate-400">TxID: {tx.id}</span>
+                      <span className="text-slate-400">Código: {tx.id}</span>
                     </div>
                   </div>
                 ))}

@@ -14,6 +14,20 @@ import {
   playMessageSound,
 } from '../utils/meetingAudioUtils';
 import { isExpressApiAvailable } from '../utils/apiAvailability';
+import {
+  ensureFirestoreMeetingRoom,
+  joinFirestoreMeetingParticipant,
+  updateFirestoreMeetingParticipant,
+  leaveFirestoreMeetingParticipant,
+  sendFirestoreSignal,
+  subscribeFirestoreParticipants,
+  subscribeFirestoreSignals,
+  sendFirestoreMeetingChat,
+  subscribeFirestoreMeetingChat,
+  subscribeFirestoreRoomMeta,
+  triggerFirestoreHostAction,
+  updateFirestoreRoomParticipantCount,
+} from '../utils/firestoreMeetingsService';
 
 interface UseWebRTCMeetingOptions {
   roomId: string;
@@ -96,6 +110,8 @@ export function useWebRTCMeeting({
 
   // In-meeting Chat
   const [chatMessages, setChatMessages] = useState<MeetingChatMessage[]>([]);
+  const firestorePeerIdRef = useRef<string | null>(null);
+  const usingFirestoreSignalingRef = useRef<boolean>(false);
 
   // Meeting duration timer
   const [durationSeconds, setDurationSeconds] = useState<number>(0);
@@ -507,14 +523,18 @@ export function useWebRTCMeeting({
     }
   }, [localStream]);
 
-  // Helper: Send signaling message to remote peer via Socket.io with HTTP fallback
+  // Helper: Send signaling message to remote peer via Socket.io, Cloud Firestore, or HTTP fallback
   const sendSignalMessage = (targetSocketId: string, signalData: any) => {
     if (socketRef.current?.connected) {
       socketRef.current.emit('signal', {
         targetSocketId,
         signalData,
       });
-    } else if (cleanRoomId) {
+    } else if (usingFirestoreSignalingRef.current && cleanRoomId && firestorePeerIdRef.current) {
+      sendFirestoreSignal(cleanRoomId, firestorePeerIdRef.current, targetSocketId, signalData).catch(
+        () => {}
+      );
+    } else if (cleanRoomId && isExpressApiAvailable()) {
       fetch(`/api/meetings/rooms/${cleanRoomId}/signal`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -644,14 +664,144 @@ export function useWebRTCMeeting({
     }
   };
 
-  // 2. Setup Socket.io Signaling Connection
+  // 2. Setup Signaling Connection (Socket.IO on Express server, Cloud Firestore real-time signaling on Vercel Static CDN)
   useEffect(() => {
     if (!enabled || !cleanRoomId) return;
 
     let active = true;
+
     if (!isExpressApiAvailable()) {
-      return;
+      usingFirestoreSignalingRef.current = true;
+      const myPeerId = `peer_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+      firestorePeerIdRef.current = myPeerId;
+      const joinedAtMs = Date.now();
+      let lastHandledMuteAll = joinedAtMs;
+      let prevPeerIds = new Set<string>();
+      let prevChatCount = 0;
+
+      setSocketId(myPeerId);
+      setIsConnected(true);
+      setConnectionError(null);
+
+      // Register room & local participant presence in Cloud Firestore
+      ensureFirestoreMeetingRoom(
+        cleanRoomId,
+        roomTitle || `Sala ${cleanRoomId.toUpperCase()}`,
+        user.name,
+        user.schoolName || 'Rede Municipal de Quêssua',
+        user.id
+      ).catch(() => {});
+
+      joinFirestoreMeetingParticipant(cleanRoomId, myPeerId, {
+        id: user.id,
+        socketId: myPeerId,
+        name: user.name,
+        role: user.role,
+        schoolName: user.schoolName,
+        avatar: user.avatar,
+        joinedAt: new Date().toISOString(),
+        audioMuted: isAudioMuted,
+        videoOff: isVideoOff,
+        handRaised: isHandRaised,
+        isScreenSharing,
+      })
+        .then(() => {
+          if (active) playJoinSound();
+        })
+        .catch(() => {});
+
+      const unsubParticipants = subscribeFirestoreParticipants(cleanRoomId, (allParticipants) => {
+        if (!active) return;
+        updateFirestoreRoomParticipantCount(cleanRoomId, allParticipants.length).catch(() => {});
+        const others = allParticipants.filter((p) => p.socketId !== myPeerId);
+        const currentIds = new Set(others.map((p) => p.socketId));
+
+        // Play audio feedback for joins / hand raises / leaves and establish P2P WebRTC links
+        others.forEach((remote) => {
+          if (!prevPeerIds.has(remote.socketId)) {
+            if (prevPeerIds.size > 0) playJoinSound();
+            // Deterministic offer initiator avoids SDP glare when two peers enter simultaneously
+            if (!peerConnectionsRef.current[remote.socketId] && myPeerId > remote.socketId) {
+              createPeerConnection(remote.socketId, true).catch(() => {});
+            }
+          }
+        });
+
+        prevPeerIds.forEach((oldId) => {
+          if (!currentIds.has(oldId)) {
+            if (peerConnectionsRef.current[oldId]) {
+              peerConnectionsRef.current[oldId].close();
+              delete peerConnectionsRef.current[oldId];
+            }
+            setRemoteStreams((prev) => {
+              const copy = { ...prev };
+              delete copy[oldId];
+              return copy;
+            });
+            playLeaveSound();
+          }
+        });
+
+        prevPeerIds = currentIds;
+        setParticipants(others);
+      });
+
+      const unsubSignals = subscribeFirestoreSignals(cleanRoomId, myPeerId, (fromPeerId, signalData) => {
+        if (!active || fromPeerId === myPeerId) return;
+        handleSignalData(fromPeerId, signalData).catch(() => {});
+      });
+
+      const unsubChat = subscribeFirestoreMeetingChat(cleanRoomId, (msgs) => {
+        if (!active) return;
+        if (msgs.length > prevChatCount && prevChatCount > 0) {
+          playMessageSound();
+        }
+        prevChatCount = msgs.length;
+        setChatMessages(msgs);
+      });
+
+      const unsubRoomMeta = subscribeFirestoreRoomMeta(cleanRoomId, (meta) => {
+        if (!active) return;
+        if (meta.status === 'ended' && (meta.endedAt || 0) >= joinedAtMs) {
+          onMeetingEnded?.();
+          return;
+        }
+        if (typeof meta.muteAllAt === 'number' && meta.muteAllAt > lastHandledMuteAll) {
+          lastHandledMuteAll = meta.muteAllAt;
+          muteAudioTrack(true);
+        }
+      });
+
+      // Lightweight presence heartbeat (30s) so disconnected tabs expire cleanly
+      const heartbeatTimer = setInterval(() => {
+        if (!active) return;
+        updateFirestoreMeetingParticipant(cleanRoomId, myPeerId, {}).catch(() => {});
+      }, 30_000);
+
+      const handleBeforeUnload = () => {
+        leaveFirestoreMeetingParticipant(cleanRoomId, myPeerId).catch(() => {});
+      };
+      window.addEventListener('beforeunload', handleBeforeUnload);
+
+      return () => {
+        active = false;
+        usingFirestoreSignalingRef.current = false;
+        clearInterval(heartbeatTimer);
+        window.removeEventListener('beforeunload', handleBeforeUnload);
+        unsubParticipants();
+        unsubSignals();
+        unsubChat();
+        unsubRoomMeta();
+        leaveFirestoreMeetingParticipant(cleanRoomId, myPeerId).catch(() => {});
+        (Object.values(peerConnectionsRef.current) as RTCPeerConnection[]).forEach((pc) => pc.close());
+        peerConnectionsRef.current = {};
+        setIsConnected(false);
+        setParticipants([]);
+        setRemoteStreams({});
+      };
     }
+
+    usingFirestoreSignalingRef.current = false;
     console.log('[Socket.io] Connecting to signaling server for room:', cleanRoomId);
 
     const socket: Socket = ioClient(window.location.origin, {
@@ -1111,6 +1261,11 @@ export function useWebRTCMeeting({
       videoOff: isVideoOff,
       isScreenSharing,
     });
+    if (usingFirestoreSignalingRef.current && cleanRoomId && firestorePeerIdRef.current) {
+      updateFirestoreMeetingParticipant(cleanRoomId, firestorePeerIdRef.current, {
+        audioMuted: nextState,
+      }).catch(() => {});
+    }
   };
 
   // Video Toggle
@@ -1166,6 +1321,11 @@ export function useWebRTCMeeting({
       videoOff: nextVideoOff,
       isScreenSharing,
     });
+    if (usingFirestoreSignalingRef.current && cleanRoomId && firestorePeerIdRef.current) {
+      updateFirestoreMeetingParticipant(cleanRoomId, firestorePeerIdRef.current, {
+        videoOff: nextVideoOff,
+      }).catch(() => {});
+    }
   };
 
   // Screen Share Toggle
@@ -1202,6 +1362,11 @@ export function useWebRTCMeeting({
         roomId: cleanRoomId,
         isScreenSharing: true,
       });
+      if (usingFirestoreSignalingRef.current && cleanRoomId && firestorePeerIdRef.current) {
+        updateFirestoreMeetingParticipant(cleanRoomId, firestorePeerIdRef.current, {
+          isScreenSharing: true,
+        }).catch(() => {});
+      }
     } catch (err) {
       console.warn('[WebRTC] Screen sharing cancelled or failed:', err);
     }
@@ -1229,6 +1394,11 @@ export function useWebRTCMeeting({
       roomId: cleanRoomId,
       isScreenSharing: false,
     });
+    if (usingFirestoreSignalingRef.current && cleanRoomId && firestorePeerIdRef.current) {
+      updateFirestoreMeetingParticipant(cleanRoomId, firestorePeerIdRef.current, {
+        isScreenSharing: false,
+      }).catch(() => {});
+    }
   };
 
   // Raise / Lower Hand
@@ -1240,6 +1410,11 @@ export function useWebRTCMeeting({
       roomId: cleanRoomId,
       raised: nextHand,
     });
+    if (usingFirestoreSignalingRef.current && cleanRoomId && firestorePeerIdRef.current) {
+      updateFirestoreMeetingParticipant(cleanRoomId, firestorePeerIdRef.current, {
+        handRaised: nextHand,
+      }).catch(() => {});
+    }
   };
 
   // Send In-Meeting Chat Message
@@ -1255,26 +1430,38 @@ export function useWebRTCMeeting({
       timestamp: new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }),
     };
 
-    socketRef.current?.emit('meeting-chat-send', {
-      roomId: cleanRoomId,
-      message: msg,
-    });
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('meeting-chat-send', {
+        roomId: cleanRoomId,
+        message: msg,
+      });
+    } else if (usingFirestoreSignalingRef.current && cleanRoomId) {
+      sendFirestoreMeetingChat(cleanRoomId, msg).catch(() => {});
+    }
   };
 
   // Host Action: Mute All
   const hostMuteAll = () => {
-    socketRef.current?.emit('host-action', {
-      action: 'mute-all',
-      roomId: cleanRoomId,
-    });
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('host-action', {
+        action: 'mute-all',
+        roomId: cleanRoomId,
+      });
+    } else if (usingFirestoreSignalingRef.current && cleanRoomId) {
+      triggerFirestoreHostAction(cleanRoomId, 'mute-all').catch(() => {});
+    }
   };
 
   // Host Action: End Meeting for Everyone
   const hostEndMeeting = () => {
-    socketRef.current?.emit('host-action', {
-      action: 'end-meeting',
-      roomId: cleanRoomId,
-    });
+    if (socketRef.current?.connected) {
+      socketRef.current.emit('host-action', {
+        action: 'end-meeting',
+        roomId: cleanRoomId,
+      });
+    } else if (usingFirestoreSignalingRef.current && cleanRoomId) {
+      triggerFirestoreHostAction(cleanRoomId, 'end-meeting').catch(() => {});
+    }
   };
 
   // Local Meeting Video Recording via native MediaRecorder

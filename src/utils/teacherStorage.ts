@@ -823,7 +823,38 @@ export function isSameCanonicalTeacher(a: any, b: any): boolean {
   return false;
 }
 
+let _cachedMergedTeachersKey: {
+  rawReg: string | null;
+  rawAdmin: string | null;
+  rawDir: string | null;
+  rawTomb: string | null;
+  overrideRef?: AdminTeacher[];
+  result: TeacherRegistrationData[];
+} | null = null;
+
 export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeacher[]): TeacherRegistrationData[] {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return (CANONICAL_TEACHERS as any[])
+      .filter((t: any) => t && (t.nomeCompleto || t.name || t.registrationData?.nomeCompleto))
+      .map((t: any) => normalizeTeacherRegistrationRecord(t));
+  }
+
+  const rawReg = localStorage.getItem(STORAGE_KEY_TEACHERS);
+  const rawAdmin = Array.isArray(overrideAdminTeachers) ? null : localStorage.getItem('ucore_admin_teachers');
+  const rawDir = localStorage.getItem('ucore_director_teachers_v1');
+  const rawTomb = localStorage.getItem('sigre_deleted_entities_tombstones_v1');
+
+  if (
+    _cachedMergedTeachersKey &&
+    _cachedMergedTeachersKey.rawReg === rawReg &&
+    _cachedMergedTeachersKey.rawAdmin === rawAdmin &&
+    _cachedMergedTeachersKey.rawDir === rawDir &&
+    _cachedMergedTeachersKey.rawTomb === rawTomb &&
+    _cachedMergedTeachersKey.overrideRef === overrideAdminTeachers
+  ) {
+    return _cachedMergedTeachersKey.result;
+  }
+
   const result: TeacherRegistrationData[] = [];
   const ingestCandidate = (rawItem: any) => {
     if (!rawItem || typeof rawItem !== 'object') return;
@@ -868,14 +899,7 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
     }
   };
 
-  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
-    return (CANONICAL_TEACHERS as any[])
-      .filter((t: any) => t && (t.nomeCompleto || t.name || t.registrationData?.nomeCompleto))
-      .map((t: any) => normalizeTeacherRegistrationRecord(t));
-  }
-
   try {
-    const rawReg = localStorage.getItem(STORAGE_KEY_TEACHERS);
     const parsedReg = rawReg ? JSON.parse(rawReg) : null;
     if (Array.isArray(parsedReg)) {
       parsedReg.forEach(ingestCandidate);
@@ -890,7 +914,6 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
     const adminList = Array.isArray(overrideAdminTeachers)
       ? overrideAdminTeachers
       : (() => {
-          const rawAdmin = localStorage.getItem('ucore_admin_teachers');
           const parsed = rawAdmin ? JSON.parse(rawAdmin) : [];
           return Array.isArray(parsed) ? parsed : [];
         })();
@@ -898,7 +921,6 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
   } catch {}
 
   try {
-    const rawDir = localStorage.getItem('ucore_director_teachers_v1');
     if (rawDir) {
       const parsedDir = JSON.parse(rawDir);
       if (Array.isArray(parsedDir)) {
@@ -906,6 +928,15 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
       }
     }
   } catch {}
+
+  _cachedMergedTeachersKey = {
+    rawReg,
+    rawAdmin,
+    rawDir,
+    rawTomb,
+    overrideRef: overrideAdminTeachers,
+    result,
+  };
 
   return result;
 }
@@ -1510,6 +1541,9 @@ export interface SchoolTeacherQuotaStatus {
   registeredTeachers: TeacherRegistrationData[];
 }
 
+let _cachedQuotaSchoolsRaw: string | null = null;
+let _cachedQuotaSchoolsList: AdminSchool[] | null = null;
+
 export function getSchoolTeacherQuotaStatus(
   school: AdminSchool,
   overrideAdminTeachers?: AdminTeacher[]
@@ -1521,9 +1555,15 @@ export function getSchoolTeacherQuotaStatus(
     try {
       const rawSc = localStorage.getItem('ucore_admin_schools');
       if (rawSc) {
-        const parsedSc = JSON.parse(rawSc);
-        if (Array.isArray(parsedSc) && parsedSc.length > 0) {
-          allSchools = parsedSc;
+        if (rawSc === _cachedQuotaSchoolsRaw && _cachedQuotaSchoolsList) {
+          allSchools = _cachedQuotaSchoolsList;
+        } else {
+          const parsedSc = JSON.parse(rawSc);
+          if (Array.isArray(parsedSc) && parsedSc.length > 0) {
+            _cachedQuotaSchoolsRaw = rawSc;
+            _cachedQuotaSchoolsList = parsedSc;
+            allSchools = parsedSc;
+          }
         }
       }
     } catch {}

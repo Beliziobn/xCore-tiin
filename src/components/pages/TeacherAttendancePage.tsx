@@ -36,11 +36,10 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
   onBackToClass,
   onNavigateToStudent,
   students,
-  teacherName = 'Santar Goes',
-  turmaName = 'Turma 1 • 4ª Classe',
+  teacherName = 'Professor(a)',
+  turmaName = 'Turma Atribuída',
 }) => {
-  // Default date: 2026-09-07 or today
-  const [selectedDate, setSelectedDate] = useState<string>('2026-09-07');
+  const [selectedDate, setSelectedDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [records, setRecords] = useState<StudentAttendanceRecord[]>(() => getStoredStudentAttendance());
   const [pendingMarks, setPendingMarks] = useState<Record<string, { status: 'presente' | 'falta'; observacao?: string }>>({});
   const [searchQuery, setSearchQuery] = useState('');

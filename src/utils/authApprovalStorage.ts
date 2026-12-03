@@ -1744,59 +1744,112 @@ export function approveApplication(
       );
     }
 
-    // If a School Director (Diretor Geral) is approved, update the school's directorName AND director rosters
-    if (target.type === 'diretor' || target.schoolRole === 'diretor_geral') {
-      if (target.schoolName) {
-        ['ucore_admin_schools', 'ucore_registered_schools_v1'].forEach((storageKey) => {
-          try {
-            const rawSchools = localStorage.getItem(storageKey);
-            if (rawSchools) {
-              const parsedSchools = JSON.parse(rawSchools);
-              if (Array.isArray(parsedSchools)) {
-                const updatedSchoolItems: any[] = [];
-                const nextSchools = parsedSchools.map((sc: any) => {
-                  const scName = sc.name || sc.nomeOficial || '';
-                  if (schoolsMatch(target.schoolName, scName, target.schoolId, sc.id)) {
-                    const updatedSc = {
-                      ...sc,
-                      directorName: target.fullName,
-                      registrationData: sc.registrationData
-                        ? {
-                            ...sc.registrationData,
-                            director: {
-                              ...(sc.registrationData.director || {}),
-                              nome: target.fullName,
-                              email: target.email || sc.registrationData.director?.email,
-                              contacto: target.phone || sc.registrationData.director?.contacto,
-                            },
-                          }
-                        : sc.registrationData,
-                    };
-                    updatedSchoolItems.push(updatedSc);
-                    return updatedSc;
-                  }
-                  return sc;
-                });
-                localStorage.setItem(storageKey, JSON.stringify(nextSchools));
-                updatedSchoolItems.forEach((sc) => {
-                  roleSyncPromises.push(saveSchoolToFirestore(sc).catch(() => {}));
-                });
-              }
-            }
-          } catch {}
+    // Referential integrity: distinguish General Director (Diretor Geral) from Subdirectors / Secretaries
+    const targetSchoolRole = String(target.schoolRole || '').trim().toLowerCase();
+    const targetRoleLabel = String(target.roleRequested || '').trim().toLowerCase();
+    const isSubdirectorOrSecretaryTarget =
+      targetSchoolRole === 'subdiretor_pedagogico' ||
+      targetSchoolRole === 'subdiretor_administrativo' ||
+      targetSchoolRole === 'secretario_escolar' ||
+      targetRoleLabel.includes('subdirect') ||
+      targetRoleLabel.includes('subdiret') ||
+      targetRoleLabel.includes('secret');
+    const isRealGeneralDirectorTarget =
+      (target.schoolRole === 'diretor_geral' || (target.type === 'diretor' && !targetSchoolRole)) &&
+      !isSubdirectorOrSecretaryTarget;
+
+    // Resolve canonical school identity once so schoolId & schoolName stay canonically linked
+    let resolvedDirSchoolId = canonicalTargetSchoolId || target.schoolId;
+    let resolvedDirSchoolName = canonicalTargetSchoolName || target.schoolName;
+    try {
+      const rawSchools = localStorage.getItem('ucore_admin_schools');
+      const schoolsList: AdminSchool[] = rawSchools ? JSON.parse(rawSchools) : [];
+      if (Array.isArray(schoolsList) && schoolsList.length > 0) {
+        const matchedSc = resolveCanonicalSchool(schoolsList, {
+          schoolId: resolvedDirSchoolId,
+          schoolName: resolvedDirSchoolName,
         });
+        if (matchedSc) {
+          resolvedDirSchoolId = matchedSc.id;
+          resolvedDirSchoolName = matchedSc.name;
+        }
       }
+    } catch {}
+
+    // ONLY a true General Director (Diretor Geral) updates the school's titular directorName.
+    // Subdirectors & Secretaries must NEVER overwrite the General Director of the school!
+    if (isRealGeneralDirectorTarget && resolvedDirSchoolName) {
+      ['ucore_admin_schools', 'ucore_registered_schools_v1'].forEach((storageKey) => {
+        try {
+          const rawSchools = localStorage.getItem(storageKey);
+          if (rawSchools) {
+            const parsedSchools = JSON.parse(rawSchools);
+            if (Array.isArray(parsedSchools)) {
+              const updatedSchoolItems: any[] = [];
+              const nextSchools = parsedSchools.map((sc: any) => {
+                const scName = sc.name || sc.nomeOficial || '';
+                if (schoolsMatch(resolvedDirSchoolName, scName, resolvedDirSchoolId, sc.id)) {
+                  const updatedSc = {
+                    ...sc,
+                    directorName: target.fullName,
+                    ...(target.email ? { directorEmail: target.email } : {}),
+                    ...(target.phone ? { directorPhone: target.phone } : {}),
+                    registrationData: sc.registrationData
+                      ? {
+                          ...sc.registrationData,
+                          director: {
+                            ...(sc.registrationData.director || {}),
+                            nome: target.fullName,
+                            email: target.email || sc.registrationData.director?.email,
+                            contacto: target.phone || sc.registrationData.director?.contacto,
+                            telefone: target.phone || sc.registrationData.director?.telefone,
+                            ...(target.biNumber ? { biNif: target.biNumber } : {}),
+                          },
+                        }
+                      : sc.registrationData,
+                  };
+                  updatedSchoolItems.push(updatedSc);
+                  return updatedSc;
+                }
+                return sc;
+              });
+              localStorage.setItem(storageKey, JSON.stringify(nextSchools));
+              updatedSchoolItems.forEach((sc) => {
+                roleSyncPromises.push(saveSchoolToFirestore(sc).catch(() => {}));
+              });
+            }
+          }
+        } catch {}
+      });
+    }
+
+    // School leadership (Diretor Geral, Subdirectores, Secretários) are synced into the leadership directory with exact cargo/schoolRole
+    if (target.type === 'diretor' || target.schoolRole === 'diretor_geral' || isSubdirectorOrSecretaryTarget) {
+      const resolvedLeadershipRole =
+        target.schoolRole || (isRealGeneralDirectorTarget ? 'diretor_geral' : 'subdiretor_pedagogico');
+      const resolvedLeadershipCargo =
+        resolvedLeadershipRole === 'subdiretor_pedagogico'
+          ? 'Subdirector Pedagógico'
+          : resolvedLeadershipRole === 'subdiretor_administrativo'
+          ? 'Subdirector Administrativo'
+          : resolvedLeadershipRole === 'secretario_escolar'
+          ? 'Secretário(a) Escolar'
+          : 'Director Geral';
 
       const directorEntry = {
         id: target.userId || target.id,
+        userId: target.userId || target.id,
         name: target.fullName,
         nomeCompleto: target.fullName,
         phone: target.phone || '+244 923 000 000',
         email: target.email,
         biNif: target.biNumber,
-        schoolName: target.schoolName,
-        nomeEscola: target.schoolName,
-        schoolId: target.schoolId,
+        schoolName: resolvedDirSchoolName || target.schoolName,
+        nomeEscola: resolvedDirSchoolName || target.schoolName,
+        schoolId: resolvedDirSchoolId || target.schoolId,
+        schoolRole: resolvedLeadershipRole,
+        cargo: resolvedLeadershipCargo,
+        roleTitle: resolvedLeadershipCargo,
         location: target.municipality || 'Quêssua',
         yearsInRole: target.anosServico || 1,
         presenceRate: 100,
@@ -4138,8 +4191,24 @@ export function syncUpdatedUserProfileAcrossSystem(
     } catch {}
   }
 
-  // 8. If Director, also update school record's directorName / directorPhone / directorEmail
-  if (currentUser?.role === 'diretor') {
+  // 8. ONLY if the logged-in user is the General Director (Diretor Geral), update the school's titular director fields.
+  // Subdirectors and Secretaries must NEVER overwrite the school's General Director when editing their own profile!
+  const currentUserSchoolRole = String(currentUser?.schoolRole || '').trim().toLowerCase();
+  const currentUserCargo = String(currentUser?.cargoTitle || (currentUser as any)?.roleTitle || '').trim().toLowerCase();
+  const isCurrentUserSubOrSec =
+    currentUserSchoolRole === 'subdiretor_pedagogico' ||
+    currentUserSchoolRole === 'subdiretor_administrativo' ||
+    currentUserSchoolRole === 'secretario_escolar' ||
+    currentUserCargo.includes('subdirect') ||
+    currentUserCargo.includes('subdiret') ||
+    currentUserCargo.includes('secret');
+  const isCurrentUserGeneralDirector =
+    currentUser?.role === 'diretor' &&
+    !isCurrentUserSubOrSec &&
+    (!currentUserSchoolRole || currentUserSchoolRole === 'diretor_geral');
+
+  if (isCurrentUserGeneralDirector) {
+    const targetSchoolId = String(currentUser?.schoolId || '').trim().toLowerCase();
     const targetSchoolName = (updates.schoolName || currentUser.schoolName || '').trim().toLowerCase();
     for (const scKey of ['ucore_admin_schools', 'ucore_registered_schools_v1']) {
       try {
@@ -4150,12 +4219,14 @@ export function syncUpdatedUserProfileAcrossSystem(
             let schoolChanged = false;
             const nextSchools = schools.map((s: any) => {
               if (!s) return s;
+              const sId = String(s.id || '').trim().toLowerCase();
               const sName = (s.name || s.nomeOficial || '').trim().toLowerCase();
               const sDirEmail = (s.directorEmail || s.registrationData?.director?.email || '')
                 .trim()
                 .toLowerCase();
               if (
-                (targetSchoolName && sName && (sName === targetSchoolName || sName.includes(targetSchoolName))) ||
+                (targetSchoolId && sId === targetSchoolId) ||
+                (targetSchoolName && sName && sName === targetSchoolName) ||
                 (oldEmail && sDirEmail === oldEmail) ||
                 (normNewEmail && sDirEmail === normNewEmail)
               ) {

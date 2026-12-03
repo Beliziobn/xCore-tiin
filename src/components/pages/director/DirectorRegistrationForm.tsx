@@ -79,11 +79,11 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
   const [nomeCompleto, setNomeCompleto] = useState('');
   const [biNif, setBiNif] = useState('');
   const [sexo, setSexo] = useState<'Masculino' | 'Feminino' | 'Outro'>('Feminino');
-  const [dataNascimento, setDataNascimento] = useState('1984-06-20');
-  const [telefone, setTelefone] = useState('+244 923 000 000');
+  const [dataNascimento, setDataNascimento] = useState('');
+  const [telefone, setTelefone] = useState('');
   const [emailPessoal, setEmailPessoal] = useState('');
   const [emailInstitucional, setEmailInstitucional] = useState('');
-  const [morada, setMorada] = useState('Bairro Central de Quêssua');
+  const [morada, setMorada] = useState('');
   const [provinciaResidencia, setProvinciaResidencia] = useState('Malanje');
   const [municipioResidencia, setMunicipioResidencia] = useState('Quêssua');
 

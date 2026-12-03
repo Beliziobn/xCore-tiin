@@ -283,7 +283,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
           className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-[#f75142] bg-slate-50 hover:bg-slate-100 border border-slate-200 px-4 py-2 rounded-full transition-all cursor-pointer"
         >
           <Users className="w-4 h-4 text-[#f75142]" />
-          <span>Abrir Perfil do Professor Santar Goes</span>
+          <span>Abrir Meu Perfil Docente</span>
         </button>
 
         <button

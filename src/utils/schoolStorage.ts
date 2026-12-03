@@ -127,7 +127,7 @@ export function getDefaultPessoal(): SchoolPessoal {
     totalPessoalNaoDocente: 6,
     docentesComFormacaoPedagogica: 15,
     docentesSemFormacaoPedagogica: 3,
-    totalAlunosDeclarados: 567,
+    totalAlunosDeclarados: 0,
   };
 }
 
@@ -214,7 +214,16 @@ export function createNewSchoolRegistrationData(partial?: Partial<SchoolRegistra
 /**
  * Ensures any AdminSchool has full 7-section SchoolRegistrationData
  */
+const _derivedSchoolRegCache = new WeakMap<AdminSchool, SchoolRegistrationData>();
+
 export function getSchoolRegistrationData(school?: AdminSchool): SchoolRegistrationData {
+  if (school) {
+    if (school.registrationData) {
+      return school.registrationData;
+    }
+    const cached = _derivedSchoolRegCache.get(school);
+    if (cached) return cached;
+  }
   const safeSchool: AdminSchool = school || {
     id: 'esc-quessua-01',
     name: 'Unidade Escolar Municipal de Quêssua',
@@ -326,7 +335,7 @@ export function getSchoolRegistrationData(school?: AdminSchool): SchoolRegistrat
       docentesSemFormacaoPedagogica: Math.max(0, Math.round((safeSchool.teachersCount || 18) * 0.15)),
       totalAlunosDeclarados:
         safeSchool.declaredStudentsCount ??
-        ((safeSchool.studentsWithDocs || 0) + (safeSchool.studentsWithoutDocs || 0) || 567),
+        ((safeSchool.studentsWithDocs || 0) + (safeSchool.studentsWithoutDocs || 0)),
     },
     situacao: {
       emPlenoFuncionamento: true,
@@ -354,6 +363,9 @@ export function getSchoolRegistrationData(school?: AdminSchool): SchoolRegistrat
     ],
   };
 
+  if (school) {
+    _derivedSchoolRegCache.set(school, regData);
+  }
   return regData;
 }
 
@@ -914,14 +926,20 @@ export function saveRegisteredSchool(school: AdminSchool): AdminSchool[] {
 
     localStorage.setItem('sigre_school_registrations', JSON.stringify(nextRegList));
 
+    // 2b. Referential Integrity Cascade: propagate canonical schoolId & schoolName to all linked collections
+    const finalCanonicalId =
+      existingIdx >= 0 ? safeList[existingIdx].id || schoolWithReg.id : schoolWithReg.id;
+    const finalCanonicalName = schoolWithReg.name;
+    cascadeSchoolRenameToLinkedEntities(finalCanonicalId, finalCanonicalName, oldSchoolName);
+
     // 3. Persist immediately to Firebase Firestore cloud database in real time (shared across ALL devices & URLs)
-    saveSchoolToFirestore(schoolWithReg).catch(() => {});
+    saveSchoolToFirestore({ ...schoolWithReg, id: finalCanonicalId }).catch(() => {});
 
     // 4. Push to shared backend store so other users/browsers on this server see this school immediately
     fetch('/api/network/schools', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ school: schoolWithReg }),
+      body: JSON.stringify({ school: { ...schoolWithReg, id: finalCanonicalId } }),
       keepalive: true,
     }).catch(() => {});
 
@@ -930,6 +948,101 @@ export function saveRegisteredSchool(school: AdminSchool): AdminSchool[] {
   } catch (err) {
     console.error('Erro ao salvar escola cadastrada:', err);
     return [school];
+  }
+}
+
+/**
+ * Keeps cross-collection links (schoolId + schoolName) canonically synchronized whenever
+ * a school is created, edited, or renamed, preventing orphaned references or stale names.
+ */
+function cascadeSchoolRenameToLinkedEntities(
+  schoolId: string,
+  canonicalName: string,
+  oldSchoolName?: string
+): void {
+  if (typeof localStorage === 'undefined' || !schoolId || !canonicalName) return;
+  const norm = (str?: string) =>
+    (str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[–—-]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
+
+  const targetIdLower = String(schoolId).trim().toLowerCase();
+  const targetNameNorm = norm(canonicalName);
+  const oldNameNorm = oldSchoolName ? norm(oldSchoolName) : '';
+
+  const linkedStorageKeys = [
+    'ucore_admin_directors',
+    'ucore_registered_directors_v2',
+    'ucore_admin_teachers',
+    'ucore_director_teachers_v1',
+    'ucore_registered_teachers_v2',
+    'ucore_admin_students',
+    'ucore_director_students_v1',
+    'ucore_registered_users',
+    'ucore_pending_applications',
+    'sigre_declaracao_servico_v1',
+    'sigre_guias_ferias_v1',
+  ];
+
+  for (const key of linkedStorageKeys) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list) || list.length === 0) continue;
+
+      let changed = false;
+      const updated = list.map((item: any) => {
+        if (!item || typeof item !== 'object') return item;
+        const itemSchoolId = String(item.schoolId || item.escolaId || '').trim().toLowerCase();
+        const itemSchoolName = item.schoolName || item.nomeEscola || item.escola || '';
+        const itemNameNorm = norm(itemSchoolName);
+
+        const matches =
+          (itemSchoolId && itemSchoolId === targetIdLower) ||
+          (oldNameNorm && itemNameNorm === oldNameNorm) ||
+          (itemNameNorm && itemNameNorm === targetNameNorm);
+
+        if (!matches) return item;
+
+        const needsUpdate =
+          item.schoolId !== schoolId ||
+          (item.schoolName && item.schoolName !== canonicalName) ||
+          (item.nomeEscola && item.nomeEscola !== canonicalName) ||
+          (item.escola && item.escola !== canonicalName) ||
+          (item.registrationData?.nomeEscola && item.registrationData.nomeEscola !== canonicalName);
+
+        if (!needsUpdate) return item;
+        changed = true;
+        return {
+          ...item,
+          schoolId,
+          ...('escolaId' in item ? { escolaId: schoolId } : {}),
+          ...('schoolName' in item || key.includes('users') || key.includes('applications') || key.includes('directors') || key.includes('teachers') || key.includes('students')
+            ? { schoolName: canonicalName }
+            : {}),
+          ...('nomeEscola' in item ? { nomeEscola: canonicalName } : {}),
+          ...('escola' in item ? { escola: canonicalName } : {}),
+          ...(item.registrationData && typeof item.registrationData === 'object'
+            ? {
+                registrationData: {
+                  ...item.registrationData,
+                  ...('escolaId' in item.registrationData ? { escolaId: schoolId } : {}),
+                  ...('nomeEscola' in item.registrationData ? { nomeEscola: canonicalName } : {}),
+                },
+              }
+            : {}),
+        };
+      });
+
+      if (changed) {
+        localStorage.setItem(key, JSON.stringify(updated));
+      }
+    } catch {}
   }
 }
 
@@ -1106,13 +1219,15 @@ export function setLocalStorageFromServer(key: string, value: string): void {
   }
 }
 
+let lastSyncCompletedAt = 0;
+
 function scheduleDirtyFlush(): void {
   if (!isExpressApiAvailable()) return;
   if (flushTimer) clearTimeout(flushTimer);
   flushTimer = setTimeout(() => {
     flushTimer = null;
     syncSchoolsFromServer().catch(() => {});
-  }, 1500);
+  }, 1800);
 }
 
 export function initUniversalRealtimeSyncEngine(): void {
@@ -1192,6 +1307,15 @@ export function initUniversalRealtimeSyncEngine(): void {
       });
 
       realtimeSocket.on('connect', () => {
+        // Avoid redundant duplicate full pull when initial sync just succeeded and nothing is dirty
+        if (
+          hasCompletedInitialServerPull &&
+          Date.now() - lastSyncCompletedAt < 5000 &&
+          dirtyCollections.size === 0 &&
+          Object.keys(dirtyKvStore).length === 0
+        ) {
+          return;
+        }
         syncSchoolsFromServer().catch(() => {});
       });
     } catch {
@@ -1262,6 +1386,65 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
   };
 
   try {
+    const hasDirtyMutations = dirtyCollections.size > 0 || Object.keys(dirtyKvStore).length > 0;
+    let res: Response;
+    let prefetchedData: any = null;
+
+    // Fast-path GET before parsing 30+ localStorage JSON arrays when nothing local is dirty!
+    if (!hasDirtyMutations) {
+      if (!isExpressApiAvailable()) {
+        hasCompletedInitialServerPull = true;
+        return safeParseArr(STORAGE_KEY_SCHOOLS, CANONICAL_SCHOOLS, 'schools');
+      }
+      const sinceParam =
+        hasCompletedInitialServerPull && lastKnownServerUpdatedAt
+          ? `?since=${encodeURIComponent(lastKnownServerUpdatedAt)}`
+          : '';
+      const getController = new AbortController();
+      const getTimer = setTimeout(() => getController.abort(), 7000);
+      try {
+        res = await fetch(`/api/network/sync${sinceParam}`, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            ...(lastKnownServerEtag && hasCompletedInitialServerPull ? { 'If-None-Match': lastKnownServerEtag } : {}),
+          },
+          signal: getController.signal,
+        });
+      } finally {
+        clearTimeout(getTimer);
+      }
+
+      if (res.status === 304) {
+        checkExpressApiResponse(res);
+        hasCompletedInitialServerPull = true;
+        lastSyncCompletedAt = Date.now();
+        const cachedRaw = localStorage.getItem(STORAGE_KEY_SCHOOLS);
+        return cachedRaw ? JSON.parse(cachedRaw) : [];
+      }
+
+      if (!checkExpressApiResponse(res)) {
+        const cachedRaw = localStorage.getItem(STORAGE_KEY_SCHOOLS);
+        return cachedRaw ? JSON.parse(cachedRaw) : [];
+      }
+
+      const responseEtag = res.headers.get('etag');
+      if (responseEtag) {
+        lastKnownServerEtag = responseEtag;
+      }
+
+      prefetchedData = await res.json();
+      hasCompletedInitialServerPull = true;
+      lastSyncCompletedAt = Date.now();
+      if (prefetchedData?.updatedAt) {
+        lastKnownServerUpdatedAt = prefetchedData.updatedAt;
+      }
+      if (prefetchedData?.unchanged) {
+        const cachedRaw = localStorage.getItem(STORAGE_KEY_SCHOOLS);
+        return cachedRaw ? JSON.parse(cachedRaw) : [];
+      }
+    }
+
     const canonicalRegTeachers = (CANONICAL_TEACHERS as any[])
       .map((t: any) => t?.registrationData || t)
       .filter((t: any) => t && t.nomeCompleto);
@@ -1300,8 +1483,6 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
     const localAttendanceNotes = safeParseArr('ucore_attendance_diary_notes', undefined, 'attendance_notes');
     const localChatChannels = safeParseArr('ucore_chat_channels_v3', undefined, 'chat_channels');
     const localChatMessages = safeParseArr('ucore_chat_messages', undefined, 'chat_messages');
-    const hasDirtyMutations = dirtyCollections.size > 0 || Object.keys(dirtyKvStore).length > 0;
-    let res: Response;
 
     if (hasDirtyMutations) {
       const payload: Record<string, any> = {};
@@ -1550,47 +1731,25 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
       } finally {
         clearTimeout(postTimer);
       }
-    } else {
-      if (!isExpressApiAvailable()) {
-        hasCompletedInitialServerPull = true;
+
+      if (!checkExpressApiResponse(res)) {
         return localSchools;
       }
-      const getController = new AbortController();
-      const getTimer = setTimeout(() => getController.abort(), 7000);
-      try {
-        res = await fetch('/api/network/sync', {
-          method: 'GET',
-          headers: {
-            Accept: 'application/json',
-            ...(lastKnownServerEtag && hasCompletedInitialServerPull ? { 'If-None-Match': lastKnownServerEtag } : {}),
-          },
-          signal: getController.signal,
-        });
-      } finally {
-        clearTimeout(getTimer);
+
+      const responseEtag = res.headers.get('etag');
+      if (responseEtag) {
+        lastKnownServerEtag = responseEtag;
+      }
+
+      prefetchedData = await res.json();
+      hasCompletedInitialServerPull = true;
+      lastSyncCompletedAt = Date.now();
+      if (prefetchedData?.updatedAt) {
+        lastKnownServerUpdatedAt = prefetchedData.updatedAt;
       }
     }
 
-    if (res.status === 304) {
-      checkExpressApiResponse(res);
-      hasCompletedInitialServerPull = true;
-      return localSchools;
-    }
-
-    if (!checkExpressApiResponse(res)) {
-      return localSchools;
-    }
-
-    const responseEtag = res.headers.get('etag');
-    if (responseEtag) {
-      lastKnownServerEtag = responseEtag;
-    }
-
-    const data = await res.json();
-    hasCompletedInitialServerPull = true;
-    if (data.updatedAt) {
-      lastKnownServerUpdatedAt = data.updatedAt;
-    }
+    const data = prefetchedData || {};
     let changed = false;
 
     isApplyingServerState = true;

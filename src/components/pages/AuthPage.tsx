@@ -43,8 +43,7 @@ import teacherImg from '../../assets/images/teacher_classroom_1788697035170.jpg'
 import { verifyPassword, updatePassword, encodePasswordVerifier } from '../../utils/passwordService';
 import type { UserAccount, SchoolStaffRole, AdminStaffRole, AdminSchool } from '../../types';
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
-import { GoogleAccountPickerModal } from '../modals/GoogleAccountPickerModal';
-import { googleSignIn, createGoogleUserSession } from '../../utils/googleAuth';
+import { googleSignIn } from '../../utils/googleAuth';
 import { 
   UCORE_MUNICIPALITIES, 
   UCORE_DISCIPLINAS, 
@@ -293,8 +292,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [isGoogleLockedEmail, setIsGoogleLockedEmail] = useState<boolean>(false);
   const [googleAuthMeta, setGoogleAuthMeta] = useState<{ uid?: string; photoURL?: string | null } | null>(null);
-  const [showGooglePickerModal, setShowGooglePickerModal] = useState<boolean>(false);
-  const [googlePickerReason, setGooglePickerReason] = useState<'unauthorized-domain' | 'popup-blocked' | 'direct' | 'fallback'>('direct');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [storageRevision, setStorageRevision] = useState(0);
@@ -822,8 +819,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       return;
     }
 
-    createGoogleUserSession(cleanEmail, `${gFirst} ${gLast}`.trim(), uid, photoURL);
-
     const isApprovedByApp = Boolean(
       approvalCheck.status === 'ativo' &&
         approvalCheck.app &&
@@ -887,22 +882,26 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         return;
       }
       if (res.popupBlocked) {
-        setGooglePickerReason('popup-blocked');
-        setShowGooglePickerModal(true);
+        setErrorMsg(
+          'O navegador bloqueou a janela de início de sessão Google. Permita pop-ups para este site ou entre com o seu e-mail e palavra-passe abaixo.'
+        );
         return;
       }
       if (res.unauthorizedDomain) {
-        setGooglePickerReason('unauthorized-domain');
-        setShowGooglePickerModal(true);
+        const currentHost = typeof window !== 'undefined' ? window.location.hostname : 'este domínio';
+        setErrorMsg(
+          `O início de sessão com Google ainda não está autorizado para "${currentHost}" no Firebase Authentication. Adicione o domínio nas definições do Firebase ou entre com o seu e-mail e palavra-passe abaixo.`
+        );
         return;
       }
-      // Any other fallback or restriction
-      setGooglePickerReason('fallback');
-      setShowGooglePickerModal(true);
+      setErrorMsg(
+        'Não foi possível concluir o início de sessão com Google. Tente novamente ou utilize o seu e-mail e palavra-passe institucionais.'
+      );
     } catch (err: any) {
       console.warn('Google sign-in tentativa capturada:', err?.message || err);
-      setGooglePickerReason('fallback');
-      setShowGooglePickerModal(true);
+      setErrorMsg(
+        'Não foi possível iniciar sessão com Google neste momento. Utilize o seu e-mail e palavra-passe institucionais.'
+      );
     } finally {
       setIsGoogleLoading(false);
     }
@@ -3678,17 +3677,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           Sigre • Sistema Integrado de Gestão Escolar para Escolas, Professores e Alunos
         </footer>
       )}
-
-      {/* Google Account Fallback & Quick Identity Modal */}
-      <GoogleAccountPickerModal
-        isOpen={showGooglePickerModal}
-        onClose={() => setShowGooglePickerModal(false)}
-        onSelectAccount={(selectedEmail, selectedName, selectedRole) => {
-          setShowGooglePickerModal(false);
-          completeGoogleLogin(selectedEmail, selectedName, undefined, null, selectedRole);
-        }}
-        reason={googlePickerReason}
-      />
     </div>
   );
 };

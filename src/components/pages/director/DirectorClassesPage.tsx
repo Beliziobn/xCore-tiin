@@ -774,13 +774,13 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                           ) as 'Manhã' | 'Tarde';
 
                           return (
-                            <div className="mt-3 pt-2.5 border-t border-slate-200/80 space-y-1.5">
-                              <div className="flex items-center justify-between text-[11px]">
-                                <span className="font-bold text-slate-500">
-                                  Professor Responsável / Regente:
+                            <div className="mt-3 pt-3 border-t border-slate-200/80 space-y-1.5">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="font-bold text-slate-600">
+                                  Professor desta turma:
                                 </span>
-                                <span className="font-bold text-slate-900">
-                                  {responsibleTeacher ? responsibleTeacher.name : 'Não designado'}
+                                <span className={`font-bold ${responsibleTeacher ? 'text-emerald-700' : 'text-amber-700'}`}>
+                                  {responsibleTeacher ? responsibleTeacher.name : 'Sem professor ainda'}
                                 </span>
                               </div>
                               <select
@@ -794,24 +794,33 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                                     newTeacherId: e.target.value,
                                   })
                                 }
-                                className="w-full p-2 rounded-lg bg-white border border-slate-200 text-[11px] font-bold text-slate-800 focus:border-[#f75142] outline-none"
+                                className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-900 focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/20 outline-none cursor-pointer"
                               >
-                                <option value="">-- Sem professor designado (Desvincular) --</option>
-                                {schoolTeachers
+                                <option value="">-- Deixar sem professor --</option>
+                                {[...schoolTeachers]
                                   .filter((t) => !isSubdirectorOrNonTeachingRole(t))
+                                  .sort((a, b) => {
+                                    const aFree = getEffectiveTeacherAssignments(a).length === 0 ? 0 : 1;
+                                    const bFree = getEffectiveTeacherAssignments(b).length === 0 ? 0 : 1;
+                                    if (aFree !== bFree) return aFree - bFree;
+                                    return a.name.localeCompare(b.name);
+                                  })
                                   .map((t) => {
                                     const tAsg = getEffectiveTeacherAssignments(t);
                                     const statusLabel =
-                                      tAsg.length > 0
-                                        ? tAsg.map((a) => `${a.gradeClass} ${a.turma}`).join(', ')
-                                        : 'Sem turma atribuída';
+                                      tAsg.length === 0
+                                        ? 'Disponível — sem turma'
+                                        : `Já tem: ${tAsg.map((a) => `${a.gradeClass} ${a.turma}`).join(', ')}`;
                                     return (
                                       <option key={t.id} value={t.id}>
-                                        {t.name} ({t.subject} • {statusLabel})
+                                        {t.name} ({statusLabel})
                                       </option>
                                     );
                                   })}
                               </select>
+                              <p className="text-[11px] text-slate-500">
+                                Basta escolher o nome na lista — grava automaticamente.
+                              </p>
                             </div>
                           );
                         })()}

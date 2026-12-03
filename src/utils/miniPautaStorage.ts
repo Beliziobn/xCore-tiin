@@ -1,4 +1,3 @@
-import jsPDF from 'jspdf';
 import { saveMiniPautaToFirestore } from './firestoreSync';
 import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 import {
@@ -117,7 +116,30 @@ export function getDisciplinasForClass(classe: string = ''): string[] {
     ];
   }
 
-  // 7ª, 8ª, 9ª Classe
+  // 10ª, 11ª, 12ª, 13ª Classe (II Ciclo do Ensino Secundário)
+  if (
+    norm.startsWith('10') ||
+    norm.startsWith('11') ||
+    norm.startsWith('12') ||
+    norm.startsWith('13') ||
+    norm.includes('ii ciclo') ||
+    norm.includes('2º ciclo') ||
+    norm.includes('2o ciclo')
+  ) {
+    return [
+      'Língua Portuguesa',
+      'Matemática',
+      'Língua Estrangeira (Inglês)',
+      'Física',
+      'Química',
+      'Biologia',
+      'Informática / TIC',
+      'Filosofia',
+      'Educação Física',
+    ];
+  }
+
+  // 7ª, 8ª, 9ª Classe (I Ciclo do Ensino Secundário)
   if (norm.startsWith('7') || norm.startsWith('8') || norm.startsWith('9')) {
     return [
       'Língua Portuguesa',
@@ -174,15 +196,46 @@ export function getGradingScaleForClass(classe: string = ''): ClassGradingScaleC
     .replace(/[\u0300-\u036f]/g, '')
     .trim();
 
-  // 1. Iniciação, 1ª Classe, 2ª Classe -> Muito Bom, Bom, Suficiente, Mau, Péssimo
+  // 1. 7ª à 13ª Classe (I e II Ciclo do Ensino Secundário) e Módulos 1, 2, 3 -> 0 a 20 valores
+  if (
+    norm.startsWith('10') ||
+    norm.startsWith('11') ||
+    norm.startsWith('12') ||
+    norm.startsWith('13') ||
+    norm.startsWith('7') ||
+    norm.startsWith('8') ||
+    norm.startsWith('9') ||
+    norm.includes('modulo') ||
+    norm.includes('ii ciclo') ||
+    norm.includes('secundario')
+  ) {
+    return {
+      type: 'escala_0_20',
+      scaleType: 'escala_0_20',
+      min: 0,
+      max: 20,
+      maxNumeric: 20,
+      passingScore: 10,
+      minPassNumeric: 10,
+      honorScore: 16,
+      badgeLabel: 'Escala de 0 a 20 Valores (Positiva ≥ 10)',
+      badgeText: '0 a 20 valores',
+      shortScaleLabel: '0 a 20 valores',
+      description: '7ª a 12ª Classe e Módulos 1, 2, 3 · Positiva ≥ 10',
+    };
+  }
+
+  // 2. Iniciação, 1ª Classe, 2ª Classe -> Muito Bom, Bom, Suficiente, Mau, Péssimo
   if (
     norm.includes('iniciacao') ||
     norm.includes('pre-escolar') ||
     norm.startsWith('1ª') ||
     norm.startsWith('1a') ||
+    norm === '1' ||
     norm === '1 classe' ||
     norm.startsWith('2ª') ||
     norm.startsWith('2a') ||
+    norm === '2' ||
     norm === '2 classe'
   ) {
     return {
@@ -201,29 +254,6 @@ export function getGradingScaleForClass(classe: string = ''): ClassGradingScaleC
     };
   }
 
-  // 2. 7ª, 8ª, 9ª Classe e Módulo 1, 2, 3 -> 0 a 20 valores
-  if (
-    norm.startsWith('7') ||
-    norm.startsWith('8') ||
-    norm.startsWith('9') ||
-    norm.includes('modulo')
-  ) {
-    return {
-      type: 'escala_0_20',
-      scaleType: 'escala_0_20',
-      min: 0,
-      max: 20,
-      maxNumeric: 20,
-      passingScore: 10,
-      minPassNumeric: 10,
-      honorScore: 16,
-      badgeLabel: 'Escala de 0 a 20 Valores (Positiva ≥ 10)',
-      badgeText: '0 a 20 valores',
-      shortScaleLabel: '0 a 20 valores',
-      description: '7ª, 8ª, 9ª Classe e Módulos 1, 2, 3 · Positiva ≥ 10',
-    };
-  }
-
   // 3. 3ª, 4ª, 5ª, 6ª Classe e PRAEER Etapa 1, 2, 3 -> 0 até 10 valores
   return {
     type: 'escala_0_10',
@@ -239,6 +269,28 @@ export function getGradingScaleForClass(classe: string = ''): ClassGradingScaleC
     shortScaleLabel: '0 a 10 valores',
     description: '3ª a 6ª Classe e PRAEER Etapas 1, 2, 3 · Positiva ≥ 5',
   };
+}
+
+/**
+ * Fórmula oficial do MED Angola para Média Trimestral (MT): (MAC + NPP + NPT) / 3.
+ */
+export function calculateTrimesterAverage(mac: number, npp: number, npt: number): number {
+  const safeMac = Number.isFinite(mac) ? mac : 0;
+  const safeNpp = Number.isFinite(npp) ? npp : 0;
+  const safeNpt = Number.isFinite(npt) ? npt : 0;
+  return Number(((safeMac + safeNpp + safeNpt) / 3).toFixed(1));
+}
+
+/**
+ * Normaliza uma nota para o limite da escala da classe sem nunca duplicar notas negativas (0-20).
+ */
+export function normalizeGradeForClassScale(raw: number, maxNumeric: number): number {
+  const safeRaw = Number.isFinite(raw) ? raw : 0;
+  if (safeRaw <= 0) return 0;
+  if (maxNumeric === 10 && safeRaw > 10 && safeRaw <= 20) {
+    return Number((safeRaw / 2).toFixed(1));
+  }
+  return Number(Math.min(maxNumeric, Math.max(0, safeRaw)).toFixed(1));
 }
 
 export function numericToQualitativeLabel(score: number, scaleMax = 5): QualitativeRatingLabel {
@@ -1299,13 +1351,15 @@ export function consolidateTurmaPauta(
   };
 }
 
-function getJsPDFCtor(): any {
-  if (typeof (jsPDF as any)?.jsPDF === 'function') return (jsPDF as any).jsPDF;
+async function getJsPDFCtor(): Promise<any> {
+  const mod: any = await import('jspdf');
+  const jsPDF = mod?.jsPDF || mod?.default || mod;
+  if (typeof jsPDF?.jsPDF === 'function') return jsPDF.jsPDF;
   if (typeof jsPDF === 'function') return jsPDF;
-  return (jsPDF as any).default || jsPDF;
+  return jsPDF?.default || jsPDF;
 }
 
-export function exportConsolidatedPautaToPDF(options: {
+export async function exportConsolidatedPautaToPDF(options: {
   consolidated: ConsolidatedTurmaPauta;
   documentType?: 'pauta_final' | 'mapa_trimestral' | 'mini_pauta_disciplina';
   periodo?: 'I' | 'II' | 'III' | 'FINAL';
@@ -1314,7 +1368,7 @@ export function exportConsolidatedPautaToPDF(options: {
   disciplinaFilter?: 'TODAS' | string;
   directorName?: string;
   subDirectorName?: string;
-}): void {
+}): Promise<void> {
   const {
     consolidated,
     documentType = 'mapa_trimestral',
@@ -1351,7 +1405,7 @@ export function exportConsolidatedPautaToPDF(options: {
     return val.toFixed(1);
   };
 
-  const Ctor = getJsPDFCtor();
+  const Ctor = await getJsPDFCtor();
   const pdf = new Ctor({
     orientation: 'landscape',
     unit: 'mm',

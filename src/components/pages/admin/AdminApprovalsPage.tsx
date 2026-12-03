@@ -144,12 +144,6 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   const [appToDelete, setAppToDelete] = useState<PendingApplication | null>(null);
   const [isDeletingApp, setIsDeletingApp] = useState(false);
 
-  // Simulate director application
-  const [showSimModal, setShowSimModal] = useState(false);
-  const [simName, setSimName] = useState('');
-  const [simSchool, setSimSchool] = useState('');
-  const [simBi, setSimBi] = useState('');
-
   const handleClearAllHomologados = async () => {
     setIsClearingHomologados(true);
     try {
@@ -483,12 +477,12 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             id: 'sch-temp',
             name: targetSchoolName || updated.schoolName,
             directorName: updated.fullName,
-            studentsCount: 450,
-            teachersCount: 24,
-            roomsCount: 12,
-            studentsWithDocs: 350,
-            studentsWithoutDocs: 100,
-            performanceScore: 90,
+            studentsCount: 0,
+            teachersCount: 0,
+            roomsCount: 0,
+            studentsWithDocs: 0,
+            studentsWithoutDocs: 0,
+            performanceScore: 0,
             status: 'Ativo' as const,
           };
           const baseDossier = buildInitialDirectorDossier(targetSchool, 0);
@@ -529,8 +523,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             appointmentYear: appointmentYear,
             status: 'Ativo',
             performanceRating: 95,
-            teachersCount: targetSchool.teachersCount || 24,
-            studentsCount: targetSchool.studentsCount || 450,
+            teachersCount: targetSchool.teachersCount || 0,
+            studentsCount: targetSchool.studentsCount || 0,
             location: 'Quêssua, Malanje',
             registrationData: fullRegistrationData,
           };
@@ -623,59 +617,6 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       setIsRejectModalOpen(false);
       setAppToReject(null);
     }
-  };
-
-  // Simulate new director registration
-  const handleSimulateDirector = async () => {
-    if (!simName.trim()) return;
-    const targetSchool = simSchool.trim() || (schools[0]?.name || 'Escola Primária nº 402');
-    const cleanName = normalizeSchoolText(simName);
-    const cleanBi = simBi.trim().toUpperCase();
-    const existingDuplicate = applications.find(
-      (a) =>
-        (cleanBi && a.biNumber && a.biNumber.trim().toUpperCase() === cleanBi) ||
-        (normalizeSchoolText(a.fullName) === cleanName && a.type === 'diretor')
-    );
-    if (existingDuplicate) {
-      const notify = showToast || alert;
-      notify(
-        `O candidato "${existingDuplicate.fullName}" já possui registo (${
-          existingDuplicate.status === 'aprovado' ? 'Homologado' : 'Pendente'
-        }) no sistema. Duplicação impedida.`
-      );
-      setShowSimModal(false);
-      return;
-    }
-
-    const newId = 'app-sim-dir-' + Date.now();
-    const newApp: PendingApplication = {
-      id: newId,
-      userId: 'usr-sim-dir-' + Date.now(),
-      type: 'diretor',
-      roleRequested: 'Diretor(a) Geral',
-      fullName: simName.trim(),
-      email: `${simName.toLowerCase().replace(/\s+/g, '.')}@ucore.edu.ao`,
-      phone: '+244 923 888 999',
-      biNumber: simBi.trim() || '00' + Math.floor(1000000 + Math.random() * 9000000) + 'LA042',
-      schoolName: targetSchool,
-      municipality: 'Quêssua (Malanje)',
-      targetApproverRole: 'admin',
-      targetApproverEmail: OFFICIAL_DME_ADMIN_EMAIL,
-      approverDirectorName: `Director Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL})`,
-      status: 'pendente',
-      isPreRegistered: true,
-      preRegisteredDetails: 'Nomeação via Direção Municipal da Educação. Aguarda homologação formal no portal.',
-      createdAt: new Date().toLocaleString('pt-AO'),
-      notes: 'Solicitação de acesso institucional como Diretor da Escola.',
-    };
-
-    await savePendingApplicationAsync(newApp);
-    await loadApplications();
-    setShowSimModal(false);
-    setSimName('');
-    setSimBi('');
-    const notify = showToast || alert;
-    notify(`Inscrição de Diretor(a) "${newApp.fullName}" submetida e sincronizada na nuvem com sucesso!`);
   };
 
   return (
@@ -2128,96 +2069,6 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl cursor-pointer"
               >
                 Fechar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* SIMULATE MODAL */}
-      {showSimModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <span className="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center">
-                  <Plus className="w-5 h-5" />
-                </span>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">Simular Registo de Diretor</h3>
-                  <p className="text-xs text-slate-500">Cria um pedido de homologação para teste</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowSimModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <div className="mt-4 space-y-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nome do Diretor
-                </label>
-                <input
-                  type="text"
-                  value={simName}
-                  onChange={(e) => setSimName(e.target.value)}
-                  placeholder="Ex: Dr. Bernardo Catumbela"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:ring-2 focus:ring-[#002133]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Escola para a Direção
-                </label>
-                <select
-                  value={simSchool}
-                  onChange={(e) => setSimSchool(e.target.value)}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800"
-                >
-                  <option value="">Selecione uma escola</option>
-                  {schools.map((s) => (
-                    <option key={s.id} value={s.name}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nº do BI (opcional)
-                </label>
-                <input
-                  type="text"
-                  value={simBi}
-                  onChange={(e) => setSimBi(e.target.value)}
-                  placeholder="Ex: 007812903LA021"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800"
-                />
-              </div>
-            </div>
-
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setShowSimModal(false)}
-                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={!simName.trim()}
-                onClick={handleSimulateDirector}
-                className="px-5 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-xl shadow-xs cursor-pointer"
-              >
-                Criar Inscrição
               </button>
             </div>
           </div>

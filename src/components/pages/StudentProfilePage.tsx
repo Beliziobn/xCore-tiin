@@ -20,7 +20,8 @@ import {
   LayoutDashboard, 
   GraduationCap,
   Sparkles,
-  Check
+  Check,
+  Download
 } from 'lucide-react';
 import { StudentProfile, StudentGrade, defaultDisciplinasList } from '../../data/teacherData';
 import { getDemandStatus, getStoredAnnouncements, isAnnouncementExpired } from '../../utils/announcementStorage';
@@ -34,8 +35,17 @@ import {
   getTeacherAssignmentTimestamp,
 } from '../../utils/teacherStorage';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
-import { getAssignedDisciplinasForTeacherTurma } from '../../utils/miniPautaStorage';
+import {
+  calculateTrimesterAverage,
+  getAssignedDisciplinasForTeacherTurma,
+  getGradingScaleForClass,
+  getStoredMiniPautas,
+  normalizeGradeForClassScale,
+  saveTeacherMiniPauta,
+} from '../../utils/miniPautaStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
+import { resolveSchoolDirectorName } from '../../utils/authApprovalStorage';
+import { exportStudentBoletimNotasToPDF } from '../../utils/boletimPdfExporter';
 
 export type EducationalRegime = 'iniciacao' | 'primario_1_6' | 'secundario_7_9';
 
@@ -55,50 +65,9 @@ export const QUALITATIVE_RATINGS: {
 ];
 
 export function getRegimeForClass(classeStr: string = ''): EducationalRegime {
-  const norm = classeStr
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-
-  // Iniciação, 1ª Classe, 2ª Classe -> Avaliação Qualitativa (Muito Bom, Bom, Suficiente, Mau, Péssimo)
-  if (
-    norm.includes('iniciacao') ||
-    norm.includes('pre-escolar') ||
-    norm.includes('creche') ||
-    norm.includes('jardim') ||
-    norm === '1a classe' ||
-    norm === '1.a classe' ||
-    norm.startsWith('1a ') ||
-    norm.startsWith('1.a ') ||
-    norm === '1' ||
-    norm === '2a classe' ||
-    norm === '2.a classe' ||
-    norm.startsWith('2a ') ||
-    norm.startsWith('2.a ') ||
-    norm === '2'
-  ) {
-    return 'iniciacao';
-  }
-
-  // 7ª, 8ª, 9ª Classe e Módulo 1, 2, 3 -> Escala 0 a 20
-  if (
-    norm.includes('7') ||
-    norm.includes('8') ||
-    norm.includes('9') ||
-    norm.includes('modulo 1') ||
-    norm.includes('modulo 2') ||
-    norm.includes('modulo 3') ||
-    norm.includes('modulo') ||
-    norm.includes('10') ||
-    norm.includes('11') ||
-    norm.includes('12') ||
-    norm.includes('13')
-  ) {
-    return 'secundario_7_9';
-  }
-
-  // 3ª, 4ª, 5ª, 6ª Classe e PRAEER Etapa 1, 2, 3 -> Escala 0 a 10
+  const scale = getGradingScaleForClass(classeStr);
+  if (scale.type === 'qualitativo') return 'iniciacao';
+  if (scale.type === 'escala_0_20') return 'secundario_7_9';
   return 'primario_1_6';
 }
 
@@ -184,6 +153,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const [telefone, setTelefone] = useState(currentStudent.telefone);
   const [studentPhoto, setStudentPhoto] = useState<string | null>(currentStudent.foto || null);
   const [selectedSubject, setSelectedSubject] = useState<string>(currentStudent.disciplinas[0] || 'Língua Portuguesa');
+  const [selectedTrimestre, setSelectedTrimestre] = useState<'I' | 'II' | 'III'>('I');
   const [isSavedRecently, setIsSavedRecently] = useState(false);
   const [isMuralExpanded, setIsMuralExpanded] = useState(false);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<SchoolAnnouncement | null>(null);
@@ -341,7 +311,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     return allAnnouncements.filter(ad => ad.demandType === 'notas' || ad.demandType === 'geral');
   }, [allAnnouncements]);
 
-  // Sincronização de estado se o aluno mudar
+  // Sincronização de estado se o aluno ou o trimestre selecionado mudar (lê também da Mini-Pauta oficial)
   useEffect(() => {
     const nextRegime = getRegimeForClass(currentStudent.classe);
     setActiveRegime(nextRegime);
@@ -349,26 +319,50 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     setTelefone(currentStudent.telefone);
     setStudentPhoto(currentStudent.foto || null);
 
-    if (nextRegime === 'primario_1_6') {
-      const normalized = currentStudent.grades.map((g) => {
-        const p1 = g.p1 > 10 ? Number((g.p1 / 2).toFixed(1)) : g.p1;
-        const p2 = g.p2 > 10 ? Number((g.p2 / 2).toFixed(1)) : g.p2;
-        const trabalho = g.trabalho > 10 ? Number((g.trabalho / 2).toFixed(1)) : g.trabalho;
-        const media = Number(((p1 * 0.4) + (p2 * 0.4) + (trabalho * 0.2)).toFixed(1));
-        return {
-          ...g,
-          p1,
-          p2,
-          trabalho,
-          media,
-          status: (media >= 5.0 ? 'Aprovado' : 'Recuperação') as 'Aprovado' | 'Recuperação',
-        };
-      });
-      setGrades(normalized);
-    } else {
-      setGrades(currentStudent.grades);
-    }
-  }, [currentStudent.id, currentStudent.classe]);
+    const maxScale = nextRegime === 'primario_1_6' ? 10 : 20;
+    const passing = nextRegime === 'primario_1_6' ? 5.0 : 10.0;
+    const normClasse = normalizeClasseName(currentStudent.classe || '');
+    const normTurma = normalizeTurmaName(currentStudent.turma || '');
+    const storedPautas = getStoredMiniPautas().filter(
+      (mp) =>
+        normalizeClasseName(mp.classe || '') === normClasse &&
+        normalizeTurmaName(mp.turma || '') === normTurma
+    );
+
+    const trimKey = selectedTrimestre === 'II' ? 't2' : selectedTrimestre === 'III' ? 't3' : 't1';
+
+    const hydrated = currentStudent.grades.map((g) => {
+      const matchedPauta = storedPautas.find(
+        (mp) => (mp.disciplina || '').trim().toLowerCase() === (g.subject || '').trim().toLowerCase()
+      );
+      const matchedRow = matchedPauta?.rows?.find(
+        (r) =>
+          r.studentId === currentStudent.id ||
+          (r.nomeCompleto || '').trim().toLowerCase() === (currentStudent.name || '').trim().toLowerCase()
+      );
+      const trimGrades = matchedRow ? matchedRow[trimKey] : undefined;
+      const hasStoredTrim =
+        trimGrades && (trimGrades.mac > 0 || trimGrades.npp > 0 || trimGrades.npt > 0 || trimGrades.mt > 0);
+
+      const rawP1 = hasStoredTrim ? trimGrades!.mac : selectedTrimestre === 'I' ? g.p1 : 0;
+      const rawP2 = hasStoredTrim ? trimGrades!.npp : selectedTrimestre === 'I' ? g.p2 : 0;
+      const rawTrab = hasStoredTrim ? trimGrades!.npt : selectedTrimestre === 'I' ? g.trabalho : 0;
+
+      const p1 = normalizeGradeForClassScale(rawP1, maxScale);
+      const p2 = normalizeGradeForClassScale(rawP2, maxScale);
+      const trabalho = normalizeGradeForClassScale(rawTrab, maxScale);
+      const media = calculateTrimesterAverage(p1, p2, trabalho);
+      return {
+        ...g,
+        p1,
+        p2,
+        trabalho,
+        media,
+        status: (media >= passing ? 'Aprovado' : 'Recuperação') as 'Aprovado' | 'Recuperação',
+      };
+    });
+    setGrades(hydrated);
+  }, [currentStudent.id, currentStudent.classe, currentStudent.turma, selectedTrimestre]);
 
   // Média Geral calculada
   const overallAverage = useMemo(() => {
@@ -390,10 +384,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     setGrades((prev) => {
       if (newRegime === 'primario_1_6') {
         return prev.map((g) => {
-          const p1 = g.p1 > 10 ? Number((g.p1 / 2).toFixed(1)) : g.p1;
-          const p2 = g.p2 > 10 ? Number((g.p2 / 2).toFixed(1)) : g.p2;
-          const trabalho = g.trabalho > 10 ? Number((g.trabalho / 2).toFixed(1)) : g.trabalho;
-          const media = Number(((p1 * 0.4) + (p2 * 0.4) + (trabalho * 0.2)).toFixed(1));
+          const p1 = normalizeGradeForClassScale(g.p1, 10);
+          const p2 = normalizeGradeForClassScale(g.p2, 10);
+          const trabalho = normalizeGradeForClassScale(g.trabalho, 10);
+          const media = calculateTrimesterAverage(p1, p2, trabalho);
           return {
             ...g,
             p1,
@@ -405,10 +399,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         });
       } else if (newRegime === 'secundario_7_9') {
         return prev.map((g) => {
-          const p1 = g.p1 <= 10 && g.p1 > 0 ? Number((g.p1 * 2).toFixed(1)) : g.p1;
-          const p2 = g.p2 <= 10 && g.p2 > 0 ? Number((g.p2 * 2).toFixed(1)) : g.p2;
-          const trabalho = g.trabalho <= 10 && g.trabalho > 0 ? Number((g.trabalho * 2).toFixed(1)) : g.trabalho;
-          const media = Number(((p1 * 0.4) + (p2 * 0.4) + (trabalho * 0.2)).toFixed(1));
+          const p1 = normalizeGradeForClassScale(g.p1, 20);
+          const p2 = normalizeGradeForClassScale(g.p2, 20);
+          const trabalho = normalizeGradeForClassScale(g.trabalho, 20);
+          const media = calculateTrimesterAverage(p1, p2, trabalho);
           return {
             ...g,
             p1,
@@ -423,7 +417,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     });
   };
 
-  // Edição numérica de notas
+  // Edição numérica de notas (fórmula oficial MED Angola: MT = (MAC + NPP + NPT) / 3)
   const handleNumericGradeChange = (index: number, field: 'p1' | 'p2' | 'trabalho', rawValue: number) => {
     const targetSubject = grades[index]?.subject || '';
     if (!canEditSubjectGrade(targetSubject)) return;
@@ -435,7 +429,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     setGrades((prev) => {
       const copy = [...prev];
       const current = { ...copy[index], [field]: clampedVal };
-      const media = Number(((current.p1 * 0.4) + (current.p2 * 0.4) + (current.trabalho * 0.2)).toFixed(1));
+      const media = calculateTrimesterAverage(current.p1, current.p2, current.trabalho);
       current.media = media;
       current.status = media >= passingThreshold ? 'Aprovado' : 'Recuperação';
       copy[index] = current;
@@ -443,7 +437,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     });
   };
 
-  // Edição qualitativa para Iniciação
+  // Edição qualitativa para Iniciação / 1ª / 2ª Classe
   const handleQualitativeGradeChange = (index: number, field: 'p1' | 'p2' | 'trabalho', qualVal: QualitativeGrade) => {
     const targetSubject = grades[index]?.subject || '';
     if (!canEditSubjectGrade(targetSubject)) return;
@@ -453,7 +447,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     setGrades((prev) => {
       const copy = [...prev];
       const current = { ...copy[index], [field]: numScore };
-      
+
       const p1Rating = numberToQualitativeGrade(current.p1, 10);
       const p2Rating = numberToQualitativeGrade(current.p2, 10);
       const trabRating = numberToQualitativeGrade(current.trabalho, 10);
@@ -461,28 +455,134 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       const s1 = QUALITATIVE_RATINGS.find((r) => r.label === p1Rating)?.score ?? 3;
       const s2 = QUALITATIVE_RATINGS.find((r) => r.label === p2Rating)?.score ?? 3;
       const sTrab = QUALITATIVE_RATINGS.find((r) => r.label === trabRating)?.score ?? 3;
-      const finalScore = (s1 * 0.4) + (s2 * 0.4) + (sTrab * 0.2);
+      const finalScore = (s1 + s2 + sTrab) / 3;
       const calculatedRating = scoreToQualitativeRating(finalScore);
 
-      current.media = Number(((current.p1 * 0.4) + (current.p2 * 0.4) + (current.trabalho * 0.2)).toFixed(1));
+      current.media = calculateTrimesterAverage(current.p1, current.p2, current.trabalho);
       current.status = (calculatedRating === 'Muito Bom' || calculatedRating === 'Bom' || calculatedRating === 'Suficiente') ? 'Aprovado' : 'Recuperação';
       copy[index] = current;
       return copy;
     });
   };
 
-  // Salvar ficha e notas do aluno
+  // Salvar ficha e notas do aluno + sincronizar com Mini-Pauta oficial (Firestore + Pauta da Direcção)
   const handleSave = () => {
+    const updatedGrades = canEditAnyGrade ? grades : currentStudent.grades;
     const updated: StudentProfile = {
       ...currentStudent,
       encarregado,
       telefone,
-      grades: canEditAnyGrade ? grades : currentStudent.grades,
+      grades: updatedGrades,
       foto: studentPhoto || undefined,
     };
     onSaveStudent(updated);
+
+    if (canEditAnyGrade && currentStudent.id !== 'student-empty') {
+      const resolvedSchool = (currentUser?.schoolName || '').trim();
+      const normClasse = normalizeClasseName(currentStudent.classe || '');
+      const normTurma = normalizeTurmaName(currentStudent.turma || '');
+      const turnoVal: 'Manhã' | 'Tarde' | 'Noite' =
+        currentStudent.periodo === 'Tarde' || currentStudent.periodo === 'Noite'
+          ? currentStudent.periodo
+          : 'Manhã';
+      const teacherFullName =
+        `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() ||
+        'Professor(a) Titular';
+      const teacherId = currentUser?.id || 'prof-titular';
+      const scaleCfg = getGradingScaleForClass(normClasse);
+      const normClasseLower = normClasse.toLowerCase();
+      const regimeClasse: 'monodocente' | 'pluridocente' =
+        scaleCfg.type === 'escala_0_20' || /(^|\s)(5|6)(ª|a|\b)/.test(normClasseLower)
+          ? 'pluridocente'
+          : 'monodocente';
+
+      updatedGrades.forEach((g) => {
+        if (!canEditSubjectGrade(g.subject)) return;
+        const mt = calculateTrimesterAverage(g.p1, g.p2, g.trabalho);
+        const zeroTrim = { mac: 0, npp: 0, npt: 0, mt: 0 };
+        const activeTrimPayload = { mac: g.p1, npp: g.p2, npt: g.trabalho, mt };
+        saveTeacherMiniPauta(
+          {
+            id: `mp-${teacherId}-${normClasse}-${normTurma}-${g.subject}`
+              .toLowerCase()
+              .replace(/[^a-z0-9-]+/g, '-'),
+            teacherId,
+            teacherName: teacherFullName,
+            schoolName: resolvedSchool,
+            classe: normClasse,
+            turma: normTurma,
+            sala: currentStudent.sala || 'Sala 01',
+            turno: turnoVal,
+            anoLectivo: '2026/2027',
+            regimeClasse,
+            disciplina: g.subject,
+            trimestresSubmetidos: [selectedTrimestre],
+            status: 'submetida',
+            updatedAt: new Date().toISOString(),
+            rows: [
+              {
+                studentId: currentStudent.id,
+                numero: currentStudent.numeroChamada || 1,
+                codigo: currentStudent.id,
+                nomeCompleto: currentStudent.name,
+                genero: currentStudent.genero === 'F' ? 'F' : 'M',
+                sala: currentStudent.sala || 'Sala 01',
+                t1: selectedTrimestre === 'I' ? activeTrimPayload : zeroTrim,
+                t2: selectedTrimestre === 'II' ? activeTrimPayload : zeroTrim,
+                t3: selectedTrimestre === 'III' ? activeTrimPayload : zeroTrim,
+                mfd: mt,
+                observacao: mt >= scaleCfg.passingScore ? 'Positiva' : 'Negativa',
+              },
+            ],
+          },
+          { activeTrimestre: selectedTrimestre }
+        );
+      });
+    }
+
     setIsSavedRecently(true);
     setTimeout(() => setIsSavedRecently(false), 3000);
+  };
+
+  // Gerar e descarregar Boletim Individual de Notas oficial (PDF)
+  const [isExportingBoletim, setIsExportingBoletim] = useState(false);
+  const handleDownloadBoletim = async () => {
+    if (isExportingBoletim) return;
+    setIsExportingBoletim(true);
+    try {
+      const scaleCfg = getGradingScaleForClass(currentStudent.classe || '');
+      const schoolTitle = (currentUser?.schoolName || '').trim() || 'Unidade Escolar';
+      const directorName = resolveSchoolDirectorName(schoolTitle);
+      const teacherDisplayName = currentUser
+        ? `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim()
+        : undefined;
+
+      await exportStudentBoletimNotasToPDF({
+        studentName: currentStudent.name,
+        classe: currentStudent.classe,
+        turma: currentStudent.turma,
+        sala: currentStudent.sala,
+        schoolName: schoolTitle,
+        numeroChamada: currentStudent.numeroChamada,
+        anoLectivo: '2026/2027',
+        grades: grades.map((g) => ({
+          subject: g.subject,
+          mac: g.p1,
+          npp: g.p2,
+          npt: g.trabalho,
+          media: g.media,
+          status: g.status,
+        })),
+        scaleLabel: scaleCfg.badgeLabel,
+        isQualitative: scaleCfg.type === 'qualitativo',
+        passingThreshold: scaleCfg.passingScore,
+        maxScale: scaleCfg.maxNumeric,
+        directorName,
+        teacherName: teacherDisplayName,
+      });
+    } finally {
+      setIsExportingBoletim(false);
+    }
   };
 
   const handlePhotoChange = (newPhoto: string | null) => {
@@ -910,7 +1010,25 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Seletor de Trimestre (I, II, III) vinculado à Mini-Pauta */}
+                <div className="inline-flex items-center bg-white border border-[#e1e8ef] rounded-lg p-0.5 shadow-2xs">
+                  {(['I', 'II', 'III'] as const).map((trim) => (
+                    <button
+                      key={trim}
+                      type="button"
+                      onClick={() => setSelectedTrimestre(trim)}
+                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                        selectedTrimestre === trim
+                          ? 'bg-[#002133] text-white'
+                          : 'text-[#5c7285] hover:text-[#06283a]'
+                      }`}
+                    >
+                      {trim}º Trim.
+                    </button>
+                  ))}
+                </div>
+
                 {/* Seletor de Regime Avaliativo */}
                 <div className="flex items-center gap-1.5 text-xs bg-white border border-[#e1e8ef] rounded-lg px-2.5 py-1 shadow-2xs">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[#7c8fa3]">Escala:</span>
@@ -1133,20 +1251,29 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-wrap items-center gap-3">
                 {isSavedRecently && (
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[#087a58] animate-in fade-in">
                     <CheckCircle className="w-4 h-4" />
-                    <span>Notas salvas com sucesso!</span>
+                    <span>Notas salvas e sincronizadas!</span>
                   </div>
                 )}
+                <button
+                  type="button"
+                  onClick={handleDownloadBoletim}
+                  disabled={isExportingBoletim}
+                  className="px-4 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all border border-[#002133] bg-[#002133] hover:bg-[#063852] text-white cursor-pointer active:scale-95 disabled:opacity-60"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>{isExportingBoletim ? 'A gerar PDF...' : 'Boletim de Notas (PDF)'}</span>
+                </button>
                 {canEditAnyGrade ? (
                   <button
                     onClick={handleSave}
                     className="px-6 py-2 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs bg-[#ff5148] hover:bg-[#e04436] text-white cursor-pointer active:scale-95"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>Guarda</span>
+                    <span>Guardar Notas</span>
                   </button>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-200/80 text-slate-600">

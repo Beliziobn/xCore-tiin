@@ -36,27 +36,27 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
   // School Form State
   const [schoolName, setSchoolName] = useState('');
   const [directorName, setDirectorName] = useState('');
-  const [teachersCount, setTeachersCount] = useState('18');
-  const [classesCount, setClassesCount] = useState('8');
-  const [roomsCount, setRoomsCount] = useState('10');
-  const [turmasCount, setTurmasCount] = useState('14');
+  const [teachersCount, setTeachersCount] = useState('0');
+  const [classesCount, setClassesCount] = useState('0');
+  const [roomsCount, setRoomsCount] = useState('0');
+  const [turmasCount, setTurmasCount] = useState('0');
   const [schoolZone, setSchoolZone] = useState<string>('Quêssua');
   const [schoolAddress, setSchoolAddress] = useState<string>('');
-  const [studentsWithDocs, setStudentsWithDocs] = useState('320');
-  const [studentsWithoutDocs, setStudentsWithoutDocs] = useState('45');
-  const [performanceRate, setPerformanceRate] = useState('82');
+  const [studentsWithDocs, setStudentsWithDocs] = useState('0');
+  const [studentsWithoutDocs, setStudentsWithoutDocs] = useState('0');
+  const [performanceRate, setPerformanceRate] = useState('0');
   const [category, setCategory] = useState<'Ensino Primário' | 'Iº Ciclo' | 'IIº Ciclo' | 'Polivalente'>('Ensino Primário');
-  const [phone, setPhone] = useState('+244 923 000 000');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
 
   // Teacher Form State
   const [tName, setTName] = useState('');
-  const [tPhone, setTPhone] = useState('+244 924 000 000');
+  const [tPhone, setTPhone] = useState('');
   const [tClass, setTClass] = useState('4ª Classe');
-  const [tRoom, setTRoom] = useState('Sala 03');
+  const [tRoom, setTRoom] = useState('');
   const [tTurma, setTTurma] = useState('Turma A');
   const [tCategory, setTCategory] = useState('Professor Primário Efetivo');
-  const [tLocation, setTLocation] = useState('Pavilhão 1 - Bloco B');
+  const [tLocation, setTLocation] = useState('');
   const [tSchool, setTSchool] = useState(availableSchools[0] || '');
   const [tSubject, setTSubject] = useState('Língua Portuguesa & Matemática');
 
@@ -64,14 +64,14 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
   const [sName, setSName] = useState('');
   const [sGender, setSGender] = useState<'F' | 'M'>('F');
   const [sClass, setSClass] = useState('4ª Classe');
-  const [sRoom, setSRoom] = useState('Sala 03');
+  const [sRoom, setSRoom] = useState('');
   const [sTurma, setSTurma] = useState('Turma A');
   const [sGuardian, setSGuardian] = useState('');
   const [sLocation, setSLocation] = useState('');
   const [sHasDocs, setSHasDocs] = useState(true);
   const [sDocType, setSDocType] = useState('BI Regularizado');
   const [sSchool, setSSchool] = useState(availableSchools[0] || '');
-  const [sScore, setSScore] = useState('8.5');
+  const [sScore, setSScore] = useState('0');
 
   // Director Form State
   const [dName, setDName] = useState('');

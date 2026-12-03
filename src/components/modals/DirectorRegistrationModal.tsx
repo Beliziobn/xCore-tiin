@@ -64,16 +64,16 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
   const [confirmClearDraft, setConfirmClearDraft] = useState<boolean>(false);
 
   // 1. Identificação do Director(a)
-  const [nomeCompleto, setNomeCompleto] = useState('Teresa Samba dos Santos');
-  const [biNif, setBiNif] = useState('004819234LA042');
+  const [nomeCompleto, setNomeCompleto] = useState('');
+  const [biNif, setBiNif] = useState('');
   const [sexo, setSexo] = useState<'Masculino' | 'Feminino' | 'Outro'>('Feminino');
-  const [dataNascimento, setDataNascimento] = useState('1982-04-18');
-  const [telefone, setTelefone] = useState('+244 923 000 000');
-  const [emailPessoal, setEmailPessoal] = useState('director.pessoal@gmail.com');
+  const [dataNascimento, setDataNascimento] = useState('');
+  const [telefone, setTelefone] = useState('');
+  const [emailPessoal, setEmailPessoal] = useState('');
   const [emailInstitucional, setEmailInstitucional] = useState('');
-  const [morada, setMorada] = useState('Bairro Central de Quéssua');
+  const [morada, setMorada] = useState('');
   const [provinciaResidencia, setProvinciaResidencia] = useState('Malanje');
-  const [municipioResidencia, setMunicipioResidencia] = useState('Quéssua');
+  const [municipioResidencia, setMunicipioResidencia] = useState('Quêssua');
 
   // 2. Ligação à Escola
   const [selectedSchoolId, setSelectedSchoolId] = useState<string>(
@@ -82,7 +82,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
   const [nomeEscola, setNomeEscola] = useState(
     schools[0]?.name || ''
   );
-  const [codigoEscola, setCodigoEscola] = useState('ESC-QSS-001');
+  const [codigoEscola, setCodigoEscola] = useState(schools[0]?.codigoSIGE || '');
   const [naturezaEscola, setNaturezaEscola] = useState<TeacherNaturezaEscola>('Pública');
   const [provinciaEscola, setProvinciaEscola] = useState('Malanje');
   const [municipioEscola, setMunicipioEscola] = useState('Quéssua');
@@ -387,10 +387,10 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
     setNomeCompleto('');
     setBiNif('');
     setSexo('Feminino');
-    setDataNascimento('1982-04-18');
-    setTelefone('+244 923 000 000');
+    setDataNascimento('');
+    setTelefone('');
     setEmailPessoal('');
-    setMorada('Bairro Central de Quéssua');
+    setMorada('');
     setCargo('Director(a)');
     setRegime('Efectivo');
     setNivelAcademico('Licenciado');

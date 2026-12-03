@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import teacherClassroomImg from '../../assets/images/teacher_classroom_1788697035170.jpg';
 import type { UserAccount, AdminSchool, AdminTeacher, AdminStudent } from '../../types';
+import { countRealActiveTeachers, countRealActiveTurmas } from '../../utils/networkCounts';
 
 interface OperationalOverviewDashboardProps {
   currentUser: UserAccount | null;
@@ -165,11 +166,11 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
     }
   };
 
-  // Resolve counts (defaulting to the exact institutional baseline when lists match or are populated)
+  // Real operational counts (no hardcoded placeholder fallbacks)
   const studentsCount = students.length;
-  const schoolsCount = schools.length > 0 ? schools.length : 1;
-  const teachersCount = teachers.length > 0 ? teachers.length : 32;
-  const classesCount = 0;
+  const schoolsCount = schools.length;
+  const teachersCount = countRealActiveTeachers(teachers);
+  const classesCount = countRealActiveTurmas(teachers, students, { schools }).activeTurmasCount;
 
   // User display details
   const displayName =

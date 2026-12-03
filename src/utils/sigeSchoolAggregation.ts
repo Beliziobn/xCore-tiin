@@ -5,12 +5,13 @@ import type {
   TeacherRegistrationData,
   StudentRegistrationData
 } from '../types';
-import type { SystemDataset } from './excelExport';
+import type { SystemDataset } from './systemDataset';
 import { initialAdminSchools } from '../data/adminData';
-import { getStoredTeachers, getSchoolTeacherQuotaStatus } from './teacherStorage';
+import { getStoredTeachers, getSchoolTeacherQuotaStatus, getSubdirectorRoleProfile } from './teacherStorage';
 import { getStoredStudents, getSchoolStudentQuotaStatus, getRegisteredSchoolsFromStorage } from './studentStorage';
-import { doesStudentBelongToSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
+import { doesStudentBelongToSchool, doesTeacherBelongToSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 import { SIGE_IDADES_COLUNAS, type SigeAggregatedReport, type GenderCount } from './sigeAggregation';
+import { countRealActiveTurmas } from './networkCounts';
 
 function norm(str?: string): string {
   if (!str) return '';
@@ -153,10 +154,10 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
     natureza: sc.natureza || 'Pública',
     category: sc.category || 'Ensino Primário',
     location: sc.location || 'Quêssua, Malanje',
-    roomsCount: typeof sc.roomsCount === 'number' ? sc.roomsCount : 10,
-    turmasCount: typeof sc.turmasCount === 'number' ? sc.turmasCount : 12,
-    teachersCount: typeof sc.teachersCount === 'number' ? sc.teachersCount : 16,
-    performanceRate: sc.performanceRate || 84
+    roomsCount: typeof sc.roomsCount === 'number' ? sc.roomsCount : 0,
+    turmasCount: typeof sc.turmasCount === 'number' ? sc.turmasCount : 0,
+    teachersCount: typeof sc.teachersCount === 'number' ? sc.teachersCount : 0,
+    performanceRate: Number(sc.performanceRate) || 0
   }));
 
   const teachers = (dataset.teachers || []).filter(
@@ -263,16 +264,16 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
         natureza: (d?.naturezaEscola as any) || 'Pública',
         category: inferredCat as any,
         location: d?.municipio || 'Quêssua, Malanje',
-        roomsCount: 6,
-        classesCount: 6,
-        turmasCount: 6,
-        teachersCount: 8,
-        performanceRate: 85,
-        attendanceRate: 95,
+        roomsCount: 0,
+        classesCount: 0,
+        turmasCount: 0,
+        teachersCount: 0,
+        performanceRate: 0,
+        attendanceRate: 0,
         directorName: 'Direcção Escolar',
         phone: '+244 923 000 000',
         email: 'escola@educacao.gov.ao',
-        studentsWithDocs: 1,
+        studentsWithDocs: 0,
         studentsWithoutDocs: 0,
       });
       knownSchoolNames.add(norm(stSchoolName));
@@ -701,15 +702,27 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
 
     const docTotalMF = cadastradosEscola;
 
-    // 5. INFRAESTRUTURAS DA ESCOLA
-    const salasTot = sc.roomsCount || 10;
-    const salasDef = Math.round(salasTot * 0.85);
-    const salasProv = Math.max(0, salasTot - salasDef);
+    // 5. INFRAESTRUTURAS DA ESCOLA (Salas físicas reais registadas + Turmas activas reais com registo)
+    const regInfra = sc.registrationData?.infraestrutura;
+    const salasDef =
+      typeof regInfra?.salasDefinitivas === 'number'
+        ? regInfra.salasDefinitivas
+        : Number(sc.roomsCount) || 0;
+    const salasProv =
+      typeof regInfra?.salasProvisorias === 'number' ? regInfra.salasProvisorias : 0;
+    const salasTot = Math.max(Number(sc.roomsCount) || 0, salasDef + salasProv);
 
-    const turmasTot = sc.turmasCount || 12;
-    const turmasManha = Math.round(turmasTot * 0.55);
-    const turmasTarde = Math.round(turmasTot * 0.40);
-    const turmasNoite = Math.max(0, turmasTot - turmasManha - turmasTarde);
+    const schoolTeachersAll = teachers.filter((t) =>
+      doesTeacherBelongToSchool(t as any, sc, allKnownSchools)
+    );
+    const schoolTurmasReal = countRealActiveTurmas(schoolTeachersAll, realStudentsForSchool, {
+      schools: [sc],
+      allKnownSchools,
+    });
+    const turmasTot = schoolTurmasReal.activeTurmasCount;
+    const turmasManha = schoolTurmasReal.turmasByShift.manha;
+    const turmasTarde = schoolTurmasReal.turmasByShift.tarde;
+    const turmasNoite = schoolTurmasReal.turmasByShift.noite;
 
     infraestruturas.push({
       escola: schoolName,
@@ -761,36 +774,51 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
       });
     });
 
-    // 7. PESSOAL NÃO DOCENTE DA ESCOLA
-    const baseAdmin = Math.max(1, Math.round(salasTot * 0.15));
-    const baseAux = Math.max(2, Math.round(salasTot * 0.25));
-    const baseVig = Math.max(1, Math.round(salasTot * 0.20));
-    const baseTec = salasTot >= 12 ? 1 : 0;
+    // 7. PESSOAL NÃO DOCENTE DA ESCOLA (Contagem real de pessoal administrativo/direcção registado — zero estimativas fictícias)
+    const nonTeachingSchoolStaff = schoolTeachersAll.filter((t) =>
+      getSubdirectorRoleProfile(t).isNonTeaching
+    );
+    const isFemaleStaff = (t: AdminTeacher) => {
+      const reg = (t.registrationData || {}) as any;
+      const g = String((t as any).gender || reg.sexo || reg.genero || '').trim().toUpperCase();
+      return g.startsWith('F');
+    };
+    const getStaffRoleStr = (t: AdminTeacher) => {
+      const reg = (t.registrationData || {}) as any;
+      return `${(t as any).category || ''} ${(t as any).cargo || ''} ${reg.categoria || ''} ${reg.cargo || ''} ${reg.categoriaDocente || ''}`.toLowerCase();
+    };
+    const adminStaff = nonTeachingSchoolStaff.filter((t) => {
+      const roleStr = getStaffRoleStr(t);
+      return !roleStr.includes('auxiliar') && !roleStr.includes('vigilant') && !roleStr.includes('técnic');
+    });
+    const auxStaff = nonTeachingSchoolStaff.filter((t) => getStaffRoleStr(t).includes('auxiliar'));
+    const vigStaff = nonTeachingSchoolStaff.filter((t) => getStaffRoleStr(t).includes('vigilant'));
+    const tecStaff = nonTeachingSchoolStaff.filter((t) => getStaffRoleStr(t).includes('técnic'));
 
     pessoalNaoDocente.push(
       {
         escola: schoolName,
-        categoria: 'Secretários Escolares & Apoio Administrativo',
+        categoria: 'Subdirectores, Secretários & Apoio Administrativo',
         natureza: schoolNatureza,
-        total: { mf: baseAdmin, f: Math.max(1, Math.round(baseAdmin * 0.8)) }
+        total: { mf: adminStaff.length, f: adminStaff.filter(isFemaleStaff).length }
       },
       {
         escola: schoolName,
         categoria: 'Auxiliares de Acção Educativa / Limpeza',
         natureza: schoolNatureza,
-        total: { mf: baseAux, f: Math.max(1, Math.round(baseAux * 0.85)) }
+        total: { mf: auxStaff.length, f: auxStaff.filter(isFemaleStaff).length }
       },
       {
         escola: schoolName,
         categoria: 'Vigilantes / Agentes de Segurança',
         natureza: schoolNatureza,
-        total: { mf: baseVig, f: 0 }
+        total: { mf: vigStaff.length, f: vigStaff.filter(isFemaleStaff).length }
       },
       {
         escola: schoolName,
         categoria: 'Técnicos de Informática / Laboratório',
         natureza: schoolNatureza,
-        total: { mf: baseTec, f: 0 }
+        total: { mf: tecStaff.length, f: tecStaff.filter(isFemaleStaff).length }
       }
     );
 

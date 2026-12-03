@@ -32,7 +32,8 @@ import {
   getSchoolStudentQuotaStatus,
   setActiveDirectorSchoolId,
 } from '../../../utils/studentStorage';
-import { doesStudentBelongToSchool } from '../../../utils/schoolMatcher';
+import { doesStudentBelongToSchool, resolveCanonicalSchool } from '../../../utils/schoolMatcher';
+import { countRealStudentDocuments, computeRealAttendanceRate } from '../../../utils/networkCounts';
 
 interface AdminStudentsPageProps {
   onOpenGetStarted: () => void;
@@ -211,31 +212,29 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
 
   const activeStudent = students.find((s) => s.id === selectedStudentId) || filteredStudents[0] || students[0];
 
-  // Dynamic real stats for the 4 bottom cards in current scope
-  const totalWithDocsInScope = useMemo(() => {
-    if (schoolFilter === 'all') {
-      return schools.reduce((acc, s) => acc + s.studentsWithDocs, 0);
-    }
-    const current = schools.find((s) => s.name === schoolFilter);
-    return current ? current.studentsWithDocs : 0;
-  }, [schools, schoolFilter]);
+  // Dynamic real stats for the bottom cards strictly from real registered students in current scope
+  const studentsInSchoolScope = useMemo(() => {
+    if (schoolFilter === 'all') return students;
+    const selectedSchoolObj = resolveCanonicalSchool(schools, { schoolName: schoolFilter });
+    return students.filter((student) => {
+      const effectiveSchoolName = student.registrationData?.escola || student.schoolName || '';
+      return selectedSchoolObj
+        ? doesStudentBelongToSchool(student, selectedSchoolObj, schools)
+        : effectiveSchoolName === schoolFilter || student.schoolName === schoolFilter;
+    });
+  }, [students, schools, schoolFilter]);
 
-  const totalWithoutDocsInScope = useMemo(() => {
-    if (schoolFilter === 'all') {
-      return schools.reduce((acc, s) => acc + s.studentsWithoutDocs, 0);
-    }
-    const current = schools.find((s) => s.name === schoolFilter);
-    return current ? current.studentsWithoutDocs : 0;
-  }, [schools, schoolFilter]);
+  const docsInScope = useMemo(
+    () => countRealStudentDocuments(studentsInSchoolScope),
+    [studentsInSchoolScope]
+  );
+
+  const totalWithDocsInScope = docsInScope.withDocs;
+  const totalWithoutDocsInScope = docsInScope.withoutDocs;
 
   const avgPresenceInScope = useMemo(() => {
-    if (schoolFilter === 'all') {
-      const sum = schools.reduce((acc, s) => acc + s.attendanceRate, 0);
-      return (sum / schools.length).toFixed(1);
-    }
-    const current = schools.find((s) => s.name === schoolFilter);
-    return current ? current.attendanceRate.toFixed(1) : '96.5';
-  }, [schools, schoolFilter]);
+    return computeRealAttendanceRate(studentsInSchoolScope).toFixed(1);
+  }, [studentsInSchoolScope]);
 
   return (
     <div id="admin-students-page" className="w-full min-h-screen bg-white text-[#1D1D1F]">

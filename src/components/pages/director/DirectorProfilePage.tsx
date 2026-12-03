@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, Users, Phone, Building, Clock, ShieldCheck, Mail, MapPin, Edit3, CheckCircle2, School, GraduationCap, Settings, Lock } from 'lucide-react';
+import { User, Users, Phone, Building, Clock, ShieldCheck, Mail, MapPin, Edit3, CheckCircle2, School, GraduationCap, Settings, Lock, Download } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { ProfilePhotoUploader } from '../../ProfilePhotoUploader';
 import { ProfileOptionsSection, UserProfileData } from '../../profile/ProfileOptionsSection';
@@ -99,9 +99,9 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
       schoolName: user?.schoolName || initialProfile.schoolName,
       avatar: user?.avatar || user?.avatarUrl || initialProfile.avatar,
       roleTitle: user?.cargoTitle || 'Diretor Geral • Gestão Escolar',
-      biNumber: user?.biNumber || '007294102ME048',
-      agentNumber: user?.numeroMecanograficoOuNif || 'DIR-AG-2026',
-      address: 'Bairro Sede, Quêssua, Malanje',
+      biNumber: user?.biNumber || '',
+      agentNumber: user?.numeroMecanograficoOuNif || '',
+      address: 'Quéssua, Malanje',
     };
     try {
       const saved = localStorage.getItem(key) || localStorage.getItem(STORAGE_KEY_DIRECTOR);
@@ -225,6 +225,50 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
     persistProfile(next);
   };
 
+  const handleExportSchoolBackup = () => {
+    try {
+      const readKey = (k: string) => {
+        try {
+          const raw = localStorage.getItem(k);
+          return raw ? JSON.parse(raw) : null;
+        } catch {
+          return null;
+        }
+      };
+      const schoolBackup = {
+        exportedAt: new Date().toISOString(),
+        exportedBy: profile.name,
+        schoolName: profile.schoolName,
+        directorProfile: profile,
+        teachers: readKey('ucore_director_teachers') || [],
+        students: readKey('ucore_director_students') || readKey('ucore_registered_students_v2') || [],
+        classes: readKey('ucore_director_classes') || [],
+        rooms: readKey('ucore_director_rooms') || [],
+        miniPautas: readKey('ucore_teacher_mini_pautas_v2') || [],
+        attendanceRecords: readKey('ucore_director_attendance') || [],
+        attendanceDiaryNotes: readKey('ucore_attendance_diary_notes') || {},
+      };
+      const blob = new Blob([JSON.stringify(schoolBackup, null, 2)], {
+        type: 'application/json;charset=utf-8',
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safeSchoolSlug = (profile.schoolName || 'escola')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-');
+      a.href = url;
+      a.download = `copia-seguranca-${safeSchoolSlug}-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  };
+
   return (
     <div id="director-profile-page" className="w-full min-h-screen bg-[#f7f3f3]">
       {/* Hero: "Perfil do Director" */}
@@ -332,6 +376,15 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                   >
                     <Settings className="w-3.5 h-3.5 text-[#f75142]" />
                     <span>Configurações</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExportSchoolBackup}
+                    className="inline-flex items-center gap-1.5 bg-[#002133] hover:bg-[#001726] text-white px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer shadow-sm"
+                    title="Guardar cópia de segurança completa da escola no computador"
+                  >
+                    <Download className="w-3.5 h-3.5 text-emerald-300" />
+                    <span>Cópia de Segurança da Escola</span>
                   </button>
                 </div>
               </div>

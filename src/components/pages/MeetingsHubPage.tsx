@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type { MeetingRoomSummary } from '../../types/meeting';
 import { isExpressApiAvailable, checkExpressApiResponse } from '../../utils/apiAvailability';
+import { listActiveFirestoreMeetingRooms } from '../../utils/firestoreMeetingsService';
 
 interface MeetingsHubPageProps {
   currentUser: {
@@ -43,25 +44,38 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
   });
 
   const fetchRooms = async () => {
-    if (!isExpressApiAvailable()) return;
     setIsLoadingRooms(true);
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000);
+    const mergedMap = new Map<string, MeetingRoomSummary>();
+
     try {
-      const res = await fetch('/api/meetings/rooms', {
-        headers: { Accept: 'application/json' },
-        signal: controller.signal,
-      });
-      if (checkExpressApiResponse(res)) {
-        const data = await res.json();
-        if (data.rooms && Array.isArray(data.rooms)) {
-          setRooms(data.rooms);
+      // 1. Always load live Cloud Firestore rooms (works on Vercel Static CDN + Cloudflare & dev)
+      const firestoreRooms = await listActiveFirestoreMeetingRooms();
+      firestoreRooms.forEach((r) => mergedMap.set(r.id, r));
+
+      // 2. Also merge Socket.IO/Express active rooms when local Express backend is available
+      if (isExpressApiAvailable()) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 5000);
+        try {
+          const res = await fetch('/api/meetings/rooms', {
+            headers: { Accept: 'application/json' },
+            signal: controller.signal,
+          });
+          if (checkExpressApiResponse(res)) {
+            const data = await res.json();
+            if (data.rooms && Array.isArray(data.rooms)) {
+              data.rooms.forEach((r: MeetingRoomSummary) => mergedMap.set(r.id, r));
+            }
+          }
+        } finally {
+          clearTimeout(timeoutId);
         }
       }
+
+      setRooms(Array.from(mergedMap.values()));
     } catch (err) {
       console.error('[MeetingsHub] Erro ao carregar salas:', err);
     } finally {
-      clearTimeout(timeoutId);
       setIsLoadingRooms(false);
     }
   };

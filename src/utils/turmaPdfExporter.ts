@@ -1,22 +1,16 @@
-import jsPDF from 'jspdf';
 import emblemAngolaImg from '../assets/images/Emblem_of_Angola.svg.webp';
 import { loadEmblemPngDataUrl } from './declaracaoPdfGenerator';
 import type { TurmaStudentListResult, TurmaStudentItem } from './turmaStudentsService';
 
 /**
- * Obtém o construtor jsPDF de forma segura em ambientes ESM/CJS.
+ * Carrega e obtém o construtor jsPDF sob demanda.
  */
-function getJsPDFConstructor(): any {
-  if (typeof (jsPDF as any)?.jsPDF === 'function') {
-    return (jsPDF as any).jsPDF;
-  }
-  if (typeof jsPDF === 'function') {
-    return jsPDF;
-  }
-  if (typeof (jsPDF as any)?.default?.jsPDF === 'function') {
-    return (jsPDF as any).default.jsPDF;
-  }
-  return (jsPDF as any).default || jsPDF;
+async function getJsPDFConstructor(): Promise<any> {
+  const mod: any = await import('jspdf');
+  const jsPDF = mod?.jsPDF || mod?.default || mod;
+  if (typeof jsPDF?.jsPDF === 'function') return jsPDF.jsPDF;
+  if (typeof jsPDF === 'function') return jsPDF;
+  return jsPDF?.default || jsPDF;
 }
 
 export interface ExportTurmaPdfOptions {
@@ -38,7 +32,7 @@ export async function exportTurmaStudentListToPDF(
 
   onProgress?.('Preparando documento oficial A4...');
 
-  const Ctor = getJsPDFConstructor();
+  const Ctor = await getJsPDFConstructor();
   const pdf = new Ctor({
     orientation: 'portrait',
     unit: 'mm',
