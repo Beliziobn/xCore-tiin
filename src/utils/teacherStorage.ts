@@ -21,6 +21,8 @@ import {
   deleteTeacherFromFirestore,
   clearAllTeachersFromFirestore,
   saveClassToFirestore,
+  saveUserToFirestore,
+  updateApplicationInFirestore,
   deleteApplicationFromFirestore,
   isBannedSchoolOrEntity,
   isEntityTombstoned,
@@ -272,17 +274,41 @@ export function isUnassignedGradeValue(value?: string): boolean {
 export function getEffectiveTeacherAssignments(teacher: any): TeacherTurmaAssignment[] {
   if (!teacher || typeof teacher !== 'object') return [];
   if (isSubdirectorOrNonTeachingRole(teacher)) return [];
-  if (teacher._clearAssignments === true) return [];
 
-  if (Array.isArray(teacher.assignedTurmas)) {
-    return teacher.assignedTurmas.filter(
+  const topTs = Number(teacher._assignmentsUpdatedAt || teacher._updatedAt || 0);
+  const regTs = Number(
+    teacher.registrationData?._assignmentsUpdatedAt ||
+      teacher.registrationData?._updatedAt ||
+      0
+  );
+  const topHasExplicit =
+    Array.isArray(teacher.assignedTurmas) || typeof teacher._clearAssignments === 'boolean';
+  const regHasExplicit =
+    Boolean(teacher.registrationData && typeof teacher.registrationData === 'object') &&
+    (Array.isArray(teacher.registrationData.assignedTurmas) ||
+      typeof teacher.registrationData._clearAssignments === 'boolean');
+
+  const source =
+    regHasExplicit && (!topHasExplicit || regTs > topTs)
+      ? teacher.registrationData
+      : teacher;
+
+  if (source._clearAssignments === true) return [];
+
+  if (Array.isArray(source.assignedTurmas)) {
+    return source.assignedTurmas.filter(
       (a: any) =>
         a &&
         !isUnassignedGradeValue(a.gradeClass) &&
         !isUnassignedTurmaValue(a.turma)
     );
   }
-  if (Array.isArray(teacher.registrationData?.assignedTurmas)) {
+  if (
+    source !== teacher.registrationData &&
+    teacher._clearAssignments !== true &&
+    Array.isArray(teacher.registrationData?.assignedTurmas) &&
+    teacher.registrationData?._clearAssignments !== true
+  ) {
     return teacher.registrationData.assignedTurmas.filter(
       (a: any) =>
         a &&
@@ -299,13 +325,15 @@ export function getEffectiveTeacherAssignments(teacher: any): TeacherTurmaAssign
  */
 export function getTeacherAssignmentTimestamp(record: any): number {
   if (!record || typeof record !== 'object') return 0;
-  const explicit = Number(
-    record._assignmentsUpdatedAt ||
-      record.registrationData?._assignmentsUpdatedAt ||
-      0
+  const explicit = Math.max(
+    Number(record._assignmentsUpdatedAt || 0),
+    Number(record.registrationData?._assignmentsUpdatedAt || 0)
   );
   if (explicit > 0) return explicit;
-  const updated = Number(record._updatedAt || record.registrationData?._updatedAt || 0);
+  const updated = Math.max(
+    Number(record._updatedAt || 0),
+    Number(record.registrationData?._updatedAt || 0)
+  );
   if (updated > 0) return updated;
   const iso = Date.parse(
     String(
@@ -594,9 +622,29 @@ export const REGIME_TRABALHO_OPTIONS: TeacherRegimeTrabalho[] = [
 ];
 
 export function normalizeTeacherRegistrationRecord(raw: any): TeacherRegistrationData {
-  const base = raw?.registrationData && typeof raw.registrationData === 'object'
-    ? { ...raw, ...raw.registrationData }
-    : { ...(raw || {}) };
+  const reg =
+    raw?.registrationData && typeof raw.registrationData === 'object'
+      ? raw.registrationData
+      : undefined;
+  const { registrationData: _omitReg, ...topLevel } =
+    raw && typeof raw === 'object' ? raw : {};
+  const latestAsg = reg
+    ? resolveLatestAssignedTurmas(reg, topLevel)
+    : {
+        assignedTurmas: getEffectiveTeacherAssignments(topLevel),
+        _assignmentsUpdatedAt: getTeacherAssignmentTimestamp(topLevel),
+        _clearAssignments:
+          typeof topLevel._clearAssignments === 'boolean'
+            ? topLevel._clearAssignments
+            : getEffectiveTeacherAssignments(topLevel).length === 0,
+      };
+  const base: Record<string, any> = reg ? { ...reg, ...topLevel } : { ...topLevel };
+  delete base.registrationData;
+  base.assignedTurmas = latestAsg.assignedTurmas;
+  base._clearAssignments = latestAsg._clearAssignments;
+  if (latestAsg._assignmentsUpdatedAt > 0) {
+    base._assignmentsUpdatedAt = latestAsg._assignmentsUpdatedAt;
+  }
   const nomeCompleto = String(base.nomeCompleto || base.name || 'Docente').trim();
   const dataNascimento = String(base.dataNascimento || '1988-05-14').trim();
   const temFormacaoPedagogica =
@@ -756,11 +804,14 @@ export function normalizeTeacherRegistrationRecord(raw: any): TeacherRegistratio
   };
 }
 
-function stripTeacherIdPrefix(id?: string): string {
+export function stripTeacherIdPrefix(id?: string): string {
   return String(id || '')
     .trim()
     .toLowerCase()
-    .replace(/^(usr-|app-|prof-|reg-|dir-|adm-)/i, '');
+    .replace(
+      /^(?:dir-dossier-|app-diretor-|app-professor-|app-funcionario-|app-membro_dme-|app-aluno-|app-sim-dir-|app-sim-|usr[_-]|app[_-]|prof[_-]|reg[_-]|dir[_-]|adm[_-]|teacher[_-]|t[_-])+/i,
+      ''
+    );
 }
 
 function isGenericTeacherPlaceholderEmail(email?: string): boolean {
@@ -827,6 +878,8 @@ let _cachedMergedTeachersKey: {
   rawReg: string | null;
   rawAdmin: string | null;
   rawDir: string | null;
+  rawUsers: string | null;
+  rawApps: string | null;
   rawTomb: string | null;
   overrideRef?: AdminTeacher[];
   result: TeacherRegistrationData[];
@@ -842,6 +895,8 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
   const rawReg = localStorage.getItem(STORAGE_KEY_TEACHERS);
   const rawAdmin = Array.isArray(overrideAdminTeachers) ? null : localStorage.getItem('ucore_admin_teachers');
   const rawDir = localStorage.getItem('ucore_director_teachers_v1');
+  const rawUsers = localStorage.getItem('ucore_registered_users');
+  const rawApps = localStorage.getItem('ucore_pending_applications');
   const rawTomb = localStorage.getItem('sigre_deleted_entities_tombstones_v1');
 
   if (
@@ -849,6 +904,8 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
     _cachedMergedTeachersKey.rawReg === rawReg &&
     _cachedMergedTeachersKey.rawAdmin === rawAdmin &&
     _cachedMergedTeachersKey.rawDir === rawDir &&
+    _cachedMergedTeachersKey.rawUsers === rawUsers &&
+    _cachedMergedTeachersKey.rawApps === rawApps &&
     _cachedMergedTeachersKey.rawTomb === rawTomb &&
     _cachedMergedTeachersKey.overrideRef === overrideAdminTeachers
   ) {
@@ -929,10 +986,74 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
     }
   } catch {}
 
+  // Garantir que todo professor homologado/ativo em ucore_registered_users ou ucore_pending_applications também esteja visível no quadro docente
+  try {
+    if (rawUsers) {
+      const parsedUsers = JSON.parse(rawUsers);
+      if (Array.isArray(parsedUsers)) {
+        parsedUsers.forEach((u: any) => {
+          if (!u || u.role !== 'professor' || u.status !== 'ativo') return;
+          const fullName = `${u.firstName || ''} ${u.lastName || ''}`.trim() || String(u.fullName || u.name || '').trim();
+          if (!fullName) return;
+          const uAssigned = Array.isArray(u.assignedTurmas) ? u.assignedTurmas : [];
+          ingestCandidate({
+            id: stripTeacherIdPrefix(u.id) || u.id,
+            nomeCompleto: fullName,
+            biNif: u.biNumber || u.biNif || '',
+            email: u.email || '',
+            telefone: u.phone || '+244 923 000 000',
+            escolaId: u.schoolId,
+            nomeEscola: u.schoolName || '',
+            disciplinas: u.subject || 'Ensino Geral',
+            status: 'Ativo',
+            assignedTurmas: uAssigned,
+            _clearAssignments: uAssigned.length === 0,
+            ...(typeof u._assignmentsUpdatedAt === 'number' ? { _assignmentsUpdatedAt: u._assignmentsUpdatedAt } : {}),
+          });
+        });
+      }
+    }
+  } catch {}
+
+  try {
+    if (rawApps) {
+      const parsedApps = JSON.parse(rawApps);
+      if (Array.isArray(parsedApps)) {
+        parsedApps.forEach((appItem: any) => {
+          if (!appItem || appItem.type !== 'professor' || appItem.status !== 'aprovado') return;
+          const fullName = String(
+            appItem.fullName || `${appItem.firstName || ''} ${appItem.lastName || ''}`
+          ).trim();
+          if (!fullName) return;
+          const aAssigned = Array.isArray(appItem.assignedTurmas) ? appItem.assignedTurmas : [];
+          ingestCandidate({
+            id: stripTeacherIdPrefix(appItem.userId || appItem.id) || appItem.userId || appItem.id,
+            nomeCompleto: fullName,
+            biNif: appItem.biNumber || '',
+            email: appItem.email || '',
+            telefone: appItem.phone || '+244 923 000 000',
+            escolaId: appItem.schoolId,
+            nomeEscola: appItem.schoolName || '',
+            disciplinas: appItem.subject || 'Ensino Geral',
+            nivelAcademico: appItem.nivelAcademico || 'Licenciado',
+            status: 'Ativo',
+            assignedTurmas: aAssigned,
+            _clearAssignments: aAssigned.length === 0,
+            ...(typeof appItem._assignmentsUpdatedAt === 'number'
+              ? { _assignmentsUpdatedAt: appItem._assignmentsUpdatedAt }
+              : {}),
+          });
+        });
+      }
+    }
+  } catch {}
+
   _cachedMergedTeachersKey = {
     rawReg,
     rawAdmin,
     rawDir,
+    rawUsers,
+    rawApps,
     rawTomb,
     overrideRef: overrideAdminTeachers,
     result,
@@ -1232,6 +1353,137 @@ export function saveTeacher(
       }
       localStorage.setItem('ucore_director_teachers_v1', JSON.stringify(dirTeachers));
       localStorage.setItem('ucore_teachers_sync_ping', String(nowSyncTs));
+
+      // 2b) Sincronizar turmas atribuídas com ucore_registered_users, ucore_pending_applications e ucore_active_user
+      // para que a conta do Professor reflita a atribuição instantaneamente na mesma sessão ou noutro dispositivo
+      try {
+        const rawUsers = localStorage.getItem('ucore_registered_users');
+        if (rawUsers) {
+          const usersList: any[] = JSON.parse(rawUsers);
+          if (Array.isArray(usersList)) {
+            let usersChanged = false;
+            const updatedUsers = usersList.map((u) => {
+              if (!u || u.role !== 'professor') return u;
+              const uCand = {
+                id: u.id,
+                biNif: u.biNumber || u.biNif,
+                email: u.email,
+                name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.fullName || u.name,
+                schoolId: u.schoolId,
+                schoolName: u.schoolName,
+              };
+              if (!isSameCanonicalTeacher(uCand, savedRecord)) return u;
+              usersChanged = true;
+              const nextUser = {
+                ...u,
+                schoolId: savedRecord.escolaId || u.schoolId,
+                schoolName: savedRecord.nomeEscola || u.schoolName,
+                gradeClass: resolvedGradeClass,
+                turma: resolvedTurma,
+                room: resolvedRoom,
+                shift: resolvedShift,
+                subject: adminEntry.subject,
+                assignedTurmas,
+                _assignmentsUpdatedAt: assignUpdatedAt,
+                _clearAssignments: assignedTurmas.length === 0,
+                _updatedAt: nowSyncTs,
+              };
+              saveUserToFirestore(nextUser).catch(() => {});
+              return nextUser;
+            });
+            if (usersChanged) {
+              localStorage.setItem('ucore_registered_users', JSON.stringify(updatedUsers));
+            }
+          }
+        }
+      } catch {}
+
+      try {
+        const rawApps = localStorage.getItem('ucore_pending_applications');
+        if (rawApps) {
+          const appsList: any[] = JSON.parse(rawApps);
+          if (Array.isArray(appsList)) {
+            let appsChanged = false;
+            const updatedApps = appsList.map((a) => {
+              if (!a || a.type !== 'professor') return a;
+              const aCand = {
+                id: a.userId || a.id,
+                biNif: a.biNumber,
+                email: a.email,
+                name: a.fullName || `${a.firstName || ''} ${a.lastName || ''}`.trim(),
+                schoolId: a.schoolId,
+                schoolName: a.schoolName,
+              };
+              if (!isSameCanonicalTeacher(aCand, savedRecord)) return a;
+              appsChanged = true;
+              const nextApp = {
+                ...a,
+                schoolId: savedRecord.escolaId || a.schoolId,
+                schoolName: savedRecord.nomeEscola || a.schoolName,
+                gradeClass: resolvedGradeClass,
+                turma: resolvedTurma,
+                room: resolvedRoom,
+                subject: adminEntry.subject,
+                assignedTurmas,
+                _assignmentsUpdatedAt: assignUpdatedAt,
+                _clearAssignments: assignedTurmas.length === 0,
+                _updatedAt: nowSyncTs,
+              };
+              if (a.id) {
+                updateApplicationInFirestore(a.id, {
+                  gradeClass: resolvedGradeClass,
+                  turma: resolvedTurma,
+                  room: resolvedRoom,
+                  subject: adminEntry.subject,
+                  assignedTurmas,
+                  _assignmentsUpdatedAt: assignUpdatedAt,
+                  _clearAssignments: assignedTurmas.length === 0,
+                  _updatedAt: nowSyncTs,
+                } as any).catch(() => {});
+              }
+              return nextApp;
+            });
+            if (appsChanged) {
+              localStorage.setItem('ucore_pending_applications', JSON.stringify(updatedApps));
+            }
+          }
+        }
+      } catch {}
+
+      try {
+        const rawActiveUser = localStorage.getItem('ucore_active_user');
+        if (rawActiveUser) {
+          const activeUser = JSON.parse(rawActiveUser);
+          if (activeUser && activeUser.role === 'professor') {
+            const activeCand = {
+              id: activeUser.id,
+              biNif: activeUser.biNumber || activeUser.biNif,
+              email: activeUser.email,
+              name: `${activeUser.firstName || ''} ${activeUser.lastName || ''}`.trim(),
+              schoolId: activeUser.schoolId,
+              schoolName: activeUser.schoolName,
+            };
+            if (isSameCanonicalTeacher(activeCand, savedRecord)) {
+              const updatedActiveUser = {
+                ...activeUser,
+                schoolId: savedRecord.escolaId || activeUser.schoolId,
+                schoolName: savedRecord.nomeEscola || activeUser.schoolName,
+                gradeClass: resolvedGradeClass,
+                turma: resolvedTurma,
+                room: resolvedRoom,
+                shift: resolvedShift,
+                subject: adminEntry.subject,
+                assignedTurmas,
+                _assignmentsUpdatedAt: assignUpdatedAt,
+                _clearAssignments: assignedTurmas.length === 0,
+                _updatedAt: nowSyncTs,
+              };
+              localStorage.setItem('ucore_active_user', JSON.stringify(updatedActiveUser));
+              window.dispatchEvent(new CustomEvent('ucore-auth-changed'));
+            }
+          }
+        }
+      } catch {}
 
       // 3) Persist immediately to Firebase Firestore and backend network store
       saveTeacherToFirestore({
@@ -2070,20 +2322,23 @@ export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass
   // Descobrir professores reais desta escola e as suas turmas atribuídas
   const schoolTeachersMap = new Map<string, DirectorTeacher>();
   const addTeacherCandidate = (t: any) => {
-    if (!t || !t.id || isSubdirectorOrNonTeachingRole(t)) return;
+    if (!t || (!t.id && !t.name && !t.nomeCompleto) || isSubdirectorOrNonTeachingRole(t)) return;
     if (String(t.status || 'Ativo').trim().toLowerCase() === 'inativo') return;
     const tSchool = (t.schoolName || t.nomeEscola || t.registrationData?.nomeEscola || '').trim();
     if (hasRealSchool) {
       if (!tSchool || isPlaceholderSchoolName(tSchool)) return;
       if (!areSameCanonicalSchool({ name: tSchool }, { name: cleanSchool })) return;
     }
-    const existing = schoolTeachersMap.get(t.id);
+    const existingEntry = Array.from(schoolTeachersMap.entries()).find(([, ex]) =>
+      isSameCanonicalTeacher(ex, t)
+    );
     const effectiveAssigned = getEffectiveTeacherAssignments(t);
     const firstAsg = effectiveAssigned[0];
-    if (existing) {
+    if (existingEntry) {
+      const [existingKey, existing] = existingEntry;
       const latest = resolveLatestAssignedTurmas(existing, t);
       const latestFirst = latest.assignedTurmas[0];
-      schoolTeachersMap.set(t.id, {
+      schoolTeachersMap.set(existingKey, {
         ...existing,
         assignedTurmas: latest.assignedTurmas,
         _assignmentsUpdatedAt: latest._assignmentsUpdatedAt,
@@ -2094,8 +2349,9 @@ export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass
       });
       return;
     }
+    const canonicalKey = stripTeacherIdPrefix(t.id) || String(t.id || t.name || t.nomeCompleto);
     const normalizedItem: DirectorTeacher = {
-      id: t.id,
+      id: t.id || canonicalKey,
       name: t.name || t.nomeCompleto,
       schoolName: tSchool || cleanSchool,
       schoolId: t.schoolId || t.escolaId,
@@ -2112,7 +2368,7 @@ export function getOrInitializeSchoolClasses(schoolName?: string): DirectorClass
       _clearAssignments: effectiveAssigned.length === 0,
       schedule: Array.isArray(t.schedule) ? t.schedule : [],
     };
-    schoolTeachersMap.set(t.id, normalizedItem);
+    schoolTeachersMap.set(canonicalKey, normalizedItem);
   };
 
   try {
@@ -2496,20 +2752,7 @@ export function distributeTeacherTurmas(
       });
     }
 
-    // 1. Atualizar ucore_director_teachers_v1
-    const rawDir = localStorage.getItem('ucore_director_teachers_v1');
-    const dirList: DirectorTeacher[] = rawDir ? JSON.parse(rawDir) : [];
-    const dirIdx = dirList.findIndex(
-      (dt) => isSameCanonicalTeacher(dt, finalTeacher)
-    );
-    if (dirIdx >= 0) {
-      dirList[dirIdx] = { ...dirList[dirIdx], ...finalTeacher };
-    } else {
-      dirList.unshift(finalTeacher);
-    }
-    localStorage.setItem('ucore_director_teachers_v1', JSON.stringify(dirList));
-
-    // 2. Atualizar ucore_registered_teachers_v2 & ucore_admin_teachers via saveTeacher
+    // 1. Preparar registrationData atualizado ANTES de persistir para nunca propagar registrationData obsoleto
     const baseReg = getRegistrationDataFromDirectorTeacher(
       finalTeacher,
       finalTeacher.schoolName,
@@ -2530,7 +2773,7 @@ export function distributeTeacherTurmas(
       )
       .join(' | ');
 
-    const updatedReg: TeacherRegistrationData = {
+    const updatedReg: TeacherRegistrationData = normalizeTeacherRegistrationRecord({
       ...baseReg,
       nomeCompleto: finalTeacher.name,
       nomeEscola: finalTeacher.schoolName || baseReg.nomeEscola,
@@ -2556,7 +2799,22 @@ export function distributeTeacherTurmas(
         : normalizedAssignments.length > 0
           ? `Turmas atribuídas pela Direção: ${turmasSummary}.`
           : 'Aguardando atribuição de turma pela Direção da Escola.',
-    };
+    });
+
+    finalTeacher.registrationData = updatedReg;
+
+    // 2. Atualizar ucore_director_teachers_v1, ucore_registered_teachers_v2, ucore_admin_teachers, ucore_registered_users e Firestore
+    const rawDir = localStorage.getItem('ucore_director_teachers_v1');
+    const dirList: DirectorTeacher[] = rawDir ? JSON.parse(rawDir) : [];
+    const dirIdx = dirList.findIndex(
+      (dt) => isSameCanonicalTeacher(dt, finalTeacher)
+    );
+    if (dirIdx >= 0) {
+      dirList[dirIdx] = { ...dirList[dirIdx], ...finalTeacher, registrationData: updatedReg };
+    } else {
+      dirList.unshift(finalTeacher);
+    }
+    localStorage.setItem('ucore_director_teachers_v1', JSON.stringify(dirList));
 
     saveTeacher(updatedReg, authorName);
 
@@ -2749,7 +3007,11 @@ export function assignResponsibleTeacherToClassTurma(params: {
   } = params;
 
   const targetTeacher = newTeacherId
-    ? allSchoolTeachers.find((t) => t.id === newTeacherId)
+    ? allSchoolTeachers.find(
+        (t) =>
+          t.id === newTeacherId ||
+          stripTeacherIdPrefix(t.id) === stripTeacherIdPrefix(newTeacherId)
+      )
     : undefined;
   if (newTeacherId && (!targetTeacher || isSubdirectorOrNonTeachingRole(targetTeacher))) {
     return allSchoolTeachers;
@@ -2766,7 +3028,7 @@ export function assignResponsibleTeacherToClassTurma(params: {
 
   // 1. Primeiro remover esta turma de qualquer OUTRO professor que a detinha (mesmo se fosse a sua única turma!)
   for (const teacher of allSchoolTeachers) {
-    if (newTeacherId && teacher.id === newTeacherId) continue;
+    if (targetTeacher && isSameCanonicalTeacher(teacher, targetTeacher)) continue;
 
     if (isSubdirectorOrNonTeachingRole(teacher)) {
       updatedById.set(teacher.id, teacher);

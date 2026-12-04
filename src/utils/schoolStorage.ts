@@ -1509,7 +1509,10 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
           String(v || '')
             .trim()
             .toLowerCase()
-            .replace(/^(usr-|app-|prof-|reg-|dir-|adm-)/i, '');
+            .replace(
+              /^(?:dir-dossier-|app-diretor-|app-professor-|app-funcionario-|app-membro_dme-|app-aluno-|app-sim-dir-|app-sim-|usr[_-]|app[_-]|prof[_-]|reg[_-]|dir[_-]|adm[_-]|teacher[_-]|t[_-])+/i,
+              ''
+            );
         const isGenericTPEmail = (em?: string) => {
           const c = String(em || '').trim().toLowerCase();
           return !c || c.endsWith('@ucore.edu.ao') || c === 'professor@sigre.edu.ao';
@@ -1967,7 +1970,10 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
           String(v || '')
             .trim()
             .toLowerCase()
-            .replace(/^(usr-|app-|prof-|reg-|dir-|adm-)/i, '');
+            .replace(
+              /^(?:dir-dossier-|app-diretor-|app-professor-|app-funcionario-|app-membro_dme-|app-aluno-|app-sim-dir-|app-sim-|usr[_-]|app[_-]|prof[_-]|reg[_-]|dir[_-]|adm[_-]|teacher[_-]|t[_-])+/i,
+              ''
+            );
         const isGenericTPEmail = (em?: string) => {
           const c = String(em || '').trim().toLowerCase();
           return !c || c.endsWith('@ucore.edu.ao') || c === 'professor@sigre.edu.ao' || c === 'diretor@sigre.edu.ao';
@@ -2315,17 +2321,24 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
 
         [...localRegTeachers, ...localTeachers, ...localDirTeachers, ...data.teachers].forEach(ingestTeacher);
 
+        let teachersChanged = false;
         if (JSON.stringify(adminTList) !== JSON.stringify(localTeachers)) {
           setLocalStorageFromServer('ucore_admin_teachers', JSON.stringify(adminTList));
           changed = true;
+          teachersChanged = true;
         }
         if (JSON.stringify(regTList) !== JSON.stringify(localRegTeachers)) {
           setLocalStorageFromServer('ucore_registered_teachers_v2', JSON.stringify(regTList));
           changed = true;
+          teachersChanged = true;
         }
         if (JSON.stringify(dirTList) !== JSON.stringify(localDirTeachers)) {
           setLocalStorageFromServer('ucore_director_teachers_v1', JSON.stringify(dirTList));
           changed = true;
+          teachersChanged = true;
+        }
+        if (teachersChanged && typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
         }
       }
 

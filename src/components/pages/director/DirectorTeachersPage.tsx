@@ -54,6 +54,7 @@ import {
   isSubdirectorOrNonTeachingRole,
   getSubdirectorRoleProfile,
   getEffectiveTeacherAssignments,
+  getTeacherAssignmentTimestamp,
   resolveLatestAssignedTurmas,
 } from '../../../utils/teacherStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
@@ -280,6 +281,20 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       if (!candidate || !candidate.name) return;
       if (String(candidate.status || 'Ativo').toLowerCase() === 'inativo') return;
       const roleProf = getSubdirectorRoleProfile(candidate);
+      const effectiveCandAsg = roleProf.isNonTeaching
+        ? []
+        : getEffectiveTeacherAssignments(candidate);
+      const firstCandAsg = effectiveCandAsg[0];
+      const candAsgTs = getTeacherAssignmentTimestamp(candidate);
+      const cleanCandReg = candidate.registrationData
+        ? {
+            ...candidate.registrationData,
+            assignedTurmas: effectiveCandAsg,
+            _clearAssignments: roleProf.isNonTeaching ? true : effectiveCandAsg.length === 0,
+            ...(candAsgTs > 0 ? { _assignmentsUpdatedAt: candAsgTs } : {}),
+          }
+        : undefined;
+
       const formattedCandidate: DirectorTeacher = roleProf.isNonTeaching
         ? {
             ...candidate,
@@ -289,6 +304,9 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             turma: roleProf.turmaLabel,
             subject: roleProf.cargoLabel,
             assignedTurmas: [],
+            _clearAssignments: true,
+            _assignmentsUpdatedAt: candAsgTs,
+            registrationData: cleanCandReg,
             schedule: [
               {
                 day: 'Segunda a Sexta',
@@ -301,6 +319,14 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         : {
             ...candidate,
             status: candidate.status || 'Ativo',
+            gradeClass: firstCandAsg ? firstCandAsg.gradeClass : 'Sem turma atribuída',
+            room: firstCandAsg ? firstCandAsg.room : 'A definir',
+            turma: firstCandAsg ? firstCandAsg.turma : '---',
+            shift: firstCandAsg?.shift || candidate.shift || 'Manhã',
+            assignedTurmas: effectiveCandAsg,
+            _clearAssignments: effectiveCandAsg.length === 0,
+            _assignmentsUpdatedAt: candAsgTs,
+            registrationData: cleanCandReg,
           };
 
       const idx = mergedList.findIndex((existing) =>
@@ -312,6 +338,16 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         const prev = mergedList[idx];
         const latestAssignments = resolveLatestAssignedTurmas(prev, formattedCandidate);
         const primaryAsg = latestAssignments.assignedTurmas[0];
+        const baseMergedReg =
+          formattedCandidate.registrationData || prev.registrationData
+            ? {
+                ...(prev.registrationData || {}),
+                ...(formattedCandidate.registrationData || {}),
+                assignedTurmas: roleProf.isNonTeaching ? [] : latestAssignments.assignedTurmas,
+                _clearAssignments: roleProf.isNonTeaching ? true : latestAssignments._clearAssignments,
+                _assignmentsUpdatedAt: latestAssignments._assignmentsUpdatedAt,
+              }
+            : undefined;
         mergedList[idx] = {
           ...prev,
           ...formattedCandidate,
@@ -333,6 +369,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             : primaryAsg
               ? primaryAsg.turma
               : '---',
+          shift: primaryAsg?.shift || formattedCandidate.shift || prev.shift || 'Manhã',
           assignedTurmas: roleProf.isNonTeaching ? [] : latestAssignments.assignedTurmas,
           _clearAssignments: roleProf.isNonTeaching ? true : latestAssignments._clearAssignments,
           _assignmentsUpdatedAt: latestAssignments._assignmentsUpdatedAt,
@@ -341,7 +378,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             Number((formattedCandidate as any)._updatedAt || 0),
             latestAssignments._assignmentsUpdatedAt
           ),
-          registrationData: formattedCandidate.registrationData || prev.registrationData,
+          registrationData: baseMergedReg as any,
         };
       }
     };
@@ -545,14 +582,16 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
   };
 
   const mergeIntoTeachersState = (updatedRecords: DirectorTeacher[]) => {
-    const byId = new Map<string, DirectorTeacher>();
-    teachers.forEach((t) => {
-      if (t && t.id) byId.set(t.id, t);
-    });
+    const merged: DirectorTeacher[] = [...teachers];
     updatedRecords.forEach((t) => {
-      if (t && t.id) byId.set(t.id, t);
+      if (!t || (!t.id && !t.name)) return;
+      const idx = merged.findIndex((ex) => isSameCanonicalTeacher(ex, t));
+      if (idx >= 0) {
+        merged[idx] = { ...merged[idx], ...t };
+      } else {
+        merged.unshift(t);
+      }
     });
-    const merged = Array.from(byId.values());
     persistTeachers(merged);
   };
 

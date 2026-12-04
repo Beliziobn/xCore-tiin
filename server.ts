@@ -629,7 +629,10 @@ async function startServer() {
     return String(val || "")
       .trim()
       .toLowerCase()
-      .replace(/^(dir-dossier-|app-diretor-|app-professor-|app-funcionario-|app-membro_dme-|app-aluno-|app-sim-dir-|app-sim-)/i, "");
+      .replace(
+        /^(?:dir-dossier-|app-diretor-|app-professor-|app-funcionario-|app-membro_dme-|app-aluno-|app-sim-dir-|app-sim-|usr[_-]|app[_-]|prof[_-]|reg[_-]|dir[_-]|adm[_-]|teacher[_-]|t[_-])+/i,
+        ""
+      );
   }
 
   function isGenericPlaceholderEmail(email?: string): boolean {
@@ -1323,6 +1326,9 @@ async function startServer() {
             return false;
           });
 
+          const appAssigned = Array.isArray(appItem.assignedTurmas) ? appItem.assignedTurmas : [];
+          const firstAppAsg = appAssigned[0];
+
           const teacherOrStaffEntry = existingTeacher
             ? {
                 ...existingTeacher,
@@ -1381,16 +1387,19 @@ async function startServer() {
                 escolaId: resolvedAppSchoolId,
                 subject: isSubdirectorOrStaffLeadership
                   ? roleCategory
-                  : appItem.subject || (appItem.type === "professor" ? "Língua Portuguesa" : roleCategory),
+                  : firstAppAsg?.subject || appItem.subject || (appItem.type === "professor" ? "Ensino Geral" : roleCategory),
                 gradeClass: isSubdirectorOrStaffLeadership
                   ? subAreaAtuacao
-                  : appItem.gradeClass || (appItem.type === "professor" ? "Sem turma atribuída" : "Direcção / Administração"),
-                room: isSubdirectorOrStaffLeadership ? subGabinete : appItem.room || "A definir",
-                turma: isSubdirectorOrStaffLeadership ? subTurmaLabel : appItem.turma || "---",
-                numeroTurmas: 0,
-                numeroAlunosAproximado: 0,
-                assignedTurmas: [],
-                _clearAssignments: true,
+                  : firstAppAsg?.gradeClass || (appItem.type === "professor" ? "Sem turma atribuída" : "Direcção / Administração"),
+                room: isSubdirectorOrStaffLeadership ? subGabinete : firstAppAsg?.room || "A definir",
+                turma: isSubdirectorOrStaffLeadership ? subTurmaLabel : firstAppAsg?.turma || "---",
+                numeroTurmas: isSubdirectorOrStaffLeadership ? 0 : appAssigned.length,
+                numeroAlunosAproximado: isSubdirectorOrStaffLeadership ? 0 : appAssigned.length * 42,
+                assignedTurmas: isSubdirectorOrStaffLeadership ? [] : appAssigned,
+                _clearAssignments: isSubdirectorOrStaffLeadership || appAssigned.length === 0,
+                ...(typeof appItem._assignmentsUpdatedAt === "number"
+                  ? { _assignmentsUpdatedAt: appItem._assignmentsUpdatedAt }
+                  : {}),
                 category: roleCategory,
                 funcao: roleCategory,
                 funcaoCategoria: roleCategory,

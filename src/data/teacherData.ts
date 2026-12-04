@@ -73,10 +73,10 @@ export const defaultDisciplinasList = [
 
 export const initialTeacherData: TeacherData = {
   name: 'Docente',
-  turma: 'Turma A',
+  turma: '---',
   periodo: 'Manhã',
-  classe: '1ª Classe',
-  sala: 'Sala 01',
+  classe: 'Sem turma atribuída',
+  sala: 'A definir',
   telefone: '',
   email: '',
   escola: 'Unidade Escolar',

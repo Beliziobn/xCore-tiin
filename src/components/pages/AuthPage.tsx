@@ -144,7 +144,7 @@ export const SCHOOL_ROLES_CONFIG: {
     defaultEmail: 'prof.santar@ucore.edu.br',
     defaultFirst: 'Santar',
     defaultLast: 'Goes',
-    cargoFull: 'Professor Primário Efetivo - 4ª Classe',
+    cargoFull: 'Professor(a) / Docente do Ensino Geral',
   },
   {
     id: 'secretario_escolar',
@@ -388,7 +388,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [biNumber, setBiNumber] = useState('');
   const [phone, setPhone] = useState('');
   const [selectedSubject, setSelectedSubject] = useState<string>(UCORE_DISCIPLINAS[0]);
-  const [selectedGradeClass, setSelectedGradeClass] = useState<string>(UCORE_GRAUS_CLASSES[1]);
+  const [selectedGradeClass, setSelectedGradeClass] = useState<string>('');
   const [preRegResult, setPreRegResult] = useState<{ found: boolean; details?: string; teacherName?: string; directorName?: string } | null>(null);
 
   const [loginPresetTab, setLoginPresetTab] = useState<'escola' | 'administracao'>('escola');
@@ -1565,7 +1565,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           biNumber: biNumber.trim(),
           phone: phone.trim() || '+244 923 000 000',
           subject: institutionalScope === 'escola' && schoolRole === 'professor' ? selectedSubject : undefined,
-          gradeClass: institutionalScope === 'escola' && schoolRole === 'professor' ? selectedGradeClass : undefined,
+          gradeClass: undefined,
           isPreRegistered: institutionalScope === 'escola' ? Boolean(preRegResult?.found) : false,
           submittedAt: new Date().toLocaleString('pt-AO'),
           approverTargetRole: targetApproverRole,
@@ -1596,7 +1596,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             targetApproverEmail: targetDirectorEmail,
             approverDirectorName: targetDirectorName,
             subject: institutionalScope === 'escola' && schoolRole === 'professor' ? selectedSubject : undefined,
-            gradeClass: institutionalScope === 'escola' && schoolRole === 'professor' ? selectedGradeClass : undefined,
+            gradeClass: undefined,
             status: 'pendente' as const,
             isPreRegistered: institutionalScope === 'escola' ? Boolean(preRegResult?.found) : false,
             preRegisteredDetails: institutionalScope === 'escola' ? preRegResult?.details : undefined,

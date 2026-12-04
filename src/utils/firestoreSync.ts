@@ -4157,7 +4157,10 @@ export function initViewScopedRealtimeSync(
               String(v || '')
                 .trim()
                 .toLowerCase()
-                .replace(/^(usr-|app-|prof-|reg-|dir-|adm-)/i, '');
+                .replace(
+                  /^(?:dir-dossier-|app-diretor-|app-professor-|app-funcionario-|app-membro_dme-|app-aluno-|app-sim-dir-|app-sim-|usr[_-]|app[_-]|prof[_-]|reg[_-]|dir[_-]|adm[_-]|teacher[_-]|t[_-])+/i,
+                  ''
+                );
             const isGenEmail = (em?: string) => {
               const c = String(em || '').trim().toLowerCase();
               return !c || c.endsWith('@ucore.edu.ao') || c === 'professor@sigre.edu.ao' || c === 'diretor@sigre.edu.ao';

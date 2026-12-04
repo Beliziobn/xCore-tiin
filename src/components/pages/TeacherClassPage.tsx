@@ -23,6 +23,7 @@ import {
   getStoredTeachers,
   getEffectiveTeacherAssignments,
   getTeacherAssignmentTimestamp,
+  isSameCanonicalTeacher,
 } from '../../utils/teacherStorage';
 import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../utils/schoolMatcher';
 import {
@@ -91,10 +92,22 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
   const teacherAssignedTurmas: TeacherTurmaAssignment[] = useMemo(() => {
     if (!currentUser || currentUser.role !== 'professor') return [];
     const uEmail = (currentUser.email || '').trim().toLowerCase();
-    const uName = `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim().toLowerCase();
+    const uName = `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim();
     const cleanSchool = (schoolName || currentUser.schoolName || '').trim();
+    const userCand = {
+      id: currentUser.id,
+      biNif: currentUser.biNumber,
+      email: uEmail,
+      name: uName,
+      schoolId: currentUser.schoolId,
+      schoolName: cleanSchool,
+    };
 
-    const matchesUser = (tSchool?: string, tId?: string, tEmail?: string, tName?: string) => {
+    const matchesUserRecord = (cand: any) => {
+      if (!cand || typeof cand !== 'object') return false;
+      const tSchool = String(
+        cand.schoolName || cand.nomeEscola || cand.registrationData?.nomeEscola || ''
+      ).trim();
       if (
         cleanSchool &&
         !isPlaceholderSchoolName(cleanSchool) &&
@@ -104,23 +117,26 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       ) {
         return false;
       }
-      if (tId && currentUser.id && tId === currentUser.id) return true;
-      if (uEmail && tEmail && uEmail === tEmail.trim().toLowerCase()) return true;
-      if (uName && tName && uName === tName.trim().toLowerCase()) return true;
-      return false;
+      return isSameCanonicalTeacher(cand, userCand);
     };
 
     try {
       const candidates: any[] = [];
+      if (
+        Array.isArray((currentUser as any).assignedTurmas) ||
+        typeof (currentUser as any)._clearAssignments === 'boolean'
+      ) {
+        candidates.push(currentUser);
+      }
       getStoredTeachers().forEach((t) => {
-        if (matchesUser(t.nomeEscola, t.id, t.email, t.nomeCompleto)) candidates.push(t);
+        if (matchesUserRecord(t)) candidates.push(t);
       });
       const rawDir = localStorage.getItem('ucore_director_teachers_v1');
       if (rawDir) {
         const parsedDir = JSON.parse(rawDir);
         if (Array.isArray(parsedDir)) {
           parsedDir.forEach((t: any) => {
-            if (matchesUser(t.schoolName, t.id, t.email, t.name)) candidates.push(t);
+            if (matchesUserRecord(t)) candidates.push(t);
           });
         }
       }
@@ -129,9 +145,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         const parsedAdmin = JSON.parse(rawAdmin);
         if (Array.isArray(parsedAdmin)) {
           parsedAdmin.forEach((t: any) => {
-            if (matchesUser(t.schoolName, t.id, t.email || t.registrationData?.email, t.name)) {
-              candidates.push(t);
-            }
+            if (matchesUserRecord(t)) candidates.push(t);
           });
         }
       }
@@ -164,10 +178,18 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
   const initialStudent = students[0];
   const primaryAssigned = teacherAssignedTurmas[0];
   const [selectedMiniPautaClasse, setSelectedMiniPautaClasse] = useState<string>(() =>
-    normalizeClasseName(primaryAssigned?.gradeClass || initialStudent?.classe || '4ª Classe')
+    primaryAssigned?.gradeClass
+      ? normalizeClasseName(primaryAssigned.gradeClass)
+      : currentUser?.role === 'professor'
+        ? ''
+        : normalizeClasseName(initialStudent?.classe || '1ª Classe')
   );
   const [selectedMiniPautaTurma, setSelectedMiniPautaTurma] = useState<string>(() =>
-    normalizeTurmaName(primaryAssigned?.turma || initialStudent?.turma || 'Turma A')
+    primaryAssigned?.turma
+      ? normalizeTurmaName(primaryAssigned.turma)
+      : currentUser?.role === 'professor'
+        ? ''
+        : normalizeTurmaName(initialStudent?.turma || 'Turma A')
   );
   const [selectedMiniPautaSala, setSelectedMiniPautaSala] = useState<string>('Todas as Salas');
   const [selectedTrimestre, setSelectedTrimestre] = useState<'I' | 'II' | 'III'>('I');
@@ -186,6 +208,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         e.key === 'ucore_registered_teachers_v2' ||
         e.key === 'ucore_director_teachers_v1' ||
         e.key === 'ucore_admin_teachers' ||
+        e.key === 'ucore_registered_users' ||
+        e.key === 'ucore_active_user' ||
         e.key === 'ucore_teachers_sync_ping' ||
         e.key === 'ucore_director_classes'
       ) {
@@ -196,12 +220,14 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
     window.addEventListener('sigre-data-synced', onUpdated);
     window.addEventListener('sigre-data-synced', onTeachersUpdated);
     window.addEventListener('ucore-teachers-updated', onTeachersUpdated);
+    window.addEventListener('ucore-auth-changed', onTeachersUpdated);
     window.addEventListener('storage', onStorageEvent);
     return () => {
       window.removeEventListener('sigre-minipautas-updated', onUpdated);
       window.removeEventListener('sigre-data-synced', onUpdated);
       window.removeEventListener('sigre-data-synced', onTeachersUpdated);
       window.removeEventListener('ucore-teachers-updated', onTeachersUpdated);
+      window.removeEventListener('ucore-auth-changed', onTeachersUpdated);
       window.removeEventListener('storage', onStorageEvent);
     };
   }, []);
@@ -230,7 +256,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       return;
     }
 
-    if (isTeacherUser) return;
+    if (isTeacherUser) {
+      if (selectedMiniPautaClasse !== '' || selectedMiniPautaTurma !== '') {
+        setSelectedMiniPautaClasse('');
+        setSelectedMiniPautaTurma('');
+      }
+      return;
+    }
     if (students.length === 0) return;
     const hasMatchInCurrent = students.some(
       (s) =>
@@ -755,18 +787,45 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              {selectedMiniPautaTurma} · {selectedMiniPautaClasse}
+              {isTeacherUser && teacherAssignedTurmas.length === 0
+                ? 'Sem turma atribuída pela Direção'
+                : `${selectedMiniPautaTurma} · ${selectedMiniPautaClasse}`}
             </h1>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#f75142] bg-[#fef2f1] px-2.5 py-0.5 rounded-full border border-[#fee4e2]">
-              {activeTurmaInfo.sala}
-            </span>
+            {isTeacherUser && teacherAssignedTurmas.length === 0 ? (
+              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
+                Aguardando Atribuição
+              </span>
+            ) : (
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[#f75142] bg-[#fef2f1] px-2.5 py-0.5 rounded-full border border-[#fee4e2]">
+                {activeAssignment?.room || activeTurmaInfo.sala}
+              </span>
+            )}
           </div>
           <p className="text-xs sm:text-sm font-medium text-slate-600 mt-1">
-            {activeTurmaInfo.turno} · {activeTurmaInfo.sala} · {(resolveCanonicalSchool(schools || [], { schoolId, schoolName })?.name || (!isPlaceholderSchoolName(schoolName) ? schoolName : '') || currentUser?.schoolName || 'Unidade Escolar')} · Ano lectivo 2026/2027
+            {isTeacherUser && teacherAssignedTurmas.length === 0
+              ? `Nenhuma classe ou turma atribuída no momento · ${
+                  resolveCanonicalSchool(schools || [], { schoolId, schoolName })?.name ||
+                  (!isPlaceholderSchoolName(schoolName) ? schoolName : '') ||
+                  currentUser?.schoolName ||
+                  'Unidade Escolar'
+                } · Ano lectivo 2026/2027`
+              : `${activeAssignment?.shift || activeTurmaInfo.turno} · ${
+                  activeAssignment?.room || activeTurmaInfo.sala
+                } · ${
+                  resolveCanonicalSchool(schools || [], { schoolId, schoolName })?.name ||
+                  (!isPlaceholderSchoolName(schoolName) ? schoolName : '') ||
+                  currentUser?.schoolName ||
+                  'Unidade Escolar'
+                } · Ano lectivo 2026/2027`}
           </p>
           <p className="text-xs text-slate-500 font-semibold mt-0.5">
             Docente titular: <span className="text-slate-800 font-bold">{activeTeacherName}</span>
           </p>
+          {isTeacherUser && teacherAssignedTurmas.length === 0 && (
+            <div className="mt-3 px-3.5 py-2.5 rounded-xl bg-amber-50/90 border border-amber-200 text-xs text-amber-900 font-medium leading-relaxed max-w-2xl">
+              A sua conta docente está ativa, mas ainda não possui nenhuma Classe ou Turma atribuída. Assim que o(a) Diretor(a) ou Subdiretor(a) Pedagógico(a) atribuir a sua turma no painel da Direção, a turma, os alunos e a Mini Pauta serão sincronizados aqui automaticamente em tempo real.
+            </div>
+          )}
           {teacherAssignedTurmas.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">

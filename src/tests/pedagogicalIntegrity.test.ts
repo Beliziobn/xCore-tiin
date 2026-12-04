@@ -11,6 +11,13 @@ import { getCurricularSubjects } from '../utils/boletimGenerator';
 import { computeDocumentVerificationDigest } from '../components/boletim/BoletimOfficialAssets';
 import { encodePasswordVerifier, verifyPassword } from '../utils/passwordService';
 import { directorClassesData } from '../data/directorData';
+import { initialTeacherData } from '../data/teacherData';
+import {
+  normalizeTeacherRegistrationRecord,
+  getEffectiveTeacherAssignments,
+  isSameCanonicalTeacher,
+  stripTeacherIdPrefix,
+} from '../utils/teacherStorage';
 
 describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e Pautas)', () => {
   describe('Escalas de Avaliação Oficiais por Classe/Etapa/Módulo', () => {
@@ -139,4 +146,85 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
       assert.equal(verifyPassword(testEmail, 'SenhaErrada@2026', verifier), false);
     });
   });
+
+  describe('Atribuição e Sincronização de Turmas pelo Diretor sem padrão 4ª Classe', () => {
+    test('initialTeacherData inicia com Sem turma atribuída e nunca com 4ª Classe ou Turma A', () => {
+      assert.equal(initialTeacherData.classe, 'Sem turma atribuída');
+      assert.equal(initialTeacherData.turma, '---');
+      assert.equal(initialTeacherData.sala, 'A definir');
+    });
+
+    test('stripTeacherIdPrefix e isSameCanonicalTeacher unificam usr_, app-professor-, prof- e ID puro', () => {
+      assert.equal(stripTeacherIdPrefix('usr_1795606393470'), '1795606393470');
+      assert.equal(stripTeacherIdPrefix('app-professor-1795606393470'), '1795606393470');
+      assert.equal(stripTeacherIdPrefix('prof-1795606393470'), '1795606393470');
+      assert.equal(stripTeacherIdPrefix('1795606393470'), '1795606393470');
+
+      assert.equal(
+        isSameCanonicalTeacher(
+          { id: 'usr_1795606393470', name: 'Carlos Mateus' },
+          { id: '1795606393470', nomeCompleto: 'Carlos Mateus' }
+        ),
+        true
+      );
+      assert.equal(
+        isSameCanonicalTeacher(
+          { id: 'app-professor-1795606393470', name: 'Carlos Mateus' },
+          { id: 'prof-1795606393470', nomeCompleto: 'Carlos Mateus' }
+        ),
+        true
+      );
+    });
+
+    test('normalizeTeacherRegistrationRecord preserva turmas atribuídas pelo Diretor mesmo quando há registrationData antigo com assignedTurmas vazio', () => {
+      const staleRegistrationData = {
+        id: '1795606393470',
+        nomeCompleto: 'Prof. Domingos Kiala',
+        nomeEscola: 'Escola Primária n.º 55 do Quêssua',
+        assignedTurmas: [],
+        _clearAssignments: true,
+        _assignmentsUpdatedAt: 1000,
+      };
+
+      const directorAssignedPayload = {
+        id: 'usr_1795606393470',
+        name: 'Prof. Domingos Kiala',
+        schoolName: 'Escola Primária n.º 55 do Quêssua',
+        gradeClass: '2ª Classe',
+        turma: 'Turma B',
+        room: 'Sala 04',
+        shift: 'Tarde' as const,
+        assignedTurmas: [
+          {
+            id: 'asg-1',
+            gradeClass: '2ª Classe',
+            turma: 'Turma B',
+            room: 'Sala 04',
+            shift: 'Tarde' as const,
+            subject: 'Regente (Todas as Disciplinas)',
+            isClassRegent: true,
+          },
+        ],
+        _clearAssignments: false,
+        _assignmentsUpdatedAt: 5000,
+        registrationData: staleRegistrationData,
+      };
+
+      const normalized = normalizeTeacherRegistrationRecord(directorAssignedPayload);
+      assert.equal(normalized.assignedTurmas?.length, 1);
+      assert.equal(normalized.assignedTurmas?.[0].gradeClass, '2ª Classe');
+      assert.equal(normalized.assignedTurmas?.[0].turma, 'Turma B');
+      assert.equal(normalized.assignedTurmas?.[0].room, 'Sala 04');
+      assert.equal(normalized.primaryGradeClass, '2ª Classe');
+      assert.equal(normalized.primaryTurma, 'Turma B');
+      assert.equal(normalized._clearAssignments, false);
+      assert.equal('registrationData' in (normalized as any), false);
+
+      const effective = getEffectiveTeacherAssignments(directorAssignedPayload);
+      assert.equal(effective.length, 1);
+      assert.equal(effective[0].gradeClass, '2ª Classe');
+      assert.equal(effective[0].turma, 'Turma B');
+    });
+  });
 });
+
