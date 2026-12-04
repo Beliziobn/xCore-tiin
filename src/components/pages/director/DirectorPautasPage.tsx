@@ -69,13 +69,34 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
   useEffect(() => {
     reloadMiniPautas();
     const handler = () => reloadMiniPautas();
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('sigre_realtime_channel');
+        bc.onmessage = (ev) => {
+          if (
+            ev?.data?.type === 'MINI_PAUTAS_UPDATED' ||
+            ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED'
+          ) {
+            reloadMiniPautas();
+          }
+        };
+      } catch {}
+    }
     window.addEventListener('sigre-minipautas-updated', handler);
+    window.addEventListener('ucore-students-updated', handler);
     window.addEventListener('sigre-data-synced', handler);
     window.addEventListener('storage', handler);
     return () => {
       window.removeEventListener('sigre-minipautas-updated', handler);
+      window.removeEventListener('ucore-students-updated', handler);
       window.removeEventListener('sigre-data-synced', handler);
       window.removeEventListener('storage', handler);
+      if (bc) {
+        try {
+          bc.close();
+        } catch {}
+      }
     };
   }, []);
 
@@ -154,7 +175,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
       }
     >();
 
-    const targetSchool = (schoolName || '').trim();
+    const targetSchool = (effectiveSchoolName || schoolName || '').trim();
     const hasRealSchool = Boolean(targetSchool && !isPlaceholderSchoolName(targetSchool));
 
     allMiniPautas.forEach((mp) => {
@@ -196,7 +217,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
       if (filterRegime !== 'all' && g.regimeClasse !== filterRegime) return false;
       return true;
     });
-  }, [allMiniPautas, filterRegime, schoolName]);
+  }, [allMiniPautas, filterRegime, effectiveSchoolName, schoolName]);
 
   const filteredStudents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

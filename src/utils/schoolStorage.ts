@@ -1227,11 +1227,31 @@ function scheduleDirtyFlush(): void {
   flushTimer = setTimeout(() => {
     flushTimer = null;
     syncSchoolsFromServer().catch(() => {});
-  }, 1800);
+  }, 120);
 }
+
+let realtimeBroadcastChannelInstalled = false;
 
 export function initUniversalRealtimeSyncEngine(): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+
+  if (!realtimeBroadcastChannelInstalled && typeof BroadcastChannel !== 'undefined') {
+    realtimeBroadcastChannelInstalled = true;
+    try {
+      const bc = new BroadcastChannel('sigre_realtime_channel');
+      bc.onmessage = (ev) => {
+        if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
+          window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
+          window.dispatchEvent(new CustomEvent('ucore-auth-changed'));
+          window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+        } else if (ev?.data?.type === 'MINI_PAUTAS_UPDATED') {
+          window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
+          window.dispatchEvent(new CustomEvent('ucore-students-updated'));
+          window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+        }
+      };
+    } catch {}
+  }
 
   if (!interceptorInstalled) {
     interceptorInstalled = true;
@@ -1303,7 +1323,7 @@ export function initUniversalRealtimeSyncEngine(): void {
         socketPullTimer = setTimeout(() => {
           socketPullTimer = null;
           syncSchoolsFromServer().catch(() => {});
-        }, 150);
+        }, 80);
       });
 
       realtimeSocket.on('connect', () => {
@@ -1574,28 +1594,34 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             });
           } else {
             const prev = mergedTeachersList[idx];
-            const prevAsgTs = Math.max(
-              Number(prev._assignmentsUpdatedAt || 0),
-              Number(prev.registrationData?._assignmentsUpdatedAt || 0),
-              Number(prev._updatedAt || 0)
-            );
-            const nextAsgTs = Math.max(
-              Number(t._assignmentsUpdatedAt || 0),
-              Number(t.registrationData?._assignmentsUpdatedAt || 0),
-              Number(t._updatedAt || 0)
-            );
+            const getAuthoritativeAsgTs = (rec: any): number => {
+              if (!rec || typeof rec !== 'object') return 0;
+              const directTs = Math.max(
+                Number(rec._assignmentsUpdatedAt || 0),
+                Number(rec.registrationData?._assignmentsUpdatedAt || 0)
+              );
+              if (directTs > 0) return directTs;
+              const hasAsg =
+                (Array.isArray(rec.assignedTurmas) && rec.assignedTurmas.length > 0) ||
+                (Array.isArray(rec.registrationData?.assignedTurmas) && rec.registrationData.assignedTurmas.length > 0);
+              return hasAsg ? Math.max(Number(rec._updatedAt || 0), Number(rec.registrationData?._updatedAt || 0), 1) : 0;
+            };
+            const prevAsgTs = getAuthoritativeAsgTs(prev);
+            const nextAsgTs = getAuthoritativeAsgTs(t);
             const prevAssigned = Array.isArray(prev.assignedTurmas) ? prev.assignedTurmas : undefined;
             const nextAssigned = Array.isArray(t.assignedTurmas) ? t.assignedTurmas : undefined;
+            const prevExplicitClear = prev._clearAssignments === true && prevAsgTs > 0;
+            const nextExplicitClear = t._clearAssignments === true && nextAsgTs > 0;
             let mergedAssigned: any[] = [];
             if (nextAsgTs > prevAsgTs) {
-              mergedAssigned = t._clearAssignments ? [] : nextAssigned ?? [];
+              mergedAssigned = nextExplicitClear ? [] : nextAssigned ?? [];
             } else if (prevAsgTs > nextAsgTs) {
-              mergedAssigned = prev._clearAssignments ? [] : prevAssigned ?? [];
-            } else if (t._clearAssignments || (Array.isArray(nextAssigned) && nextAssigned.length === 0 && !prevAssigned?.length)) {
+              mergedAssigned = prevExplicitClear ? [] : prevAssigned ?? [];
+            } else if (nextExplicitClear) {
               mergedAssigned = [];
             } else if (nextAssigned && nextAssigned.length > 0) {
               mergedAssigned = nextAssigned;
-            } else if (prevAssigned && prevAssigned.length > 0 && !t._clearAssignments) {
+            } else if (prevAssigned && prevAssigned.length > 0 && !nextExplicitClear) {
               mergedAssigned = prevAssigned;
             } else {
               mergedAssigned = [];
@@ -1794,8 +1820,29 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
           if (isEntityTombstoned(tombstoneCol, lItem.id || k)) return;
           if (map.has(k)) {
             const sItem = map.get(k);
-            const lTs = Number(lItem._updatedAt || Date.parse(lItem.updatedAt || '') || 0);
-            const sTs = Number(sItem._updatedAt || Date.parse(sItem.updatedAt || '') || 0);
+            const parseTs = (item: any): number => {
+              const num = Number(item?._updatedAt || 0);
+              if (Number.isFinite(num) && num > 0) return num;
+              const raw = String(item?.updatedAt || '').trim();
+              if (!raw) return 0;
+              const parsed = Date.parse(raw);
+              if (Number.isFinite(parsed) && parsed > 0) return parsed;
+              const m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+              if (m) {
+                const dt = new Date(
+                  parseInt(m[3], 10),
+                  parseInt(m[2], 10) - 1,
+                  parseInt(m[1], 10),
+                  m[4] ? parseInt(m[4], 10) : 0,
+                  m[5] ? parseInt(m[5], 10) : 0,
+                  m[6] ? parseInt(m[6], 10) : 0
+                ).getTime();
+                if (Number.isFinite(dt) && dt > 0) return dt;
+              }
+              return 0;
+            };
+            const lTs = parseTs(lItem);
+            const sTs = parseTs(sItem);
             const merged = lTs >= sTs ? { ...sItem, ...lItem } : { ...lItem, ...sItem };
             // Never allow 'pendente' to downgrade 'aprovado' or 'ativo'
             if (lItem.status === 'aprovado' || sItem.status === 'aprovado' || lItem.approvedAt || sItem.approvedAt) {
@@ -1833,12 +1880,43 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
 
       if (Array.isArray(data.users) && !dirtyCollections.has('users')) {
         const userMap = new Map<string, any>();
+        const getUserAsgTs = (uRec: any): number => {
+          if (!uRec || typeof uRec !== 'object') return 0;
+          const directTs = Number(uRec._assignmentsUpdatedAt || 0);
+          if (directTs > 0) return directTs;
+          const hasAsg = Array.isArray(uRec.assignedTurmas) && uRec.assignedTurmas.length > 0;
+          return hasAsg ? Math.max(Number(uRec._updatedAt || 0), 1) : 0;
+        };
         [...localUsers, ...data.users].forEach((u: any) => {
           const k = norm(u?.biNumber || u?.email || u?.id);
           if (k && !isBannedSchoolOrEntity(u) && !isEntityTombstoned('users', u.id || u.email)) {
             const prev = userMap.get(k);
             const isApproved = prev?.status === 'ativo' || u?.status === 'ativo' || Boolean(prev?.approvedAt) || Boolean(u?.approvedAt);
-            userMap.set(k, { ...(prev || {}), ...u, status: isApproved ? 'ativo' : u.status });
+            if (!prev) {
+              userMap.set(k, { ...u, status: isApproved ? 'ativo' : u.status });
+            } else {
+              const prevAsgTs = getUserAsgTs(prev);
+              const nextAsgTs = getUserAsgTs(u);
+              const keepPrevAsg = prevAsgTs > nextAsgTs || (prevAsgTs === nextAsgTs && Array.isArray(prev.assignedTurmas) && prev.assignedTurmas.length > 0 && (!Array.isArray(u.assignedTurmas) || u.assignedTurmas.length === 0) && !(u._clearAssignments === true && nextAsgTs > 0));
+              const winningAsgSource = keepPrevAsg ? prev : u;
+              userMap.set(k, {
+                ...prev,
+                ...u,
+                status: isApproved ? 'ativo' : u.status,
+                ...(Array.isArray(winningAsgSource.assignedTurmas)
+                  ? {
+                      assignedTurmas: winningAsgSource.assignedTurmas,
+                      _clearAssignments: winningAsgSource._clearAssignments ?? winningAsgSource.assignedTurmas.length === 0,
+                      ...(Math.max(prevAsgTs, nextAsgTs) > 0 ? { _assignmentsUpdatedAt: Math.max(prevAsgTs, nextAsgTs) } : {}),
+                      gradeClass: winningAsgSource.gradeClass || prev.gradeClass || u.gradeClass,
+                      turma: winningAsgSource.turma || prev.turma || u.turma,
+                      room: winningAsgSource.room || prev.room || u.room,
+                      shift: winningAsgSource.shift || prev.shift || u.shift,
+                      subject: winningAsgSource.subject || prev.subject || u.subject,
+                    }
+                  : {}),
+              });
+            }
           }
         });
         const mergedUsers = Array.from(userMap.values());
@@ -2110,13 +2188,22 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
 
           const getRecAsgTs = (rec: any): number => {
             if (!rec || typeof rec !== 'object') return 0;
-            return Math.max(
+            const directAsgTs = Math.max(
               Number(rec._assignmentsUpdatedAt || 0),
-              Number(rec.registrationData?._assignmentsUpdatedAt || 0),
-              Number(rec._updatedAt || 0),
-              Number(rec.registrationData?._updatedAt || 0),
-              0
+              Number(rec.registrationData?._assignmentsUpdatedAt || 0)
             );
+            if (directAsgTs > 0) return directAsgTs;
+            const hasAssigned =
+              (Array.isArray(rec.assignedTurmas) && rec.assignedTurmas.length > 0) ||
+              (Array.isArray(rec.registrationData?.assignedTurmas) && rec.registrationData.assignedTurmas.length > 0);
+            if (hasAssigned) {
+              return Math.max(
+                Number(rec._updatedAt || 0),
+                Number(rec.registrationData?._updatedAt || 0),
+                1
+              );
+            }
+            return 0;
           };
           const itemAsgTs = Math.max(getRecAsgTs(item), getRecAsgTs(flatReg));
           const existingCandidates = [existingAdmin, existingDir, existingReg].filter(Boolean);
@@ -2130,15 +2217,17 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             }
           });
 
-          const itemHasExplicit = Array.isArray(item.assignedTurmas) || item._clearAssignments === true || Array.isArray(flatReg?.assignedTurmas);
-          const itemExplicitList = item._clearAssignments
+          const itemExplicitClear = (item._clearAssignments === true || flatReg?._clearAssignments === true) && itemAsgTs > 0;
+          const existingExplicitClear = bestExistingRec?._clearAssignments === true && bestExistingTs > 0;
+          const itemHasExplicit = Array.isArray(item.assignedTurmas) || itemExplicitClear || Array.isArray(flatReg?.assignedTurmas);
+          const itemExplicitList = itemExplicitClear
             ? []
             : Array.isArray(item.assignedTurmas)
               ? item.assignedTurmas
               : Array.isArray(flatReg?.assignedTurmas)
                 ? flatReg.assignedTurmas
                 : [];
-          const existingExplicitList = bestExistingRec?._clearAssignments
+          const existingExplicitList = existingExplicitClear
             ? []
             : Array.isArray(bestExistingRec?.assignedTurmas)
               ? bestExistingRec.assignedTurmas
@@ -2152,11 +2241,11 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             resolvedAssigned = itemExplicitList;
           } else if (bestExistingTs > itemAsgTs && bestExistingRec) {
             resolvedAssigned = existingExplicitList;
-          } else if (item._clearAssignments) {
+          } else if (itemExplicitClear && itemAsgTs >= Math.max(0, bestExistingTs)) {
             resolvedAssigned = [];
           } else if (itemExplicitList.length > 0) {
             resolvedAssigned = itemExplicitList;
-          } else if (existingExplicitList.length > 0 && !item._clearAssignments) {
+          } else if (existingExplicitList.length > 0 && !itemExplicitClear) {
             resolvedAssigned = existingExplicitList;
           } else {
             resolvedAssigned = [];
@@ -2338,6 +2427,44 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
           teachersChanged = true;
         }
         if (teachersChanged && typeof window !== 'undefined') {
+          try {
+            const rawActive = localStorage.getItem('ucore_active_user');
+            if (rawActive) {
+              const activeUser = JSON.parse(rawActive);
+              if (activeUser && activeUser.role === 'professor') {
+                const activeMeta = {
+                  id: activeUser.id,
+                  bi: activeUser.biNumber,
+                  email: String(activeUser.email || '').trim().toLowerCase(),
+                  name: `${activeUser.firstName || ''} ${activeUser.lastName || ''}`.trim(),
+                  schoolId: activeUser.schoolId,
+                  schoolName: activeUser.schoolName,
+                };
+                const matchIdx = findCanonicalIdx(adminTList, activeMeta);
+                if (matchIdx >= 0) {
+                  const matchedTeacher = adminTList[matchIdx];
+                  const tAsgTs = Number(matchedTeacher._assignmentsUpdatedAt || 0);
+                  const uAsgTs = Number(activeUser._assignmentsUpdatedAt || 0);
+                  if (tAsgTs >= uAsgTs) {
+                    const updatedActive = {
+                      ...activeUser,
+                      assignedTurmas: Array.isArray(matchedTeacher.assignedTurmas) ? matchedTeacher.assignedTurmas : [],
+                      _clearAssignments: Boolean(matchedTeacher._clearAssignments),
+                      ...(tAsgTs > 0 ? { _assignmentsUpdatedAt: tAsgTs } : {}),
+                      gradeClass: matchedTeacher.gradeClass || 'Sem turma atribuída',
+                      turma: matchedTeacher.turma || '---',
+                      room: matchedTeacher.room || 'A definir',
+                      subject: matchedTeacher.subject || activeUser.subject,
+                    };
+                    if (JSON.stringify(updatedActive) !== JSON.stringify(activeUser)) {
+                      setLocalStorageFromServer('ucore_active_user', JSON.stringify(updatedActive));
+                      window.dispatchEvent(new CustomEvent('ucore-auth-changed'));
+                    }
+                  }
+                }
+              }
+            }
+          } catch {}
           window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
         }
       }
@@ -2658,11 +2785,33 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
       }
 
       if (Array.isArray(data.miniPautas) && !dirtyCollections.has('miniPautas')) {
+        const getMiniPautaCanonicalKey = (p: any): string => {
+          if (!p || typeof p !== 'object') return '';
+          const normSchool = isPlaceholderSchoolName(p.schoolName)
+            ? ''
+            : norm(p.schoolName).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+          const rawClasse = norm(p.classe || p.className || '');
+          const twoDigit = rawClasse.match(/\b(1[0-3])\b/);
+          const oneDigit = rawClasse.match(/\b([1-9])\b/);
+          const normClasse = twoDigit
+            ? `${twoDigit[1]}a classe`
+            : oneDigit
+            ? `${oneDigit[1]}a classe`
+            : rawClasse;
+          const rawTurma = norm(p.turma || '').replace(/^turma\s+/, '');
+          const turmaMap: Record<string, string> = { '1': 'a', '2': 'b', '3': 'c', '4': 'd', '5': 'e', '6': 'f' };
+          const normTurma = `turma ${turmaMap[rawTurma] || rawTurma || 'a'}`;
+          const normDisc = norm(p.disciplina || p.subject || '');
+          if (normClasse && normDisc) {
+            return `${normSchool}::${normClasse}::${normTurma}::${normDisc}`;
+          }
+          return String(p.id || '').trim().toLowerCase();
+        };
         const mergedMp = reconcileList(
           localMiniPautas,
           data.miniPautas,
           'grades',
-          (p) => String(p?.id || `${p?.schoolName || ''}::${p?.className || ''}::${p?.subject || ''}`).trim().toLowerCase()
+          getMiniPautaCanonicalKey
         );
         if (JSON.stringify(mergedMp) !== JSON.stringify(localMiniPautas)) {
           setLocalStorageFromServer('sigre_teacher_mini_pautas_v5_blank', JSON.stringify(mergedMp));

@@ -33,14 +33,20 @@ import {
   getStoredTeachers,
   getEffectiveTeacherAssignments,
   getTeacherAssignmentTimestamp,
+  isSameCanonicalTeacher,
 } from '../../utils/teacherStorage';
 import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
 import {
+  buildCanonicalMiniPautaId,
   calculateTrimesterAverage,
   getAssignedDisciplinasForTeacherTurma,
+  getDisciplinasForClass,
   getGradingScaleForClass,
   getStoredMiniPautas,
   normalizeGradeForClassScale,
+  numericToQualitativeLabel,
+  qualitativeLabelToNumeric,
+  QualitativeRatingLabel,
   saveTeacherMiniPauta,
 } from '../../utils/miniPautaStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
@@ -164,27 +170,61 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const isProfessorUser = currentUser?.role === 'professor';
 
   const [teacherVersion, setTeacherVersion] = useState(0);
+  const [miniPautasVersion, setMiniPautasVersion] = useState(0);
 
   useEffect(() => {
     const onTeachersUpdated = () => setTeacherVersion((v) => v + 1);
+    const onMiniPautasUpdated = () => setMiniPautasVersion((v) => v + 1);
     const onStorageEvent = (e: StorageEvent) => {
+      if (
+        !e.key ||
+        e.key === 'sigre_teacher_mini_pautas_v5_blank' ||
+        e.key === 'ucore_teacher_students'
+      ) {
+        setMiniPautasVersion((v) => v + 1);
+      }
       if (
         !e.key ||
         e.key === 'ucore_registered_teachers_v2' ||
         e.key === 'ucore_director_teachers_v1' ||
         e.key === 'ucore_admin_teachers' ||
+        e.key === 'ucore_registered_users' ||
         e.key === 'ucore_teachers_sync_ping'
       ) {
         setTeacherVersion((v) => v + 1);
       }
     };
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('sigre_realtime_channel');
+        bc.onmessage = (ev) => {
+          if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
+            setTeacherVersion((v) => v + 1);
+          } else if (ev?.data?.type === 'MINI_PAUTAS_UPDATED') {
+            setMiniPautasVersion((v) => v + 1);
+          }
+        };
+      } catch {}
+    }
     window.addEventListener('ucore-teachers-updated', onTeachersUpdated);
+    window.addEventListener('sigre-minipautas-updated', onMiniPautasUpdated);
+    window.addEventListener('ucore-students-updated', onMiniPautasUpdated);
     window.addEventListener('sigre-data-synced', onTeachersUpdated);
+    window.addEventListener('sigre-data-synced', onMiniPautasUpdated);
     window.addEventListener('storage', onStorageEvent);
     return () => {
       window.removeEventListener('ucore-teachers-updated', onTeachersUpdated);
+      window.removeEventListener('sigre-minipautas-updated', onMiniPautasUpdated);
+      window.removeEventListener('ucore-students-updated', onMiniPautasUpdated);
       window.removeEventListener('sigre-data-synced', onTeachersUpdated);
+      window.removeEventListener('sigre-data-synced', onMiniPautasUpdated);
       window.removeEventListener('storage', onStorageEvent);
+      if (bc) {
+        try {
+          bc.close();
+        } catch {}
+      }
     };
   }, []);
 
@@ -193,29 +233,27 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       return { assignedTurmas: [] as TeacherTurmaAssignment[], fallbackDisciplinas: '' };
     }
     const uEmail = (currentUser.email || '').trim().toLowerCase();
-    const uName = `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim().toLowerCase();
+    const uName = `${currentUser.firstName || ''} ${currentUser.lastName || ''}`.trim();
     const cleanSchool = (currentUser.schoolName || '').trim();
-
-    const matchesUser = (tSchool?: string, tId?: string, tEmail?: string, tName?: string) => {
-      if (
-        cleanSchool &&
-        !isPlaceholderSchoolName(cleanSchool) &&
-        tSchool &&
-        !isPlaceholderSchoolName(tSchool) &&
-        !areSameCanonicalSchool({ name: tSchool }, { name: cleanSchool })
-      ) {
-        return false;
-      }
-      if (tId && currentUser.id && tId === currentUser.id) return true;
-      if (uEmail && tEmail && uEmail === tEmail.trim().toLowerCase()) return true;
-      if (uName && tName && uName === tName.trim().toLowerCase()) return true;
-      return false;
+    const userCand = {
+      id: currentUser.id,
+      biNif: currentUser.biNumber,
+      email: uEmail,
+      name: uName,
+      schoolId: currentUser.schoolId,
+      schoolName: cleanSchool,
     };
 
     try {
       const candidates: any[] = [];
+      if (
+        Array.isArray((currentUser as any).assignedTurmas) ||
+        typeof (currentUser as any)._clearAssignments === 'boolean'
+      ) {
+        candidates.push(currentUser);
+      }
       getStoredTeachers().forEach((t) => {
-        if (matchesUser(t.nomeEscola, t.id, t.email, t.nomeCompleto)) candidates.push(t);
+        if (isSameCanonicalTeacher(t, userCand)) candidates.push(t);
       });
 
       const rawDir = localStorage.getItem('ucore_director_teachers_v1');
@@ -223,7 +261,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         const parsedDir = JSON.parse(rawDir);
         if (Array.isArray(parsedDir)) {
           parsedDir.forEach((t: any) => {
-            if (matchesUser(t.schoolName, t.id, t.email, t.name)) candidates.push(t);
+            if (isSameCanonicalTeacher(t, userCand)) candidates.push(t);
           });
         }
       }
@@ -233,8 +271,29 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         const parsedAdmin = JSON.parse(rawAdmin);
         if (Array.isArray(parsedAdmin)) {
           parsedAdmin.forEach((t: any) => {
-            if (matchesUser(t.schoolName, t.id, t.email || t.registrationData?.email, t.name)) {
-              candidates.push(t);
+            if (isSameCanonicalTeacher(t, userCand)) candidates.push(t);
+          });
+        }
+      }
+
+      const rawUsers = localStorage.getItem('ucore_registered_users');
+      if (rawUsers) {
+        const parsedUsers = JSON.parse(rawUsers);
+        if (Array.isArray(parsedUsers)) {
+          parsedUsers.forEach((u: any) => {
+            if (
+              u &&
+              (Array.isArray(u.assignedTurmas) || typeof u._clearAssignments === 'boolean') &&
+              isSameCanonicalTeacher(
+                {
+                  ...u,
+                  biNif: u.biNumber || u.biNif,
+                  name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.name,
+                },
+                userCand
+              )
+            ) {
+              candidates.push(u);
             }
           });
         }
@@ -311,7 +370,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     return allAnnouncements.filter(ad => ad.demandType === 'notas' || ad.demandType === 'geral');
   }, [allAnnouncements]);
 
-  // Sincronização de estado se o aluno ou o trimestre selecionado mudar (lê também da Mini-Pauta oficial)
+  // Sincronização de estado se o aluno, o trimestre ou as mini-pautas mudarem
   useEffect(() => {
     const nextRegime = getRegimeForClass(currentStudent.classe);
     setActiveRegime(nextRegime);
@@ -319,21 +378,54 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     setTelefone(currentStudent.telefone);
     setStudentPhoto(currentStudent.foto || null);
 
-    const maxScale = nextRegime === 'primario_1_6' ? 10 : 20;
-    const passing = nextRegime === 'primario_1_6' ? 5.0 : 10.0;
+    const maxScale = nextRegime === 'iniciacao' ? 5 : nextRegime === 'primario_1_6' ? 10 : 20;
+    const passing = nextRegime === 'iniciacao' ? 2.5 : nextRegime === 'primario_1_6' ? 5.0 : 10.0;
     const normClasse = normalizeClasseName(currentStudent.classe || '');
     const normTurma = normalizeTurmaName(currentStudent.turma || '');
-    const storedPautas = getStoredMiniPautas().filter(
-      (mp) =>
-        normalizeClasseName(mp.classe || '') === normClasse &&
-        normalizeTurmaName(mp.turma || '') === normTurma
-    );
+    const stuSchool = String((currentStudent as any).escola || (currentStudent as any).schoolName || currentUser?.schoolName || '').trim();
+    const storedPautas = getStoredMiniPautas().filter((mp) => {
+      if (
+        normalizeClasseName(mp.classe || '') !== normClasse ||
+        normalizeTurmaName(mp.turma || '') !== normTurma
+      ) {
+        return false;
+      }
+      if (
+        stuSchool &&
+        !isPlaceholderSchoolName(stuSchool) &&
+        mp.schoolName &&
+        !isPlaceholderSchoolName(mp.schoolName)
+      ) {
+        return areSameCanonicalSchool({ name: mp.schoolName }, { name: stuSchool });
+      }
+      return true;
+    });
 
     const trimKey = selectedTrimestre === 'II' ? 't2' : selectedTrimestre === 'III' ? 't3' : 't1';
 
-    const hydrated = currentStudent.grades.map((g) => {
+    const officialDiscs = getDisciplinasForClass(currentStudent.classe || '');
+    const existingGradesMap = new Map<string, StudentGrade>();
+    (currentStudent.grades || []).forEach((g) => {
+      if (g?.subject) existingGradesMap.set(g.subject.trim().toLowerCase(), g);
+    });
+    const combinedSubjects: string[] = [...officialDiscs];
+    storedPautas.forEach((mp) => {
+      if (mp.disciplina && !combinedSubjects.some((d) => d.trim().toLowerCase() === mp.disciplina.trim().toLowerCase())) {
+        combinedSubjects.push(mp.disciplina);
+      }
+    });
+
+    const hydrated = combinedSubjects.map((subj) => {
+      const g = existingGradesMap.get(subj.trim().toLowerCase()) || {
+        subject: subj,
+        p1: 0,
+        p2: 0,
+        trabalho: 0,
+        media: 0,
+        status: 'Recuperação' as const,
+      };
       const matchedPauta = storedPautas.find(
-        (mp) => (mp.disciplina || '').trim().toLowerCase() === (g.subject || '').trim().toLowerCase()
+        (mp) => (mp.disciplina || '').trim().toLowerCase() === subj.trim().toLowerCase()
       );
       const matchedRow = matchedPauta?.rows?.find(
         (r) =>
@@ -341,19 +433,23 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           (r.nomeCompleto || '').trim().toLowerCase() === (currentStudent.name || '').trim().toLowerCase()
       );
       const trimGrades = matchedRow ? matchedRow[trimKey] : undefined;
-      const hasStoredTrim =
-        trimGrades && (trimGrades.mac > 0 || trimGrades.npp > 0 || trimGrades.npt > 0 || trimGrades.mt > 0);
+      const hasStoredTrim = Boolean(
+        matchedRow &&
+          (matchedPauta?.trimestresSubmetidos?.includes(selectedTrimestre) ||
+            (trimGrades && (trimGrades.mac > 0 || trimGrades.npp > 0 || trimGrades.npt > 0 || trimGrades.mt > 0)))
+      );
 
-      const rawP1 = hasStoredTrim ? trimGrades!.mac : selectedTrimestre === 'I' ? g.p1 : 0;
-      const rawP2 = hasStoredTrim ? trimGrades!.npp : selectedTrimestre === 'I' ? g.p2 : 0;
-      const rawTrab = hasStoredTrim ? trimGrades!.npt : selectedTrimestre === 'I' ? g.trabalho : 0;
+      const rawP1 = hasStoredTrim ? (trimGrades?.mac ?? 0) : selectedTrimestre === 'I' ? (g.p1 ?? 0) : 0;
+      const rawP2 = hasStoredTrim ? (trimGrades?.npp ?? 0) : selectedTrimestre === 'I' ? (g.p2 ?? 0) : 0;
+      const rawTrab = hasStoredTrim ? (trimGrades?.npt ?? 0) : selectedTrimestre === 'I' ? (g.trabalho ?? 0) : 0;
 
-      const p1 = normalizeGradeForClassScale(rawP1, maxScale);
-      const p2 = normalizeGradeForClassScale(rawP2, maxScale);
-      const trabalho = normalizeGradeForClassScale(rawTrab, maxScale);
+      const p1 = nextRegime === 'iniciacao' ? Math.max(1, Math.min(5, Number(rawP1) || 3)) : normalizeGradeForClassScale(rawP1, maxScale);
+      const p2 = nextRegime === 'iniciacao' ? Math.max(1, Math.min(5, Number(rawP2) || 3)) : normalizeGradeForClassScale(rawP2, maxScale);
+      const trabalho = nextRegime === 'iniciacao' ? Math.max(1, Math.min(5, Number(rawTrab) || 3)) : normalizeGradeForClassScale(rawTrab, maxScale);
       const media = calculateTrimesterAverage(p1, p2, trabalho);
       return {
         ...g,
+        subject: subj,
         p1,
         p2,
         trabalho,
@@ -362,7 +458,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       };
     });
     setGrades(hydrated);
-  }, [currentStudent.id, currentStudent.classe, currentStudent.turma, selectedTrimestre]);
+  }, [currentStudent.id, currentStudent.classe, currentStudent.turma, selectedTrimestre, miniPautasVersion]);
 
   // Média Geral calculada
   const overallAverage = useMemo(() => {
@@ -373,7 +469,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
   // Situação Geral do Aluno
   const overallApproved = useMemo(() => {
-    const threshold = activeRegime === 'primario_1_6' ? 5.0 : 10.0;
+    const threshold = activeRegime === 'iniciacao' ? 2.5 : activeRegime === 'primario_1_6' ? 5.0 : 10.0;
     return overallAverage >= threshold;
   }, [overallAverage, activeRegime]);
 
@@ -437,29 +533,25 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     });
   };
 
-  // Edição qualitativa para Iniciação / 1ª / 2ª Classe
+  // Edição qualitativa para Iniciação / 1ª / 2ª Classe (escala oficial 1..5 alinhada com Mini-Pauta)
   const handleQualitativeGradeChange = (index: number, field: 'p1' | 'p2' | 'trabalho', qualVal: QualitativeGrade) => {
     const targetSubject = grades[index]?.subject || '';
     if (!canEditSubjectGrade(targetSubject)) return;
 
-    const numScore = qualitativeGradeToNumber(qualVal, 10);
+    const numScore = qualitativeLabelToNumeric(qualVal as QualitativeRatingLabel, 5);
 
     setGrades((prev) => {
       const copy = [...prev];
       const current = { ...copy[index], [field]: numScore };
-
-      const p1Rating = numberToQualitativeGrade(current.p1, 10);
-      const p2Rating = numberToQualitativeGrade(current.p2, 10);
-      const trabRating = numberToQualitativeGrade(current.trabalho, 10);
-
-      const s1 = QUALITATIVE_RATINGS.find((r) => r.label === p1Rating)?.score ?? 3;
-      const s2 = QUALITATIVE_RATINGS.find((r) => r.label === p2Rating)?.score ?? 3;
-      const sTrab = QUALITATIVE_RATINGS.find((r) => r.label === trabRating)?.score ?? 3;
-      const finalScore = (s1 + s2 + sTrab) / 3;
-      const calculatedRating = scoreToQualitativeRating(finalScore);
-
-      current.media = calculateTrimesterAverage(current.p1, current.p2, current.trabalho);
-      current.status = (calculatedRating === 'Muito Bom' || calculatedRating === 'Bom' || calculatedRating === 'Suficiente') ? 'Aprovado' : 'Recuperação';
+      const media = calculateTrimesterAverage(current.p1, current.p2, current.trabalho);
+      const calculatedRating = numericToQualitativeLabel(media, 5);
+      current.media = media;
+      current.status =
+        calculatedRating === 'Muito Bom' ||
+        calculatedRating === 'Bom' ||
+        calculatedRating === 'Suficiente'
+          ? 'Aprovado'
+          : 'Recuperação';
       copy[index] = current;
       return copy;
     });
@@ -478,7 +570,12 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     onSaveStudent(updated);
 
     if (canEditAnyGrade && currentStudent.id !== 'student-empty') {
-      const resolvedSchool = (currentUser?.schoolName || '').trim();
+      const resolvedSchool = String(
+        (currentStudent as any).escola ||
+          (currentStudent as any).schoolName ||
+          currentUser?.schoolName ||
+          ''
+      ).trim();
       const normClasse = normalizeClasseName(currentStudent.classe || '');
       const normTurma = normalizeTurmaName(currentStudent.turma || '');
       const turnoVal: 'Manhã' | 'Tarde' | 'Noite' =
@@ -495,6 +592,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         scaleCfg.type === 'escala_0_20' || /(^|\s)(5|6)(ª|a|\b)/.test(normClasseLower)
           ? 'pluridocente'
           : 'monodocente';
+      const nowTs = Date.now();
+      const nowIso = new Date(nowTs).toISOString();
 
       updatedGrades.forEach((g) => {
         if (!canEditSubjectGrade(g.subject)) return;
@@ -503,9 +602,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         const activeTrimPayload = { mac: g.p1, npp: g.p2, npt: g.trabalho, mt };
         saveTeacherMiniPauta(
           {
-            id: `mp-${teacherId}-${normClasse}-${normTurma}-${g.subject}`
-              .toLowerCase()
-              .replace(/[^a-z0-9-]+/g, '-'),
+            id: buildCanonicalMiniPautaId(resolvedSchool, normClasse, normTurma, g.subject),
             teacherId,
             teacherName: teacherFullName,
             schoolName: resolvedSchool,
@@ -518,7 +615,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             disciplina: g.subject,
             trimestresSubmetidos: [selectedTrimestre],
             status: 'submetida',
-            updatedAt: new Date().toISOString(),
+            updatedAt: nowIso,
+            _updatedAt: nowTs,
             rows: [
               {
                 studentId: currentStudent.id,
@@ -1055,18 +1153,18 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     <th className="text-left w-[240px]">Componente Curricular</th>
                     {activeRegime === 'iniciacao' ? (
                       <>
-                        <th className="text-center">1º Trimestre</th>
-                        <th className="text-center">2º Trimestre</th>
-                        <th className="text-center">Atividades (Trab.)</th>
-                        <th className="text-center">Aproveitamento</th>
+                        <th className="text-center">MAC ({selectedTrimestre}ºT)</th>
+                        <th className="text-center">NPP ({selectedTrimestre}ºT)</th>
+                        <th className="text-center">NPT ({selectedTrimestre}ºT)</th>
+                        <th className="text-center">Aproveitamento (MT)</th>
                         <th className="text-center">Situação</th>
                       </>
                     ) : (
                       <>
-                        <th className="text-center">P1 (40%)</th>
-                        <th className="text-center">P2 (40%)</th>
-                        <th className="text-center">Trab. (20%)</th>
-                        <th className="text-center">Média Ponderada</th>
+                        <th className="text-center" title="Média de Avaliação Contínua">MAC ({selectedTrimestre}ºT)</th>
+                        <th className="text-center" title="Nota da Prova do Professor">NPP ({selectedTrimestre}ºT)</th>
+                        <th className="text-center" title="Nota da Prova Trimestral">NPT ({selectedTrimestre}ºT)</th>
+                        <th className="text-center" title="(MAC + NPP + NPT) / 3">Média (MT)</th>
                         <th className="text-center">Situação</th>
                       </>
                     )}
@@ -1080,15 +1178,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     const isApproved = grade.media >= passingThreshold;
 
                     if (activeRegime === 'iniciacao') {
-                      const qP1 = numberToQualitativeGrade(grade.p1, 10);
-                      const qP2 = numberToQualitativeGrade(grade.p2, 10);
-                      const qTrab = numberToQualitativeGrade(grade.trabalho, 10);
+                      const qP1 = numericToQualitativeLabel(grade.p1, 5) as QualitativeGrade;
+                      const qP2 = numericToQualitativeLabel(grade.p2, 5) as QualitativeGrade;
+                      const qTrab = numericToQualitativeLabel(grade.trabalho, 5) as QualitativeGrade;
 
-                      const s1 = QUALITATIVE_RATINGS.find((r) => r.label === qP1)?.score ?? 3;
-                      const s2 = QUALITATIVE_RATINGS.find((r) => r.label === qP2)?.score ?? 3;
-                      const sTrab = QUALITATIVE_RATINGS.find((r) => r.label === qTrab)?.score ?? 3;
-                      const weighted = (s1 * 0.4) + (s2 * 0.4) + (sTrab * 0.2);
-                      const qFinal = scoreToQualitativeRating(weighted);
+                      const qFinal = numericToQualitativeLabel(grade.media, 5) as QualitativeGrade;
                       const isQualApproved = qFinal === 'Muito Bom' || qFinal === 'Bom' || qFinal === 'Suficiente';
                       const ratingConfig = QUALITATIVE_RATINGS.find((r) => r.label === qFinal);
 
@@ -1245,7 +1339,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   Média Geral:{' '}
                   <strong className="text-[#ff5148] text-sm">
                     {activeRegime === 'iniciacao'
-                      ? numberToQualitativeGrade(overallAverage, 10)
+                      ? numericToQualitativeLabel(overallAverage, 5)
                       : `${overallAverage.toFixed(1).replace('.', ',')} / ${activeRegime === 'primario_1_6' ? '10' : '20'} val`}
                   </strong>
                 </span>

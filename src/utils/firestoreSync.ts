@@ -585,7 +585,6 @@ export function isBannedSchoolOrEntity(item: any): boolean {
       s.includes('so ciencia da educacao') ||
       s === 'só da educação' ||
       s === 'so da educacao' ||
-      s === 'escola oficial' ||
       s.includes('sige-113013')
     );
   }
@@ -1756,7 +1755,7 @@ export async function saveTeacherToFirestore(
       canonicalSchool?.name ||
       (!isPlaceholderSchoolName(rawSchoolName) ? rawSchoolName : '') ||
       rawSchoolName ||
-      'Escola Oficial';
+      'Escola Municipal de Quêssua';
     const resolvedSchoolId = canonicalSchool?.id || rawSchoolId || undefined;
     const rawStatus = String((teacher as any).status || (teacher as any).registrationData?.status || 'Ativo').trim();
     const cleanStatus = rawStatus.toLowerCase() === 'inativo' ? 'Inativo' : 'Ativo';
@@ -1774,13 +1773,6 @@ export async function saveTeacherToFirestore(
 
     const { nowTs, nowIso } = resolveNowTimestamp();
     const ref = doc(db, TEACHERS_COL, id);
-    let isNew = false;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        isNew = !snap.exists();
-      } catch {}
-    }
     await setDoc(
       ref,
       cleanObject({
@@ -1798,9 +1790,6 @@ export async function saveTeacherToFirestore(
       }),
       { merge: true }
     );
-    if (isNew) {
-      incrementDashboardStats({ totalTeachers: 1 }).catch(() => {});
-    }
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, TEACHERS_COL);
   }
@@ -2992,16 +2981,21 @@ export function subscribeToDeclaracaoServico(
 export async function saveMiniPautaToFirestore(record: Record<string, any>): Promise<void> {
   if (isFirestoreWriteQuotaExhausted()) return;
   try {
-    const key = `${record.classe || ''}_${record.turma || ''}_${record.disciplina || ''}_${record.schoolName || ''}`
-      .trim()
-      .toLowerCase();
+    const normToken = (v?: string) =>
+      String(v || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+    const key = `${normToken(record.schoolName || 'escola-geral')}_${normToken(record.classe)}_${normToken(record.turma)}_${normToken(record.disciplina)}`;
     const docId = sanitizeDocId(record.id || key);
     if (!docId) return;
     const { nowTs, nowIso } = resolveNowTimestamp();
     const ref = doc(db, GRADES_COL, docId);
     await setDoc(
       ref,
-      cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
+      cleanObject({ ...record, id: record.id || docId, _updatedAt: record._updatedAt || nowTs, updatedAt: nowIso }),
       { merge: true }
     );
   } catch (error) {
@@ -4251,13 +4245,23 @@ export function initViewScopedRealtimeSync(
 
               const getRecAsgTs = (rec: any): number => {
                 if (!rec || typeof rec !== 'object') return 0;
-                return Math.max(
+                const explicit = Math.max(
                   Number(rec._assignmentsUpdatedAt || 0),
-                  Number(rec.registrationData?._assignmentsUpdatedAt || 0),
-                  Number(rec._updatedAt || 0),
-                  Number(rec.registrationData?._updatedAt || 0),
-                  0
+                  Number(rec.registrationData?._assignmentsUpdatedAt || 0)
                 );
+                if (explicit > 0) return explicit;
+                const hasNonEmpty =
+                  (Array.isArray(rec.assignedTurmas) && rec.assignedTurmas.length > 0) ||
+                  (Array.isArray(rec.registrationData?.assignedTurmas) &&
+                    rec.registrationData.assignedTurmas.length > 0);
+                if (hasNonEmpty) {
+                  return Math.max(
+                    Number(rec._updatedAt || 0),
+                    Number(rec.registrationData?._updatedAt || 0),
+                    1
+                  );
+                }
+                return 0;
               };
               const itemAsgTs = Math.max(getRecAsgTs(item), getRecAsgTs(regData));
               const existingCands = [existingAdmin, existingDir, existingReg].filter(Boolean);
@@ -4271,18 +4275,25 @@ export function initViewScopedRealtimeSync(
                 }
               });
 
+              const itemExplicitClear =
+                (item._clearAssignments === true || regData?._clearAssignments === true) &&
+                itemAsgTs > 0;
+              const existingExplicitClear =
+                (bestExisting?._clearAssignments === true ||
+                  bestExisting?.registrationData?._clearAssignments === true) &&
+                bestExistingTs > 0;
               const itemHasExplicit =
                 Array.isArray(item.assignedTurmas) ||
-                item._clearAssignments === true ||
+                itemExplicitClear ||
                 Array.isArray(regData?.assignedTurmas);
-              const itemExplicitList = item._clearAssignments
+              const itemExplicitList = itemExplicitClear
                 ? []
                 : Array.isArray(item.assignedTurmas)
                   ? item.assignedTurmas
                   : Array.isArray(regData?.assignedTurmas)
                     ? regData.assignedTurmas
                     : [];
-              const existingExplicitList = bestExisting?._clearAssignments
+              const existingExplicitList = existingExplicitClear
                 ? []
                 : Array.isArray(bestExisting?.assignedTurmas)
                   ? bestExisting.assignedTurmas
@@ -4294,16 +4305,17 @@ export function initViewScopedRealtimeSync(
                 assignedTurmas = itemExplicitList;
               } else if (bestExistingTs > itemAsgTs && bestExisting) {
                 assignedTurmas = existingExplicitList;
-              } else if (item._clearAssignments) {
+              } else if (itemExplicitClear) {
                 assignedTurmas = [];
               } else if (itemExplicitList.length > 0) {
                 assignedTurmas = itemExplicitList;
-              } else if (existingExplicitList.length > 0 && !item._clearAssignments) {
+              } else if (existingExplicitList.length > 0 && !itemExplicitClear) {
                 assignedTurmas = existingExplicitList;
               } else {
                 assignedTurmas = [];
               }
-              const resolvedClearAssignments = assignedTurmas.length === 0;
+              const resolvedClearAssignments =
+                assignedTurmas.length === 0 && (resolvedAsgTs > 0 || itemExplicitClear || existingExplicitClear);
               const primaryTurmaEntry = assignedTurmas[0];
 
               const resolvedSchoolName =
@@ -4447,6 +4459,40 @@ export function initViewScopedRealtimeSync(
             const c3 = safeWriteJsonIfChanged('ucore_director_teachers_v1', dirList);
 
             if (c1 || c2 || c3) {
+              try {
+                const rawActive = localStorage.getItem('ucore_active_user');
+                if (rawActive) {
+                  const activeUser = JSON.parse(rawActive);
+                  if (activeUser && activeUser.role === 'professor') {
+                    const matchedAdmin = adminList[findTIdx(adminList, {
+                      id: activeUser.id,
+                      biNif: activeUser.biNumber,
+                      email: activeUser.email,
+                      name: `${activeUser.firstName || ''} ${activeUser.lastName || ''}`.trim(),
+                      schoolId: activeUser.schoolId,
+                      schoolName: activeUser.schoolName,
+                    })];
+                    if (matchedAdmin) {
+                      const nextActive = {
+                        ...activeUser,
+                        schoolId: matchedAdmin.schoolId || activeUser.schoolId,
+                        schoolName: matchedAdmin.schoolName || activeUser.schoolName,
+                        gradeClass: matchedAdmin.gradeClass,
+                        turma: matchedAdmin.turma,
+                        room: matchedAdmin.room,
+                        subject: matchedAdmin.subject,
+                        assignedTurmas: matchedAdmin.assignedTurmas || [],
+                        _assignmentsUpdatedAt: (matchedAdmin as any)._assignmentsUpdatedAt,
+                        _clearAssignments: (matchedAdmin as any)._clearAssignments,
+                      };
+                      if (JSON.stringify(nextActive) !== rawActive) {
+                        safeWriteJsonIfChanged('ucore_active_user', nextActive);
+                        window.dispatchEvent(new CustomEvent('ucore-auth-changed'));
+                      }
+                    }
+                  }
+                }
+              } catch {}
               window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
               window.dispatchEvent(new CustomEvent('sigre-data-synced'));
             }
@@ -4937,16 +4983,61 @@ export function initViewScopedRealtimeSync(
         try {
           const localPautas = safeReadJsonArray<any>('sigre_teacher_mini_pautas_v5_blank');
           const map = new Map<string, any>();
-          const getKey = (r: any) =>
-            `${norm(r.classe)}::${norm(r.turma)}::${norm(r.disciplina)}::${norm(r.schoolName)}`;
+          const getKey = (r: any) => {
+            const cls = norm(r?.classe || r?.className || '');
+            const twoD = cls.match(/\b(1[0-3])\b/);
+            const oneD = cls.match(/\b([1-9])\b/);
+            const normCls = twoD ? `${twoD[1]}a classe` : oneD ? `${oneD[1]}a classe` : cls;
+            const rawT = norm(r?.turma || '').replace(/^turma\s+/, '');
+            const tMap: Record<string, string> = { '1': 'a', '2': 'b', '3': 'c', '4': 'd', '5': 'e', '6': 'f' };
+            const normT = `turma ${tMap[rawT] || rawT || 'a'}`;
+            const normDisc = norm(r?.disciplina || r?.subject || '');
+            const sch = norm(r?.schoolName || '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+            if (normCls && normDisc) return `${sch}::${normCls}::${normT}::${normDisc}`;
+            return String(r?.id || '').trim().toLowerCase();
+          };
+          const parseRecordTs = (item: any): number => {
+            const num = Number(item?._updatedAt || 0);
+            if (Number.isFinite(num) && num > 0) return num;
+            const raw = String(item?.updatedAt || '').trim();
+            if (!raw) return 0;
+            const parsed = Date.parse(raw);
+            if (Number.isFinite(parsed) && parsed > 0) return parsed;
+            const m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+            if (m) {
+              const dt = new Date(
+                parseInt(m[3], 10),
+                parseInt(m[2], 10) - 1,
+                parseInt(m[1], 10),
+                m[4] ? parseInt(m[4], 10) : 0,
+                m[5] ? parseInt(m[5], 10) : 0,
+                m[6] ? parseInt(m[6], 10) : 0
+              ).getTime();
+              if (Number.isFinite(dt) && dt > 0) return dt;
+            }
+            return 0;
+          };
           localPautas.forEach((lp) => {
             if (!lp || isBannedSchoolOrEntity(lp)) return;
-            map.set(getKey(lp), lp);
+            const k = getKey(lp);
+            if (!k) return;
+            const existing = map.get(k);
+            if (!existing || parseRecordTs(lp) >= parseRecordTs(existing)) {
+              map.set(k, lp);
+            }
           });
           cloudPautas.forEach((cp) => {
             if (!cp || isBannedSchoolOrEntity(cp)) return;
             const k = getKey(cp);
-            map.set(k, { ...(map.get(k) || {}), ...cp });
+            if (!k) return;
+            const existing = map.get(k);
+            if (!existing) {
+              map.set(k, cp);
+            } else {
+              const localTs = parseRecordTs(existing);
+              const cloudTs = parseRecordTs(cp);
+              map.set(k, cloudTs >= localTs ? { ...existing, ...cp } : { ...cp, ...existing });
+            }
           });
           if (safeWriteJsonIfChanged('sigre_teacher_mini_pautas_v5_blank', Array.from(map.values()))) {
             window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));

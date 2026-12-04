@@ -25,6 +25,7 @@ import {
   resolveCanonicalSchool,
   doesStudentBelongToSchool,
   doesTeacherBelongToSchool,
+  areSameCanonicalSchool,
 } from './utils/schoolMatcher';
 import {
   getUnifiedSystemDataset,
@@ -65,6 +66,13 @@ import {
   getTeacherAssignmentTimestamp,
 } from './utils/teacherStorage';
 import { normalizeClasseName, normalizeTurmaName } from './utils/turmaStudentsService';
+import {
+  getDisciplinasForClass,
+  getStoredMiniPautas,
+  calcMT,
+  normalizeStudentMatchKey,
+  isPassingGradeForClass,
+} from './utils/miniPautaStorage';
 import {
   countRealActiveTurmas,
   countRealActiveTeachers,
@@ -544,6 +552,7 @@ export default function App() {
   }, [adminStudents]);
 
   const [teacherSyncTick, setTeacherSyncTick] = useState(0);
+  const [miniPautaSyncTick, setMiniPautaSyncTick] = useState(0);
 
   // Listen for sigre-data-synced, ucore-teachers-updated, and cross-tab storage events
   useEffect(() => {
@@ -632,7 +641,12 @@ export default function App() {
       }
     };
 
+    const bumpMiniPautas = () => {
+      setMiniPautaSyncTick((v) => v + 1);
+    };
+
     const handleSync = () => {
+      bumpMiniPautas();
       if (syncTimer) clearTimeout(syncTimer);
       syncTimer = setTimeout(() => {
         syncTimer = null;
@@ -641,6 +655,9 @@ export default function App() {
     };
 
     const handleStorageSync = (e: StorageEvent) => {
+      if (e.key === 'sigre_teacher_mini_pautas_v5_blank') {
+        bumpMiniPautas();
+      }
       if (
         !e.key ||
         e.key === 'ucore_admin_teachers' ||
@@ -689,18 +706,43 @@ export default function App() {
       })
       .catch(() => {});
 
+    const handleStudentsOrMiniPautas = () => {
+      bumpMiniPautas();
+      runSyncNow();
+    };
+
     window.addEventListener('sigre-data-synced', handleSync);
+    window.addEventListener('sigre-minipautas-updated', bumpMiniPautas);
     window.addEventListener('ucore-teachers-updated', runSyncNow);
     window.addEventListener('ucore-auth-changed', runSyncNow);
-    window.addEventListener('ucore-students-updated', runSyncNow);
+    window.addEventListener('ucore-students-updated', handleStudentsOrMiniPautas);
     window.addEventListener('storage', handleStorageSync);
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('sigre_realtime_channel');
+        bc.onmessage = (ev) => {
+          if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
+            runSyncNow();
+          } else if (ev?.data?.type === 'MINI_PAUTAS_UPDATED') {
+            bumpMiniPautas();
+          }
+        };
+      } catch {}
+    }
     return () => {
       if (syncTimer) clearTimeout(syncTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
+      window.removeEventListener('sigre-minipautas-updated', bumpMiniPautas);
       window.removeEventListener('ucore-teachers-updated', runSyncNow);
       window.removeEventListener('ucore-auth-changed', runSyncNow);
-      window.removeEventListener('ucore-students-updated', runSyncNow);
+      window.removeEventListener('ucore-students-updated', handleStudentsOrMiniPautas);
       window.removeEventListener('storage', handleStorageSync);
+      if (bc) {
+        try {
+          bc.close();
+        } catch {}
+      }
     };
   }, []);
 
@@ -1228,8 +1270,6 @@ export default function App() {
     };
     const matchesLoggedTeacher = (cand: any) => {
       if (!cand || typeof cand !== 'object') return false;
-      const cSchool = String(cand.schoolName || cand.nomeEscola || cand.registrationData?.nomeEscola || '').trim();
-      if (uSchool && cSchool && !schoolsMatch(uSchool, cSchool)) return false;
       return isSameCanonicalTeacher(cand, userCand);
     };
 
@@ -1255,6 +1295,27 @@ export default function App() {
         if (Array.isArray(parsedDir)) {
           parsedDir.forEach((t: any) => {
             if (matchesLoggedTeacher(t)) candidates.push(t);
+          });
+        }
+      }
+    } catch {}
+    try {
+      const rawUsers = localStorage.getItem('ucore_registered_users');
+      if (rawUsers) {
+        const parsedUsers = JSON.parse(rawUsers);
+        if (Array.isArray(parsedUsers)) {
+          parsedUsers.forEach((u: any) => {
+            if (
+              u &&
+              (Array.isArray(u.assignedTurmas) || typeof u._clearAssignments === 'boolean') &&
+              matchesLoggedTeacher({
+                ...u,
+                biNif: u.biNumber || u.biNif,
+                name: `${u.firstName || ''} ${u.lastName || ''}`.trim() || u.name,
+              })
+            ) {
+              candidates.push(u);
+            }
           });
         }
       }
@@ -1313,7 +1374,82 @@ export default function App() {
     }
 
     const detailedList = getStoredStudents();
+    const allMiniPautas = getStoredMiniPautas();
     const mergedMap = new Map<string, StudentProfile>();
+
+    const buildRealStudentGrades = (
+      studentId: string,
+      studentName: string,
+      stuClasse: string,
+      stuTurma: string,
+      stuSchool: string,
+      existingGrades?: StudentProfile['grades']
+    ): { disciplinas: string[]; grades: StudentProfile['grades'] } => {
+      const officialDiscs = getDisciplinasForClass(stuClasse);
+      const normC = normalizeClasseName(stuClasse);
+      const normT = normalizeTurmaName(stuTurma);
+      const normName = normalizeStudentMatchKey(studentName);
+
+      const turmaMiniPautas = allMiniPautas.filter((mp) => {
+        if (normalizeClasseName(mp.classe || '') !== normC) return false;
+        if (normalizeTurmaName(mp.turma || '') !== normT) return false;
+        const mpSchool = (mp.schoolName || '').trim();
+        if (stuSchool && mpSchool) {
+          return areSameCanonicalSchool({ name: stuSchool }, { name: mpSchool });
+        }
+        return true;
+      });
+
+      const grades: StudentProfile['grades'] = officialDiscs.map((disc) => {
+        const mp = turmaMiniPautas.find(
+          (item) => (item.disciplina || '').trim().toLowerCase() === disc.trim().toLowerCase()
+        );
+        const mpRow = mp?.rows?.find(
+          (st) => st.studentId === studentId || normalizeStudentMatchKey(st.nomeCompleto) === normName
+        );
+        if (mpRow) {
+          const hasT3 = (mpRow.t3?.mac || 0) > 0 || (mpRow.t3?.npp || 0) > 0 || (mpRow.t3?.npt || 0) > 0 || (mpRow.t3?.mt || 0) > 0;
+          const hasT2 = (mpRow.t2?.mac || 0) > 0 || (mpRow.t2?.npp || 0) > 0 || (mpRow.t2?.npt || 0) > 0 || (mpRow.t2?.mt || 0) > 0;
+          const hasT1 = (mpRow.t1?.mac || 0) > 0 || (mpRow.t1?.npp || 0) > 0 || (mpRow.t1?.npt || 0) > 0 || (mpRow.t1?.mt || 0) > 0;
+          const activeTri = hasT3 ? mpRow.t3 : hasT2 ? mpRow.t2 : hasT1 ? mpRow.t1 : null;
+          if (activeTri) {
+            const p1 = Number(activeTri.mac || 0);
+            const p2 = Number(activeTri.npp || 0);
+            const trabalho = Number(activeTri.npt || 0);
+            const computedMt = activeTri.mt > 0 ? Number(activeTri.mt) : calcMT(p1, p2, trabalho);
+            const media = mpRow.mfd > 0 ? Number(mpRow.mfd) : computedMt;
+            const status: 'Aprovado' | 'Recuperação' | 'Reprovado' =
+              media > 0 ? (isPassingGradeForClass(media, stuClasse) ? 'Aprovado' : 'Recuperação') : 'Recuperação';
+            return {
+              subject: disc,
+              p1,
+              p2,
+              trabalho,
+              media,
+              status,
+            };
+          }
+        }
+
+        const prev = existingGrades?.find(
+          (g) => g.subject.trim().toLowerCase() === disc.trim().toLowerCase()
+        );
+        if (prev && (prev.p1 > 0 || prev.p2 > 0 || prev.trabalho > 0 || prev.media > 0)) {
+          return prev;
+        }
+
+        return {
+          subject: disc,
+          p1: 0,
+          p2: 0,
+          trabalho: 0,
+          media: 0,
+          status: 'Recuperação' as const,
+        };
+      });
+
+      return { disciplinas: officialDiscs, grades };
+    };
 
     teacherStudents.forEach((ts) => {
       const matchingDetailed = detailedList.find(
@@ -1322,7 +1458,23 @@ export default function App() {
           (d.nomeCompleto || d.name || '').trim().toLowerCase() === (ts.name || '').trim().toLowerCase()
       );
       if (matchingDetailed && doesStudentBelongToSchool(matchingDetailed, targetSchool, adminSchools)) {
-        mergedMap.set(ts.id, ts);
+        const stuClasse = matchingDetailed.classeEtapaModulo || matchingDetailed.classe || ts.classe || '4ª Classe';
+        const stuTurma = matchingDetailed.turma || ts.turma || 'Turma A';
+        const synced = buildRealStudentGrades(
+          ts.id,
+          ts.name,
+          stuClasse,
+          stuTurma,
+          targetSchool.name || '',
+          ts.grades
+        );
+        mergedMap.set(ts.id, {
+          ...ts,
+          classe: stuClasse,
+          turma: stuTurma,
+          disciplinas: synced.disciplinas,
+          grades: synced.grades,
+        });
       }
     });
 
@@ -1336,14 +1488,18 @@ export default function App() {
       );
       if (!alreadyByName) {
         const hasDocs = d.possuiDocumento ?? (d.tipoDocumento !== 'sem Documento');
+        const stuClasse = d.classeEtapaModulo || d.classe || '4ª Classe';
+        const stuTurma = d.turma || 'Turma A';
+        const stuName = d.nomeCompleto || d.name || '';
+        const synced = buildRealStudentGrades(sId, stuName, stuClasse, stuTurma, targetSchool.name || '');
         mergedMap.set(sId, {
           id: sId,
-          name: d.nomeCompleto || d.name || '',
+          name: stuName,
           numeroChamada: mergedMap.size + 1,
           sala: d.sala || 'Sala 01',
-          turma: d.turma || 'Turma A',
+          turma: stuTurma,
           periodo: d.periodo || d.turno || 'Manhã',
-          classe: d.classeEtapaModulo || d.classe || '4ª Classe',
+          classe: stuClasse,
           genero: d.genero === 'M' ? 'M' : 'F',
           idade: d.idadeCalculada ?? d.idade ?? 10,
           dataNascimento: d.dataNascimento,
@@ -1363,15 +1519,8 @@ export default function App() {
           observacoes: d.observacoes,
           presencaPercent: d.attendanceRate ?? 100,
           faltas: 0,
-          disciplinas: defaultDisciplinasList,
-          grades: defaultDisciplinasList.map((disc) => ({
-            subject: disc,
-            p1: 15,
-            p2: 16,
-            trabalho: 15,
-            media: 15.3,
-            status: 'Aprovado' as const,
-          })),
+          disciplinas: synced.disciplinas,
+          grades: synced.grades,
         });
       }
     });
@@ -1387,14 +1536,17 @@ export default function App() {
       );
       if (!alreadyByName) {
         const d = ast.registrationData;
+        const stuClasse = ast.gradeClass || d?.classeEtapaModulo || '4ª Classe';
+        const stuTurma = ast.turma || d?.turma || 'Turma A';
+        const synced = buildRealStudentGrades(sId, ast.name, stuClasse, stuTurma, targetSchool.name || '');
         mergedMap.set(sId, {
           id: sId,
           name: ast.name,
           numeroChamada: mergedMap.size + 1,
           sala: ast.room || d?.sala || 'Sala 01',
-          turma: ast.turma || d?.turma || 'Turma A',
+          turma: stuTurma,
           periodo: d?.periodo || d?.turno || 'Manhã',
-          classe: ast.gradeClass || d?.classeEtapaModulo || '4ª Classe',
+          classe: stuClasse,
           genero: ast.gender === 'M' ? 'M' : 'F',
           idade: ast.idade ?? d?.idade ?? 10,
           dataNascimento: ast.dataNascimento || d?.dataNascimento,
@@ -1409,15 +1561,8 @@ export default function App() {
           endereco: ast.location || d?.endereco,
           presencaPercent: ast.presenceRate ?? 100,
           faltas: 0,
-          disciplinas: defaultDisciplinasList,
-          grades: defaultDisciplinasList.map((disc) => ({
-            subject: disc,
-            p1: 15,
-            p2: 16,
-            trabalho: 15,
-            media: 15.3,
-            status: 'Aprovado' as const,
-          })),
+          disciplinas: synced.disciplinas,
+          grades: synced.grades,
         });
       }
     });
@@ -1438,7 +1583,7 @@ export default function App() {
     }
 
     return schoolScoped;
-  }, [teacherStudents, adminStudents, adminSchools, currentUser, loggedInTeacherScope]);
+  }, [teacherStudents, adminStudents, adminSchools, currentUser, loggedInTeacherScope, miniPautaSyncTick]);
 
   // Keep teacherProfile immediately synchronized with the Director/Subdirector's latest turma assignment
   useEffect(() => {
@@ -3558,14 +3703,18 @@ export default function App() {
                 observacoes: savedTeacherStudent.observacoes,
                 presencaPercent: 100,
                 faltas: 0,
-                disciplinas: defaultDisciplinasList,
-                grades: defaultDisciplinasList.map((disc) => ({
+                disciplinas: getDisciplinasForClass(
+                  savedTeacherStudent.classeEtapaModulo || savedTeacherStudent.classe || '4ª Classe'
+                ),
+                grades: getDisciplinasForClass(
+                  savedTeacherStudent.classeEtapaModulo || savedTeacherStudent.classe || '4ª Classe'
+                ).map((disc) => ({
                   subject: disc,
-                  p1: 16,
-                  p2: 17,
-                  trabalho: 16,
-                  media: 16.3,
-                  status: 'Aprovado' as const,
+                  p1: 0,
+                  p2: 0,
+                  trabalho: 0,
+                  media: 0,
+                  status: 'Recuperação' as const,
                 })),
               };
               setTeacherStudents((prev) => [newStudent, ...prev.filter((s) => s.id !== newStudent.id)]);
@@ -3588,7 +3737,7 @@ export default function App() {
                   condicaoMatricula: savedTeacherStudent.condicaoMatricula,
                   foto: savedTeacherStudent.foto,
                   anexoDocumentoNome: savedTeacherStudent.anexoDocumentoNome,
-                  performanceScore: 8.5,
+                  performanceScore: 0,
                   schoolName: savedTeacherStudent.escola,
                   schoolId: savedTeacherStudent.schoolId,
                   schoolType: savedTeacherStudent.naturezaEscola || 'Pública',

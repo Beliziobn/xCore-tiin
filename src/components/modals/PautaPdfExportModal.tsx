@@ -42,6 +42,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   const [selectedClasse, setSelectedClasse] = useState<string>(safeMetadata.classe || '4ª Classe');
   const [selectedPeriodo, setSelectedPeriodo] = useState<'I' | 'II' | 'III' | 'FINAL'>('I');
   const [selectedDisciplineFilter, setSelectedDisciplineFilter] = useState<string>('Matemática');
+  const [miniPautasTick, setMiniPautasTick] = useState(0);
   const [isExporting, setIsExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
   const [exportSuccess, setExportSuccess] = useState(false);
@@ -51,6 +52,26 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   const classScale = useMemo(() => getGradingScaleForClass(selectedClasse), [selectedClasse]);
   const classDisciplinas = useMemo(() => getDisciplinasForClass(selectedClasse), [selectedClasse]);
 
+  useEffect(() => {
+    if (isOpen && safeMetadata.classe) {
+      setSelectedClasse(safeMetadata.classe);
+      const nextDiscs = getDisciplinasForClass(safeMetadata.classe);
+      if (selectedDisciplineFilter !== 'TODAS' && nextDiscs.length > 0 && !nextDiscs.includes(selectedDisciplineFilter)) {
+        setSelectedDisciplineFilter(nextDiscs[0]);
+      }
+    }
+  }, [isOpen, safeMetadata.classe]);
+
+  useEffect(() => {
+    const onUpdated = () => setMiniPautasTick((v) => v + 1);
+    window.addEventListener('sigre-minipautas-updated', onUpdated);
+    window.addEventListener('sigre-data-synced', onUpdated);
+    return () => {
+      window.removeEventListener('sigre-minipautas-updated', onUpdated);
+      window.removeEventListener('sigre-data-synced', onUpdated);
+    };
+  }, []);
+
   const consolidatedForModal = useMemo(() => {
     const turma = safeMetadata.turma || students[0]?.turma || 'Turma A';
     const escola =
@@ -59,7 +80,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
       (students[0] as any)?.schoolName ||
       '';
     return consolidateTurmaPauta(selectedClasse, turma, escola, safeMetadata.sala);
-  }, [selectedClasse, safeMetadata.turma, safeMetadata.escola, safeMetadata.sala, students, isOpen]);
+  }, [selectedClasse, safeMetadata.turma, safeMetadata.escola, safeMetadata.sala, students, isOpen, miniPautasTick]);
 
   const normGradeForSelectedClass = (raw: number): number => {
     if (classScale.maxNumeric === 10 && raw > 10) return Number((raw / 2).toFixed(1));

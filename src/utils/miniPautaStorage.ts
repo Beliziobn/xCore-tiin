@@ -6,7 +6,12 @@ import {
   normalizeTurmaName,
   type TurmaStudentItem,
 } from './turmaStudentsService';
-import { getStoredTeachers, isSubdirectorOrNonTeachingRole } from './teacherStorage';
+import {
+  getStoredTeachers,
+  isSubdirectorOrNonTeachingRole,
+  stripTeacherIdPrefix,
+  isSameCanonicalTeacher,
+} from './teacherStorage';
 import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from './authApprovalStorage';
 
 export type ClassGradingScaleType = 'qualitativo' | 'escala_0_10' | 'escala_0_20';
@@ -390,6 +395,7 @@ export interface TeacherMiniPautaRecord {
   trimestresSubmetidos: ('I' | 'II' | 'III')[];
   status: 'rascunho' | 'submetida' | 'homologada';
   updatedAt: string;
+  _updatedAt?: number;
   rows: StudentMiniPautaRow[];
 }
 
@@ -783,6 +789,73 @@ export interface SaveMiniPautaOptions {
   activeTrimestre?: 'I' | 'II' | 'III' | 'TODOS';
 }
 
+function normalizeMiniPautaToken(value: string = ''): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\bn\s*\.?\s*[ºªo°]\b/gi, 'n')
+    .replace(/[ºª°]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+export function parseMiniPautaTimestamp(record: any): number {
+  if (!record || typeof record !== 'object') return 0;
+  const numericTs = Number(record._updatedAt || 0);
+  if (Number.isFinite(numericTs) && numericTs > 0) return numericTs;
+  const rawStr = String(record.updatedAt || '').trim();
+  if (!rawStr) return 0;
+  const isoParsed = Date.parse(rawStr);
+  if (Number.isFinite(isoParsed) && isoParsed > 0) return isoParsed;
+  // Support legacy pt-AO locale strings like "04/12/2026, 13:31:52"
+  const m = rawStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (m) {
+    const day = parseInt(m[1], 10);
+    const month = parseInt(m[2], 10) - 1;
+    const year = parseInt(m[3], 10);
+    const hour = m[4] ? parseInt(m[4], 10) : 0;
+    const min = m[5] ? parseInt(m[5], 10) : 0;
+    const sec = m[6] ? parseInt(m[6], 10) : 0;
+    const dt = new Date(year, month, day, hour, min, sec).getTime();
+    if (Number.isFinite(dt) && dt > 0) return dt;
+  }
+  return 0;
+}
+
+export function buildCanonicalMiniPautaId(
+  schoolName: string = '',
+  classe: string = '',
+  turma: string = '',
+  disciplina: string = ''
+): string {
+  const cleanSchool = (schoolName || '').trim();
+  const schoolSlug =
+    cleanSchool && !isPlaceholderSchoolName(cleanSchool)
+      ? normalizeMiniPautaToken(cleanSchool)
+      : 'escola-geral';
+  const classeSlug = normalizeMiniPautaToken(normalizeClasseName(classe || '4ª Classe'));
+  const turmaSlug = normalizeMiniPautaToken(normalizeTurmaName(turma || 'Turma A'));
+  const discSlug = normalizeMiniPautaToken(disciplina || 'disciplina');
+  return `mp-${schoolSlug}-${classeSlug}-${turmaSlug}-${discSlug}`;
+}
+
+export function buildMiniPautaCanonicalKey(record: any): string {
+  if (!record || typeof record !== 'object') return '';
+  const classe = normalizeMiniPautaToken(normalizeClasseName(record.classe || record.className || ''));
+  const turma = normalizeMiniPautaToken(normalizeTurmaName(record.turma || ''));
+  const disc = normalizeMiniPautaToken(record.disciplina || record.subject || '');
+  const rawSchool = String(record.schoolName || '').trim();
+  const schoolPart =
+    rawSchool && !isPlaceholderSchoolName(rawSchool)
+      ? normalizeMiniPautaToken(rawSchool)
+      : '';
+  if (classe && turma && disc) {
+    return `${schoolPart}::${classe}::${turma}::${disc}`;
+  }
+  return String(record.id || '').trim().toLowerCase();
+}
+
 function isSameMiniPautaTarget(a: TeacherMiniPautaRecord, b: TeacherMiniPautaRecord): boolean {
   const sameClasse = normalizeClasseName(a.classe) === normalizeClasseName(b.classe);
   const sameTurma = normalizeTurmaName(a.turma) === normalizeTurmaName(b.turma);
@@ -794,7 +867,11 @@ function isSameMiniPautaTarget(a: TeacherMiniPautaRecord, b: TeacherMiniPautaRec
   if (schoolA && schoolB && !isPlaceholderSchoolName(schoolA) && !isPlaceholderSchoolName(schoolB)) {
     return areSameCanonicalSchool({ name: schoolA }, { name: schoolB });
   }
-  return schoolA.toLowerCase() === schoolB.toLowerCase();
+  if ((!schoolA || isPlaceholderSchoolName(schoolA)) && (!schoolB || isPlaceholderSchoolName(schoolB))) {
+    return true;
+  }
+  // If one record is from an empty/placeholder school and the other belongs to a real school, allow linking when both match target
+  return !schoolA || !schoolB || isPlaceholderSchoolName(schoolA) || isPlaceholderSchoolName(schoolB);
 }
 
 export function saveTeacherMiniPauta(
@@ -894,7 +971,6 @@ export function saveTeacherMiniPauta(
           (normalizedIncoming.trimestresSubmetidos?.includes('II') ||
             hasNonZeroTrimestre(r.t2)) &&
           !(
-            // Evitar sobrescrever T2 com cópia de T1 quando T2 já existia e o lançamento foi só do Iº Trim
             existingRecord?.trimestresSubmetidos?.includes('II') &&
             normalizedIncoming.trimestresSubmetidos?.length === 1 &&
             normalizedIncoming.trimestresSubmetidos[0] === 'I'
@@ -966,27 +1042,47 @@ export function saveTeacherMiniPauta(
       };
     });
 
-  const canonicalId =
-    existingRecord?.id ||
-    normalizedIncoming.id ||
-    `mp-${normClasse}-${normTurma}-${normalizedIncoming.disciplina}`
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, '-');
+  const resolvedSchoolForId =
+    (normalizedIncoming.schoolName && !isPlaceholderSchoolName(normalizedIncoming.schoolName)
+      ? normalizedIncoming.schoolName
+      : '') ||
+    (existingRecord?.schoolName && !isPlaceholderSchoolName(existingRecord.schoolName)
+      ? existingRecord.schoolName
+      : '') ||
+    normalizedIncoming.schoolName ||
+    existingRecord?.schoolName ||
+    '';
+
+  const canonicalId = buildCanonicalMiniPautaId(
+    resolvedSchoolForId,
+    normClasse,
+    normTurma,
+    normalizedIncoming.disciplina
+  );
+
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
 
   const updatedRecord: TeacherMiniPautaRecord = {
     ...existingRecord,
     ...normalizedIncoming,
     id: canonicalId,
+    schoolName: resolvedSchoolForId,
     classe: normClasse,
     turma: normTurma,
     sala: normSala,
     trimestresSubmetidos: combinedTrimestres,
     rows: reindexedRows,
-    updatedAt: new Date().toLocaleString('pt-AO'),
+    updatedAt: nowIso,
+    _updatedAt: nowTs,
   };
 
   const filtered = current.filter(
-    (item) => item.id !== canonicalId && !isSameMiniPautaTarget(item, updatedRecord)
+    (item) =>
+      item.id !== canonicalId &&
+      item.id !== normalizedIncoming.id &&
+      item.id !== existingRecord?.id &&
+      !isSameMiniPautaTarget(item, updatedRecord)
   );
   const next = [updatedRecord, ...filtered];
 
@@ -1075,6 +1171,7 @@ export function saveTeacherMiniPauta(
 
             if (changed) {
               localStorage.setItem('ucore_teacher_students', JSON.stringify(updatedTeacherStudents));
+              window.dispatchEvent(new CustomEvent('ucore-students-updated'));
             }
           }
         }
@@ -1086,9 +1183,25 @@ export function saveTeacherMiniPauta(
       if (typeof fetch === 'function') {
         fetch('/api/network/sync', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ miniPautas: next }),
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Sigre-Client-Request': 'sigre-quessua-2026',
+          },
+          body: JSON.stringify({ miniPautas: [updatedRecord] }),
         }).catch(() => {});
+      }
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const bc = new BroadcastChannel('sigre_realtime_channel');
+          bc.postMessage({
+            type: 'MINI_PAUTAS_UPDATED',
+            id: updatedRecord.id,
+            timestamp: nowTs,
+          });
+          bc.close();
+        }
+      } catch {
+        // ignore BroadcastChannel errors
       }
       window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
@@ -2058,18 +2171,43 @@ export function getExistingMiniPautaRecord(
 export function isTeacherOwnerOfMiniPautaRecord(
   record: TeacherMiniPautaRecord | undefined,
   teacherId: string,
-  teacherName: string
+  teacherName: string,
+  extraIdentity?: { email?: string; biNif?: string; schoolName?: string }
 ): boolean {
   if (!record) return true;
   const recId = (record.teacherId || '').trim();
   const userId = (teacherId || '').trim();
-  if (recId && userId && recId === userId) return true;
+  if (recId && userId) {
+    if (recId === userId) return true;
+    const baseRecId = stripTeacherIdPrefix(recId);
+    const baseUserId = stripTeacherIdPrefix(userId);
+    if (baseRecId && baseUserId && baseRecId === baseUserId) return true;
+  }
 
   const normRecName = normalizeStudentMatchKey(record.teacherName || '');
   const normUserName = normalizeStudentMatchKey(teacherName || '');
   if (normRecName && normUserName && normRecName === normUserName) return true;
 
   if (!recId || recId === 'prof-titular' || !normRecName || normRecName.includes('professor a titular')) {
+    return true;
+  }
+
+  if (
+    isSameCanonicalTeacher(
+      {
+        id: record.teacherId,
+        name: record.teacherName,
+        schoolName: record.schoolName,
+      },
+      {
+        id: teacherId,
+        name: teacherName,
+        email: extraIdentity?.email,
+        biNif: extraIdentity?.biNif,
+        schoolName: extraIdentity?.schoolName,
+      }
+    )
+  ) {
     return true;
   }
 

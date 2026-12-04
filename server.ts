@@ -1115,6 +1115,248 @@ async function startServer() {
       }
     });
 
+    const getServerAssignmentTimestamp = (rec: any): number => {
+      if (!rec || typeof rec !== "object") return 0;
+      const directAsgTs = Math.max(
+        Number(rec._assignmentsUpdatedAt || 0),
+        Number(rec.registrationData?._assignmentsUpdatedAt || 0)
+      );
+      if (directAsgTs > 0) return directAsgTs;
+      const hasAssigned =
+        (Array.isArray(rec.assignedTurmas) && rec.assignedTurmas.length > 0) ||
+        (Array.isArray(rec.registrationData?.assignedTurmas) && rec.registrationData.assignedTurmas.length > 0);
+      if (hasAssigned) {
+        return Math.max(
+          Number(rec._updatedAt || Date.parse(rec.updatedAt || rec.atualizadoEm || "") || 0),
+          Number(rec.registrationData?._updatedAt || 0),
+          1
+        );
+      }
+      return 0;
+    };
+
+    const resolveServerAssignedTurmas = (
+      prev: any,
+      next: any
+    ): { assignedTurmas: any[]; _clearAssignments: boolean; _assignmentsUpdatedAt: number } => {
+      const prevAsgTs = getServerAssignmentTimestamp(prev);
+      const nextAsgTs = getServerAssignmentTimestamp(next);
+      const prevAssigned = Array.isArray(prev?.assignedTurmas)
+        ? prev.assignedTurmas
+        : Array.isArray(prev?.registrationData?.assignedTurmas)
+          ? prev.registrationData.assignedTurmas
+          : [];
+      const nextAssigned = Array.isArray(next?.assignedTurmas)
+        ? next.assignedTurmas
+        : Array.isArray(next?.registrationData?.assignedTurmas)
+          ? next.registrationData.assignedTurmas
+          : [];
+      const prevExplicitClear = prev?._clearAssignments === true && prevAsgTs > 0;
+      const nextExplicitClear = next?._clearAssignments === true && nextAsgTs > 0;
+
+      let mergedAssigned: any[] = [];
+      let mergedClear = false;
+      if (nextAsgTs > prevAsgTs && (nextAssigned.length > 0 || nextExplicitClear || Array.isArray(next?.assignedTurmas))) {
+        mergedAssigned = nextExplicitClear ? [] : nextAssigned;
+        mergedClear = nextExplicitClear || mergedAssigned.length === 0;
+      } else if (prevAsgTs > nextAsgTs && (prevAssigned.length > 0 || prevExplicitClear || Array.isArray(prev?.assignedTurmas))) {
+        mergedAssigned = prevExplicitClear ? [] : prevAssigned;
+        mergedClear = prevExplicitClear || mergedAssigned.length === 0;
+      } else if (nextExplicitClear && nextAsgTs >= prevAsgTs) {
+        mergedAssigned = [];
+        mergedClear = true;
+      } else if (nextAssigned.length > 0) {
+        mergedAssigned = nextAssigned;
+        mergedClear = false;
+      } else if (prevAssigned.length > 0 && !nextExplicitClear) {
+        mergedAssigned = prevAssigned;
+        mergedClear = false;
+      } else {
+        mergedAssigned = [];
+        mergedClear = Boolean(nextExplicitClear || prevExplicitClear || prev?._clearAssignments || next?._clearAssignments);
+      }
+      return {
+        assignedTurmas: mergedAssigned,
+        _clearAssignments: mergedClear || mergedAssigned.length === 0,
+        _assignmentsUpdatedAt: Math.max(prevAsgTs, nextAsgTs),
+      };
+    };
+
+    const deduplicateRosterList = (list: any[], colName: string) => {
+      const result: any[] = [];
+      (list || []).forEach((t) => {
+        if (!t || isEliminatedSchoolOrRecord(t) || isItemTombstoned(colName, t, tombstonesSet)) return;
+        const tBi = String(t.biNif || t.bi || t.registrationData?.biNif || "").trim().replace(/\s+/g, "").toLowerCase();
+        const tEmail = String(t.email || t.registrationData?.email || "").trim().toLowerCase();
+        const tBaseId = stripEntityIdPrefix(t.id);
+        const tName = normalizeAscii(t.name || t.nomeCompleto || t.registrationData?.nomeCompleto || "");
+        const tSchoolRaw = cleanSchoolNameSpaces(t.schoolName || t.nomeEscola || t.registrationData?.nomeEscola || "");
+        const tSchoolId = String(t.schoolId || t.escolaId || t.registrationData?.escolaId || "").trim();
+        const tCanonSc = findExistingCanonicalSchool({
+          id: tSchoolId,
+          name: !isPlaceholderSchoolName(tSchoolRaw) ? tSchoolRaw : "",
+        });
+        const resolvedTSchoolName = tCanonSc?.name || (!isPlaceholderSchoolName(tSchoolRaw) ? tSchoolRaw : "");
+        const resolvedTSchoolId = tCanonSc?.id || tSchoolId || undefined;
+
+        const idx = result.findIndex((et) => {
+          const eBi = String(et.biNif || et.bi || et.registrationData?.biNif || "").trim().replace(/\s+/g, "").toLowerCase();
+          if (tBi.length >= 5 && eBi.length >= 5 && tBi !== "004928172me041" && eBi !== "004928172me041" && tBi === eBi) {
+            return true;
+          }
+          const eEmail = String(et.email || et.registrationData?.email || "").trim().toLowerCase();
+          if (!isGenericPlaceholderEmail(tEmail) && !isGenericPlaceholderEmail(eEmail) && tEmail === eEmail) return true;
+          const eBaseId = stripEntityIdPrefix(et.id);
+          if (tBaseId && eBaseId && tBaseId.length >= 4 && tBaseId === eBaseId) return true;
+          const eName = normalizeAscii(et.name || et.nomeCompleto || et.registrationData?.nomeCompleto || "");
+          const eSchool = cleanSchoolNameSpaces(et.schoolName || et.nomeEscola || et.registrationData?.nomeEscola || "");
+          if (tName.length >= 4 && tName === eName) {
+            if (!resolvedTSchoolName || !eSchool || isPlaceholderSchoolName(resolvedTSchoolName) || isPlaceholderSchoolName(eSchool)) {
+              return true;
+            }
+            return areSameCanonicalSchool(
+              { id: resolvedTSchoolId, name: resolvedTSchoolName },
+              { id: et.schoolId || et.escolaId, name: eSchool }
+            );
+          }
+          return false;
+        });
+
+        if (idx === -1) {
+          const initStatus = String(t.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo";
+          const initAsg = resolveServerAssignedTurmas(undefined, t);
+          const initPrimary = initAsg.assignedTurmas[0];
+          const cleanReg = t.registrationData
+            ? {
+                ...t.registrationData,
+                escolaId: resolvedTSchoolId || t.registrationData.escolaId,
+                nomeEscola: resolvedTSchoolName || cleanSchoolNameSpaces(t.registrationData.nomeEscola || ""),
+                status: initStatus,
+                assignedTurmas: initAsg.assignedTurmas,
+                _clearAssignments: initAsg._clearAssignments,
+                ...(initAsg._assignmentsUpdatedAt > 0
+                  ? { _assignmentsUpdatedAt: initAsg._assignmentsUpdatedAt, _updatedAt: Math.max(Number(t.registrationData._updatedAt || 0), initAsg._assignmentsUpdatedAt) }
+                  : {}),
+              }
+            : t.registrationData;
+          result.push(
+            stripNestedRegistrationDataServer({
+              ...t,
+              status: initStatus,
+              schoolId: resolvedTSchoolId || t.schoolId,
+              escolaId: resolvedTSchoolId || t.escolaId,
+              schoolName: resolvedTSchoolName || cleanSchoolNameSpaces(t.schoolName || t.nomeEscola),
+              nomeEscola: resolvedTSchoolName || cleanSchoolNameSpaces(t.nomeEscola || t.schoolName),
+              assignedTurmas: initAsg.assignedTurmas,
+              _clearAssignments: initAsg._clearAssignments,
+              ...(initAsg._assignmentsUpdatedAt > 0
+                ? { _assignmentsUpdatedAt: initAsg._assignmentsUpdatedAt, _updatedAt: Math.max(Number(t._updatedAt || 0), initAsg._assignmentsUpdatedAt) }
+                : {}),
+              gradeClass: initPrimary ? initPrimary.gradeClass : (t.gradeClass || "Sem turma atribuída"),
+              room: initPrimary ? initPrimary.room : (t.room || "A definir"),
+              turma: initPrimary ? initPrimary.turma : (t.turma || "---"),
+              ...(cleanReg ? { registrationData: cleanReg } : {}),
+            })
+          );
+        } else {
+          const prev = result[idx];
+          const prevTs = Number(prev._updatedAt || Date.parse(prev.updatedAt || prev.atualizadoEm || "") || 0);
+          const nextTs = Number(t._updatedAt || Date.parse(t.updatedAt || t.atualizadoEm || "") || 0);
+          const resolvedAsg = resolveServerAssignedTurmas(prev, t);
+          const mergedAssigned = resolvedAsg.assignedTurmas;
+          const winnerAsgTs = resolvedAsg._assignmentsUpdatedAt;
+          const primaryAsg = mergedAssigned[0];
+
+          const prevSchoolName = cleanSchoolNameSpaces(prev.schoolName || prev.nomeEscola || "");
+          const bestSchoolName =
+            resolvedTSchoolName ||
+            (!isPlaceholderSchoolName(prevSchoolName) ? prevSchoolName : "") ||
+            prevSchoolName ||
+            tSchoolRaw;
+          const bestSchoolId =
+            resolvedTSchoolId ||
+            (!isPlaceholderSchoolName(prevSchoolName) ? prev.schoolId || prev.escolaId : "") ||
+            prev.schoolId ||
+            prev.escolaId ||
+            tSchoolId;
+
+          const prevStatus = String(prev.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo";
+          const nextStatus = String(t.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo";
+          const mergedStatus =
+            nextStatus === "Inativo" && (nextTs >= prevTs || prevStatus === "Inativo")
+              ? "Inativo"
+              : prevStatus === "Inativo" && nextStatus === "Ativo" && nextTs <= prevTs && prevTs > 0
+                ? "Inativo"
+                : "Ativo";
+
+          const mergedReg =
+            prev.registrationData && t.registrationData
+              ? {
+                  ...prev.registrationData,
+                  ...t.registrationData,
+                  id: prev.id || t.id,
+                  escolaId: bestSchoolId || prev.registrationData.escolaId || t.registrationData.escolaId,
+                  nomeEscola: bestSchoolName || prev.registrationData.nomeEscola || t.registrationData.nomeEscola,
+                  assignedTurmas: mergedAssigned,
+                  _clearAssignments: resolvedAsg._clearAssignments,
+                  ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs, _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs) } : {}),
+                  status: mergedStatus,
+                }
+              : prev.registrationData || t.registrationData
+                ? {
+                    ...(prev.registrationData || t.registrationData),
+                    assignedTurmas: mergedAssigned,
+                    _clearAssignments: resolvedAsg._clearAssignments,
+                    ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs, _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs) } : {}),
+                  }
+                : undefined;
+          if (mergedReg && "registrationData" in mergedReg) {
+            delete mergedReg.registrationData;
+          }
+
+          result[idx] = stripNestedRegistrationDataServer({
+            ...prev,
+            ...t,
+            id: prev.id || t.id,
+            biNif:
+              prev.biNif && prev.biNif !== "004928172ME041"
+                ? prev.biNif
+                : t.biNif && t.biNif !== "004928172ME041"
+                  ? t.biNif
+                  : prev.bi || t.bi || "",
+            bi:
+              prev.bi && prev.bi !== "004928172ME041"
+                ? prev.bi
+                : t.bi && t.bi !== "004928172ME041"
+                  ? t.bi
+                  : prev.biNif || t.biNif || "",
+            email: !isGenericPlaceholderEmail(prev.email) ? prev.email : t.email || prev.email,
+            schoolId: bestSchoolId,
+            escolaId: bestSchoolId,
+            schoolName: bestSchoolName,
+            nomeEscola: bestSchoolName,
+            status: mergedStatus,
+            assignedTurmas: mergedAssigned,
+            _clearAssignments: resolvedAsg._clearAssignments,
+            ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs, _updatedAt: Math.max(prevTs, nextTs, winnerAsgTs) } : {}),
+            subject:
+              primaryAsg?.subject ||
+              (t.subject && (t.subject !== "Língua Portuguesa" || !prev.subject || nextTs > prevTs)
+                ? t.subject
+                : prev.subject || t.subject),
+            gradeClass: primaryAsg ? primaryAsg.gradeClass : "Sem turma atribuída",
+            room: primaryAsg ? primaryAsg.room : "A definir",
+            turma: primaryAsg ? primaryAsg.turma : "---",
+            registrationData: mergedReg,
+          });
+        }
+      });
+      return result;
+    };
+
+    // Deduplicate teachers FIRST so application reconciliation always sees the latest assignments
+    networkStore.teachers = deduplicateRosterList(networkStore.teachers, "teachers");
+
     // 2. Reconcile all applications into users, directors, teachers, staff, and dmeStaff
     (networkStore.applications || []).forEach((appItem) => {
       if (!appItem || isEliminatedSchoolOrRecord(appItem) || isItemTombstoned("applications", appItem, tombstonesSet)) return;
@@ -1156,7 +1398,7 @@ async function startServer() {
           ? "ativo"
           : userStatus;
 
-      const userAccountObj = {
+      const userAccountObj: Record<string, any> = {
         ...(existingUser || {}),
         id: existingUser?.id || userId || `usr_${Date.now()}`,
         firstName: appItem.firstName || existingUser?.firstName || fullName.split(" ")[0] || "Utilizador",
@@ -1326,8 +1568,36 @@ async function startServer() {
             return false;
           });
 
-          const appAssigned = Array.isArray(appItem.assignedTurmas) ? appItem.assignedTurmas : [];
-          const firstAppAsg = appAssigned[0];
+          const step1Asg = resolveServerAssignedTurmas(appItem, existingUser);
+          const winningAsg = resolveServerAssignedTurmas(
+            {
+              assignedTurmas: step1Asg.assignedTurmas,
+              _clearAssignments: step1Asg._clearAssignments,
+              _assignmentsUpdatedAt: step1Asg._assignmentsUpdatedAt,
+            },
+            existingTeacher
+          );
+          const finalAssigned = isSubdirectorOrStaffLeadership ? [] : winningAsg.assignedTurmas;
+          const finalClear = isSubdirectorOrStaffLeadership ? true : winningAsg._clearAssignments;
+          const finalAsgTs = winningAsg._assignmentsUpdatedAt;
+          const firstAppAsg = finalAssigned[0];
+
+          if (!isSubdirectorOrStaffLeadership) {
+            appItem.assignedTurmas = finalAssigned;
+            appItem._clearAssignments = finalClear;
+            if (finalAsgTs > 0) {
+              appItem._assignmentsUpdatedAt = finalAsgTs;
+            }
+            userAccountObj.assignedTurmas = finalAssigned;
+            userAccountObj._clearAssignments = finalClear;
+            if (finalAsgTs > 0) {
+              userAccountObj._assignmentsUpdatedAt = finalAsgTs;
+            }
+            userAccountObj.gradeClass = firstAppAsg?.gradeClass || "Sem turma atribuída";
+            userAccountObj.turma = firstAppAsg?.turma || "---";
+            userAccountObj.room = firstAppAsg?.room || "A definir";
+            userAccountObj.subject = firstAppAsg?.subject || existingTeacher?.subject || appItem.subject || "Ensino Geral";
+          }
 
           const teacherOrStaffEntry = existingTeacher
             ? {
@@ -1362,6 +1632,14 @@ async function startServer() {
                 status: "Ativo",
                 rejectionReason: "",
                 approvedAt: appItem.approvedAt || existingTeacher.approvedAt || new Date().toISOString(),
+                assignedTurmas: finalAssigned,
+                _clearAssignments: finalClear,
+                ...(finalAsgTs > 0 ? { _assignmentsUpdatedAt: finalAsgTs } : {}),
+                gradeClass: isSubdirectorOrStaffLeadership
+                  ? subAreaAtuacao
+                  : firstAppAsg?.gradeClass || "Sem turma atribuída",
+                room: isSubdirectorOrStaffLeadership ? subGabinete : firstAppAsg?.room || "A definir",
+                turma: isSubdirectorOrStaffLeadership ? subTurmaLabel : firstAppAsg?.turma || "---",
                 ...(isSubdirectorOrStaffLeadership
                   ? {
                       subject: roleCategory,
@@ -1393,13 +1671,11 @@ async function startServer() {
                   : firstAppAsg?.gradeClass || (appItem.type === "professor" ? "Sem turma atribuída" : "Direcção / Administração"),
                 room: isSubdirectorOrStaffLeadership ? subGabinete : firstAppAsg?.room || "A definir",
                 turma: isSubdirectorOrStaffLeadership ? subTurmaLabel : firstAppAsg?.turma || "---",
-                numeroTurmas: isSubdirectorOrStaffLeadership ? 0 : appAssigned.length,
-                numeroAlunosAproximado: isSubdirectorOrStaffLeadership ? 0 : appAssigned.length * 42,
-                assignedTurmas: isSubdirectorOrStaffLeadership ? [] : appAssigned,
-                _clearAssignments: isSubdirectorOrStaffLeadership || appAssigned.length === 0,
-                ...(typeof appItem._assignmentsUpdatedAt === "number"
-                  ? { _assignmentsUpdatedAt: appItem._assignmentsUpdatedAt }
-                  : {}),
+                numeroTurmas: isSubdirectorOrStaffLeadership ? 0 : finalAssigned.length,
+                numeroAlunosAproximado: isSubdirectorOrStaffLeadership ? 0 : finalAssigned.length * 42,
+                assignedTurmas: finalAssigned,
+                _clearAssignments: finalClear,
+                ...(finalAsgTs > 0 ? { _assignmentsUpdatedAt: finalAsgTs } : {}),
                 category: roleCategory,
                 funcao: roleCategory,
                 funcaoCategoria: roleCategory,
@@ -1453,6 +1729,8 @@ async function startServer() {
         });
       } else {
         const prev = dedupUsers[idx];
+        const mergedUserAsg = resolveServerAssignedTurmas(prev, u);
+        const primaryUserAsg = mergedUserAsg.assignedTurmas[0];
         dedupUsers[idx] = {
           ...prev,
           ...u,
@@ -1462,6 +1740,16 @@ async function startServer() {
           status: prev.status === "ativo" || u.status === "ativo" ? "ativo" : u.status || prev.status,
           passwordVerifier: prev.passwordVerifier || u.passwordVerifier,
           schoolName: cleanSchoolNameSpaces(prev.schoolName || u.schoolName),
+          ...(mergedUserAsg._assignmentsUpdatedAt > 0 || Array.isArray(prev.assignedTurmas) || Array.isArray(u.assignedTurmas)
+            ? {
+                assignedTurmas: mergedUserAsg.assignedTurmas,
+                _clearAssignments: mergedUserAsg._clearAssignments,
+                ...(mergedUserAsg._assignmentsUpdatedAt > 0 ? { _assignmentsUpdatedAt: mergedUserAsg._assignmentsUpdatedAt } : {}),
+                gradeClass: primaryUserAsg?.gradeClass || (mergedUserAsg._clearAssignments ? "Sem turma atribuída" : u.gradeClass || prev.gradeClass),
+                turma: primaryUserAsg?.turma || (mergedUserAsg._clearAssignments ? "---" : u.turma || prev.turma),
+                room: primaryUserAsg?.room || (mergedUserAsg._clearAssignments ? "A definir" : u.room || prev.room),
+              }
+            : {}),
         };
       }
     });
@@ -1565,180 +1853,6 @@ async function startServer() {
       }
     });
     networkStore.dmeStaff = dedupDmeStaff;
-
-    const deduplicateRosterList = (list: any[], colName: string) => {
-      const result: any[] = [];
-      (list || []).forEach((t) => {
-        if (!t || isEliminatedSchoolOrRecord(t) || isItemTombstoned(colName, t, tombstonesSet)) return;
-        const tBi = String(t.biNif || t.bi || t.registrationData?.biNif || "").trim().replace(/\s+/g, "").toLowerCase();
-        const tEmail = String(t.email || t.registrationData?.email || "").trim().toLowerCase();
-        const tBaseId = stripEntityIdPrefix(t.id);
-        const tName = normalizeAscii(t.name || t.nomeCompleto || t.registrationData?.nomeCompleto || "");
-        const tSchoolRaw = cleanSchoolNameSpaces(t.schoolName || t.nomeEscola || t.registrationData?.nomeEscola || "");
-        const tSchoolId = String(t.schoolId || t.escolaId || t.registrationData?.escolaId || "").trim();
-        const tCanonSc = findExistingCanonicalSchool({
-          id: tSchoolId,
-          name: !isPlaceholderSchoolName(tSchoolRaw) ? tSchoolRaw : "",
-        });
-        const resolvedTSchoolName = tCanonSc?.name || (!isPlaceholderSchoolName(tSchoolRaw) ? tSchoolRaw : "");
-        const resolvedTSchoolId = tCanonSc?.id || tSchoolId || undefined;
-
-        const idx = result.findIndex((et) => {
-          const eBi = String(et.biNif || et.bi || et.registrationData?.biNif || "").trim().replace(/\s+/g, "").toLowerCase();
-          if (tBi.length >= 5 && eBi.length >= 5 && tBi !== "004928172me041" && eBi !== "004928172me041" && tBi === eBi) {
-            return true;
-          }
-          const eEmail = String(et.email || et.registrationData?.email || "").trim().toLowerCase();
-          if (!isGenericPlaceholderEmail(tEmail) && !isGenericPlaceholderEmail(eEmail) && tEmail === eEmail) return true;
-          const eBaseId = stripEntityIdPrefix(et.id);
-          if (tBaseId && eBaseId && tBaseId.length >= 4 && tBaseId === eBaseId) return true;
-          const eName = normalizeAscii(et.name || et.nomeCompleto || et.registrationData?.nomeCompleto || "");
-          const eSchool = cleanSchoolNameSpaces(et.schoolName || et.nomeEscola || et.registrationData?.nomeEscola || "");
-          if (tName.length >= 4 && tName === eName) {
-            if (!resolvedTSchoolName || !eSchool || isPlaceholderSchoolName(resolvedTSchoolName) || isPlaceholderSchoolName(eSchool)) {
-              return true;
-            }
-            return areSameCanonicalSchool(
-              { id: resolvedTSchoolId, name: resolvedTSchoolName },
-              { id: et.schoolId || et.escolaId, name: eSchool }
-            );
-          }
-          return false;
-        });
-
-        if (idx === -1) {
-          const initStatus = String(t.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo";
-          const cleanReg = t.registrationData
-            ? {
-                ...t.registrationData,
-                escolaId: resolvedTSchoolId || t.registrationData.escolaId,
-                nomeEscola: resolvedTSchoolName || cleanSchoolNameSpaces(t.registrationData.nomeEscola || ""),
-                status: initStatus,
-              }
-            : t.registrationData;
-          result.push(
-            stripNestedRegistrationDataServer({
-              ...t,
-              status: initStatus,
-              schoolId: resolvedTSchoolId || t.schoolId,
-              escolaId: resolvedTSchoolId || t.escolaId,
-              schoolName: resolvedTSchoolName || cleanSchoolNameSpaces(t.schoolName || t.nomeEscola),
-              nomeEscola: resolvedTSchoolName || cleanSchoolNameSpaces(t.nomeEscola || t.schoolName),
-              ...(cleanReg ? { registrationData: cleanReg } : {}),
-            })
-          );
-        } else {
-          const prev = result[idx];
-          const prevTs = Number(prev._updatedAt || Date.parse(prev.updatedAt || prev.atualizadoEm || "") || 0);
-          const nextTs = Number(t._updatedAt || Date.parse(t.updatedAt || t.atualizadoEm || "") || 0);
-          const prevAsgTs = Math.max(
-            Number(prev._assignmentsUpdatedAt || 0),
-            Number(prev.registrationData?._assignmentsUpdatedAt || 0),
-            prevTs
-          );
-          const nextAsgTs = Math.max(
-            Number(t._assignmentsUpdatedAt || 0),
-            Number(t.registrationData?._assignmentsUpdatedAt || 0),
-            nextTs
-          );
-          const prevAssigned = Array.isArray(prev.assignedTurmas) ? prev.assignedTurmas : undefined;
-          const nextAssigned = Array.isArray(t.assignedTurmas) ? t.assignedTurmas : undefined;
-          let mergedAssigned: any[] = [];
-          if (nextAsgTs > prevAsgTs && (Array.isArray(nextAssigned) || t._clearAssignments === true)) {
-            mergedAssigned = t._clearAssignments ? [] : nextAssigned ?? [];
-          } else if (prevAsgTs > nextAsgTs && (Array.isArray(prevAssigned) || prev._clearAssignments === true)) {
-            mergedAssigned = prev._clearAssignments ? [] : prevAssigned ?? [];
-          } else if (t._clearAssignments) {
-            mergedAssigned = [];
-          } else if (nextAssigned && nextAssigned.length > 0) {
-            mergedAssigned = nextAssigned;
-          } else if (prevAssigned && prevAssigned.length > 0 && !t._clearAssignments) {
-            mergedAssigned = prevAssigned;
-          } else {
-            mergedAssigned = [];
-          }
-          const winnerAsgTs = Math.max(prevAsgTs, nextAsgTs);
-          const primaryAsg = mergedAssigned[0];
-
-          const prevSchoolName = cleanSchoolNameSpaces(prev.schoolName || prev.nomeEscola || "");
-          const bestSchoolName =
-            resolvedTSchoolName ||
-            (!isPlaceholderSchoolName(prevSchoolName) ? prevSchoolName : "") ||
-            prevSchoolName ||
-            tSchoolRaw;
-          const bestSchoolId =
-            resolvedTSchoolId ||
-            (!isPlaceholderSchoolName(prevSchoolName) ? prev.schoolId || prev.escolaId : "") ||
-            prev.schoolId ||
-            prev.escolaId ||
-            tSchoolId;
-
-          const prevStatus = String(prev.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo";
-          const nextStatus = String(t.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo";
-          const mergedStatus =
-            nextStatus === "Inativo" && (nextTs >= prevTs || prevStatus === "Inativo")
-              ? "Inativo"
-              : prevStatus === "Inativo" && nextStatus === "Ativo" && nextTs <= prevTs && prevTs > 0
-                ? "Inativo"
-                : "Ativo";
-
-          const mergedReg =
-            prev.registrationData && t.registrationData
-              ? {
-                  ...prev.registrationData,
-                  ...t.registrationData,
-                  id: prev.id || t.id,
-                  escolaId: bestSchoolId || prev.registrationData.escolaId || t.registrationData.escolaId,
-                  nomeEscola: bestSchoolName || prev.registrationData.nomeEscola || t.registrationData.nomeEscola,
-                  assignedTurmas: mergedAssigned,
-                  _clearAssignments: mergedAssigned.length === 0,
-                  ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs, _updatedAt: winnerAsgTs } : {}),
-                  status: mergedStatus,
-                }
-              : prev.registrationData || t.registrationData;
-          if (mergedReg && "registrationData" in mergedReg) {
-            delete mergedReg.registrationData;
-          }
-
-          result[idx] = stripNestedRegistrationDataServer({
-            ...prev,
-            ...t,
-            id: prev.id || t.id,
-            biNif:
-              prev.biNif && prev.biNif !== "004928172ME041"
-                ? prev.biNif
-                : t.biNif && t.biNif !== "004928172ME041"
-                  ? t.biNif
-                  : prev.bi || t.bi || "",
-            bi:
-              prev.bi && prev.bi !== "004928172ME041"
-                ? prev.bi
-                : t.bi && t.bi !== "004928172ME041"
-                  ? t.bi
-                  : prev.biNif || t.biNif || "",
-            email: !isGenericPlaceholderEmail(prev.email) ? prev.email : t.email || prev.email,
-            schoolId: bestSchoolId,
-            escolaId: bestSchoolId,
-            schoolName: bestSchoolName,
-            nomeEscola: bestSchoolName,
-            status: mergedStatus,
-            assignedTurmas: mergedAssigned,
-            _clearAssignments: mergedAssigned.length === 0,
-            ...(winnerAsgTs > 0 ? { _assignmentsUpdatedAt: winnerAsgTs, _updatedAt: winnerAsgTs } : {}),
-            subject:
-              primaryAsg?.subject ||
-              (t.subject && (t.subject !== "Língua Portuguesa" || !prev.subject || nextTs > prevTs)
-                ? t.subject
-                : prev.subject || t.subject),
-            gradeClass: primaryAsg ? primaryAsg.gradeClass : "Sem turma atribuída",
-            room: primaryAsg ? primaryAsg.room : "A definir",
-            turma: primaryAsg ? primaryAsg.turma : "---",
-            registrationData: mergedReg,
-          });
-        }
-      });
-      return result;
-    };
 
     networkStore.teachers = deduplicateRosterList(networkStore.teachers, "teachers");
     networkStore.staff = deduplicateRosterList(networkStore.staff, "staff");
@@ -2249,8 +2363,29 @@ async function startServer() {
       if (k) {
         const existing = map.get(k);
         if (existing) {
-          const existingTs = Number(existing._updatedAt || 0);
-          const incomingTs = Number(item._updatedAt || 0);
+          const parseServerTs = (rec: any): number => {
+            const num = Number(rec?._updatedAt || 0);
+            if (Number.isFinite(num) && num > 0) return num;
+            const raw = String(rec?.updatedAt || "").trim();
+            if (!raw) return 0;
+            const parsed = Date.parse(raw);
+            if (Number.isFinite(parsed) && parsed > 0) return parsed;
+            const m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+            if (m) {
+              const dt = new Date(
+                parseInt(m[3], 10),
+                parseInt(m[2], 10) - 1,
+                parseInt(m[1], 10),
+                m[4] ? parseInt(m[4], 10) : 0,
+                m[5] ? parseInt(m[5], 10) : 0,
+                m[6] ? parseInt(m[6], 10) : 0
+              ).getTime();
+              if (Number.isFinite(dt) && dt > 0) return dt;
+            }
+            return 0;
+          };
+          const existingTs = parseServerTs(existing);
+          const incomingTs = parseServerTs(item);
           const isIncomingOlder = existingTs > 0 && incomingTs > 0 && incomingTs < existingTs;
           const merged = isIncomingOlder ? { ...item, ...existing } : { ...existing, ...item };
           if (Math.max(existingTs, incomingTs) > 0) {
@@ -2291,21 +2426,56 @@ async function startServer() {
             }
           }
 
-          const existingAsgTs = Math.max(Number(existing._assignmentsUpdatedAt || 0), existingTs);
-          const incomingAsgTs = Math.max(Number(item._assignmentsUpdatedAt || 0), incomingTs);
-          if (incomingAsgTs > existingAsgTs && (Array.isArray(item.assignedTurmas) || item._clearAssignments === true)) {
-            merged.assignedTurmas = item._clearAssignments ? [] : item.assignedTurmas ?? [];
+          const getUpsertAsgTs = (rec: any, fallbackTs: number): number => {
+            if (!rec || typeof rec !== "object") return 0;
+            const directAsgTs = Math.max(
+              Number(rec._assignmentsUpdatedAt || 0),
+              Number(rec.registrationData?._assignmentsUpdatedAt || 0)
+            );
+            if (directAsgTs > 0) return directAsgTs;
+            const hasAssigned =
+              (Array.isArray(rec.assignedTurmas) && rec.assignedTurmas.length > 0) ||
+              (Array.isArray(rec.registrationData?.assignedTurmas) && rec.registrationData.assignedTurmas.length > 0);
+            return hasAssigned ? Math.max(fallbackTs, 1) : 0;
+          };
+          const existingAsgTs = getUpsertAsgTs(existing, existingTs);
+          const incomingAsgTs = getUpsertAsgTs(item, incomingTs);
+          const existingExplicitClear = existing._clearAssignments === true && existingAsgTs > 0;
+          const incomingExplicitClear = item._clearAssignments === true && incomingAsgTs > 0;
+
+          if (incomingAsgTs > existingAsgTs && (Array.isArray(item.assignedTurmas) || incomingExplicitClear)) {
+            merged.assignedTurmas = incomingExplicitClear ? [] : item.assignedTurmas ?? [];
             merged._clearAssignments = merged.assignedTurmas.length === 0;
             merged._assignmentsUpdatedAt = incomingAsgTs;
-          } else if (existingAsgTs > incomingAsgTs && (Array.isArray(existing.assignedTurmas) || existing._clearAssignments === true)) {
-            merged.assignedTurmas = existing._clearAssignments ? [] : existing.assignedTurmas ?? [];
+          } else if (existingAsgTs > incomingAsgTs && (Array.isArray(existing.assignedTurmas) || existingExplicitClear)) {
+            merged.assignedTurmas = existingExplicitClear ? [] : existing.assignedTurmas ?? [];
             merged._clearAssignments = merged.assignedTurmas.length === 0;
             merged._assignmentsUpdatedAt = existingAsgTs;
-          } else if (item._clearAssignments === true) {
+          } else if (incomingExplicitClear && incomingAsgTs >= existingAsgTs) {
             merged.assignedTurmas = [];
             merged._clearAssignments = true;
-          } else if (Array.isArray(existing.assignedTurmas) && existing.assignedTurmas.length > 0 && !Array.isArray(item.assignedTurmas) && !item._clearAssignments) {
+            merged._assignmentsUpdatedAt = incomingAsgTs;
+          } else if (Array.isArray(item.assignedTurmas) && item.assignedTurmas.length > 0) {
+            merged.assignedTurmas = item.assignedTurmas;
+            merged._clearAssignments = false;
+            if (incomingAsgTs > 0) merged._assignmentsUpdatedAt = incomingAsgTs;
+          } else if (Array.isArray(existing.assignedTurmas) && existing.assignedTurmas.length > 0 && !incomingExplicitClear) {
             merged.assignedTurmas = existing.assignedTurmas;
+            merged._clearAssignments = false;
+            if (existingAsgTs > 0) merged._assignmentsUpdatedAt = existingAsgTs;
+          }
+          if (Array.isArray(merged.assignedTurmas)) {
+            const firstMergedAsg = merged.assignedTurmas[0];
+            if (firstMergedAsg) {
+              merged.gradeClass = firstMergedAsg.gradeClass || merged.gradeClass;
+              merged.turma = firstMergedAsg.turma || merged.turma;
+              merged.room = firstMergedAsg.room || merged.room;
+              merged.subject = firstMergedAsg.subject || merged.subject;
+            } else if (merged._clearAssignments) {
+              merged.gradeClass = "Sem turma atribuída";
+              merged.turma = "---";
+              merged.room = "A definir";
+            }
           }
           if (existing.registrationData && item.registrationData && typeof existing.registrationData === "object" && typeof item.registrationData === "object") {
             merged.registrationData = {
@@ -3322,7 +3492,7 @@ async function startServer() {
       const valid = sanitizeCollectionList("teachers", teachers, tombstonesSet).map((t) => ({
         ...t,
         status: String(t.status || "").trim().toLowerCase() === "inativo" ? "Inativo" : "Ativo",
-        _updatedAt: Number(t._updatedAt || Date.now()),
+        _updatedAt: Number(t._updatedAt || t._assignmentsUpdatedAt || 0),
       }));
       if (valid.length > 0) {
         networkStore.teachers = upsertByKey(
@@ -3493,7 +3663,28 @@ async function startServer() {
         networkStore.miniPautas = upsertByKey(
           networkStore.miniPautas,
           valid,
-          (p) => String(p.id || `${p.schoolName || ""}::${p.className || ""}::${p.subject || ""}`).trim().toLowerCase()
+          (p) => {
+            const normS = (v?: string) =>
+              String(v || "")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .trim()
+                .toLowerCase()
+                .replace(/\s+/g, " ");
+            const cls = normS(p.classe || p.className || "");
+            const twoD = cls.match(/\b(1[0-3])\b/);
+            const oneD = cls.match(/\b([1-9])\b/);
+            const normCls = twoD ? `${twoD[1]}a classe` : oneD ? `${oneD[1]}a classe` : cls;
+            const rawT = normS(p.turma || "").replace(/^turma\s+/, "");
+            const tMap: Record<string, string> = { "1": "a", "2": "b", "3": "c", "4": "d", "5": "e", "6": "f" };
+            const normT = `turma ${tMap[rawT] || rawT || "a"}`;
+            const normDisc = normS(p.disciplina || p.subject || "");
+            const sch = isPlaceholderSchoolValue(p.schoolName)
+              ? ""
+              : normS(p.schoolName).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+            if (normCls && normDisc) return `${sch}::${normCls}::${normT}::${normDisc}`;
+            return String(p.id || "").trim().toLowerCase();
+          }
         );
         changed = true;
       }

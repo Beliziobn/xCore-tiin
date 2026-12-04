@@ -16,6 +16,7 @@ import {
   isSameCanonicalTeacher,
   isSubdirectorOrNonTeachingRole,
   getEffectiveTeacherAssignments,
+  getTeacherAssignmentTimestamp,
   resolveLatestAssignedTurmas,
 } from '../../../utils/teacherStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
@@ -87,10 +88,28 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
     window.addEventListener('sigre-data-synced', handleSync);
     window.addEventListener('ucore-teachers-updated', handleSync);
     window.addEventListener('ucore-students-updated', handleSync);
+    window.addEventListener('storage', handleSync);
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('sigre_realtime_channel');
+        bc.onmessage = (ev) => {
+          if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
+            handleSync();
+          }
+        };
+      } catch {}
+    }
     return () => {
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('ucore-teachers-updated', handleSync);
       window.removeEventListener('ucore-students-updated', handleSync);
+      window.removeEventListener('storage', handleSync);
+      if (bc) {
+        try {
+          bc.close();
+        } catch {}
+      }
     };
   }, [schoolName]);
 
@@ -116,12 +135,26 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       if (String(cand.status || 'Ativo').toLowerCase() === 'inativo') return;
       const idx = mergedList.findIndex((existing) => isSameCanonicalTeacher(existing, cand));
       if (idx < 0) {
-        mergedList.push({ ...cand, status: cand.status || 'Ativo' });
+        const isNonTeaching = isSubdirectorOrNonTeachingRole(cand);
+        const effAsg = isNonTeaching ? [] : getEffectiveTeacherAssignments(cand);
+        const primaryAsg = effAsg[0];
+        const asgTs = getTeacherAssignmentTimestamp(cand);
+        mergedList.push({
+          ...cand,
+          status: cand.status || 'Ativo',
+          gradeClass: isNonTeaching ? cand.gradeClass : primaryAsg ? primaryAsg.gradeClass : 'Sem turma atribuída',
+          room: isNonTeaching ? cand.room : primaryAsg ? primaryAsg.room : 'A definir',
+          turma: isNonTeaching ? cand.turma : primaryAsg ? primaryAsg.turma : '---',
+          assignedTurmas: effAsg,
+          _clearAssignments: isNonTeaching ? true : effAsg.length === 0,
+          ...(asgTs > 0 ? { _assignmentsUpdatedAt: asgTs } : {}),
+        });
       } else {
         const prev = mergedList[idx];
         const latestAssignments = resolveLatestAssignedTurmas(prev, cand);
         const primaryAsg = latestAssignments.assignedTurmas[0];
         const isNonTeaching = isSubdirectorOrNonTeachingRole(cand) || isSubdirectorOrNonTeachingRole(prev);
+        const baseReg = cand.registrationData || prev.registrationData;
         mergedList[idx] = {
           ...prev,
           ...cand,
@@ -151,7 +184,16 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
             Number((cand as any)._updatedAt || 0),
             latestAssignments._assignmentsUpdatedAt
           ),
-          registrationData: cand.registrationData || prev.registrationData,
+          registrationData: baseReg
+            ? {
+                ...baseReg,
+                assignedTurmas: isNonTeaching ? [] : latestAssignments.assignedTurmas,
+                _clearAssignments: isNonTeaching ? true : latestAssignments._clearAssignments,
+                ...(latestAssignments._assignmentsUpdatedAt > 0
+                  ? { _assignmentsUpdatedAt: latestAssignments._assignmentsUpdatedAt }
+                  : {}),
+              }
+            : undefined,
         };
       }
     };

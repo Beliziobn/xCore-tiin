@@ -322,6 +322,8 @@ export function getEffectiveTeacherAssignments(teacher: any): TeacherTurmaAssign
 
 /**
  * Resolve o timestamp mais recente de atualização de turmas de um registo de professor.
+ * Prioriza estritamente `_assignmentsUpdatedAt` para que sincronizações genéricas (`_updatedAt`)
+ * de registos sem turma nunca sobreponham uma atribuição ou limpeza explícita feita pelo Diretor.
  */
 export function getTeacherAssignmentTimestamp(record: any): number {
   if (!record || typeof record !== 'object') return 0;
@@ -330,25 +332,40 @@ export function getTeacherAssignmentTimestamp(record: any): number {
     Number(record.registrationData?._assignmentsUpdatedAt || 0)
   );
   if (explicit > 0) return explicit;
-  const updated = Math.max(
-    Number(record._updatedAt || 0),
-    Number(record.registrationData?._updatedAt || 0)
-  );
-  if (updated > 0) return updated;
-  const iso = Date.parse(
-    String(
-      record.atualizadoEm ||
-        record.updatedAt ||
-        record.registrationData?.atualizadoEm ||
-        ''
-    )
-  );
-  return Number.isFinite(iso) && iso > 0 ? iso : 0;
+
+  const hasNonEmptyAssigned =
+    (Array.isArray(record.assignedTurmas) &&
+      record.assignedTurmas.some(
+        (a: any) => a && !isUnassignedGradeValue(a.gradeClass) && !isUnassignedTurmaValue(a.turma)
+      )) ||
+    (Array.isArray(record.registrationData?.assignedTurmas) &&
+      record.registrationData.assignedTurmas.some(
+        (a: any) => a && !isUnassignedGradeValue(a.gradeClass) && !isUnassignedTurmaValue(a.turma)
+      ));
+
+  if (hasNonEmptyAssigned) {
+    const updated = Math.max(
+      Number(record._updatedAt || 0),
+      Number(record.registrationData?._updatedAt || 0)
+    );
+    if (updated > 0) return updated;
+    const iso = Date.parse(
+      String(
+        record.atualizadoEm ||
+          record.updatedAt ||
+          record.registrationData?.atualizadoEm ||
+          ''
+      )
+    );
+    return Number.isFinite(iso) && iso > 0 ? iso : 1;
+  }
+
+  return 0;
 }
 
 /**
  * Resolve qual lista de `assignedTurmas` deve prevalecer ao fundir dois registos do mesmo professor,
- * respeitando timestamps e limpezas explícitas (`assignedTurmas: []` / `_clearAssignments: true`).
+ * respeitando timestamps de atribuição (`_assignmentsUpdatedAt`) e limpezas explícitas.
  */
 export function resolveLatestAssignedTurmas(
   prev: any,
@@ -360,41 +377,54 @@ export function resolveLatestAssignedTurmas(
 } {
   const prevTs = getTeacherAssignmentTimestamp(prev);
   const nextTs = getTeacherAssignmentTimestamp(next);
-  const prevHasExplicit =
-    Array.isArray(prev?.assignedTurmas) || prev?._clearAssignments === true;
-  const nextHasExplicit =
-    Array.isArray(next?.assignedTurmas) || next?._clearAssignments === true;
-
   const prevList = getEffectiveTeacherAssignments(prev);
   const nextList = getEffectiveTeacherAssignments(next);
+  const prevExplicitClear =
+    (prev?._clearAssignments === true || prev?.registrationData?._clearAssignments === true) &&
+    (prevTs > 0 || prevList.length === 0);
+  const nextExplicitClear =
+    (next?._clearAssignments === true || next?.registrationData?._clearAssignments === true) &&
+    (nextTs > 0 || nextList.length === 0);
 
-  if (nextHasExplicit && (!prevHasExplicit || nextTs > prevTs)) {
+  if (nextTs > prevTs) {
     return {
       assignedTurmas: nextList,
-      _assignmentsUpdatedAt: Math.max(prevTs, nextTs),
-      _clearAssignments: nextList.length === 0,
+      _assignmentsUpdatedAt: nextTs,
+      _clearAssignments: nextList.length === 0 && (nextTs > 0 || nextExplicitClear),
     };
   }
-  if (prevHasExplicit && (!nextHasExplicit || prevTs > nextTs)) {
+  if (prevTs > nextTs) {
     return {
       assignedTurmas: prevList,
-      _assignmentsUpdatedAt: Math.max(prevTs, nextTs),
-      _clearAssignments: prevList.length === 0,
+      _assignmentsUpdatedAt: prevTs,
+      _clearAssignments: prevList.length === 0 && (prevTs > 0 || prevExplicitClear),
     };
   }
-  // Empate de timestamp: se um dos lados limpou explicitamente ou tem lista explícita mais recente (next)
-  if (next?._clearAssignments === true && prev?._clearAssignments !== true && nextTs >= prevTs) {
+  if (nextExplicitClear && !prevExplicitClear && nextTs >= prevTs && (nextTs > 0 || prevList.length === 0)) {
     return {
       assignedTurmas: [],
       _assignmentsUpdatedAt: Math.max(prevTs, nextTs),
       _clearAssignments: true,
     };
   }
-  const chosen = nextHasExplicit ? nextList : prevList;
+  if (nextList.length > 0) {
+    return {
+      assignedTurmas: nextList,
+      _assignmentsUpdatedAt: Math.max(prevTs, nextTs, 1),
+      _clearAssignments: false,
+    };
+  }
+  if (prevList.length > 0 && !(nextExplicitClear && nextTs > 0 && nextTs >= prevTs)) {
+    return {
+      assignedTurmas: prevList,
+      _assignmentsUpdatedAt: Math.max(prevTs, nextTs, 1),
+      _clearAssignments: false,
+    };
+  }
   return {
-    assignedTurmas: chosen,
+    assignedTurmas: [],
     _assignmentsUpdatedAt: Math.max(prevTs, nextTs),
-    _clearAssignments: chosen.length === 0,
+    _clearAssignments: Boolean(nextExplicitClear || prevExplicitClear),
   };
 }
 
@@ -1356,6 +1386,7 @@ export function saveTeacher(
 
       // 2b) Sincronizar turmas atribuídas com ucore_registered_users, ucore_pending_applications e ucore_active_user
       // para que a conta do Professor reflita a atribuição instantaneamente na mesma sessão ou noutro dispositivo
+      let syncedUsersPayload: any[] | undefined;
       try {
         const rawUsers = localStorage.getItem('ucore_registered_users');
         if (rawUsers) {
@@ -1393,11 +1424,13 @@ export function saveTeacher(
             });
             if (usersChanged) {
               localStorage.setItem('ucore_registered_users', JSON.stringify(updatedUsers));
+              syncedUsersPayload = updatedUsers;
             }
           }
         }
       } catch {}
 
+      let syncedAppsPayload: any[] | undefined;
       try {
         const rawApps = localStorage.getItem('ucore_pending_applications');
         if (rawApps) {
@@ -1445,6 +1478,7 @@ export function saveTeacher(
             });
             if (appsChanged) {
               localStorage.setItem('ucore_pending_applications', JSON.stringify(updatedApps));
+              syncedAppsPayload = updatedApps;
             }
           }
         }
@@ -1485,7 +1519,8 @@ export function saveTeacher(
         }
       } catch {}
 
-      // 3) Persist immediately to Firebase Firestore and backend network store
+      // 3) Persist immediately to Firebase Firestore and backend network store + cross-tab BroadcastChannel
+      (window as any).__SIGRE_LAST_TEACHER_ASSIGNMENT_TS = nowSyncTs;
       saveTeacherToFirestore({
         ...savedRecord,
         gradeClass: resolvedGradeClass,
@@ -1497,11 +1532,31 @@ export function saveTeacher(
         _clearAssignments: assignedTurmas.length === 0,
         _updatedAt: nowSyncTs,
       }).catch(() => {});
+
       fetch('/api/network/sync', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ teachers: adminTeachers }),
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Sigre-Client-Request': 'sigre-quessua-2026',
+        },
+        body: JSON.stringify({
+          teachers: adminTeachers,
+          ...(syncedUsersPayload ? { users: syncedUsersPayload } : {}),
+          ...(syncedAppsPayload ? { applications: syncedAppsPayload } : {}),
+        }),
       }).catch(() => {});
+
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          const bc = new BroadcastChannel('sigre_realtime_channel');
+          bc.postMessage({
+            type: 'TEACHER_ASSIGNMENTS_UPDATED',
+            teacherId: savedRecord.id,
+            timestamp: nowSyncTs,
+          });
+          bc.close();
+        }
+      } catch {}
 
       window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));

@@ -6,6 +6,15 @@ import {
   calculateTrimesterAverage,
   normalizeGradeForClassScale,
   calcMT,
+  buildCanonicalMiniPautaId,
+  buildMiniPautaCanonicalKey,
+  parseMiniPautaTimestamp,
+  saveTeacherMiniPauta,
+  getStoredMiniPautas,
+  isTeacherOwnerOfMiniPautaRecord,
+  clampScoreForClass,
+  numericToQualitativeLabel,
+  qualitativeLabelToNumeric,
 } from '../utils/miniPautaStorage';
 import { getCurricularSubjects } from '../utils/boletimGenerator';
 import { computeDocumentVerificationDigest } from '../components/boletim/BoletimOfficialAssets';
@@ -15,6 +24,8 @@ import { initialTeacherData } from '../data/teacherData';
 import {
   normalizeTeacherRegistrationRecord,
   getEffectiveTeacherAssignments,
+  getTeacherAssignmentTimestamp,
+  resolveLatestAssignedTurmas,
   isSameCanonicalTeacher,
   stripTeacherIdPrefix,
 } from '../utils/teacherStorage';
@@ -225,6 +236,232 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
       assert.equal(effective[0].gradeClass, '2ª Classe');
       assert.equal(effective[0].turma, 'Turma B');
     });
+
+    test('resolveLatestAssignedTurmas NUNCA reverte uma turma atribuída quando chega um registo sem turma apenas com _updatedAt recente', () => {
+      const assignedRecord = {
+        id: '1795606393470',
+        name: 'Prof. Domingos Kiala',
+        assignedTurmas: [
+          {
+            id: 'asg-3a',
+            gradeClass: '3ª Classe',
+            turma: 'Turma A',
+            room: 'Sala 02',
+            shift: 'Manhã' as const,
+            subject: 'Regente (Todas as Disciplinas)',
+            isClassRegent: true,
+          },
+        ],
+        _clearAssignments: false,
+        _assignmentsUpdatedAt: 1700000005000,
+        _updatedAt: 1700000005000,
+      };
+
+      const backgroundUnassignedRecordWithNewerGenericUpdatedAt = {
+        id: '1795606393470',
+        name: 'Prof. Domingos Kiala',
+        assignedTurmas: [],
+        _clearAssignments: true,
+        _updatedAt: 1700000099000, // Newer generic _updatedAt, but NO _assignmentsUpdatedAt!
+      };
+
+      assert.equal(getTeacherAssignmentTimestamp(assignedRecord), 1700000005000);
+      assert.equal(getTeacherAssignmentTimestamp(backgroundUnassignedRecordWithNewerGenericUpdatedAt), 0);
+
+      const resolved1 = resolveLatestAssignedTurmas(
+        assignedRecord,
+        backgroundUnassignedRecordWithNewerGenericUpdatedAt
+      );
+      assert.equal(resolved1.assignedTurmas.length, 1);
+      assert.equal(resolved1.assignedTurmas[0].gradeClass, '3ª Classe');
+      assert.equal(resolved1._clearAssignments, false);
+      assert.equal(resolved1._assignmentsUpdatedAt, 1700000005000);
+
+      const resolved2 = resolveLatestAssignedTurmas(
+        backgroundUnassignedRecordWithNewerGenericUpdatedAt,
+        assignedRecord
+      );
+      assert.equal(resolved2.assignedTurmas.length, 1);
+      assert.equal(resolved2.assignedTurmas[0].gradeClass, '3ª Classe');
+      assert.equal(resolved2._clearAssignments, false);
+
+      // However, when the Director explicitly clears the assignment with a newer _assignmentsUpdatedAt, it MUST clear:
+      const explicitDirectorClear = {
+        id: '1795606393470',
+        name: 'Prof. Domingos Kiala',
+        assignedTurmas: [],
+        _clearAssignments: true,
+        _assignmentsUpdatedAt: 1700000200000,
+        _updatedAt: 1700000200000,
+      };
+      const resolvedClear = resolveLatestAssignedTurmas(assignedRecord, explicitDirectorClear);
+      assert.equal(resolvedClear.assignedTurmas.length, 0);
+      assert.equal(resolvedClear._clearAssignments, true);
+      assert.equal(resolvedClear._assignmentsUpdatedAt, 1700000200000);
+    });
+  });
+
+  describe('Lançamento de Notas (Mini-Pauta), Escala Qualitativa e Sincronização Canónica', () => {
+    test('buildCanonicalMiniPautaId e parseMiniPautaTimestamp normalizam IDs e datas ISO/pt-AO', () => {
+      const idA = buildCanonicalMiniPautaId(
+        'Escola Primária n.º 55 do Quêssua',
+        '4ª Classe',
+        'Turma A',
+        'Língua Portuguesa'
+      );
+      const idB = buildCanonicalMiniPautaId(
+        'Escola Primaria n.o 55 do Quessua',
+        '4ª Classe',
+        'A',
+        'Lingua Portuguesa'
+      );
+      assert.ok(idA.startsWith('mp-'));
+      assert.equal(idA, idB);
+
+      const canonicalKey = buildMiniPautaCanonicalKey({
+        schoolName: 'Escola Primária n.º 55 do Quêssua',
+        classe: '4ª Classe',
+        turma: 'A',
+        disciplina: 'Matemática',
+      });
+      assert.equal(canonicalKey, 'escola-primaria-n-55-do-quessua::4-classe::turma-a::matematica');
+
+      const placeholderKey = buildMiniPautaCanonicalKey({
+        schoolName: 'Escola Primária do Quêssua',
+        classe: '4ª Classe',
+        turma: 'A',
+        disciplina: 'Matemática',
+      });
+      assert.equal(placeholderKey, '::4-classe::turma-a::matematica');
+
+      assert.equal(parseMiniPautaTimestamp({ _updatedAt: 1700000000123 }), 1700000000123);
+      assert.ok(parseMiniPautaTimestamp({ updatedAt: '2026-12-04T13:31:52.000Z' }) > 0);
+      assert.ok(parseMiniPautaTimestamp({ updatedAt: '04/12/2026, 13:31:52' }) > 0);
+      assert.equal(parseMiniPautaTimestamp({ updatedAt: 'invalido' }), 0);
+    });
+
+    test('saveTeacherMiniPauta preserva notas entre Iº, IIº e IIIº trimestres e grava timestamps ISO + _updatedAt', () => {
+      const prevWindow = (globalThis as any).window;
+      const prevStorage = (globalThis as any).localStorage;
+      const store = new Map<string, string>();
+      (globalThis as any).localStorage = {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      };
+      (globalThis as any).window = {
+        dispatchEvent: () => true,
+      };
+
+      try {
+        saveTeacherMiniPauta(
+          {
+            id: 'tmp-old',
+            teacherId: 'usr_9988',
+            teacherName: 'Prof. Ana Bento',
+            schoolName: 'Escola Primária n.º 55 do Quêssua',
+            classe: '4ª Classe',
+            turma: 'Turma A',
+            sala: 'Sala 01',
+            turno: 'Manhã',
+            anoLectivo: '2026',
+            regimeClasse: 'monodocente',
+            disciplina: 'Matemática',
+            trimestresSubmetidos: ['I'],
+            status: 'submetida',
+            updatedAt: '',
+            rows: [
+              {
+                studentId: 'std-1',
+                numero: 1,
+                codigo: 'AL-001',
+                nomeCompleto: 'João Manuel',
+                genero: 'M',
+                t1: { mac: 7, npp: 8, npt: 9, mt: 8 },
+                t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                mfd: 8,
+                observacao: 'Transita',
+              },
+            ],
+          },
+          { activeTrimestre: 'I' }
+        );
+
+        saveTeacherMiniPauta(
+          {
+            id: 'tmp-other-id',
+            teacherId: '9988',
+            teacherName: 'Prof. Ana Bento',
+            schoolName: 'Escola Primária n.º 55 do Quêssua',
+            classe: '4ª Classe',
+            turma: 'Turma A',
+            sala: 'Sala 01',
+            turno: 'Manhã',
+            anoLectivo: '2026',
+            regimeClasse: 'monodocente',
+            disciplina: 'Matemática',
+            trimestresSubmetidos: ['II'],
+            status: 'submetida',
+            updatedAt: '',
+            rows: [
+              {
+                studentId: 'std-1',
+                numero: 1,
+                codigo: 'AL-001',
+                nomeCompleto: 'João Manuel',
+                genero: 'M',
+                t1: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                t2: { mac: 6, npp: 7, npt: 8, mt: 7 },
+                t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                mfd: 7,
+                observacao: 'Transita',
+              },
+            ],
+          },
+          { activeTrimestre: 'II' }
+        );
+
+        const stored = getStoredMiniPautas();
+        assert.equal(stored.length, 1);
+        assert.deepEqual(stored[0].trimestresSubmetidos, ['I', 'II']);
+        assert.equal(stored[0].rows[0].t1.mt, 8);
+        assert.equal(stored[0].rows[0].t2.mt, 7);
+        assert.equal(stored[0].rows[0].mfd, 7.5);
+        assert.ok(typeof stored[0]._updatedAt === 'number' && stored[0]._updatedAt > 0);
+        assert.ok(!Number.isNaN(Date.parse(stored[0].updatedAt)));
+      } finally {
+        (globalThis as any).window = prevWindow;
+        (globalThis as any).localStorage = prevStorage;
+      }
+    });
+
+    test('Escala qualitativa 1..5 preserva Muito Bom / Bom / Suficiente / Mau / Péssimo sem saturação', () => {
+      const labels = ['Muito Bom', 'Bom', 'Suficiente', 'Mau', 'Péssimo'] as const;
+      for (const label of labels) {
+        const numeric = qualitativeLabelToNumeric(label, 5);
+        const clamped = clampScoreForClass(numeric, '1ª Classe');
+        assert.equal(numericToQualitativeLabel(clamped, 5), label);
+      }
+    });
+
+    test('isTeacherOwnerOfMiniPautaRecord reconhece o mesmo professor entre prefixos usr_, prof- e ID puro', () => {
+      const sampleRecord: any = {
+        id: 'mp-1',
+        teacherId: 'usr_445566',
+        teacherName: 'Prof. Mateus João',
+        schoolName: 'Escola Primária n.º 55 do Quêssua',
+      };
+      assert.equal(isTeacherOwnerOfMiniPautaRecord(sampleRecord, 'prof-445566', 'Prof. Mateus João'), true);
+      assert.equal(isTeacherOwnerOfMiniPautaRecord(sampleRecord, '445566', 'Outro Nome'), true);
+      assert.equal(isTeacherOwnerOfMiniPautaRecord(sampleRecord, 'usr_999999', 'Outro Professor'), false);
+    });
   });
 });
+
+
 
