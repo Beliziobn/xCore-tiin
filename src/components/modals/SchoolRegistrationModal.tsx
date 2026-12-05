@@ -625,7 +625,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-400 hover:text-slate-700 flex items-center justify-center transition-colors cursor-pointer shrink-0"
             title="Fechar formulário"
           >
             <X className="w-4 h-4" />
@@ -964,14 +964,14 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       <div>
                         <div className="flex items-center justify-between mb-3">
                           <span
-                            className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full ${
+                            className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md ${
                               isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
                             }`}
                           >
                             {item.badge}
                           </span>
                           <div
-                            className={`w-6 h-6 rounded-full border-2 flex items-center justify-center ${
+                            className={`w-6 h-6 rounded-md border-2 flex items-center justify-center ${
                               isSelected ? 'border-white bg-white text-zinc-900' : 'border-slate-300'
                             }`}
                           >
@@ -1344,7 +1344,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                 <div className="p-5 rounded-2xl bg-slate-50/80 border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Droplets className="w-4 h-4 text-blue-500" />
+                      <Droplets className="w-4 h-4 text-[#002133]" />
                       <span className="text-xs font-bold text-slate-800">Abastecimento de Água</span>
                     </div>
                     <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200">
@@ -1352,7 +1352,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                         type="button"
                         onClick={() => setTemAguaPotavel(true)}
                         className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                          temAguaPotavel ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600'
+                          temAguaPotavel ? 'bg-[#002133] text-white shadow-xs' : 'text-slate-600'
                         }`}
                       >
                         Sim
@@ -1538,18 +1538,18 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                   );
 
                   return (
-                    <div className="p-4 rounded-xl bg-cyan-50/80 border border-cyan-200 space-y-3">
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-black uppercase tracking-wider text-[#0b3d5c] flex items-center gap-1.5">
-                          <GraduationCap className="w-4 h-4 text-[#0b3d5c]" />
+                        <span className="text-xs font-black uppercase tracking-wider text-[#002133] flex items-center gap-1.5">
+                          <GraduationCap className="w-4 h-4 text-[#002133]" />
                           Reconciliação de Alunos no Instrumento Complementar 2026/2027
                         </span>
-                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-200/90 text-amber-950">
+                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-slate-200 text-slate-900">
                           {pendingStudentsForThisSchool} Alunos Pendentes
                         </span>
                       </div>
                       <div className="grid grid-cols-3 gap-2 text-center">
-                        <div className="bg-white rounded-lg p-2.5 border border-cyan-200">
+                        <div className="bg-white rounded-lg p-2.5 border border-slate-200">
                           <span className="block text-[10px] font-bold uppercase text-slate-500">
                             Alunos Declarados
                           </span>
@@ -1557,24 +1557,24 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                             {totalAlunosDeclarados}
                           </span>
                         </div>
-                        <div className="bg-emerald-50 rounded-lg p-2.5 border border-emerald-200">
-                          <span className="block text-[10px] font-bold uppercase text-emerald-700">
+                        <div className="bg-white rounded-lg p-2.5 border border-slate-200">
+                          <span className="block text-[10px] font-bold uppercase text-slate-600">
                             Já Cadastrados (Na Planilha)
                           </span>
-                          <span className="text-lg font-black text-emerald-800">
+                          <span className="text-lg font-black text-[#002133]">
                             {registeredStudentsForThisSchool}
                           </span>
                         </div>
-                        <div className="bg-amber-100/90 rounded-lg p-2.5 border border-amber-300">
-                          <span className="block text-[10px] font-bold uppercase text-amber-900">
+                        <div className="bg-slate-100 rounded-lg p-2.5 border border-slate-300">
+                          <span className="block text-[10px] font-bold uppercase text-slate-700">
                             Ficam Pendentes
                           </span>
-                          <span className="text-lg font-black text-amber-950">
+                          <span className="text-lg font-black text-slate-900">
                             {pendingStudentsForThisSchool}
                           </span>
                         </div>
                       </div>
-                      <p className="text-[11px] text-[#0b3d5c] leading-relaxed">
+                      <p className="text-[11px] text-slate-700 leading-relaxed">
                         <strong>Como funciona:</strong> Ao informar <strong>{totalAlunosDeclarados}</strong> alunos, eles não entram directo na planilha: ficam <strong>{pendingStudentsForThisSchool} pendentes</strong>. À medida que começar a cadastrar os alunos, o saldo pendente vai sendo subtraído (exemplo: se declarou {totalAlunosDeclarados} e cadastrou {Math.max(1, totalAlunosDeclarados - 21)}, ficam pendentes <strong>{totalAlunosDeclarados >= 21 ? 21 : Math.max(0, totalAlunosDeclarados - 1)}</strong>).
                       </p>
                     </div>
@@ -1636,18 +1636,18 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                   const pendingForThisSchool = Math.max(0, totalDocentesProfessores - registeredForThisSchool);
 
                   return (
-                    <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200 space-y-3">
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-                          <Clock className="w-4 h-4 text-amber-700" />
+                        <span className="text-xs font-black uppercase tracking-wider text-[#002133] flex items-center gap-1.5">
+                          <Clock className="w-4 h-4 text-[#002133]" />
                           Reconciliação com o Instrumento Complementar 2026/2027
                         </span>
-                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-200/80 text-amber-950">
+                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-slate-200 text-slate-900">
                           {pendingForThisSchool} Pendentes de Cadastro
                         </span>
                       </div>
                       <div className="grid grid-cols-3 gap-2 text-center">
-                        <div className="bg-white rounded-lg p-2.5 border border-amber-200">
+                        <div className="bg-white rounded-lg p-2.5 border border-slate-200">
                           <span className="block text-[10px] font-bold uppercase text-slate-500">
                             Quota Declarada
                           </span>
@@ -1655,24 +1655,24 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                             {totalDocentesProfessores}
                           </span>
                         </div>
-                        <div className="bg-emerald-50 rounded-lg p-2.5 border border-emerald-200">
-                          <span className="block text-[10px] font-bold uppercase text-emerald-700">
+                        <div className="bg-white rounded-lg p-2.5 border border-slate-200">
+                          <span className="block text-[10px] font-bold uppercase text-slate-600">
                             Já Cadastrados (Na Planilha)
                           </span>
-                          <span className="text-lg font-black text-emerald-800">
+                          <span className="text-lg font-black text-[#002133]">
                             {registeredForThisSchool}
                           </span>
                         </div>
-                        <div className="bg-amber-100/90 rounded-lg p-2.5 border border-amber-300">
-                          <span className="block text-[10px] font-bold uppercase text-amber-900">
+                        <div className="bg-slate-100 rounded-lg p-2.5 border border-slate-300">
+                          <span className="block text-[10px] font-bold uppercase text-slate-700">
                             Ficam Pendentes
                           </span>
-                          <span className="text-lg font-black text-amber-950">
+                          <span className="text-lg font-black text-slate-900">
                             {pendingForThisSchool}
                           </span>
                         </div>
                       </div>
-                      <p className="text-[11px] text-amber-900 leading-relaxed">
+                      <p className="text-[11px] text-slate-700 leading-relaxed">
                         <strong>Como funciona:</strong> Ao declarar <strong>{totalDocentesProfessores}</strong> docentes, eles não entram directamente na planilha sem cadastro nominal. Ficam <strong>{pendingForThisSchool} pendentes</strong> e, à medida que cadastrar cada docente (1º, 2º, 3º...), o número de pendentes diminuirá ({pendingForThisSchool} → {Math.max(0, pendingForThisSchool - 1)} → {Math.max(0, pendingForThisSchool - 2)}...) e o docente entrará nos dados da planilha do Instrumento Complementar 2026/2027.
                       </p>
                     </div>
@@ -1871,7 +1871,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs font-bold px-3 py-1 bg-white/20 rounded-full text-white">
+                  <span className="text-xs font-bold px-3 py-1 bg-white/15 rounded-md text-white">
                     {natureza}
                   </span>
                 </div>
@@ -1887,7 +1887,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                   </div>
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Alunos Declarados</span>
-                    <span className="font-bold text-amber-300">{totalAlunosDeclarados} Alunos</span>
+                    <span className="font-bold text-white">{totalAlunosDeclarados} Alunos</span>
                   </div>
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Salas / Turnos</span>

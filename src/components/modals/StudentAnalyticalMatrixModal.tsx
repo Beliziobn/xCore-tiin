@@ -61,7 +61,7 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
         {/* Header */}
         <div className="bg-[#002133] px-6 py-4.5 flex items-center justify-between text-white shrink-0 border-b border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs">
+            <div className="w-10 h-10 rounded-xl bg-white/15 border border-white/20 text-white flex items-center justify-center shadow-xs">
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div>
@@ -69,7 +69,7 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
                 <h2 className="text-base sm:text-lg font-black tracking-tight">
                   Matriz Analítica & Estatística de Alunos
                 </h2>
-                <span className="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                <span className="text-[10px] bg-white/15 border border-white/20 text-white px-2 py-0.5 rounded-md font-bold uppercase tracking-wider">
                   Censo Quêssua
                 </span>
               </div>
@@ -83,7 +83,7 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
             <button
               type="button"
               onClick={handleDownloadCSV}
-              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
+              className="px-3.5 py-1.5 bg-[#f75142] hover:bg-[#e04436] text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Exportar CSV (Excel)</span>
@@ -163,11 +163,11 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
                     <tr className="bg-slate-100/90 text-slate-700 font-bold border-b border-slate-200">
                       <th className="py-3 px-4">Modalidade Oficial</th>
                       <th className="py-3 px-3 text-center">Código</th>
-                      <th className="py-3 px-4 text-center bg-blue-50/60 text-blue-900">Pública</th>
-                      <th className="py-3 px-4 text-center bg-amber-50/60 text-amber-900">
+                      <th className="py-3 px-4 text-center bg-slate-100 text-slate-900">Pública</th>
+                      <th className="py-3 px-4 text-center bg-slate-100 text-slate-900">
                         Público-Privada
                       </th>
-                      <th className="py-3 px-4 text-center bg-purple-50/60 text-purple-900">
+                      <th className="py-3 px-4 text-center bg-slate-100 text-slate-900">
                         Privada
                       </th>
                       <th className="py-3 px-4 text-center font-black bg-slate-200/80 text-slate-900">
@@ -184,13 +184,13 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
                         <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-500">
                           {row.modalidadeCode}
                         </td>
-                        <td className="py-2.5 px-4 text-center font-mono text-blue-900 font-bold">
+                        <td className="py-2.5 px-4 text-center font-mono text-slate-800 font-bold">
                           {row.publica}
                         </td>
-                        <td className="py-2.5 px-4 text-center font-mono text-amber-900 font-bold">
+                        <td className="py-2.5 px-4 text-center font-mono text-slate-800 font-bold">
                           {row.publicoPrivada}
                         </td>
-                        <td className="py-2.5 px-4 text-center font-mono text-purple-900 font-bold">
+                        <td className="py-2.5 px-4 text-center font-mono text-slate-800 font-bold">
                           {row.privada}
                         </td>
                         <td className="py-2.5 px-4 text-center font-mono font-black text-slate-900 bg-slate-50">
@@ -238,15 +238,15 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
                 {Object.entries(matrix.specialNeedsCounts).map(([disability, count]) => (
                   <div
                     key={disability}
-                    className="p-4 bg-purple-50/60 border border-purple-200 rounded-2xl flex items-center justify-between"
+                    className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between"
                   >
                     <div>
-                      <span className="text-xs font-black text-purple-950 block">{disability}</span>
-                      <span className="text-[11px] text-purple-700">
+                      <span className="text-xs font-black text-slate-900 block">{disability}</span>
+                      <span className="text-[11px] text-slate-600">
                         {count === 1 ? '1 aluno matriculado' : `${count} alunos matriculados`}
                       </span>
                     </div>
-                    <span className="text-lg font-black font-mono text-purple-900 bg-white px-3 py-1 rounded-xl shadow-2xs border border-purple-200">
+                    <span className="text-lg font-black font-mono text-slate-900 bg-white px-3 py-1 rounded-xl shadow-2xs border border-slate-200">
                       {count}
                     </span>
                   </div>
@@ -289,19 +289,19 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs p-2 bg-white rounded-xl border border-slate-200">
                       <span className="font-bold text-slate-800">Bilhete de Identidade (BI)</span>
-                      <span className="font-mono font-black text-emerald-700">{matrix.byDocumentType.bi}</span>
+                      <span className="font-mono font-black text-slate-900">{matrix.byDocumentType.bi}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs p-2 bg-white rounded-xl border border-slate-200">
                       <span className="font-bold text-slate-800">Cédula Pessoal</span>
-                      <span className="font-mono font-black text-blue-700">{matrix.byDocumentType.cedula}</span>
+                      <span className="font-mono font-black text-slate-900">{matrix.byDocumentType.cedula}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs p-2 bg-white rounded-xl border border-slate-200">
                       <span className="font-bold text-slate-800">Passaporte</span>
-                      <span className="font-mono font-black text-purple-700">{matrix.byDocumentType.passaporte}</span>
+                      <span className="font-mono font-black text-slate-900">{matrix.byDocumentType.passaporte}</span>
                     </div>
-                    <div className="flex items-center justify-between text-xs p-2 bg-amber-50 rounded-xl border border-amber-200">
-                      <span className="font-bold text-amber-900">Sem Documento (Em Processo)</span>
-                      <span className="font-mono font-black text-amber-900">{matrix.byDocumentType.semDocumento}</span>
+                    <div className="flex items-center justify-between text-xs p-2 bg-slate-100 rounded-xl border border-slate-300">
+                      <span className="font-bold text-slate-900">Sem Documento (Em Processo)</span>
+                      <span className="font-mono font-black text-slate-900">{matrix.byDocumentType.semDocumento}</span>
                     </div>
                   </div>
                 </div>
@@ -315,11 +315,11 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
                   <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs p-2 bg-white rounded-xl border border-slate-200">
                       <span className="font-bold text-slate-800">Feminino (F)</span>
-                      <span className="font-mono font-black text-pink-700">{matrix.byGender.feminino}</span>
+                      <span className="font-mono font-black text-slate-900">{matrix.byGender.feminino}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs p-2 bg-white rounded-xl border border-slate-200">
                       <span className="font-bold text-slate-800">Masculino (M)</span>
-                      <span className="font-mono font-black text-blue-700">{matrix.byGender.masculino}</span>
+                      <span className="font-mono font-black text-slate-900">{matrix.byGender.masculino}</span>
                     </div>
                     {matrix.byGender.outro > 0 && (
                       <div className="flex items-center justify-between text-xs p-2 bg-white rounded-xl border border-slate-200">

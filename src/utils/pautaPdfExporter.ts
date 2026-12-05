@@ -9,7 +9,7 @@ import {
   calculateTrimesterAverage,
   normalizeGradeForClassScale,
 } from './miniPautaStorage';
-import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from './authApprovalStorage';
+import { resolveSchoolLeadership } from './authApprovalStorage';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from './turmaStudentsService';
 import { getAngolaEmblemPngDataUrl } from './angolaEmblem';
@@ -47,6 +47,12 @@ export interface ExportPautaOptions {
 
 // Short abbreviations for disciplines in table headers
 const DISCIPLINE_ABBR: Record<string, string> = {
+  'Comunicação Linguística': 'COM. LING',
+  'Representação Matemática': 'REP. MAT',
+  'Meio Físico e Social': 'M. FÍS/SOC',
+  'Expressão Manual e Plástica': 'EXP. M.P',
+  'Expressão Musical': 'EXP. MUS',
+  'Expressão Motora': 'EXP. MOT',
   'Língua Portuguesa': 'L. PORT',
   'Matemática': 'MAT',
   'Estudo do Meio': 'EST. MEIO',
@@ -65,6 +71,8 @@ const DISCIPLINE_ABBR: Record<string, string> = {
   'Física': 'FÍS',
   'Química': 'QUÍM',
   'Educação Laboral': 'ED. LAB',
+  'Informática': 'INFORM',
+  'Filosofia': 'FILOS',
   'História e Geografia': 'HIST/GEO',
 };
 
@@ -102,18 +110,15 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
   const marginX = 10;
   const contentWidth = pageWidth - marginX * 2; // 277mm for landscape, 190mm for portrait
 
-  // Colors
-  const COLOR_PRIMARY = [0, 33, 51]; // #002133 deep navy
-  const COLOR_ACCENT = [247, 81, 66]; // #f75142 crimson coral
-  const COLOR_GOLD = [202, 138, 4]; // #ca8a04
-  const COLOR_TEXT = [15, 23, 42]; // #0f172a slate-900
-  const COLOR_MUTED = [100, 116, 139]; // #64748b slate-500
-  const COLOR_BORDER = [203, 213, 225]; // #cbd5e1 slate-300
-  const COLOR_ROW_ALT = [248, 250, 252]; // #f8fafc slate-50
-  const COLOR_HEADER_BG = [241, 245, 249]; // #f1f5f9 slate-100
-  const COLOR_DANGER = [225, 29, 72]; // rose-600 for negative marks
-  const COLOR_HONOR = [109, 40, 217]; // purple-700 for honor roll
-  const COLOR_SUCCESS = [16, 149, 106]; // emerald-600 for passing marks
+  // Monochromatic scale colors
+  const COLOR_PRIMARY = [15, 15, 15];
+  const COLOR_TEXT = [20, 20, 20];
+  const COLOR_MUTED = [110, 110, 110];
+  const COLOR_BORDER = [190, 190, 190];
+  const COLOR_ROW_ALT = [247, 247, 247];
+  const COLOR_DANGER = [20, 20, 20];
+  const COLOR_HONOR = [15, 15, 15];
+  const COLOR_SUCCESS = [20, 20, 20];
 
   const periodoLabel =
     periodo === 'FINAL'
@@ -154,17 +159,24 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
     (!isPlaceholderSchoolName(consolidatedPauta.schoolName) ? consolidatedPauta.schoolName : '') ||
     'Unidade Escolar';
 
+  const liveDiscTeacher =
+    !isAllDisciplines && consolidatedPauta.teachersByDiscipline[selectedDiscipline]
+      ? consolidatedPauta.teachersByDiscipline[selectedDiscipline].trim()
+      : '';
+  const liveTurmaTeacher = (
+    consolidatedPauta.responsibleTeacherName ||
+    consolidatedPauta.contributingTeachers[0]?.teacherName ||
+    ''
+  ).trim();
   const cleanProfMeta = (metadata.professorTitular || '').trim();
+  const lowProfMeta = cleanProfMeta.toLowerCase();
   const isFakeProf =
     !cleanProfMeta ||
-    cleanProfMeta.toLowerCase().includes('santar goes') ||
-    cleanProfMeta.toLowerCase().includes('fert horlan');
-  const resolvedProfessorTitular = !isFakeProf
-    ? cleanProfMeta
-    : (!isAllDisciplines && consolidatedPauta.teachersByDiscipline[selectedDiscipline]) ||
-      consolidatedPauta.responsibleTeacherName ||
-      consolidatedPauta.contributingTeachers[0]?.teacherName ||
-      '';
+    lowProfMeta.includes('santar goes') ||
+    lowProfMeta.includes('fert horlan') ||
+    lowProfMeta.includes('professor(a) titular');
+  const resolvedProfessorTitular =
+    liveDiscTeacher || liveTurmaTeacher || (!isFakeProf ? cleanProfMeta : '');
 
   const defaultMeta = {
     escola: resolvedEscola,
@@ -445,38 +457,59 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
     pdf.text(defaultMeta.escola.toUpperCase(), pageWidth / 2, baseY + 12, { align: 'center' });
 
     const headerDocTitle = isFinal
-      ? `PAUTA FINAL — ESCALA ${classScale.shortScaleLabel.toUpperCase()}`
+      ? isAllDisciplines
+        ? 'PAUTA FINAL GERAL'
+        : `PAUTA FINAL — ${selectedDiscipline.toUpperCase()}`
       : isAllDisciplines
-      ? `PAUTA FINAL DO ${periodo}º TRIMESTRE — ESCALA ${classScale.shortScaleLabel.toUpperCase()}`
-      : `MINI-PAUTA DO ${periodo}º TRIMESTRE — ESCALA ${classScale.shortScaleLabel.toUpperCase()}`;
+      ? `PAUTA TRIMESTRAL — ${periodo}º TRIMESTRE`
+      : `MINI-PAUTA DO ${periodo}º TRIMESTRE`;
     pdf.setFontSize(9.2);
     pdf.text(headerDocTitle, pageWidth / 2, baseY + 16.2, {
       align: 'center',
     });
 
-    // Identification bar above table (Disciplina, Professor, Classe, Turma, Sala, Turno, Ano Lectivo)
-    const lineY = baseY + 21.5;
-    pdf.setFont('times', 'bold');
-    pdf.setFontSize(7.6);
-    pdf.setTextColor(0, 0, 0);
-    const discLabel = isAllDisciplines ? 'TODAS AS DISCIPLINAS' : selectedDiscipline.toUpperCase();
+    // Structured 2-row boxed MED Angola identification grid
+    const boxY = baseY + 18.5;
+    const row1H = 5.4;
+    const row2H = 5.4;
+    const boxH = row1H + row2H;
+    pdf.setDrawColor(0, 0, 0);
+    pdf.setLineWidth(0.25);
+    pdf.rect(marginX, boxY, contentWidth, boxH, 'D');
+    pdf.line(marginX, boxY + row1H, marginX + contentWidth, boxY + row1H);
+
+    const col5W = contentWidth / 5;
+    for (let i = 1; i < 5; i++) {
+      pdf.line(marginX + col5W * i, boxY, marginX + col5W * i, boxY + row1H);
+    }
+    const col3W = contentWidth / 3;
+    for (let i = 1; i < 3; i++) {
+      pdf.line(marginX + col3W * i, boxY + row1H, marginX + col3W * i, boxY + boxH);
+    }
+
     const cleanTurma = defaultMeta.turma.replace(/^Turma\s+/i, '').toUpperCase();
-    const profText = defaultMeta.professorTitular ? `   |   PROF.: ${defaultMeta.professorTitular.toUpperCase().slice(0, 32)}` : '';
+    const discLabel = isAllDisciplines ? 'Todas as Disciplinas' : selectedDiscipline;
+    const profDisplay = defaultMeta.professorTitular || 'Sem docente atribuído';
 
-    pdf.text(`DISCIPLINA: ${discLabel}${profText}`, marginX, lineY);
-    pdf.text(
-      `CLASSE: ${defaultMeta.classe.toUpperCase()}   TURMA: ${cleanTurma}   ${defaultMeta.sala.toUpperCase()}   TURNO: ${defaultMeta.turno.toUpperCase()}   ANO LECTIVO: ${defaultMeta.anoLectivo}`,
-      marginX + contentWidth,
-      lineY,
-      { align: 'right' }
-    );
+    pdf.setFont('times', 'bold');
+    pdf.setFontSize(7.2);
+    pdf.setTextColor(0, 0, 0);
+    pdf.text(`CLASSE: ${defaultMeta.classe}`, marginX + 2, boxY + 3.7);
+    pdf.text(`TURMA: ${cleanTurma}`, marginX + col5W + 2, boxY + 3.7);
+    pdf.text(`SALA: ${defaultMeta.sala}`, marginX + col5W * 2 + 2, boxY + 3.7);
+    pdf.text(`TURNO: ${defaultMeta.turno}`, marginX + col5W * 3 + 2, boxY + 3.7);
+    pdf.text(`ANO LECTIVO: ${defaultMeta.anoLectivo}`, marginX + col5W * 4 + 2, boxY + 3.7);
 
-    return lineY + 2.5;
+    pdf.text(`DISCIPLINA(S): ${discLabel.slice(0, 32)}`, marginX + 2, boxY + row1H + 3.7);
+    pdf.text(`ESCALA: ${classScale.shortScaleLabel}`, marginX + col3W + 2, boxY + row1H + 3.7);
+    pdf.text(`PROFESSOR(A): ${profDisplay.slice(0, 34)}`, marginX + col3W * 2 + 2, boxY + row1H + 3.7);
+
+    return boxY + boxH + 2;
   };
 
   const renderTableHeader = (startY: number) => {
     const hHeight = 6.5;
-    pdf.setFillColor(217, 234, 211); // #d9ead3 classic school green header
+    pdf.setFillColor(235, 235, 235); // Monochromatic gray header
     pdf.setDrawColor(0, 0, 0);
     pdf.rect(marginX, startY, contentWidth, hHeight, 'FD');
 
@@ -503,37 +536,49 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
   };
 
   const renderSummaryAndSignatures = (startY: number) => {
-    const sigY = startY + 8;
-    const leftSigX = pageWidth * 0.28;
-    const rightSigX = pageWidth * 0.72;
-    const isMiniPautaDisciplina = !isAllDisciplines && !isFinal;
-    const schoolDirectorName = resolveSchoolDirectorName(null, defaultMeta.escola);
-    const schoolSubDirectorName = resolveSchoolSubdirectorPedagogicoName(null, defaultMeta.escola);
+    const sigY = startY + 9;
+    const leadership = resolveSchoolLeadership(null, defaultMeta.escola);
+    const schoolDirectorName = leadership.directorName;
+    const schoolSubDirectorName = leadership.subdirectorPedagogicoName;
 
     pdf.setFont('times', 'bold');
-    pdf.setFontSize(9);
+    pdf.setFontSize(8.2);
     pdf.setTextColor(0, 0, 0);
-
-    if (isMiniPautaDisciplina) {
-      pdf.text('O(A) Professor(a)', leftSigX, sigY, { align: 'center' });
-      pdf.text('O(A) Director(a) da Escola', rightSigX, sigY, { align: 'center' });
-    } else {
-      pdf.text('O(A) Subdirector(a) Pedagógico(a)', leftSigX, sigY, { align: 'center' });
-      pdf.text('O(A) Director(a) da Escola', rightSigX, sigY, { align: 'center' });
-    }
-
     pdf.setDrawColor(0, 0, 0);
-    pdf.line(leftSigX - 35, sigY + 9, leftSigX + 35, sigY + 9);
-    pdf.line(rightSigX - 35, sigY + 9, rightSigX + 35, sigY + 9);
+    pdf.setLineWidth(0.45);
 
-    if (isMiniPautaDisciplina) {
-      if (defaultMeta.professorTitular) {
-        pdf.text(defaultMeta.professorTitular, leftSigX, sigY + 13.5, { align: 'center' });
-      }
-    } else if (schoolSubDirectorName) {
-      pdf.text(schoolSubDirectorName, leftSigX, sigY + 13.5, { align: 'center' });
+    if (!isAllDisciplines) {
+      const col1X = pageWidth * 0.19;
+      const col2X = pageWidth * 0.50;
+      const col3X = pageWidth * 0.81;
+      const lineHalf = isLandscape ? 32 : 25;
+
+      pdf.text('O(A) PROFESSOR(A)', col1X, sigY, { align: 'center' });
+      pdf.text('VISTO: O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)', col2X, sigY, { align: 'center' });
+      pdf.text('VISTO: O(A) DIRECTOR(A) DA ESCOLA', col3X, sigY, { align: 'center' });
+
+      pdf.line(col1X - lineHalf, sigY + 12, col1X + lineHalf, sigY + 12);
+      pdf.line(col2X - lineHalf, sigY + 12, col2X + lineHalf, sigY + 12);
+      pdf.line(col3X - lineHalf, sigY + 12, col3X + lineHalf, sigY + 12);
+
+      pdf.setFontSize(7.8);
+      pdf.text((defaultMeta.professorTitular || 'Sem docente atribuído').slice(0, 34), col1X, sigY + 16.5, { align: 'center' });
+      pdf.text(schoolSubDirectorName.slice(0, 34), col2X, sigY + 16.5, { align: 'center' });
+      pdf.text(schoolDirectorName.slice(0, 34), col3X, sigY + 16.5, { align: 'center' });
+    } else {
+      const leftSigX = pageWidth * 0.28;
+      const rightSigX = pageWidth * 0.72;
+
+      pdf.text('O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)', leftSigX, sigY, { align: 'center' });
+      pdf.text('O(A) DIRECTOR(A) DA ESCOLA', rightSigX, sigY, { align: 'center' });
+
+      pdf.line(leftSigX - 38, sigY + 12, leftSigX + 38, sigY + 12);
+      pdf.line(rightSigX - 38, sigY + 12, rightSigX + 38, sigY + 12);
+
+      pdf.setFontSize(7.8);
+      pdf.text(schoolSubDirectorName.slice(0, 42), leftSigX, sigY + 16.5, { align: 'center' });
+      pdf.text(schoolDirectorName.slice(0, 42), rightSigX, sigY + 16.5, { align: 'center' });
     }
-    pdf.text(schoolDirectorName, rightSigX, sigY + 13.5, { align: 'center' });
   };
 
   let currentY = renderHeader(1);
@@ -556,7 +601,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
           col.key === 't2_mt' ||
           col.key === 't3_mt';
         if (isShaded) {
-          pdf.setFillColor(198, 224, 180); // #c6e0b4
+          pdf.setFillColor(242, 242, 242); // Monochromatic light gray
           pdf.rect(cx, currentY, col.width, rowHeight, 'F');
         }
         pdf.setDrawColor(0, 0, 0);

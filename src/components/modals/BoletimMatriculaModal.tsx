@@ -133,22 +133,22 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* ================= BARRA SUPERIOR DE AÇÕES (ESCONDIDA NA IMPRESSÃO) ================= */}
-        <div className="bg-[#0b3d5c] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 text-white shrink-0 print:hidden border-b border-cyan-800">
+        <div className="bg-[#002133] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 text-white shrink-0 print:hidden border-b border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 flex items-center justify-center shadow-xs">
+            <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 text-white flex items-center justify-center">
               <FileCheck className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-sm sm:text-base font-black tracking-tight text-white">
+                <h2 className="text-sm sm:text-base font-bold tracking-tight text-white">
                   Boletim de Matrícula
                 </h2>
-                <span className="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full font-bold uppercase tracking-wider font-mono shadow-xs">
+                <span className="text-[10px] bg-white/15 text-white px-2 py-0.5 rounded-md font-bold uppercase tracking-wider font-mono border border-white/15">
                   {student.codigoMatricula || 'MAT-2026'}
                 </span>
               </div>
-              <p className="text-xs text-cyan-200/80">
-                Comprovativo simples e claro para o Encarregado de Educação
+              <p className="text-xs text-slate-300">
+                Comprovativo oficial para o Encarregado de Educação
               </p>
             </div>
           </div>
@@ -160,7 +160,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
               onClick={handleExportPDF}
               disabled={isExportingPdf}
               title="Baixar Boletim de Matrícula em PDF"
-              className="px-3.5 py-1.5 bg-[#f75142] hover:bg-[#e04436] disabled:opacity-60 text-white rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-1.5 shadow-sm border border-red-400 active:scale-95"
+              className="px-3.5 py-1.5 bg-[#f75142] hover:bg-[#e04436] disabled:opacity-60 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
             >
               {isExportingPdf ? (
                 <>
@@ -180,7 +180,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
               type="button"
               onClick={handlePrint}
               title="Imprimir boletim"
-              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+              className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 border border-white/15 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimir</span>
@@ -193,7 +193,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
               title="Copiar número de matrícula"
               className="px-2.5 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 border border-white/10"
             >
-              {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5 text-cyan-300" />}
+              {copiedCode ? <Check className="w-3.5 h-3.5 text-white" /> : <Copy className="w-3.5 h-3.5 text-slate-200" />}
               <span className="hidden md:inline">{copiedCode ? 'Copiado' : 'Copiar Nº'}</span>
             </button>
 
@@ -211,24 +211,24 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
 
         {/* FEEDBACK DE EXPORTAÇÃO / ERRO SE HOUVER */}
         {exportError && (
-          <div className="bg-amber-50 border-b border-amber-200 px-6 py-2 flex items-center gap-2 text-amber-900 text-xs font-medium print:hidden">
-            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+          <div className="bg-rose-50 border-b border-rose-200 px-6 py-2 flex items-center gap-2 text-rose-900 text-xs font-medium print:hidden">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
             <span>{exportError}</span>
           </div>
         )}
 
         {/* ALERTA DE SUCESSO DO CADASTRO */}
         {isJustRegistered && (
-          <div className="bg-emerald-50 border-b border-emerald-200 px-4 sm:px-6 py-2.5 flex items-center justify-between text-emerald-900 text-xs font-medium print:hidden flex-wrap gap-2">
+          <div className="bg-slate-50 border-b border-slate-200 px-4 sm:px-6 py-2.5 flex items-center justify-between text-slate-900 text-xs font-medium print:hidden flex-wrap gap-2">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-slate-800 shrink-0" />
               <span>
-                <strong>Matrícula Confirmada!</strong> Guarde ou imprima este comprovativo para apresentar na escola.
+                <strong>Matrícula Confirmada.</strong> Guarde ou imprima este comprovativo para apresentar na escola.
               </span>
             </div>
             {isExportingPdf && (
-              <span className="flex items-center gap-1.5 text-xs text-amber-700 bg-amber-100 px-2.5 py-1 rounded-md font-semibold animate-pulse">
-                <div className="w-2.5 h-2.5 border-2 border-amber-600 border-t-transparent rounded-full animate-spin" />
+              <span className="flex items-center gap-1.5 text-xs text-slate-700 bg-slate-200/70 px-2.5 py-1 rounded-md font-semibold">
+                <div className="w-2.5 h-2.5 border-2 border-slate-700 border-t-transparent rounded-full animate-spin" />
                 {pdfStatusMessage || 'A transferir PDF...'}
               </span>
             )}
@@ -406,41 +406,55 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
             {/* 4. BLOCO DE ASSINATURAS NO RODAPÉ DO DOCUMENTO A4 */}
             <div className="pt-12 pb-4 grid grid-cols-2 gap-12 text-center text-black">
               <div>
-                <p className="text-[12px] font-bold uppercase text-black mb-7">
+                <p className="text-[12px] font-bold uppercase text-black" style={{ marginBottom: '36px' }}>
                   O(A) Encarregado(a) de Educação
                 </p>
-                <div className="border-t border-black pt-2 max-w-[270px] mx-auto">
-                  <span className="block text-[14px] font-bold text-black leading-snug">
-                    {guardianDisplayName}
-                  </span>
-                </div>
+                <div
+                  style={{
+                    width: '250px',
+                    maxWidth: '100%',
+                    borderBottom: '1.5px solid #000000',
+                    margin: '0 auto 6px auto',
+                    height: '2px',
+                  }}
+                />
+                <span className="block text-[14px] font-bold text-black leading-snug">
+                  {guardianDisplayName}
+                </span>
               </div>
 
               <div>
-                <p className="text-[12px] font-bold uppercase text-black mb-7">
+                <p className="text-[12px] font-bold uppercase text-black" style={{ marginBottom: '36px' }}>
                   O Director da Escola
                 </p>
-                <div className="border-t border-black pt-2 max-w-[270px] mx-auto">
-                  <span className="block text-[14px] font-bold text-black leading-snug">
-                    {schoolDirectorName}
-                  </span>
-                </div>
+                <div
+                  style={{
+                    width: '250px',
+                    maxWidth: '100%',
+                    borderBottom: '1.5px solid #000000',
+                    margin: '0 auto 6px auto',
+                    height: '2px',
+                  }}
+                />
+                <span className="block text-[14px] font-bold text-black leading-snug">
+                  {schoolDirectorName}
+                </span>
               </div>
             </div>
           </div>
         </div>
 
         {/* ================= RODAPÉ DA JANELA (ESCONDIDO NA IMPRESSÃO) ================= */}
-        <div className="bg-slate-100 px-6 py-3 flex items-center justify-between border-t border-slate-200 print:hidden">
-          <div className="text-xs text-slate-500 flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Documento simplificado e pronto para impressão ou envio em PDF.</span>
+        <div className="bg-slate-50 px-6 py-3 flex items-center justify-between border-t border-slate-200 print:hidden">
+          <div className="text-xs text-slate-600 flex items-center gap-1.5">
+            <CheckCircle2 className="w-3.5 h-3.5 text-slate-700" />
+            <span>Pronto para impressão ou envio em PDF.</span>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2 bg-[#0b3d5c] hover:bg-[#0e7490] text-white rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+              className="px-5 py-2 bg-[#002133] hover:bg-[#00314d] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
             >
               Concluir e Voltar
             </button>

@@ -386,13 +386,13 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                     {formattedDateFriendly}
                   </span>
                   {metrics.isDayFullyClosed ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                      <Lock className="w-3 h-3 text-emerald-700" />
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      <Lock className="w-3 h-3" />
                       <span>Diário Selado</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                      <Clock className="w-3 h-3 text-amber-700" />
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                      <Clock className="w-3 h-3" />
                       <span>Em Preenchimento</span>
                     </span>
                   )}
@@ -445,11 +445,11 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                 />
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto text-xs font-bold">
+              <div className="flex items-center gap-1.5 overflow-x-auto text-xs font-semibold tabular-nums">
                 <button
                   type="button"
                   onClick={() => setStatusFilter('all')}
-                  className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     statusFilter === 'all'
                       ? 'bg-[#002133] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -460,9 +460,9 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                 <button
                   type="button"
                   onClick={() => setStatusFilter('pending')}
-                  className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     statusFilter === 'pending'
-                      ? 'bg-amber-600 text-white'
+                      ? 'bg-[#002133] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -471,9 +471,9 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                 <button
                   type="button"
                   onClick={() => setStatusFilter('presente')}
-                  className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     statusFilter === 'presente'
-                      ? 'bg-[#12b981] text-white'
+                      ? 'bg-[#002133] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -482,9 +482,9 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                 <button
                   type="button"
                   onClick={() => setStatusFilter('falta')}
-                  className={`px-3 py-1.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+                  className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     statusFilter === 'falta'
-                      ? 'bg-[#ef4444] text-white'
+                      ? 'bg-[#002133] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -508,20 +508,10 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                 const isMarkedFalta = currentStatus === 'falta';
                 const isPending = !isLocked && !currentStatus;
 
-                const rowStateClass = isLocked
-                  ? isMarkedPresent
-                    ? 'bg-emerald-50/20 shadow-[inset_3px_0_0_#12b981]'
-                    : 'bg-rose-50/20 shadow-[inset_3px_0_0_#ef4444]'
-                  : isMarkedPresent
-                  ? 'bg-emerald-50/20 shadow-[inset_3px_0_0_#12b981]'
-                  : isMarkedFalta
-                  ? 'bg-rose-50/20 shadow-[inset_3px_0_0_#ef4444]'
-                  : 'student-row--pending shadow-[inset_3px_0_0_#f59e0b] bg-amber-50/10';
-
                 return (
                   <div
                     key={student.id}
-                    className={`student-row flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6 min-h-[84px] px-4 sm:px-5 py-3.5 transition-colors ${rowStateClass} hover:bg-[#fbfcfd]`}
+                    className="student-row flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-6 min-h-[78px] px-4 sm:px-5 py-3.5 transition-colors bg-white hover:bg-slate-50/70"
                   >
                     {/* Student Identity: Number, Avatar, Grouped Name & Status */}
                     <div className="student-main flex items-center gap-3.5 min-w-0">
@@ -561,18 +551,12 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                           >
                             {student.name}
                           </button>
-                          <span className="tag tag--gender text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-600">
-                            {student.genero === 'F' ? 'Feminino' : 'Masculino'}
+                          <span className="text-xs text-slate-500">
+                            · {student.genero === 'F' ? 'Feminino' : 'Masculino'} ·{' '}
+                            <span className={student.temDocumentos ? 'text-emerald-700 font-medium' : 'text-amber-700 font-medium'}>
+                              {student.temDocumentos ? 'Doc OK' : 'Sem Doc'}
+                            </span>
                           </span>
-                          {student.temDocumentos ? (
-                            <span className="tag tag--document-ok text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                              Doc OK
-                            </span>
-                          ) : (
-                            <span className="tag text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
-                              Sem Doc
-                            </span>
-                          )}
                         </div>
 
                         <div className="student-meta text-xs text-slate-500 truncate mt-1">

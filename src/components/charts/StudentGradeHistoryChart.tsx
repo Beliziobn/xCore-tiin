@@ -52,17 +52,32 @@ export interface TrimesterDataPoint {
   pedagogicalNote: string;
 }
 
-// Abreviações curriculares para legibilidade gráfica elegante
+// Abreviações curriculares para legibilidade gráfica elegante (MED / INIDE Angola)
 const SUBJECT_ABBREVIATIONS: Record<string, string> = {
+  'Comunicação Linguística': 'Com. Ling.',
+  'Representação Matemática': 'Rep. Mat.',
+  'Meio Físico e Social': 'M. Fís/Soc.',
+  'Expressão Manual e Plástica': 'Exp. Plást.',
+  'Expressão Musical': 'Exp. Mus.',
+  'Expressão Motora': 'Exp. Mot.',
   'Língua Portuguesa': 'Português',
   'Matemática': 'Matemática',
-  'Ciências Naturais': 'C. Naturais',
+  'Estudo do Meio': 'Est. Meio',
+  'Educação Manual e Plástica': 'E.M.P.',
+  'Educação Musical': 'Ed. Musical',
+  'Educação Física': 'Ed. Física',
+  'Ciências da Natureza': 'C. Natureza',
   'História': 'História',
   'Geografia': 'Geografia',
-  'Educação Física': 'Ed. Física',
-  'Educação Visual e Plástica': 'Ed. Visual',
-  'Estudo do Meio': 'Est. Meio',
-  'Educação Moral e Cívica': 'Moral/Cívica',
+  'Educação Moral e Cívica': 'E.M.C.',
+  'Educação Visual e Plástica (EVP)': 'E.V.P.',
+  'Língua Estrangeira (Inglês)': 'Inglês',
+  'Biologia': 'Biologia',
+  'Física': 'Física',
+  'Química': 'Química',
+  'Educação Laboral': 'Ed. Laboral',
+  'Informática': 'Informática',
+  'Filosofia': 'Filosofia',
 };
 
 export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> = ({
@@ -248,19 +263,19 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
           onClick={() => setActiveRange('1º Trimestre')}
           className={`p-3 rounded-2xl border transition-all cursor-pointer ${
             activeRange === '1º Trimestre'
-              ? 'bg-indigo-50/70 border-indigo-200 ring-1 ring-indigo-400/40'
-              : 'bg-[#fcfbfb] border-[#e1e8ef] hover:bg-slate-50'
+              ? 'bg-slate-100 border-[#002133] ring-1 ring-[#002133]/30'
+              : 'bg-slate-50/70 border-slate-200 hover:bg-slate-100/70'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-wider text-[#7c8fa3]">1º Trimestre</span>
-            <span className="w-2.5 h-2.5 rounded-full bg-indigo-500"></span>
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">1º Trimestre</span>
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#002133]"></span>
           </div>
-          <div className="text-base sm:text-lg font-black text-[#06283a] mt-1 font-mono">
+          <div className="text-base sm:text-lg font-black text-[#002133] mt-1 font-mono">
             {summaryStats.avgTrim1.toFixed(1).replace('.', ',')}
-            <span className="text-[10px] font-bold text-[#7c8fa3] ml-1 uppercase">{unitLabel}</span>
+            <span className="text-[10px] font-bold text-slate-500 ml-1 uppercase">{unitLabel}</span>
           </div>
-          <span className="text-[10px] font-medium text-[#5c7285] block mt-0.5">Concluído</span>
+          <span className="text-[10px] font-medium text-slate-600 block mt-0.5">Concluído</span>
         </div>
 
         {/* 2º Trimestre (Atual) */}
@@ -268,23 +283,23 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
           onClick={() => setActiveRange('2º Trimestre')}
           className={`p-3 rounded-2xl border transition-all cursor-pointer ${
             activeRange === '2º Trimestre'
-              ? 'bg-[#fff1ef] border-[#ffcdca] ring-1 ring-[#ff5148]/40'
-              : 'bg-[#fcfbfb] border-[#e1e8ef] hover:bg-slate-50'
+              ? 'bg-[#fff1ef] border-[#ffcdca] ring-1 ring-[#f75142]/40'
+              : 'bg-slate-50/70 border-slate-200 hover:bg-slate-100/70'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-wider text-[#ff5148]">2º Trimestre</span>
-            <span className="w-2.5 h-2.5 rounded-full bg-[#ff5148] animate-pulse"></span>
+            <span className="text-[10px] font-black uppercase tracking-wider text-[#f75142]">2º Trimestre</span>
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#f75142]"></span>
           </div>
-          <div className="text-base sm:text-lg font-black text-[#06283a] mt-1 font-mono">
+          <div className="text-base sm:text-lg font-black text-[#002133] mt-1 font-mono">
             {summaryStats.avgTrim2.toFixed(1).replace('.', ',')}
-            <span className="text-[10px] font-bold text-[#7c8fa3] ml-1 uppercase">{unitLabel}</span>
+            <span className="text-[10px] font-bold text-slate-500 ml-1 uppercase">{unitLabel}</span>
           </div>
           <div className="flex items-center gap-1 mt-0.5">
-            <span className={`text-[10px] font-bold ${summaryStats.delta >= 0 ? 'text-[#087a58]' : 'text-rose-600'}`}>
+            <span className={`text-[10px] font-bold ${summaryStats.delta >= 0 ? 'text-[#002133]' : 'text-rose-600'}`}>
               {summaryStats.delta >= 0 ? `+${summaryStats.delta}` : summaryStats.delta} {unitLabel}
             </span>
-            <span className="text-[10px] font-medium text-[#7c8fa3]">vs 1º Trim</span>
+            <span className="text-[10px] font-medium text-slate-500">vs 1º Trim</span>
           </div>
         </div>
 
@@ -293,31 +308,31 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
           onClick={() => setActiveRange('3º Trimestre')}
           className={`p-3 rounded-2xl border transition-all cursor-pointer ${
             activeRange === '3º Trimestre'
-              ? 'bg-emerald-50/70 border-emerald-200 ring-1 ring-emerald-400/40'
-              : 'bg-[#fcfbfb] border-[#e1e8ef] hover:bg-slate-50'
+              ? 'bg-slate-100 border-slate-500 ring-1 ring-slate-400/40'
+              : 'bg-slate-50/70 border-slate-200 hover:bg-slate-100/70'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-wider text-[#7c8fa3]">3º Trimestre</span>
-            <span className="w-2.5 h-2.5 rounded-full bg-[#087a58]"></span>
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">3º Trimestre</span>
+            <span className="w-2.5 h-2.5 rounded-sm bg-slate-500"></span>
           </div>
-          <div className="text-base sm:text-lg font-black text-[#06283a] mt-1 font-mono">
+          <div className="text-base sm:text-lg font-black text-[#002133] mt-1 font-mono">
             {summaryStats.avgTrim3.toFixed(1).replace('.', ',')}
-            <span className="text-[10px] font-bold text-[#7c8fa3] ml-1 uppercase">{unitLabel}</span>
+            <span className="text-[10px] font-bold text-slate-500 ml-1 uppercase">{unitLabel}</span>
           </div>
-          <span className="text-[10px] font-medium text-[#087a58] block mt-0.5">Meta Projetada</span>
+          <span className="text-[10px] font-medium text-slate-600 block mt-0.5">Meta Projetada</span>
         </div>
 
         {/* Maior Destaque / Disciplina */}
-        <div className="p-3 rounded-2xl border border-[#e1e8ef] bg-[#fcfbfb]">
+        <div className="p-3 rounded-2xl border border-slate-200 bg-slate-50/70">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-black uppercase tracking-wider text-[#7c8fa3]">Destaque</span>
-            <Award className="w-3.5 h-3.5 text-[#ff5148]" />
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Destaque</span>
+            <Award className="w-3.5 h-3.5 text-[#f75142]" />
           </div>
-          <div className="text-xs sm:text-sm font-bold text-[#06283a] mt-1 truncate" title={summaryStats.bestSubject?.subject}>
+          <div className="text-xs sm:text-sm font-bold text-[#002133] mt-1 truncate" title={summaryStats.bestSubject?.subject}>
             {summaryStats.bestSubject?.shortSubject || '—'}
           </div>
-          <span className="text-[10px] font-bold text-[#ff5148] block mt-0.5 font-mono">
+          <span className="text-[10px] font-bold text-[#f75142] block mt-0.5 font-mono">
             {summaryStats.bestSubject?.trim2.toFixed(1).replace('.', ',')} {unitLabel}
           </span>
         </div>
@@ -327,7 +342,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
           3. Filtro Rápido de Disciplinas (Chips em Carrossel Horizontal)
           ------------------------------------------------------------- */}
       <div className="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3 scrollbar-none text-xs">
-        <span className="text-[11px] font-bold text-[#7c8fa3] shrink-0 mr-1">Foco:</span>
+        <span className="text-[11px] font-bold text-slate-500 shrink-0 mr-1">Foco:</span>
         {trimesterDataset.map((item) => {
           const isSelected = item.subject === currentSelectedSubject;
           return (
@@ -335,14 +350,14 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
               key={item.subject}
               type="button"
               onClick={() => handleSelectSubject(item.subject)}
-              className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer shrink-0 ${
+              className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer shrink-0 ${
                 isSelected
-                  ? 'bg-[#06283a] text-white shadow-xs'
-                  : 'bg-slate-100 hover:bg-slate-200 text-[#5c7285]'
+                  ? 'bg-[#002133] text-white shadow-xs'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
               }`}
             >
               <span>{item.shortSubject}</span>
-              <span className={`ml-1.5 font-mono text-[10px] ${isSelected ? 'text-[#ffcdca]' : 'text-[#7c8fa3]'}`}>
+              <span className={`ml-1.5 font-mono text-[10px] ${isSelected ? 'text-[#ffcdca]' : 'text-slate-500'}`}>
                 {item.trim2.toFixed(1).replace('.', ',')}
               </span>
             </button>
@@ -351,7 +366,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
       </div>
 
       {/* -------------------------------------------------------------
-          4. Gráfico de Barras Recharts (Cápsulas com Gradiente e Linha de Meta)
+          4. Gráfico de Barras Recharts
           ------------------------------------------------------------- */}
       <div className="relative h-72 w-full flex items-center justify-center my-2">
         <ResponsiveContainer width="100%" height="100%">
@@ -369,35 +384,6 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
             }}
             onMouseLeave={() => setHoveredBarIndex(null)}
           >
-            <defs>
-              {/* Gradiente 1º Trimestre: Indigo/Violet */}
-              <linearGradient id="barGradTrim1" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#6366f1" stopOpacity={0.95} />
-                <stop offset="60%" stopColor="#818cf8" stopOpacity={0.7} />
-                <stop offset="100%" stopColor="#c7d2fe" stopOpacity={0.25} />
-              </linearGradient>
-
-              {/* Gradiente 2º Trimestre (Atual): Coral Sigre Vibrante */}
-              <linearGradient id="barGradTrim2" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#ff5148" stopOpacity={0.95} />
-                <stop offset="60%" stopColor="#ff7069" stopOpacity={0.75} />
-                <stop offset="100%" stopColor="#ffcdca" stopOpacity={0.3} />
-              </linearGradient>
-
-              {/* Gradiente 2º Trimestre Selecionado / Hover */}
-              <linearGradient id="barGradTrim2Selected" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#e04436" stopOpacity={1} />
-                <stop offset="60%" stopColor="#ff5148" stopOpacity={0.88} />
-                <stop offset="100%" stopColor="#ff8a80" stopOpacity={0.45} />
-              </linearGradient>
-
-              {/* Gradiente 3º Trimestre (Meta): Esmeralda / Teal */}
-              <linearGradient id="barGradTrim3" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#087a58" stopOpacity={0.9} />
-                <stop offset="60%" stopColor="#10b981" stopOpacity={0.65} />
-                <stop offset="100%" stopColor="#a7f3d0" stopOpacity={0.25} />
-              </linearGradient>
-            </defs>
 
             <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#f1f5f9" />
 
@@ -442,14 +428,14 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
             {/* Linha de Referência da Nota Mínima de Aprovação */}
             <ReferenceLine
               y={passingThreshold}
-              stroke="#087a58"
+              stroke="#475569"
               strokeDasharray="4 4"
               strokeWidth={1.5}
               strokeOpacity={0.8}
               label={{
                 value: `Mínimo: ${passingThreshold.toFixed(1)} ${unitLabel}`,
                 position: 'insideTopRight',
-                fill: '#087a58',
+                fill: '#334155',
                 fontSize: 10,
                 fontWeight: 700,
               }}
@@ -467,11 +453,11 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
                   const isPositive = delta >= 0;
 
                   return (
-                    <div className="bg-[#06283a]/95 backdrop-blur-md text-white p-3.5 rounded-2xl shadow-xl text-xs border border-slate-700/60 min-w-[220px]">
-                      <div className="flex items-center justify-between gap-3 mb-2.5 pb-2 border-b border-slate-700/60">
+                    <div className="bg-[#002133] text-white p-3.5 rounded-xl shadow-xl text-xs border border-slate-700 min-w-[220px]">
+                      <div className="flex items-center justify-between gap-3 mb-2.5 pb-2 border-b border-slate-700">
                         <span className="font-bold text-white text-sm">{data.subject}</span>
-                        <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full ${
-                          data.status === 'Aprovado' ? 'bg-[#087a58] text-white' : 'bg-rose-500 text-white'
+                        <span className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                          data.status === 'Aprovado' ? 'bg-slate-700 text-white' : 'bg-rose-600 text-white'
                         }`}>
                           {data.status}
                         </span>
@@ -479,9 +465,9 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
 
                       <div className="space-y-2">
                         {/* 1º Trim */}
-                        <div className="flex items-center justify-between text-indigo-300">
+                        <div className="flex items-center justify-between text-slate-300">
                           <span className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-indigo-400"></span>
+                            <span className="w-2 h-2 rounded-sm bg-slate-300"></span>
                             <span>1º Trimestre:</span>
                           </span>
                           <span className="font-mono font-bold text-white">
@@ -492,7 +478,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
                         {/* 2º Trim (Atual) */}
                         <div className="flex items-center justify-between text-[#ff8a80] font-bold">
                           <span className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-[#ff5148]"></span>
+                            <span className="w-2 h-2 rounded-sm bg-[#f75142]"></span>
                             <span>2º Trimestre (Atual):</span>
                           </span>
                           <span className="font-mono text-sm text-white">
@@ -501,9 +487,9 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
                         </div>
 
                         {/* 3º Trim (Meta) */}
-                        <div className="flex items-center justify-between text-emerald-300">
+                        <div className="flex items-center justify-between text-slate-300">
                           <span className="flex items-center gap-1.5">
-                            <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
+                            <span className="w-2 h-2 rounded-sm bg-slate-500"></span>
                             <span>3º Trimestre (Meta):</span>
                           </span>
                           <span className="font-mono font-bold text-white">
@@ -512,10 +498,10 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
                         </div>
 
                         {/* Variação entre 1º e 2º Trimestre */}
-                        <div className="pt-2 mt-1 border-t border-slate-700/60 flex items-center justify-between text-[11px]">
+                        <div className="pt-2 mt-1 border-t border-slate-700 flex items-center justify-between text-[11px]">
                           <span className="text-slate-400">Evolução Trimestral:</span>
                           <span className={`font-bold flex items-center gap-1 ${
-                            isPositive ? 'text-emerald-400' : 'text-rose-400'
+                            isPositive ? 'text-slate-100' : 'text-rose-400'
                           }`}>
                             {isPositive ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
                             <span>{isPositive ? `+${delta}` : delta} {unitLabel}</span>
@@ -534,8 +520,8 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
               <Bar
                 name="1º Trimestre"
                 dataKey="trim1"
-                fill="url(#barGradTrim1)"
-                radius={[12, 12, 3, 3]}
+                fill="#002133"
+                radius={[8, 8, 3, 3]}
                 maxBarSize={activeRange === 'Todos Trimestres' ? 22 : 36}
                 isAnimationActive={true}
                 animationDuration={800}
@@ -550,7 +536,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
               <Bar
                 name="2º Trimestre (Atual)"
                 dataKey="trim2"
-                radius={[14, 14, 3, 3]}
+                radius={[8, 8, 3, 3]}
                 maxBarSize={activeRange === 'Todos Trimestres' ? 26 : 40}
                 isAnimationActive={true}
                 animationDuration={800}
@@ -564,7 +550,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
                   return (
                     <Cell
                       key={`trim2-cell-${idx}`}
-                      fill={isSelected ? 'url(#barGradTrim2Selected)' : 'url(#barGradTrim2)'}
+                      fill={isSelected ? '#d93829' : '#f75142'}
                       className="cursor-pointer transition-all duration-200"
                     />
                   );
@@ -577,8 +563,8 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
               <Bar
                 name="3º Trimestre (Meta)"
                 dataKey="trim3"
-                fill="url(#barGradTrim3)"
-                radius={[12, 12, 3, 3]}
+                fill="#64748b"
+                radius={[8, 8, 3, 3]}
                 maxBarSize={activeRange === 'Todos Trimestres' ? 22 : 36}
                 isAnimationActive={true}
                 animationDuration={800}
@@ -602,16 +588,16 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2 }}
-            className="my-3 p-4 rounded-2xl bg-[#f8f6f5] border border-[#e1e8ef] text-xs"
+            className="my-3 p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#e1e8ef]">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-[#ff5148]" />
-                <span className="font-black text-[#06283a] text-sm">{inspectedItem.subject}</span>
-                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${
+                <BookOpen className="w-4 h-4 text-[#f75142]" />
+                <span className="font-black text-[#002133] text-sm">{inspectedItem.subject}</span>
+                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-md ${
                   inspectedItem.status === 'Aprovado'
-                    ? 'bg-[#e6faf2] text-[#087a58]'
-                    : 'bg-rose-50 text-rose-700'
+                    ? 'bg-[#002133] text-white'
+                    : 'bg-rose-50 text-rose-700 border border-rose-200'
                 }`}>
                   {inspectedItem.status} ({inspectedItem.trim2 >= passingThreshold ? 'Aproveitamento Positivo' : 'Abaixo da Média'})
                 </span>
@@ -619,10 +605,10 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
 
               {/* Indicador de Variação */}
               <div className="flex items-center gap-2">
-                <span className="text-[#7c8fa3] text-[11px]">Variação 1º ➔ 2º Trimestre:</span>
+                <span className="text-slate-500 text-[11px]">Variação 1º ➔ 2º Trimestre:</span>
                 <span className={`inline-flex items-center gap-1 font-black px-2 py-0.5 rounded-md ${
                   inspectedItem.delta12 >= 0
-                    ? 'bg-emerald-50 text-[#087a58] border border-emerald-200'
+                    ? 'bg-slate-100 text-[#002133] border border-slate-300'
                     : 'bg-rose-50 text-rose-700 border border-rose-200'
                 }`}>
                   {inspectedItem.delta12 >= 0 ? <TrendingUp className="w-3 h-3" /> : <TrendingDown className="w-3 h-3" />}
@@ -633,40 +619,40 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
 
             {/* Métricas da Disciplina e Composição */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
-              <div className="bg-white p-2.5 rounded-xl border border-[#e1e8ef]">
-                <div className="text-[10px] font-bold uppercase text-[#7c8fa3]">1º Trimestre</div>
-                <div className="text-sm font-black text-[#06283a] font-mono mt-0.5">
+              <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                <div className="text-[10px] font-bold uppercase text-slate-500">1º Trimestre</div>
+                <div className="text-sm font-black text-[#002133] font-mono mt-0.5">
                   {inspectedItem.trim1.toFixed(1).replace('.', ',')} {unitLabel}
                 </div>
               </div>
 
               <div className="bg-white p-2.5 rounded-xl border border-[#ffcdca]">
-                <div className="text-[10px] font-bold uppercase text-[#ff5148]">2º Trimestre (Atual)</div>
-                <div className="text-sm font-black text-[#06283a] font-mono mt-0.5">
+                <div className="text-[10px] font-bold uppercase text-[#f75142]">2º Trimestre (Atual)</div>
+                <div className="text-sm font-black text-[#002133] font-mono mt-0.5">
                   {inspectedItem.trim2.toFixed(1).replace('.', ',')} {unitLabel}
                 </div>
               </div>
 
-              <div className="bg-white p-2.5 rounded-xl border border-[#e1e8ef]">
-                <div className="text-[10px] font-bold uppercase text-[#7c8fa3]">3º Trim (Projeção)</div>
-                <div className="text-sm font-black text-[#087a58] font-mono mt-0.5">
+              <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                <div className="text-[10px] font-bold uppercase text-slate-500">3º Trim (Projeção)</div>
+                <div className="text-sm font-black text-slate-700 font-mono mt-0.5">
                   {inspectedItem.trim3.toFixed(1).replace('.', ',')} {unitLabel}
                 </div>
               </div>
 
-              <div className="bg-white p-2.5 rounded-xl border border-[#e1e8ef]">
-                <div className="text-[10px] font-bold uppercase text-[#7c8fa3]">Composição Atual</div>
-                <div className="text-[11px] font-semibold text-[#5c7285] mt-0.5 truncate">
+              <div className="bg-white p-2.5 rounded-xl border border-slate-200">
+                <div className="text-[10px] font-bold uppercase text-slate-500">Composição Atual</div>
+                <div className="text-[11px] font-semibold text-slate-600 mt-0.5 truncate">
                   P1: {inspectedItem.p1} · P2: {inspectedItem.p2} · Trab: {inspectedItem.trabalho}
                 </div>
               </div>
             </div>
 
             {/* Parecer Pedagógico da Disciplina */}
-            <div className="mt-3 pt-2.5 border-t border-[#e1e8ef] flex items-start gap-2 text-[#5c7285] text-xs">
-              <Info className="w-3.5 h-3.5 text-[#ff5148] shrink-0 mt-0.5" />
+            <div className="mt-3 pt-2.5 border-t border-slate-200 flex items-start gap-2 text-slate-600 text-xs">
+              <Info className="w-3.5 h-3.5 text-[#f75142] shrink-0 mt-0.5" />
               <span>
-                <strong className="text-[#06283a]">Parecer Pedagógico:</strong> {inspectedItem.pedagogicalNote}
+                <strong className="text-[#002133]">Parecer Pedagógico:</strong> {inspectedItem.pedagogicalNote}
               </span>
             </div>
           </motion.div>
@@ -676,33 +662,33 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
       {/* -------------------------------------------------------------
           6. Legenda Estruturada e Status Footer
           ------------------------------------------------------------- */}
-      <div className="pt-3 border-t border-[#e1e8ef] flex flex-wrap items-center justify-between gap-3 text-xs">
+      <div className="pt-3 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-4 flex-wrap">
           {/* Legenda 1º Trim */}
-          <div className="flex items-center gap-1.5 font-semibold text-[#5c7285]">
-            <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 ring-2 ring-indigo-200 shrink-0" />
+          <div className="flex items-center gap-1.5 font-semibold text-slate-600">
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#002133] shrink-0" />
             <span>1º Trimestre</span>
           </div>
 
           {/* Legenda 2º Trim */}
-          <div className="flex items-center gap-1.5 font-bold text-[#06283a]">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#ff5148] ring-2 ring-[#ffcdca] shrink-0" />
+          <div className="flex items-center gap-1.5 font-bold text-[#002133]">
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#f75142] shrink-0" />
             <span>2º Trimestre (Atual)</span>
           </div>
 
           {/* Legenda 3º Trim */}
-          <div className="flex items-center gap-1.5 font-semibold text-[#5c7285]">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#087a58] ring-2 ring-emerald-200 shrink-0" />
+          <div className="flex items-center gap-1.5 font-semibold text-slate-600">
+            <span className="w-2.5 h-2.5 rounded-sm bg-slate-500 shrink-0" />
             <span>3º Trimestre (Meta)</span>
           </div>
         </div>
 
         {/* Indicador de Meta do Regime */}
-        <div className="flex items-center gap-2 text-[11px] font-bold text-[#5c7285] bg-slate-50 px-3 py-1 rounded-full border border-[#e1e8ef]">
-          <Target className="w-3.5 h-3.5 text-[#087a58]" />
+        <div className="flex items-center gap-2 text-[11px] font-bold text-slate-600 bg-slate-50 px-3 py-1 rounded-md border border-slate-200">
+          <Target className="w-3.5 h-3.5 text-[#002133]" />
           <span>
             Nota de Aprovação:{' '}
-            <strong className="text-[#087a58] font-mono">
+            <strong className="text-[#002133] font-mono">
               ≥ {passingThreshold.toFixed(1)} {unitLabel}
             </strong>
           </span>

@@ -416,7 +416,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
           margin: 0 auto;
         }
         #official-modal-print-sheet .a4-sig-line {
-          border-bottom: 1px solid #000000;
+          border-bottom: 1.5px solid #000000;
           width: 250px;
           margin: 0 auto;
           position: relative;
@@ -528,23 +528,23 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
       `}</style>
       <div className="bg-white rounded-3xl max-w-4xl w-full border border-slate-200 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden print:block print:max-h-none print:border-0 print:shadow-none print:rounded-none print:max-w-none print:w-full">
         {/* Top Control Bar (Hidden during print) */}
-        <div className="px-6 py-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
+        <div className="px-6 py-4 bg-[#002133] text-white flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
+            <div className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center border border-white/15">
               <FileText className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-black bg-amber-400 text-slate-950 px-2 py-0.5 rounded">
+                <span className="font-mono text-xs font-black bg-white text-[#002133] px-2 py-0.5 rounded">
                   {request.protocol}
                 </span>
-                <span className="text-sm font-bold text-slate-200">
+                <span className="text-sm font-bold text-slate-100">
                   {viewMode === 'requerimento'
                     ? 'Documento Formal Recebido (Requerimento A4)'
                     : 'Documento Oficial a Emitir SIGRE (A4)'}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-300 mt-0.5">
                 Direcção Municipal da Educação do Quêssua • Província de Malanje
               </p>
             </div>
@@ -555,14 +555,14 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
             <div
               role="group"
               aria-label="Modo de visualização do documento"
-              className="inline-flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700"
+              className="inline-flex items-center bg-slate-900/70 p-1 rounded-xl border border-white/15"
             >
               <button
                 type="button"
                 onClick={() => setViewMode('requerimento')}
                 className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   viewMode === 'requerimento'
-                    ? 'bg-amber-400 text-slate-950'
+                    ? 'bg-white text-[#002133]'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
@@ -573,7 +573,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 onClick={() => setViewMode('emissao')}
                 className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                   viewMode === 'emissao'
-                    ? 'bg-emerald-500 text-white'
+                    ? 'bg-[#f75142] text-white'
                     : 'text-slate-300 hover:text-white'
                 }`}
               >
@@ -585,7 +585,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
             <div
               role="group"
               aria-label="Concordância de género"
-              className="inline-flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700"
+              className="inline-flex items-center bg-slate-900/70 p-1 rounded-xl border border-white/15"
             >
               <button
                 type="button"
@@ -596,7 +596,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   }
                 }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  !isFeminino ? 'bg-indigo-600 text-white' : 'text-slate-300 hover:text-white'
+                  !isFeminino ? 'bg-white text-[#002133]' : 'text-slate-300 hover:text-white'
                 }`}
               >
                 Senhor
@@ -623,8 +623,8 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 onClick={() => setShowQuickEdit((prev) => !prev)}
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border ${
                   showQuickEdit
-                    ? 'bg-amber-400 text-slate-950 border-amber-300'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                    ? 'bg-white text-[#002133] border-white'
+                    : 'bg-slate-900/70 hover:bg-slate-800 text-slate-200 border-white/15'
                 }`}
               >
                 <Edit3 className="w-3.5 h-3.5" />
@@ -636,7 +636,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
               type="button"
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handleDownloadPdf}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+              className="px-4 py-2 bg-[#f75142] hover:bg-[#e04436] disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
               title="Baixar diretamente o Documento em PDF (1 página A4, fiel à Pré-visualização SIGRE)"
             >
               <FileDown className="w-4 h-4" />
@@ -647,7 +647,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
               type="button"
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handlePrint}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+              className="px-4 py-2 bg-neutral-900 hover:bg-black border border-white/20 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
             >
               <Printer className="w-4 h-4" />
               <span>Imprimir (1 Página A4)</span>
@@ -660,7 +660,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   onClose();
                   onOpenNotifyModal(request);
                 }}
-                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+                className="px-4 py-2 bg-white hover:bg-slate-100 text-[#002133] rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
               >
                 <MessageSquare className="w-4 h-4" />
                 <span>Notificar Levantamento</span>
@@ -1049,15 +1049,15 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     </p>
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24pt', marginTop: '10pt' }}>
                       <div>
-                        <p style={{ fontWeight: 700, marginBottom: '22pt' }}>O(A) Requerente</p>
-                        <div style={{ borderBottom: '1px solid #000000', width: '90%', margin: '0 auto 4pt auto' }}></div>
+                        <p style={{ fontWeight: 700, marginBottom: '28pt' }}>O(A) Requerente</p>
+                        <div style={{ borderBottom: '1.5px solid #000000', width: '90%', margin: '0 auto 5pt auto', height: '2px' }}></div>
                         <p style={{ color: '#c00000', fontWeight: 700 }}>{request.requesterName}</p>
                       </div>
                       <div>
-                        <p style={{ fontWeight: 700, marginBottom: '22pt' }}>
+                        <p style={{ fontWeight: 700, marginBottom: '28pt' }}>
                           {isSigreAdminService ? 'Despacho da Direcção Municipal' : 'O Director da Escola'}
                         </p>
-                        <div style={{ borderBottom: '1px solid #000000', width: '90%', margin: '0 auto 4pt auto' }}></div>
+                        <div style={{ borderBottom: '1.5px solid #000000', width: '90%', margin: '0 auto 5pt auto', height: '2px' }}></div>
                         <p style={{ fontWeight: 700 }}>
                           {isSigreAdminService
                             ? request.details?.resolvedBy || 'Belízio Miguel dos Santos António'
@@ -1690,14 +1690,14 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                                 <th className="p-1.5 border border-slate-300 text-center">MT1</th>
                                 <th className="p-1.5 border border-slate-300 text-center">MT2</th>
                                 <th className="p-1.5 border border-slate-300 text-center">MT3</th>
-                                <th className="p-1.5 border border-slate-300 text-center bg-indigo-50 text-indigo-950 font-bold">MFD</th>
+                                <th className="p-1.5 border border-slate-300 text-center bg-slate-200 text-slate-950 font-bold">MFD</th>
                               </>
                             ) : (
                               <>
                                 <th className="p-1.5 border border-slate-300 text-center">MAC</th>
                                 <th className="p-1.5 border border-slate-300 text-center">NPP</th>
                                 <th className="p-1.5 border border-slate-300 text-center">NPT</th>
-                                <th className="p-1.5 border border-slate-300 text-center bg-indigo-50 text-indigo-950 font-bold">Média (MT)</th>
+                                <th className="p-1.5 border border-slate-300 text-center bg-slate-200 text-slate-950 font-bold">Média (MT)</th>
                               </>
                             )}
                           </tr>
@@ -1711,7 +1711,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                                   <td className="p-1.5 border border-slate-300 text-center">{sub.mt1 ?? sub.mac}</td>
                                   <td className="p-1.5 border border-slate-300 text-center">{sub.mt2 ?? sub.npp}</td>
                                   <td className="p-1.5 border border-slate-300 text-center">{sub.mt3 ?? sub.npt}</td>
-                                  <td className="p-1.5 border border-slate-300 text-center font-bold text-slate-950 bg-indigo-50/50">
+                                  <td className="p-1.5 border border-slate-300 text-center font-bold text-slate-950 bg-slate-100">
                                     {sub.mfd ?? sub.mt}
                                   </td>
                                 </>
@@ -1720,7 +1720,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                                   <td className="p-1.5 border border-slate-300 text-center">{sub.mac}</td>
                                   <td className="p-1.5 border border-slate-300 text-center">{sub.npp}</td>
                                   <td className="p-1.5 border border-slate-300 text-center">{sub.npt}</td>
-                                  <td className="p-1.5 border border-slate-300 text-center font-bold text-slate-950 bg-indigo-50/50">
+                                  <td className="p-1.5 border border-slate-300 text-center font-bold text-slate-950 bg-slate-100">
                                     {sub.mt}
                                   </td>
                                 </>
@@ -1729,10 +1729,10 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                           ))}
                           <tr className="bg-slate-200 font-bold text-slate-950">
                             <td className="p-1.5 border border-slate-300 uppercase">Média Geral Apurada nas Pautas</td>
-                            <td colSpan={3} className="p-1.5 border border-slate-300 text-center text-slate-600">
+                            <td colSpan={3} className="p-1.5 border border-slate-300 text-center text-slate-700">
                               Escala Oficial: {details.gradingScaleLabel || liveGrades.gradingScaleLabel}
                             </td>
-                            <td className="p-1.5 border border-slate-300 text-center text-sm text-indigo-900 bg-indigo-100 font-bold">
+                            <td className="p-1.5 border border-slate-300 text-center text-sm text-slate-950 bg-slate-200 font-bold">
                               {overallAvg}
                             </td>
                           </tr>
@@ -1740,12 +1740,12 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                       </table>
                     </div>
 
-                    <div className="bg-emerald-50 print:bg-white border border-emerald-300 print:border-0 p-2.5 print:p-0 rounded-xl flex items-center justify-between text-emerald-950 print:text-black">
+                    <div className="bg-slate-50 print:bg-white border border-slate-300 print:border-0 p-2.5 print:p-0 rounded-xl flex items-center justify-between text-slate-950 print:text-black">
                       <div className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 print:hidden" />
+                        <CheckCircle2 className="w-4 h-4 text-[#002133] print:hidden" />
                         <span>Situação Académica: <strong>{academicStatusLabel}</strong></span>
                       </div>
-                      <span className="font-bold text-emerald-800 print:text-black">Extraído das Mini-Pautas e Pautas Oficiais</span>
+                      <span className="font-bold text-slate-800 print:text-black">Extraído das Mini-Pautas e Pautas Oficiais</span>
                     </div>
                   </div>
                 )}
@@ -1833,10 +1833,16 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
 
                 <div className="doc-text-12 pt-2 text-center">
                   <div className="max-w-xs mx-auto space-y-1">
-                    <p className="font-bold text-black">O Director da Escola</p>
-                    <div className="pt-6 pb-1 flex justify-center">
-                      <div className="border-b border-black w-56 text-center pb-1"></div>
-                    </div>
+                    <p className="font-bold text-black" style={{ marginBottom: '28pt' }}>O Director da Escola</p>
+                    <div
+                      style={{
+                        width: '230px',
+                        maxWidth: '100%',
+                        borderBottom: '1.5px solid #000000',
+                        margin: '0 auto 5pt auto',
+                        height: '2px',
+                      }}
+                    />
                     <p className="font-bold text-black">
                       {resolveSchoolDirectorName(null, request.targetSchoolName)}
                     </p>
@@ -1866,7 +1872,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
               type="button"
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handleDownloadPdf}
-              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="px-4 py-2 bg-[#f75142] hover:bg-[#e04436] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <FileDown className="w-4 h-4" />
               <span>{viewMode === 'requerimento' ? 'Baixar Requerimento (PDF)' : 'Baixar Declaração (PDF)'}</span>
@@ -1876,7 +1882,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
               type="button"
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handlePrint}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="px-4 py-2 bg-[#002133] hover:bg-black disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <Printer className="w-4 h-4" />
               <span>Imprimir (1 Página)</span>
@@ -1891,7 +1897,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     onMarkAsConcluidoAndNotify(request);
                     onClose();
                   }}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  className="px-4 py-2 bg-neutral-900 hover:bg-black text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Marcar Emitido & Concluir</span>

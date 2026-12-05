@@ -78,7 +78,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                 <h2 className="text-base sm:text-lg font-black tracking-tight truncate max-w-md">
                   {director.nomeCompleto}
                 </h2>
-                <span className="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                <span className="text-[10px] bg-white/15 border border-white/20 text-white px-2 py-0.5 rounded-md font-bold uppercase tracking-wider">
                   {director.situacaoMandato || 'Homologado'}
                 </span>
               </div>
@@ -140,7 +140,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
           >
             <span>Directores Anteriores</span>
             {director.directoresAnteriores && director.directoresAnteriores.length > 0 && (
-              <span className="px-1.5 py-0.2 bg-slate-200 text-slate-700 rounded-full text-[10px]">
+              <span className="px-1.5 py-0.5 bg-slate-200 text-slate-700 rounded-md text-[10px]">
                 {director.directoresAnteriores.length}
               </span>
             )}
@@ -188,7 +188,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                   </div>
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Faixa Etária</span>
-                    <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#fef2f1] text-[#f75142] border border-[#fee4e2]">
+                    <span className="inline-block px-2 py-0.5 rounded-md text-[11px] font-bold bg-slate-200/70 text-slate-800 border border-slate-300">
                       {director.faixaEtaria}
                     </span>
                   </div>
@@ -240,7 +240,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                         </span>
                       ))}
                       {director.niveisEscolaOutro && (
-                        <span className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 border border-slate-300 text-slate-800 text-[11px]">
                           {director.niveisEscolaOutro}
                         </span>
                       )}
@@ -283,7 +283,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                   </div>
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Estado do Mandato</span>
-                    <span className="font-bold text-emerald-700">{director.situacaoMandato}</span>
+                    <span className="font-bold text-slate-900">{director.situacaoMandato}</span>
                   </div>
                 </div>
               </div>
@@ -295,14 +295,14 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                     <GraduationCap className="w-4 h-4 text-[#f75142]" />
                     4. Formação Pedagógica e Académica (Modelo Oficial)
                   </h3>
-                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#fef2f1] text-[#f75142] border border-[#fee4e2]">
+                  <span className="text-[11px] font-bold px-2.5 py-1 rounded-md bg-slate-200/70 text-slate-900 border border-slate-300">
                     {director.classificacaoPedagogica}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Formação Pedagógica</span>
-                    <span className={`font-bold ${director.temFormacaoPedagogica ? 'text-emerald-700' : 'text-slate-500'}`}>
+                    <span className={`font-bold ${director.temFormacaoPedagogica ? 'text-slate-900' : 'text-slate-500'}`}>
                       {director.temFormacaoPedagogica ? 'Sim' : 'Não'}
                     </span>
                   </div>
@@ -338,13 +338,13 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Administração e Gestão</span>
-                    <span className={`font-bold ${director.temFormacaoAdministracaoGestao ? 'text-emerald-700' : 'text-slate-500'}`}>
+                    <span className={`font-bold ${director.temFormacaoAdministracaoGestao ? 'text-slate-900' : 'text-slate-500'}`}>
                       {director.temFormacaoAdministracaoGestao ? 'Sim (Capacitado)' : 'Não'}
                     </span>
                   </div>
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Liderança / Supervisão</span>
-                    <span className={`font-bold ${director.temFormacaoLiderancaSupervisao ? 'text-emerald-700' : 'text-slate-500'}`}>
+                    <span className={`font-bold ${director.temFormacaoLiderancaSupervisao ? 'text-slate-900' : 'text-slate-500'}`}>
                       {director.temFormacaoLiderancaSupervisao ? 'Sim (Capacitado)' : 'Não'}
                     </span>
                   </div>
@@ -366,10 +366,10 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                     <ShieldCheck className="w-4 h-4 text-[#f75142]" />
                     6. Experiência e Validação
                   </h3>
-                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${
                     director.possuiValidacaoHabilitacoesCargo
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                      ? 'bg-[#002133] text-white border-[#002133]'
+                      : 'bg-white text-slate-700 border-slate-300'
                   }`}>
                     {director.possuiValidacaoHabilitacoesCargo ? 'Habilitações Validadas' : 'Pendente de Validação'}
                   </span>
@@ -434,8 +434,8 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                     <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">Principais Desafios Enfrentados na Gestão</span>
                     <div className="flex flex-wrap gap-1.5">
                       {director.desafiosGestao?.map((d) => (
-                        <span key={d} className="px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-medium flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3 text-amber-600" />
+                        <span key={d} className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 text-slate-800 text-[11px] font-medium flex items-center gap-1">
+                          <AlertTriangle className="w-3 h-3 text-slate-600" />
                           {d}
                         </span>
                       ))}
@@ -472,7 +472,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                           <User className="w-4 h-4 text-slate-400" />
                           <span className="font-bold text-slate-900 text-sm">{prev.nomeCompleto}</span>
                         </div>
-                        <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 font-mono font-bold text-[11px]">
+                        <span className="px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono font-bold text-[11px]">
                           {prev.periodoInicio} — {prev.periodoFim}
                         </span>
                       </div>

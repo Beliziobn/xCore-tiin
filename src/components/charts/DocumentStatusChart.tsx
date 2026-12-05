@@ -24,10 +24,9 @@ interface DocumentStatusChartProps {
   onSelectDocStatus?: (status: 'com_docs' | 'sem_docs') => void;
 }
 
-// Cores vivas e profissionais
 const DOC_COLORS = {
-  regularized: '#10b981', // Emerald 500 - Conforme / Regularizado
-  pending: '#f59e0b',     // Amber 500 - Pendente / Requer atenção
+  regularized: '#002133',
+  pending: '#64748b',
 };
 
 export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
@@ -92,9 +91,9 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
         subtitle={subtitle}
         icon={
           isFocusWithoutDocs ? (
-            <ShieldAlert className="w-4 h-4 text-amber-500" />
+            <ShieldAlert className="w-4 h-4 text-[#f75142]" />
           ) : (
-            <FileCheck className="w-4 h-4 text-emerald-500" />
+            <FileCheck className="w-4 h-4 text-[#002133]" />
           )
         }
         highlightMetric={{
@@ -210,7 +209,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           <span className="text-[11px] font-bold text-slate-500 flex items-center gap-1 mt-0.5">
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                isFocusWithoutDocs ? 'bg-amber-500' : 'bg-emerald-500'
+                isFocusWithoutDocs ? 'bg-[#f75142]' : 'bg-[#002133]'
               }`}
             />
             {selectedStatus
@@ -227,10 +226,10 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
         <div
           className={`p-3 rounded-2xl border transition-all duration-200 cursor-pointer ${
             selectedStatus === 'com_docs'
-              ? 'bg-slate-100/80 border-emerald-500 shadow-xs ring-1 ring-emerald-300 translate-y-[-1px]'
+              ? 'bg-slate-100 border-[#002133] shadow-xs ring-1 ring-[#002133]/30 translate-y-[-1px]'
               : hoveredIndex === (isFocusWithoutDocs ? 1 : 0)
               ? 'bg-slate-50 border-slate-300 shadow-xs'
-              : 'bg-slate-50/60 border-slate-100 hover:border-slate-200'
+              : 'bg-slate-50/60 border-slate-200 hover:border-slate-300'
           }`}
           onClick={() => handleStatusClick('com_docs')}
           onMouseEnter={() => setHoveredIndex(isFocusWithoutDocs ? 1 : 0)}
@@ -239,7 +238,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           <div className="flex items-center justify-between mb-1.5">
             <div className="flex items-center gap-1.5">
               <span
-                className="w-2.5 h-2.5 rounded-full shrink-0 ring-2 ring-slate-200/80"
+                className="w-2.5 h-2.5 rounded-sm shrink-0"
                 style={{ backgroundColor: DOC_COLORS.regularized }}
               />
               <span className="text-xs font-bold text-slate-800">Com Documentos</span>
@@ -250,14 +249,14 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1.5 font-medium">
             <span>{totalWithDocs.toLocaleString()} regulares</span>
-            <span className="text-[10px] text-emerald-600 font-bold hover:underline">Ver alunos</span>
+            <span className="text-[10px] text-[#002133] font-bold hover:underline">Ver alunos</span>
           </div>
-          <div className="w-full bg-slate-200/80 h-1.5 rounded-full overflow-hidden">
+          <div className="w-full bg-slate-200 h-1.5 rounded-sm overflow-hidden">
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${docRate}%` }}
               transition={{ duration: 0.8, delay: 0.2 }}
-              className="h-full rounded-full"
+              className="h-full rounded-sm"
               style={{ backgroundColor: DOC_COLORS.regularized }}
             />
           </div>
@@ -266,10 +265,10 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
         <div
           className={`p-3 rounded-2xl border transition-all duration-200 cursor-pointer ${
             selectedStatus === 'sem_docs'
-              ? 'bg-slate-100/80 border-amber-500 shadow-xs ring-1 ring-amber-300 translate-y-[-1px]'
+              ? 'bg-slate-100 border-[#002133] shadow-xs ring-1 ring-[#002133]/30 translate-y-[-1px]'
               : hoveredIndex === (isFocusWithoutDocs ? 0 : 1)
               ? 'bg-slate-50 border-slate-300 shadow-xs'
-              : 'bg-slate-50/60 border-slate-100 hover:border-slate-200'
+              : 'bg-slate-50/60 border-slate-200 hover:border-slate-300'
           }`}
           onClick={() => handleStatusClick('sem_docs')}
           onMouseEnter={() => setHoveredIndex(isFocusWithoutDocs ? 0 : 1)}
@@ -278,7 +277,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           <div className="flex items-center justify-between mb-1.5">
             <div className="flex items-center gap-1.5">
               <span
-                className="w-2.5 h-2.5 rounded-full shrink-0 ring-2 ring-slate-200/80"
+                className="w-2.5 h-2.5 rounded-sm shrink-0"
                 style={{ backgroundColor: DOC_COLORS.pending }}
               />
               <span className="text-xs font-bold text-slate-800">Sem Documentos</span>
@@ -289,14 +288,14 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1.5 font-medium">
             <span>{totalWithoutDocs.toLocaleString()} pendentes</span>
-            <span className="text-[10px] text-amber-600 font-bold hover:underline">Ver alunos</span>
+            <span className="text-[10px] text-[#002133] font-bold hover:underline">Ver alunos</span>
           </div>
-          <div className="w-full bg-slate-200/80 h-1.5 rounded-full overflow-hidden">
+          <div className="w-full bg-slate-200 h-1.5 rounded-sm overflow-hidden">
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${pendingRate}%` }}
               transition={{ duration: 0.8, delay: 0.2 }}
-              className="h-full rounded-full"
+              className="h-full rounded-sm"
               style={{ backgroundColor: DOC_COLORS.pending }}
             />
           </div>

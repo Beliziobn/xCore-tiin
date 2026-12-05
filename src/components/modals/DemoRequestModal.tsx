@@ -284,11 +284,11 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
         ) : (
           /* Confirmation State */
           <div className="p-8 sm:p-10 text-center animate-in zoom-in-95 duration-200">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-4 shadow-sm">
+            <div className="w-16 h-16 rounded-2xl bg-slate-100 text-[#002133] border border-slate-200 flex items-center justify-center mx-auto mb-4 shadow-sm">
               <CheckCircle2 className="w-9 h-9" />
             </div>
 
-            <span className="text-xs font-bold uppercase tracking-widest text-emerald-600">
+            <span className="text-xs font-bold uppercase tracking-widest text-slate-600">
               Solicitação Registada com Sucesso!
             </span>
             <h3 className="text-2xl sm:text-3xl font-black text-[#002133] mt-1 mb-3">
@@ -338,7 +338,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                   }}
                   className="w-full py-2.5 px-4 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <CheckCircle2 className="w-4 h-4 text-[#002133]" />
                   <span>Ver Comprovativo Oficial (Página de Obrigado)</span>
                 </button>
               )}

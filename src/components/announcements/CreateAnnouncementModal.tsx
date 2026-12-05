@@ -207,7 +207,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#1a73e8] to-[#4285f4] text-white flex items-center justify-center shadow-xs">
+            <div className="w-10 h-10 rounded-xl bg-[#002133] text-white flex items-center justify-center shadow-xs">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
@@ -250,13 +250,13 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   onClick={() => handleDemandTypeChange('notas')}
                   className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                     demandType === 'notas'
-                      ? 'border-[#1a73e8] bg-blue-50/60 ring-2 ring-[#1a73e8]/20 text-blue-950'
+                      ? 'border-[#002133] bg-slate-50 ring-2 ring-slate-900/10 text-slate-950'
                       : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-xs font-bold">Lançamento de Notas</span>
-                    <span className="text-[10px] bg-blue-100 text-blue-800 font-bold px-1.5 py-0.5 rounded">
+                    <span className="text-[10px] bg-slate-200 text-slate-800 font-bold px-1.5 py-0.5 rounded">
                       Pautas
                     </span>
                   </div>
@@ -270,13 +270,13 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   onClick={() => handleDemandTypeChange('matriculas')}
                   className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                     demandType === 'matriculas'
-                      ? 'border-emerald-600 bg-emerald-50/60 ring-2 ring-emerald-600/20 text-emerald-950'
+                      ? 'border-[#002133] bg-slate-50 ring-2 ring-slate-900/10 text-slate-950'
                       : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-xs font-bold">Matrículas & Inscrições</span>
-                    <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">
+                    <span className="text-[10px] bg-slate-200 text-slate-800 font-bold px-1.5 py-0.5 rounded">
                       Alunos
                     </span>
                   </div>
@@ -290,13 +290,13 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   onClick={() => handleDemandTypeChange('geral')}
                   className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                     demandType === 'geral'
-                      ? 'border-amber-600 bg-amber-50/60 ring-2 ring-amber-600/20 text-amber-950'
+                      ? 'border-[#002133] bg-slate-50 ring-2 ring-slate-900/10 text-slate-950'
                       : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-xs font-bold">Comunicado Geral</span>
-                    <span className="text-[10px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded">
+                    <span className="text-[10px] bg-slate-200 text-slate-800 font-bold px-1.5 py-0.5 rounded">
                       Edital
                     </span>
                   </div>
@@ -318,41 +318,41 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Ex: Lançamento de Notas - 1º Trimestre"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#1a73e8] focus:ring-2 focus:ring-[#1a73e8]/20"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10"
                   required
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  Crachá Google (Badge) *
+                  Crachá Oficial (Badge) *
                 </label>
                 <input
                   type="text"
                   value={badgeText}
                   onChange={(e) => setBadgeText(e.target.value)}
                   placeholder="Ex: Anúncio Oficial • MED ou Patrocinado"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#1a73e8] focus:ring-2 focus:ring-[#1a73e8]/20"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10"
                 />
               </div>
 
               <div className="md:col-span-2">
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  Título Principal do Google (Headline em Azul) *
+                  Título Principal do Edital *
                 </label>
                 <input
                   type="text"
                   value={headline}
                   onChange={(e) => setHeadline(e.target.value)}
                   placeholder="Ex: Período Regulamentar de Inserção de Notas e Médias no Sistema Sigre"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#1a73e8] focus:ring-2 focus:ring-[#1a73e8]/20 font-medium"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10 font-medium"
                   required
                 />
               </div>
 
               <div className="md:col-span-2">
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  Descrição do Snippet Google *
+                  Descrição do Comunicado *
                 </label>
                 <Textarea
                   rows={3}
@@ -365,14 +365,14 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  URL de Exibição do Google
+                  URL de Referência
                 </label>
                 <input
                   type="text"
                   value={displayUrl}
                   onChange={(e) => setDisplayUrl(e.target.value)}
                   placeholder="Ex: ucore.edu.ao > secretarias > notas-2026"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono text-slate-700 focus:outline-none focus:border-[#1a73e8] focus:ring-2 focus:ring-[#1a73e8]/20"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono text-slate-700 focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10"
                 />
               </div>
 
@@ -385,7 +385,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   value={targetSchools}
                   onChange={(e) => setTargetSchools(e.target.value)}
                   placeholder="Ex: Todas as 31 Escolas Municipais do Quêssua"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#1a73e8] focus:ring-2 focus:ring-[#1a73e8]/20"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10"
                 />
               </div>
             </div>
@@ -394,7 +394,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
             <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/90 space-y-3">
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-                  <ImageIcon className="w-4 h-4 text-[#1a73e8]" />
+                  <ImageIcon className="w-4 h-4 text-[#002133]" />
                   <span>3. Capa do Anúncio (Foto / Imagem)</span>
                 </label>
                 <span className="text-[11px] text-slate-500">
@@ -407,7 +407,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={handleDrop}
                 onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-slate-300 hover:border-[#1a73e8] bg-white rounded-xl p-4 text-center cursor-pointer transition-colors group"
+                className="border-2 border-dashed border-slate-300 hover:border-[#002133] bg-white rounded-xl p-4 text-center cursor-pointer transition-colors group"
               >
                 <input
                   id={fileInputId}
@@ -422,14 +422,14 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   className="hidden"
                 />
                 <div className="flex flex-col items-center justify-center gap-1.5">
-                  <div className="w-9 h-9 rounded-full bg-blue-50 group-hover:bg-blue-100 text-[#1a73e8] flex items-center justify-center transition-colors">
+                  <div className="w-9 h-9 rounded-lg bg-slate-100 group-hover:bg-slate-200 text-[#002133] flex items-center justify-center transition-colors">
                     <Upload className="w-4 h-4" />
                   </div>
                   <p className="text-xs font-bold text-slate-700">
                     Clique para selecionar imagem ou arraste uma foto aqui
                   </p>
                   <p className="text-[10px] text-slate-400">
-                    PNG, JPG, WebP até 8MB (será exibida no formato de card de anúncio do Google)
+                    PNG, JPG, WebP até 8MB (será exibida no formato de card de anúncio)
                   </p>
                 </div>
               </div>
@@ -450,7 +450,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                       }}
                       className={`relative aspect-[16/10] rounded-lg overflow-hidden border transition-all cursor-pointer group ${
                         coverImage === preset.url
-                          ? 'border-[#1a73e8] ring-2 ring-[#1a73e8]'
+                          ? 'border-[#002133] ring-2 ring-[#002133]'
                           : 'border-slate-200 hover:border-slate-300'
                       }`}
                     >
@@ -465,7 +465,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                         </span>
                       </div>
                       {coverImage === preset.url && (
-                        <div className="absolute top-1 right-1 bg-[#1a73e8] text-white rounded-full p-0.5">
+                        <div className="absolute top-1 right-1 bg-[#002133] text-white rounded-md p-0.5">
                           <CheckCircle2 className="w-3 h-3" />
                         </div>
                       )}
@@ -485,7 +485,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                     />
                     <div className="min-w-0">
                       <p className="font-bold text-slate-800 truncate">{coverImageName}</p>
-                      <p className="text-[10px] text-emerald-600 font-medium">Capa pronta para publicação</p>
+                      <p className="text-[10px] text-slate-600 font-medium">Capa pronta para publicação</p>
                     </div>
                   </div>
                   <button
@@ -504,19 +504,19 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
             </div>
 
             {/* Step 4: Expiration Date & Auto-Lock (Crucial Requirement) */}
-            <div className="p-4 rounded-xl bg-amber-50/60 border border-amber-200/80 space-y-3">
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-amber-600" />
+                <label className="block text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-[#002133]" />
                   <span>4. Prazo Limite de Expiração (Bloqueio Automático)</span>
                 </label>
-                <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
+                <span className="text-[11px] font-bold text-slate-800 bg-slate-200 px-2 py-0.5 rounded">
                   Regra Rígida do Sistema
                 </span>
               </div>
 
-              <p className="text-xs text-amber-800 leading-relaxed">
-                Quando esta data e horário forem ultrapassados, o sistema <strong className="font-black">bloqueará imediatamente</strong> a inserção de notas ou realização de matrículas para todas as escolas, emitindo aviso de prazo encerrado.
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Quando esta data e horário forem ultrapassados, o sistema <strong className="font-black text-slate-900">bloqueará imediatamente</strong> a inserção de notas ou realização de matrículas para todas as escolas, emitindo aviso de prazo encerrado.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
@@ -528,7 +528,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                     type="datetime-local"
                     value={expirationDate}
                     onChange={(e) => setExpirationDate(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white focus:outline-none focus:border-amber-600 focus:ring-2 focus:ring-amber-600/20"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10"
                     required
                   />
                 </div>

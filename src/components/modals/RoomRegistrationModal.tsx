@@ -65,7 +65,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
         <div className="px-6 pt-5 pb-4 border-b border-slate-100">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-50 text-rose-600 text-xs font-medium mb-2">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 text-[#002133] text-xs font-semibold mb-2">
                 <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
                   <path
                     fillRule="evenodd"
@@ -104,7 +104,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                 placeholder="Ex: Sala 01 – Bloco A (ou deixe em branco para gerar automaticamente)"
                 value={roomName}
                 onChange={(e) => setRoomName(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none transition"
+                className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-slate-900/10 focus:border-[#002133] outline-none transition"
               />
             </div>
 
@@ -115,7 +115,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                 <select
                   value={gradeClass}
                   onChange={(e) => setGradeClass(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-slate-900/10 focus:border-[#002133] outline-none cursor-pointer"
                 >
                   {ALL_SCHOOL_CLASSES.map((cls) => (
                     <option key={cls} value={cls}>
@@ -129,7 +129,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                 <select
                   value={roomNumber}
                   onChange={(e) => setRoomNumber(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-slate-900/10 focus:border-[#002133] outline-none cursor-pointer"
                 >
                   {STANDARD_ROOMS.map((rm) => (
                     <option key={rm} value={rm}>
@@ -147,7 +147,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                 <select
                   value={period}
                   onChange={(e) => setPeriod(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-slate-900/10 focus:border-[#002133] outline-none cursor-pointer"
                 >
                   <option>Manhã (07h30 – 12h00)</option>
                   <option>Tarde (13h00 – 17h30)</option>
@@ -159,7 +159,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                 <select
                   value={turma}
                   onChange={(e) => setTurma(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-slate-900/10 focus:border-[#002133] outline-none cursor-pointer"
                 >
                   {STANDARD_TURMAS.map((t) => (
                     <option key={t} value={t}>
@@ -178,7 +178,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                   type="number"
                   value={capacity}
                   onChange={(e) => setCapacity(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-500 outline-none"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-slate-900/10 focus:border-[#002133] outline-none"
                 />
               </div>
               <div>
@@ -186,7 +186,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
                 <select
                   value={roomType}
                   onChange={(e) => setRoomType(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-indigo-500 outline-none cursor-pointer"
+                  className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm bg-white focus:ring-2 focus:ring-slate-900/10 focus:border-[#002133] outline-none cursor-pointer"
                 >
                   <option>Regular</option>
                   <option>Laboratório</option>

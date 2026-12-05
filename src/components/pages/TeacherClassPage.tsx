@@ -936,44 +936,29 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       <div className="flex items-center justify-between">
         <button
           onClick={onBackToStats}
-          className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 hover:text-[#f75142] bg-white hover:bg-slate-50 border border-slate-200 px-3.5 py-1.5 rounded-full transition-all cursor-pointer shadow-2xs"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 hover:text-slate-950 bg-white hover:bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Voltar às Estatísticas</span>
         </button>
-
-        <span className="text-[11px] font-bold text-slate-400 hidden sm:inline">
-          Gestão de Turma Sigre
-        </span>
       </div>
 
-      {/* 1. Começar pela turma: Faixa compacta com identificação e ações */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-5 sm:p-6 shadow-2xs flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+      {/* 1. Cabeçalho da Turma */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
         <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              {isTeacherUser && teacherAssignedTurmas.length === 0
-                ? 'Sem turma atribuída pela Direção'
-                : `${selectedMiniPautaTurma} · ${selectedMiniPautaClasse}`}
-            </h1>
-            {isTeacherUser && teacherAssignedTurmas.length === 0 ? (
-              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 px-2.5 py-0.5 rounded-full border border-amber-200">
-                Aguardando Atribuição
-              </span>
-            ) : (
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[#f75142] bg-[#fef2f1] px-2.5 py-0.5 rounded-full border border-[#fee4e2]">
-                {activeAssignment?.room || activeTurmaInfo.sala}
-              </span>
-            )}
-          </div>
-          <p className="text-xs sm:text-sm font-medium text-slate-600 mt-1">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
             {isTeacherUser && teacherAssignedTurmas.length === 0
-              ? `Nenhuma classe ou turma atribuída no momento · ${
+              ? 'Sem turma atribuída pela Direção'
+              : `${selectedMiniPautaTurma} · ${selectedMiniPautaClasse}`}
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-600 mt-1">
+            {isTeacherUser && teacherAssignedTurmas.length === 0
+              ? `${
                   resolveCanonicalSchool(schools || [], { schoolId, schoolName })?.name ||
                   (!isPlaceholderSchoolName(schoolName) ? schoolName : '') ||
                   currentUser?.schoolName ||
                   'Unidade Escolar'
-                } · Ano lectivo 2026/2027`
+                } · Ano lectivo 2026/2027 · Aguardando atribuição`
               : `${activeAssignment?.shift || activeTurmaInfo.turno} · ${
                   activeAssignment?.room || activeTurmaInfo.sala
                 } · ${
@@ -983,18 +968,21 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                   'Unidade Escolar'
                 } · Ano lectivo 2026/2027`}
           </p>
-          <p className="text-xs text-slate-500 font-semibold mt-0.5">
-            Docente titular: <span className="text-slate-800 font-bold">{activeTeacherName}</span>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Docente: <span className="text-slate-800 font-semibold">{activeTeacherName}</span>
           </p>
           {isTeacherUser && teacherAssignedTurmas.length === 0 && (
-            <div className="mt-3 px-3.5 py-2.5 rounded-xl bg-amber-50/90 border border-amber-200 text-xs text-amber-900 font-medium leading-relaxed max-w-2xl">
-              A sua conta docente está ativa, mas ainda não possui nenhuma Classe ou Turma atribuída. Assim que o(a) Diretor(a) ou Subdiretor(a) Pedagógico(a) atribuir a sua turma no painel da Direção, a turma, os alunos e a Mini Pauta serão sincronizados aqui automaticamente em tempo real.
+            <div className="mt-3 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700 flex items-center gap-2 max-w-2xl">
+              <Lock className="w-4 h-4 text-slate-500 shrink-0" />
+              <span>
+                A turma, os alunos e a Mini-Pauta ficam disponíveis após atribuição oficial pela Direcção da Escola.
+              </span>
             </div>
           )}
           {teacherAssignedTurmas.length > 0 && (
             <div className="mt-3 flex flex-wrap items-center gap-1.5">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
-                Turmas Atribuídas ({teacherAssignedTurmas.length}):
+              <span className="text-xs font-medium text-slate-500 mr-1">
+                Turmas ({teacherAssignedTurmas.length}):
               </span>
               {teacherAssignedTurmas.map((asg, idx) => {
                 const isCurrent =
@@ -1024,10 +1012,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                         setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
                       }
                     }}
-                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer border ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
                       isCurrent
-                        ? 'bg-[#002133] text-white border-[#002133] shadow-2xs'
-                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                        ? 'bg-[#002133] text-white border-[#002133]'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
                     {normalizeClasseName(asg.gradeClass)} · {normalizeTurmaName(asg.turma)}
@@ -1036,18 +1024,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
               })}
             </div>
           )}
-          {isTeacherUser && teacherAssignedTurmas.length === 0 && (
-            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-900 flex items-center gap-2">
-              <Lock className="w-4 h-4 text-amber-700 shrink-0" />
-              <span>
-                Ainda não possui nenhuma turma atribuída pela Direcção da Escola. Apenas pode lançar notas após a atribuição oficial da sua turma.
-              </span>
-            </div>
-          )}
         </div>
 
         {/* Ações principais à direita */}
-        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto shrink-0">
+        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto shrink-0">
           {isTeacherUser && (
             <button
               id="btn-lancar-notas-teacher-header"
@@ -1060,25 +1040,37 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                   document.getElementById('lancar-notas-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                 }, 40);
               }}
-              className="inline-flex items-center justify-center gap-2 text-xs font-bold text-white bg-[#f75142] hover:bg-[#e03e2f] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95 flex-1 md:flex-initial whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-[#f75142] hover:bg-[#e03e2f] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
               title={
                 canLaunchGrades
-                  ? 'Abrir painel guiado de lançamento de notas (Mini-Pauta)'
+                  ? 'Abrir lançamento de notas (Mini-Pauta)'
                   : 'Solicite a atribuição de turma à Direcção para lançar notas'
               }
             >
-              <Award className="w-4 h-4 text-white" />
+              <Award className="w-4 h-4" />
               <span>Lançar Notas</span>
             </button>
           )}
 
           <button
+            id="btn-lista-turma-teacher"
+            type="button"
+            disabled={isTeacherUser && teacherAssignedTurmas.length === 0}
+            onClick={() => setIsTurmaPdfModalOpen(true)}
+            className="inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-[#002133] hover:bg-[#00314d] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
+            title="Emitir Lista Nominal Oficial da Turma (PDF / Impressão A4)"
+          >
+            <FileText className="w-4 h-4" />
+            <span>Lista da Turma</span>
+          </button>
+
+          <button
             id="btn-exportar-pauta-teacher"
             onClick={() => setIsPautaPdfModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 text-xs font-bold text-white bg-[#002133] hover:bg-[#00314d] px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95 flex-1 md:flex-initial"
-            title="Exportar pauta oficial com notas e médias dos alunos em formato PDF"
+            className="inline-flex items-center justify-center gap-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
+            title="Exportar pauta oficial em formato PDF"
           >
-            <FileDown className="w-4 h-4 text-[#f75142]" />
+            <FileDown className="w-4 h-4 text-slate-600" />
             <span>Exportar Pauta</span>
           </button>
 
@@ -1086,25 +1078,25 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             <button
               id="btn-fazer-chamada-principal"
               onClick={onNavigateToAttendance}
-              className="inline-flex items-center justify-center gap-2 text-xs font-bold text-white bg-[#002133] hover:bg-[#00314d] px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95 flex-1 md:flex-initial"
+              className="inline-flex items-center justify-center gap-2 text-xs font-semibold text-slate-800 bg-white hover:bg-slate-50 border border-slate-200 px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
               title="Abrir livro de chamada e registo de presenças"
             >
-              <CalendarCheck className="w-4 h-4 text-[#f75142]" />
+              <CalendarCheck className="w-4 h-4 text-slate-600" />
               <span>Fazer chamada</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Seletor claro de Modo da Turma: 1. Alunos & Resumo vs 2. Lançar Notas (Mini-Pauta) */}
+      {/* Seletor de Modo da Turma */}
       {isTeacherUser && (
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-1.5 shadow-2xs flex flex-wrap items-center gap-1.5">
+        <div className="bg-white border border-slate-200 rounded-2xl p-1.5 flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => setActiveWorkspaceTab('alunos')}
-            className={`flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+            className={`flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
               activeWorkspaceTab === 'alunos'
-                ? 'bg-[#002133] text-white shadow-xs'
+                ? 'bg-[#002133] text-white'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
@@ -1115,55 +1107,43 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             type="button"
             disabled={!canLaunchGrades}
             onClick={() => canLaunchGrades && setActiveWorkspaceTab('lancar-notas')}
-            className={`flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+            className={`flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               activeWorkspaceTab === 'lancar-notas'
-                ? 'bg-[#f75142] text-white shadow-xs'
+                ? 'bg-[#002133] text-white'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
             <Award className="w-4 h-4" />
             <span>2. Lançar Notas (Mini-Pauta)</span>
             {Object.keys(gradeInputs).length > 0 && (
-              <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
-                Por guardar
+              <span className="ml-1 text-[11px] font-medium opacity-80">
+                · Por guardar
               </span>
             )}
           </button>
         </div>
       )}
 
-      {/* 2. Manter apenas indicadores úteis: 4 cartões compactos em linha única */}
+      {/* 2. 4 cartões compactos em linha única */}
       {activeWorkspaceTab === 'alunos' && (
         <>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {/* Cartão 1: Alunos matriculados */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-2xs hover:border-slate-300 transition-all min-h-[115px]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Alunos matriculados</span>
-            <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center text-slate-600">
-              <Users className="w-3.5 h-3.5" />
-            </div>
-          </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[110px]">
+          <span className="text-xs font-medium text-slate-500">Alunos matriculados</span>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            <div className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight tabular-nums">
               {stats.total}
             </div>
-            <p className="text-xs font-medium text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
               {stats.meninas} meninas · {stats.meninos} meninos
             </p>
           </div>
         </div>
 
-        {/* Cartão 2: Documentação pendente */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-2xs hover:border-amber-300 transition-all min-h-[115px]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Documentação pendente</span>
-            <div className="w-7 h-7 rounded-lg bg-amber-50 flex items-center justify-center text-amber-600">
-              <AlertCircle className="w-3.5 h-3.5" />
-            </div>
-          </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[110px]">
+          <span className="text-xs font-medium text-slate-500">Documentação pendente</span>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-black text-amber-600 tracking-tight">
+            <div className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight tabular-nums">
               {stats.semDoc} {stats.semDoc === 1 ? 'aluno' : 'alunos'}
             </div>
             <button
@@ -1171,7 +1151,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                 setFilterDoc('nodocs');
                 document.getElementById('alunos-da-turma-section')?.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="text-xs font-bold text-amber-700 hover:text-amber-800 hover:underline mt-0.5 inline-flex items-center gap-1 cursor-pointer"
+              className="text-xs font-semibold text-slate-700 hover:text-slate-950 hover:underline mt-0.5 inline-flex items-center gap-1 cursor-pointer"
             >
               <span>Ver pendências</span>
               <ChevronRight className="w-3 h-3" />
@@ -1179,58 +1159,36 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           </div>
         </div>
 
-        {/* Cartão 3: Assiduidade média */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-2xs hover:border-slate-300 transition-all min-h-[115px]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Assiduidade média</span>
-            <div className="w-7 h-7 rounded-lg bg-emerald-50 flex items-center justify-center text-emerald-600">
-              <CalendarCheck className="w-3.5 h-3.5" />
-            </div>
-          </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[110px]">
+          <span className="text-xs font-medium text-slate-500">Assiduidade média</span>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            <div className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight tabular-nums">
               {stats.avgPresencaFormatted}%
             </div>
-            <p className="text-xs font-medium text-slate-500 mt-0.5">
-              No período selecionado
+            <p className="text-xs text-slate-500 mt-0.5">
+              Frequência da turma
             </p>
           </div>
         </div>
 
-        {/* Cartão 4: Média da turma */}
-        <div className="bg-white border border-slate-200/90 rounded-2xl p-4 sm:p-5 flex flex-col justify-between shadow-2xs hover:border-slate-300 transition-all min-h-[115px]">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500">Média da turma</span>
-            <div className="w-7 h-7 rounded-lg bg-[#fef2f1] flex items-center justify-center text-[#f75142]">
-              <Award className="w-3.5 h-3.5" />
-            </div>
-          </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[110px]">
+          <span className="text-xs font-medium text-slate-500">Média da turma</span>
           <div className="mt-2">
-            <div className="text-2xl sm:text-3xl font-black text-[#f75142] tracking-tight">
+            <div className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight tabular-nums">
               {stats.avgGeralFormatted} valores
             </div>
-            <p className="text-xs font-medium text-slate-500 mt-0.5">
-              Com base nas mini-pautas lançadas
+            <p className="text-xs text-slate-500 mt-0.5">
+              Mini-pautas lançadas
             </p>
           </div>
         </div>
       </div>
 
-      {/* 3. Transformar o mural num aviso compacto */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl px-5 py-3.5 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0 border border-amber-200/80">
-            <Clock className="w-4 h-4 text-amber-600" />
-          </div>
-          <div>
-            <h4 className="text-sm font-bold text-slate-900">
-              Lançamento oficial de notas · 1.º / 2.º / 3.º Trimestres
-            </h4>
-            <p className="text-xs text-slate-500 font-medium">
-              As notas lançadas sincronizam automaticamente com os boletins e a Pauta da Direção.
-            </p>
-          </div>
-        </div>
+      {/* 3. Barra de acções rápidas */}
+      <div className="bg-white border border-slate-200 rounded-2xl px-5 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+        <h4 className="text-sm font-semibold text-slate-900">
+          Lançamento de notas · 1.º / 2.º / 3.º Trimestres
+        </h4>
 
         <div className="flex items-center gap-3 text-xs self-end sm:self-center">
           {canLaunchGrades && (
@@ -1238,7 +1196,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveWorkspaceTab('lancar-notas')}
-                className="font-bold text-[#f75142] hover:text-[#d93f31] inline-flex items-center gap-1 cursor-pointer transition-colors"
+                className="font-semibold text-[#f75142] hover:text-[#d93f31] inline-flex items-center gap-1 cursor-pointer transition-colors"
               >
                 <span>Abrir Mini-Pauta de Notas</span>
                 <ChevronRight className="w-3.5 h-3.5" />
@@ -1256,40 +1214,49 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         </div>
       </div>
 
-      {/* 4. Dar protagonismo à lista de alunos */}
-      <div id="alunos-da-turma-section" className="bg-white rounded-2xl border border-slate-200/90 shadow-2xs p-5 sm:p-6 space-y-4">
-        {/* Cabeçalho da seção */}
+      {/* 4. Lista de alunos */}
+      <div id="alunos-da-turma-section" className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-          <div className="flex items-center gap-2">
-            <h2 className="text-lg font-black text-slate-900 tracking-tight">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-lg font-bold text-slate-900 tracking-tight tabular-nums">
               Alunos da turma · {stats.total}
             </h2>
             {filteredAndSortedStudents.length !== activeTurmaStudents.length && (
-              <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full border border-slate-200">
-                {filteredAndSortedStudents.length} filtrados
+              <span className="text-xs text-slate-500 tabular-nums">
+                · {filteredAndSortedStudents.length} filtrados
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2.5 self-end sm:self-auto">
-            {/* Botão Exportar Pauta Secundário */}
+          <div className="flex flex-wrap items-center gap-2.5 self-end sm:self-auto">
+            <button
+              id="btn-lista-turma-inline"
+              type="button"
+              disabled={isTeacherUser && teacherAssignedTurmas.length === 0}
+              onClick={() => setIsTurmaPdfModalOpen(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#002133] hover:bg-[#00314d] disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+              title="Emitir Lista Nominal da Turma em PDF ou A4"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              <span>Lista da Turma (PDF)</span>
+            </button>
+
             <button
               id="btn-exportar-pauta-inline"
               onClick={() => setIsPautaPdfModalOpen(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-[#002133] bg-white hover:bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-slate-950 bg-white hover:bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
               title="Exportar pauta oficial de notas e médias em PDF"
             >
-              <Award className="w-3.5 h-3.5 text-[#f75142]" />
+              <FileDown className="w-3.5 h-3.5 text-slate-500" />
               <span>Exportar Pauta (PDF)</span>
             </button>
 
-            {/* Alternador Pauta | Fichas */}
-            <div className="flex items-center bg-slate-100 border border-slate-200 rounded-xl p-0.5 shadow-2xs">
+            <div className="flex items-center bg-slate-100 border border-slate-200 rounded-lg p-0.5">
               <button
                 onClick={() => setViewMode('table')}
-                className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
                   viewMode === 'table'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
                 title="Exibir pauta em tabela"
@@ -1299,9 +1266,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
               </button>
               <button
                 onClick={() => setViewMode('cards')}
-                className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-md transition-colors cursor-pointer ${
                   viewMode === 'cards'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
                 title="Exibir fichas em grelha"
@@ -1313,113 +1280,32 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           </div>
         </div>
 
-        {/* Barra de Filtros Rápidos (Chips rápidos com contadores e ícones) */}
-        <div className="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-3 sm:p-3.5 space-y-3">
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar pt-0.5">
-            <span className="text-[11px] font-black text-slate-500 uppercase tracking-wider shrink-0 flex items-center gap-1.5 mr-1">
-              <Sparkles className="w-3.5 h-3.5 text-[#f75142]" />
-              Filtros Rápidos:
-            </span>
-
-            {/* Chip: Todos */}
-            <button
-              onClick={() => handleQuickPreset('all')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer shadow-2xs ${
-                quickFilterPreset === 'all'
-                  ? 'bg-[#002133] text-white ring-2 ring-[#002133]/20'
-                  : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Todos ({stats.total})</span>
-            </button>
-
-            {/* Chip: Aprovados */}
-            <button
-              onClick={() => handleQuickPreset('aprovados')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer shadow-2xs ${
-                quickFilterPreset === 'aprovados'
-                  ? 'bg-emerald-600 text-white ring-2 ring-emerald-600/20'
-                  : 'bg-emerald-50/80 hover:bg-emerald-100/80 text-emerald-800 border border-emerald-200/80'
-              }`}
-              title="Alunos com média geral ≥ 10 e assiduidade regular"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Aprovados ({stats.aprovadosCount})</span>
-            </button>
-
-            {/* Chip: Em Risco */}
-            <button
-              onClick={() => handleQuickPreset('risco')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer shadow-2xs ${
-                quickFilterPreset === 'risco'
-                  ? 'bg-amber-600 text-white ring-2 ring-amber-600/20'
-                  : 'bg-amber-50/80 hover:bg-amber-100/80 text-amber-800 border border-amber-200/80'
-              }`}
-              title="Alunos com média entre 10 e 10.4 ou faltas excessivas (< 75%)"
-            >
-              <AlertTriangle className="w-3.5 h-3.5" />
-              <span>Em Risco ({stats.riscoCount})</span>
-            </button>
-
-            {/* Chip: Abaixo da Média */}
-            <button
-              onClick={() => handleQuickPreset('reprovados')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer shadow-2xs ${
-                quickFilterPreset === 'reprovados'
-                  ? 'bg-rose-600 text-white ring-2 ring-rose-600/20'
-                  : 'bg-rose-50/80 hover:bg-rose-100/80 text-rose-800 border border-rose-200/80'
-              }`}
-              title="Alunos com média geral inferior a 10 valores"
-            >
-              <AlertCircle className="w-3.5 h-3.5" />
-              <span>Abaixo da Média ({stats.reprovadosCount})</span>
-            </button>
-
-            {/* Chip: Quadro de Honra */}
-            <button
-              onClick={() => handleQuickPreset('excelente')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer shadow-2xs ${
-                quickFilterPreset === 'excelente'
-                  ? 'bg-purple-700 text-white ring-2 ring-purple-700/20'
-                  : 'bg-purple-50/80 hover:bg-purple-100/80 text-purple-800 border border-purple-200/80'
-              }`}
-              title="Alunos com média ≥ 16 valores"
-            >
-              <Award className="w-3.5 h-3.5" />
-              <span>Honra ≥16 ({stats.excelenteCount})</span>
-            </button>
-
-            {/* Chip: Alta Assiduidade */}
-            <button
-              onClick={() => handleQuickPreset('alta_presenca')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer shadow-2xs ${
-                quickFilterPreset === 'alta_presenca'
-                  ? 'bg-teal-700 text-white ring-2 ring-teal-700/20'
-                  : 'bg-teal-50/80 hover:bg-teal-100/80 text-teal-800 border border-teal-200/80'
-              }`}
-              title="Alunos com presença ≥ 90%"
-            >
-              <CalendarCheck className="w-3.5 h-3.5" />
-              <span>Assiduidade ≥90% ({stats.altaPresencaCount})</span>
-            </button>
-
-            {/* Chip: Assiduidade Crítica */}
-            <button
-              onClick={() => handleQuickPreset('critica_presenca')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer shadow-2xs ${
-                quickFilterPreset === 'critica_presenca'
-                  ? 'bg-orange-700 text-white ring-2 ring-orange-700/20'
-                  : 'bg-orange-50/80 hover:bg-orange-100/80 text-orange-800 border border-orange-200/80'
-              }`}
-              title="Alunos com presença < 75% (risco de faltas)"
-            >
-              <Clock className="w-3.5 h-3.5" />
-              <span>Faltas Críticas &lt;75% ({stats.criticaPresencaCount})</span>
-            </button>
+        {/* Barra de Filtros */}
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 sm:p-3.5 space-y-3">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar pt-0.5">
+            {[
+              { id: 'all', label: `Todos (${stats.total})` },
+              { id: 'aprovados', label: `Aprovados (${stats.aprovadosCount})` },
+              { id: 'risco', label: `Em Risco (${stats.riscoCount})` },
+              { id: 'reprovados', label: `Abaixo da Média (${stats.reprovadosCount})` },
+              { id: 'excelente', label: `Honra ≥16 (${stats.excelenteCount})` },
+              { id: 'alta_presenca', label: `Assiduidade ≥90% (${stats.altaPresencaCount})` },
+              { id: 'critica_presenca', label: `Faltas <75% (${stats.criticaPresencaCount})` },
+            ].map((chip) => (
+              <button
+                key={chip.id}
+                onClick={() => handleQuickPreset(chip.id as any)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors shrink-0 cursor-pointer border tabular-nums ${
+                  quickFilterPreset === chip.id
+                    ? 'bg-[#002133] text-white border-[#002133]'
+                    : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
           </div>
 
-          {/* Campo de Pesquisa */}
           <div className="relative">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
@@ -1430,7 +1316,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                 setSearchTerm(e.target.value);
                 setQuickFilterPreset('custom');
               }}
-              className="w-full pl-10 pr-9 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 focus:border-[#002133] transition-all shadow-2xs"
+              className="w-full pl-10 pr-9 py-2 bg-white border border-slate-200 rounded-lg text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:border-slate-400 transition-colors"
             />
             {searchTerm && (
               <button
@@ -1443,19 +1329,16 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             )}
           </div>
 
-          {/* Filtros Dropdowns Detalhados e Ordenação */}
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            {/* Filtro Status de Aprovação */}
-            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span className="text-[11px] font-bold text-slate-500">Situação:</span>
+            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+              <span className="text-[11px] font-medium text-slate-500">Situação:</span>
               <select
                 value={filterApproval}
                 onChange={(e) => {
                   setFilterApproval(e.target.value as any);
                   setQuickFilterPreset('custom');
                 }}
-                className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
+                className="text-xs font-semibold text-slate-800 bg-transparent outline-none cursor-pointer"
               >
                 <option value="all">Todas ({stats.total})</option>
                 <option value="aprovado">Aprovados ({stats.aprovadosCount})</option>
@@ -1465,16 +1348,15 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             </div>
 
             {/* Filtro Faixa de Média */}
-            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
-              <Award className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
-              <span className="text-[11px] font-bold text-slate-500">Média:</span>
+            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+              <span className="text-[11px] font-medium text-slate-500">Média:</span>
               <select
                 value={filterGradeRange}
                 onChange={(e) => {
                   setFilterGradeRange(e.target.value as any);
                   setQuickFilterPreset('custom');
                 }}
-                className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
+                className="text-xs font-semibold text-slate-800 bg-transparent outline-none cursor-pointer"
               >
                 <option value="all">Todas as faixas</option>
                 <option value="excelente">Excelente: 16 - 20 ({stats.excelenteCount})</option>
@@ -1485,16 +1367,15 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             </div>
 
             {/* Filtro Assiduidade */}
-            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
-              <CalendarCheck className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-              <span className="text-[11px] font-bold text-slate-500">Assiduidade:</span>
+            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+              <span className="text-[11px] font-medium text-slate-500">Assiduidade:</span>
               <select
                 value={filterAttendance}
                 onChange={(e) => {
                   setFilterAttendance(e.target.value as any);
                   setQuickFilterPreset('custom');
                 }}
-                className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
+                className="text-xs font-semibold text-slate-800 bg-transparent outline-none cursor-pointer"
               >
                 <option value="all">Todas as presenças</option>
                 <option value="alta">Alta: ≥ 90% ({stats.altaPresencaCount})</option>
@@ -1504,8 +1385,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             </div>
 
             {/* Filtro Documentação */}
-            <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
-              <span className="text-[11px] font-bold text-slate-500">Documentos:</span>
+            <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-lg px-2.5 py-1.5">
+              <span className="text-[11px] font-medium text-slate-500">Documentos:</span>
               <select
                 value={filterDoc}
                 onChange={(e) => {
@@ -1624,27 +1505,19 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                       </td>
 
                       {/* Sexo */}
-                      <td className="py-3 px-4 text-center">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold ${
-                            student.genero === 'F'
-                              ? 'bg-pink-50 text-pink-700 border border-pink-200/70'
-                              : 'bg-blue-50 text-blue-700 border border-blue-200/70'
-                          }`}
-                        >
-                          {student.genero === 'F' ? 'Feminino' : 'Masculino'}
-                        </span>
+                      <td className="py-3 px-4 text-center text-xs text-slate-700 font-medium">
+                        {student.genero === 'F' ? 'Feminino' : 'Masculino'}
                       </td>
 
                       {/* Idade */}
-                      <td className="py-3 px-4 text-center font-semibold text-slate-700 text-xs">
+                      <td className="py-3 px-4 text-center font-medium text-slate-700 text-xs tabular-nums">
                         {student.idade || 9} anos
                       </td>
 
                       {/* Situação */}
                       <td className="py-3 px-4 text-center">
                         <span
-                          className={`inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-full border ${statusInfo.badgeClass}`}
+                          className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md border ${statusInfo.badgeClass}`}
                           title={statusInfo.label}
                         >
                           <StatusIcon className="w-3.5 h-3.5 shrink-0" />
@@ -1726,21 +1599,11 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                           <h4 className="text-sm font-bold text-slate-900 group-hover:text-[#f75142] transition-colors leading-snug line-clamp-1">
                             {student.name}
                           </h4>
-                          <span className="text-[11px] font-semibold text-slate-500 block mt-0.5">
-                            {student.idade || 9} anos
+                          <span className="text-xs text-slate-500 block mt-0.5 tabular-nums">
+                            {student.idade || 9} anos · {student.genero === 'F' ? 'Feminino' : 'Masculino'}
                           </span>
                         </div>
                       </div>
-
-                      <span
-                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
-                          student.genero === 'F'
-                            ? 'bg-pink-50 text-pink-700 border border-pink-200/70'
-                            : 'bg-blue-50 text-blue-700 border border-blue-200/70'
-                        }`}
-                      >
-                        {student.genero === 'F' ? 'Feminino' : 'Masculino'}
-                      </span>
                     </div>
 
                     {/* Dados Chave: Apenas Situação */}
@@ -1980,19 +1843,19 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       {(activeWorkspaceTab === 'lancar-notas' || isGradeModalOpen) && isTeacherUser && (
         <div
           id="lancar-notas-workspace"
-          className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden animate-in fade-in duration-150"
+          className="bg-white rounded-2xl border border-neutral-300 shadow-sm overflow-hidden animate-in fade-in duration-150"
         >
           {/* Cabeçalho da Mini-Pauta */}
-          <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3 bg-[#002133] text-white">
+          <div className="p-4 sm:p-5 border-b border-neutral-800 flex flex-wrap items-center justify-between gap-3 bg-neutral-900 text-white">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-white/10 text-[#f75142] flex items-center justify-center border border-white/15">
+              <div className="w-9 h-9 rounded-xl bg-white/10 text-white flex items-center justify-center border border-white/15">
                 <Award className="w-5 h-5" />
               </div>
               <div>
                 <h3 className="text-base font-black text-white">
                   Mini-Pauta de Notas · {selectedTrimestre}º Trimestre ({selectedDiscipline})
                 </h3>
-                <p className="text-xs text-slate-300">
+                <p className="text-xs text-neutral-300">
                   {selectedMiniPautaClasse} · {selectedMiniPautaTurma} · {activeTurmaInfo.sala} · Docente:{' '}
                   <strong className="text-white">{activeTeacherName}</strong>
                 </p>
@@ -2012,10 +1875,10 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           </div>
 
           {/* Guia em 3 Passos Claros */}
-          <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="p-4 sm:p-5 bg-neutral-50 border-b border-neutral-200 grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Passo 1 */}
-            <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
-              <div className="text-[10px] font-black uppercase tracking-wider text-[#002133]">
+            <div className="bg-white border border-neutral-200 rounded-xl p-3 space-y-2">
+              <div className="text-[10px] font-black uppercase tracking-wider text-neutral-900">
                 1. Selecionar Classe, Turma e Sala
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -2044,7 +1907,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                       setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
                     }
                   }}
-                  className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 outline-none cursor-pointer"
+                  className="text-xs font-bold text-neutral-900 bg-neutral-50 border border-neutral-300 rounded-lg px-2 py-1.5 outline-none cursor-pointer"
                 >
                   {allowedModalClasses.map((c) => (
                     <option key={c} value={c}>
@@ -2073,7 +1936,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                       setSelectedDiscipline(nextDiscs[0] || 'Língua Portuguesa');
                     }
                   }}
-                  className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 outline-none cursor-pointer"
+                  className="text-xs font-bold text-neutral-900 bg-neutral-50 border border-neutral-300 rounded-lg px-2 py-1.5 outline-none cursor-pointer"
                 >
                   {allowedModalTurmas.map((t) => (
                     <option key={t} value={t}>
@@ -2085,7 +1948,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                 <select
                   value={selectedMiniPautaSala}
                   onChange={(e) => setSelectedMiniPautaSala(e.target.value)}
-                  className="text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1.5 outline-none cursor-pointer"
+                  className="text-xs font-bold text-neutral-900 bg-neutral-50 border border-neutral-300 rounded-lg px-2 py-1.5 outline-none cursor-pointer"
                 >
                   <option value="Todas as Salas">
                     {activeTurmaInfo.availableSalas.length === 1
@@ -2101,14 +1964,14 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             </div>
 
             {/* Passo 2 */}
-            <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
-              <div className="text-[10px] font-black uppercase tracking-wider text-[#002133]">
+            <div className="bg-white border border-neutral-200 rounded-xl p-3 space-y-2">
+              <div className="text-[10px] font-black uppercase tracking-wider text-neutral-900">
                 2. Escolher Disciplina
               </div>
               <select
                 value={selectedDiscipline}
                 onChange={(e) => setSelectedDiscipline(e.target.value)}
-                className="w-full text-xs font-bold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 outline-none cursor-pointer"
+                className="w-full text-xs font-bold text-neutral-900 bg-neutral-50 border border-neutral-300 rounded-lg px-2.5 py-1.5 outline-none cursor-pointer"
               >
                 {allowedModalDisciplines.map((d) => (
                   <option key={d} value={d}>{d}</option>
@@ -2117,8 +1980,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             </div>
 
             {/* Passo 3 */}
-            <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-2">
-              <div className="text-[10px] font-black uppercase tracking-wider text-[#002133]">
+            <div className="bg-white border border-neutral-200 rounded-xl p-3 space-y-2">
+              <div className="text-[10px] font-black uppercase tracking-wider text-neutral-900">
                 3. Escolher Trimestre
               </div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -2131,14 +1994,14 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                       onClick={() => setSelectedTrimestre(trim)}
                       className={`px-2 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1 border ${
                         selectedTrimestre === trim
-                          ? 'bg-[#002133] text-white border-[#002133]'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                          ? 'bg-neutral-900 text-white border-neutral-900'
+                          : 'bg-neutral-50 text-neutral-700 border-neutral-300 hover:bg-neutral-100'
                       }`}
                     >
                       <span>{trim}º Trim</span>
                       {isSubmitted && (
                         <CheckCircle2
-                          className={`w-3 h-3 ${selectedTrimestre === trim ? 'text-emerald-400' : 'text-emerald-600'}`}
+                          className={`w-3 h-3 ${selectedTrimestre === trim ? 'text-neutral-300' : 'text-neutral-700'}`}
                         />
                       )}
                     </button>
@@ -2152,12 +2015,12 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           {(() => {
             const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
             return (
-              <div className="px-5 py-2.5 bg-slate-100/80 border-b border-slate-200 text-[11px] font-bold text-slate-700 flex flex-wrap items-center justify-between gap-2">
+              <div className="px-5 py-2.5 bg-neutral-100 border-b border-neutral-200 text-[11px] font-bold text-neutral-700 flex flex-wrap items-center justify-between gap-2">
                 <span>
                   Escala ({selectedMiniPautaClasse}):{' '}
-                  <strong className="text-[#002133]">{modalScale.badgeLabel}</strong>
+                  <strong className="text-neutral-900">{modalScale.badgeLabel}</strong>
                 </span>
-                <span className="text-slate-600">
+                <span className="text-neutral-600">
                   Cálculo Oficial MED: <strong>MT = (MAC + NPP + NPT) ÷ 3</strong>
                 </span>
               </div>
@@ -2165,8 +2028,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           })()}
 
           {!canEditCurrentMiniPauta && (
-            <div className="px-5 py-2.5 bg-rose-50 border-b border-rose-200 text-xs font-bold text-rose-800 flex items-center gap-2">
-              <Lock className="w-4 h-4 shrink-0 text-rose-600" />
+            <div className="px-5 py-2.5 bg-neutral-100 border-b border-neutral-300 text-xs font-bold text-neutral-900 flex items-center gap-2">
+              <Lock className="w-4 h-4 shrink-0 text-neutral-700" />
               <span>
                 {!isOwnMiniPauta && existingMiniPautaForTarget
                   ? `Edição bloqueada: esta mini-pauta pertence ao(à) professor(a) ${existingMiniPautaForTarget.teacherName}. Apenas o docente titular pode editar as suas próprias notas.`
@@ -2176,8 +2039,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           )}
 
           {gradeSaveNotification && (
-            <div className="px-5 py-3 bg-emerald-50 border-b border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+            <div className="px-5 py-3 bg-neutral-900 border-b border-neutral-800 text-xs font-bold text-white flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-neutral-300" />
               <span>{gradeSaveNotification}</span>
             </div>
           )}
@@ -2185,30 +2048,30 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           {/* Lista de Alunos Matriculados para Lançamento de Notas */}
           <div className="p-4 sm:p-5 overflow-x-auto">
             {activeConsolidatedPauta.students.length === 0 ? (
-              <div className="text-center py-10 px-4 bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                <Users className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                <h4 className="text-sm font-bold text-slate-800 mb-1">
+              <div className="text-center py-10 px-4 bg-neutral-50 rounded-xl border border-dashed border-neutral-300">
+                <Users className="w-8 h-8 text-neutral-400 mx-auto mb-2" />
+                <h4 className="text-sm font-bold text-neutral-800 mb-1">
                   Nenhum aluno matriculado em {selectedMiniPautaClasse} · {selectedMiniPautaTurma}
                 </h4>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                <p className="text-xs text-neutral-500 max-w-md mx-auto">
                   Os nomes dos alunos aparecem aqui automaticamente assim que forem matriculados nesta Classe e Turma pela Direção ou Secretaria.
                 </p>
               </div>
             ) : (
-              <div className="border border-slate-200 rounded-xl overflow-hidden">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead className="bg-slate-100 text-slate-700 border-b border-slate-200 font-black uppercase text-[11px]">
+              <div className="border border-neutral-300 rounded-xl overflow-hidden">
+                <table className="w-full text-left border-collapse text-xs tabular-nums">
+                  <thead className="bg-neutral-100 text-neutral-800 border-b border-neutral-300 font-black uppercase text-[11px]">
                     <tr>
                       <th className="py-2.5 px-3 text-center w-12">Nº</th>
                       <th className="py-2.5 px-3">Aluno Matriculado</th>
                       <th className="py-2.5 px-2 text-center w-28" title="Média de Avaliação Contínua">MAC ({selectedTrimestre}ºT)</th>
                       <th className="py-2.5 px-2 text-center w-28" title="Nota da Prova do Professor">NPP ({selectedTrimestre}ºT)</th>
                       <th className="py-2.5 px-2 text-center w-28" title="Nota da Prova Trimestral">NPT ({selectedTrimestre}ºT)</th>
-                      <th className="py-2.5 px-3 text-center w-24 bg-slate-200/60">MT{selectedTrimestre === 'I' ? '1' : selectedTrimestre === 'II' ? '2' : '3'}</th>
+                      <th className="py-2.5 px-3 text-center w-24 bg-neutral-200/80">MT{selectedTrimestre === 'I' ? '1' : selectedTrimestre === 'II' ? '2' : '3'}</th>
                       <th className="py-2.5 px-3 text-center w-28">Situação</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-neutral-200">
                     {activeConsolidatedPauta.students.map((stu, idx) => {
                       const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
                       const trimKey = selectedTrimestre === 'I' ? 't1' : selectedTrimestre === 'II' ? 't2' : 't3';
@@ -2252,31 +2115,31 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                       };
 
                       return (
-                        <tr key={stu.studentId || idx} className={`hover:bg-slate-50/80 ${isDirtyRow ? 'bg-amber-50/30' : ''}`}>
-                          <td className="py-2.5 px-3 text-center font-black text-slate-600">
+                        <tr key={stu.studentId || idx} className={`hover:bg-neutral-50 ${isDirtyRow ? 'bg-neutral-100/70' : ''}`}>
+                          <td className="py-2.5 px-3 text-center font-black text-neutral-600">
                             {idx + 1}
                           </td>
                           <td className="py-2.5 px-3">
-                            <div className="font-bold text-slate-900 text-xs flex items-center gap-1.5">
+                            <div className="font-bold text-neutral-900 text-xs flex items-center gap-1.5">
                               <span>{stu.nomeCompleto}</span>
                               {isDirtyRow ? (
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800">
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-neutral-200 text-neutral-800 border border-neutral-300">
                                   Editado
                                 </span>
                               ) : existingDisc?.trimestresSubmetidos?.includes(selectedTrimestre) ? (
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-700 border border-neutral-300">
                                   Guardado ✓
                                 </span>
                               ) : null}
                             </div>
-                            <div className="text-[10px] text-slate-500 font-semibold flex items-center gap-2 mt-0.5">
+                            <div className="text-[10px] text-neutral-500 font-semibold flex items-center gap-2 mt-0.5">
                               <span>Cód: {stu.codigo}</span>
                               <span>·</span>
-                              <span className="text-[#002133] font-bold">{stu.sala || activeTurmaInfo.sala}</span>
+                              <span className="text-neutral-900 font-bold">{stu.sala || activeTurmaInfo.sala}</span>
                               {existingDisc && (
                                 <>
                                   <span>·</span>
-                                  <span className="text-emerald-700 font-bold">
+                                  <span className="text-neutral-700 font-bold">
                                     MFD: {formatGradeForClass(existingDisc.mfd, selectedMiniPautaClasse)}
                                   </span>
                                 </>
@@ -2310,7 +2173,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                                         },
                                       }));
                                     }}
-                                    className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] font-bold text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#002133] disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                                    className="w-full px-2 py-1.5 bg-white border border-neutral-300 rounded-lg text-[11px] font-bold text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-400 disabled:cursor-not-allowed"
                                   >
                                     {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
                                       <option key={opt.label} value={opt.label}>
@@ -2338,23 +2201,23 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                                         return copy;
                                       });
                                     }}
-                                    className="w-20 px-2 py-1.5 bg-white border border-slate-200 rounded-lg text-xs font-bold text-center text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 focus:border-[#002133] disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
+                                    className="w-20 px-2 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs font-bold text-center text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-900/20 focus:border-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-400 disabled:cursor-not-allowed"
                                   />
                                 )}
                               </td>
                             );
                           })}
 
-                          <td className="py-2.5 px-3 text-center font-black text-slate-900 bg-slate-100/70">
+                          <td className="py-2.5 px-3 text-center font-black text-neutral-900 bg-neutral-100">
                             {formatGradeForClass(liveMt, selectedMiniPautaClasse)}
                           </td>
 
                           <td className="py-2.5 px-3 text-center">
                             <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${
                                 isPassed
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : 'bg-rose-50 text-rose-700 border-rose-200'
+                                  ? 'bg-neutral-100 text-neutral-900 border-neutral-300'
+                                  : 'bg-neutral-900 text-white border-neutral-900'
                               }`}
                             >
                               {isPassed ? 'Positiva' : 'Negativa'}
@@ -2370,14 +2233,14 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           </div>
 
           {/* Rodapé com Acções de Gravação e Sincronização */}
-          <div className="p-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-slate-50">
+          <div className="p-4 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-3 bg-neutral-50">
             <button
               type="button"
               onClick={() => {
                 setActiveWorkspaceTab('alunos');
                 setIsGradeModalOpen(false);
               }}
-              className="text-xs font-bold text-slate-600 hover:text-slate-900 px-3 py-2 cursor-pointer"
+              className="text-xs font-bold text-neutral-600 hover:text-neutral-900 px-3 py-2 cursor-pointer"
             >
               Ver Lista de Alunos
             </button>
@@ -2500,9 +2363,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                     setGradeSaveNotification(null);
                   }, 4500);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#002133] hover:bg-[#00314d] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95"
               >
-                <Save className="w-3.5 h-3.5 text-[#f75142]" />
+                <Save className="w-3.5 h-3.5 text-white" />
                 <span>Guardar Notas ({selectedTrimestre}º Trimestre) & Sincronizar</span>
               </button>
             </div>
@@ -2534,6 +2397,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         initialClass={selectedMiniPautaClasse}
         initialTurma={selectedMiniPautaTurma}
         schoolName={effectiveSchoolName || 'Unidade Escolar'}
+        teacherAssignedTurmas={isTeacherUser ? teacherAssignedTurmas : undefined}
+        professorTitular={activeTeacherName}
       />
 
       {/* Modal de Exportação da Pauta com Notas e Médias em PDF */}

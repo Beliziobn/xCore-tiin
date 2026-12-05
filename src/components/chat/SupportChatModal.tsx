@@ -454,7 +454,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
         <div className="bg-white border-b border-slate-200 px-4 py-2.5 flex items-center justify-between shrink-0 shadow-2xs select-none">
           {/* Brand */}
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-gradient-to-tr from-[#f75142] via-[#f86f63] to-[#f86f63] flex items-center justify-center shadow-xs text-white">
+            <div className="w-8 h-8 rounded-full bg-[#f75142] flex items-center justify-center shadow-xs text-white">
               <MessageSquare className="w-4 h-4 fill-white" />
             </div>
             <span className="text-sm font-bold text-slate-900">Mensagens</span>
@@ -536,7 +536,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     <div className="relative">
                       <div className={`w-11 h-11 rounded-full flex items-center justify-center text-xs font-black transition-all ${
                         isCurrent 
-                          ? 'ring-2 ring-[#f75142] ring-offset-2 bg-gradient-to-tr from-[#f75142] to-[#f86f63] text-white' 
+                          ? 'ring-2 ring-[#f75142] ring-offset-2 bg-[#f75142] text-white' 
                           : 'bg-[#F0F2F5] text-slate-700 group-hover:bg-[#E4E6EB]'
                       }`}>
                         {initials}
@@ -576,7 +576,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     <div className="relative shrink-0">
                       <div className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-black shadow-2xs ${
                         isSelected 
-                          ? 'bg-gradient-to-tr from-[#f75142] to-[#f86f63] text-white' 
+                          ? 'bg-[#f75142] text-white' 
                           : 'bg-[#E4E6EB] text-slate-700'
                       }`}>
                         {channel.iconType === 'shield' && <ShieldCheck className="w-5 h-5" />}
@@ -625,8 +625,8 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     {activeChannel.name}
                   </h3>
                   <p className="text-[11px] text-slate-500 truncate flex items-center gap-1.5">
-                    <span className="text-emerald-600 font-semibold flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className="text-[#002133] font-semibold flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#002133] animate-pulse" />
                       Em tempo real
                     </span>
                     <span className="text-slate-300">•</span>
@@ -687,15 +687,15 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
 
             {/* Audio/Video Active Call Strip */}
             {activeCallType && (
-              <div className="bg-gradient-to-r from-[#002133] to-[#0a354f] text-white p-3 px-4 flex items-center justify-between gap-3 animate-in slide-in-from-top-3">
+              <div className="bg-[#002133] text-white p-3 px-4 flex items-center justify-between gap-3 animate-in slide-in-from-top-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center animate-pulse border border-emerald-500/30">
+                  <div className="w-9 h-9 rounded-full bg-white/15 text-white flex items-center justify-center animate-pulse border border-white/25">
                     {activeCallType === 'audio' ? <Phone className="w-4 h-4" /> : <Video className="w-4 h-4" />}
                   </div>
                   <div>
                     <h4 className="text-xs font-bold flex items-center gap-2">
                       <span>{activeCallType === 'audio' ? 'Chamada de Voz em Tempo Real' : 'Chamada de Vídeo ao Vivo'}</span>
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                      <span className="w-2 h-2 rounded-full bg-white animate-ping" />
                     </h4>
                     <p className="text-[11px] text-[#fee4e2]">
                       Transmissão WebRTC ativa com docentes de {userSchoolName}...
@@ -714,7 +714,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                         );
                         setActiveCallType(null);
                       }}
-                      className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-full text-xs font-bold cursor-pointer transition-all shadow-xs"
+                      className="px-3 py-1.5 bg-white hover:bg-slate-100 text-[#002133] rounded-lg text-xs font-bold cursor-pointer transition-all shadow-xs"
                     >
                       Ecrã Zoom
                     </button>
@@ -722,7 +722,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveCallType(null)}
-                    className="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-full text-xs font-bold cursor-pointer transition-all"
+                    className="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg text-xs font-bold cursor-pointer transition-all"
                   >
                     Desligar
                   </button>
@@ -735,15 +735,15 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
               
               {/* Channel Security Intro */}
               <div className="text-center py-5 border-b border-slate-100 mb-3">
-                <div className="w-14 h-14 mx-auto rounded-full bg-gradient-to-tr from-[#f75142] to-[#f86f63] flex items-center justify-center text-white shadow-sm mb-2">
+                <div className="w-14 h-14 mx-auto rounded-full bg-[#f75142] flex items-center justify-center text-white shadow-sm mb-2">
                   <School className="w-7 h-7" />
                 </div>
                 <h3 className="text-base font-black text-slate-900">{activeChannel.name}</h3>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto mt-0.5">
                   {userSchoolName} • Membros internos autorizados
                 </p>
-                <div className="mt-2 inline-flex items-center gap-1.5 bg-[#F0F2F5] text-slate-600 text-[11px] px-3 py-1 rounded-full font-medium">
-                  <Lock className="w-3 h-3 text-emerald-600" />
+                <div className="mt-2 inline-flex items-center gap-1.5 bg-[#F0F2F5] text-slate-600 text-[11px] px-3 py-1 rounded-md font-medium">
+                  <Lock className="w-3 h-3 text-[#002133]" />
                   Isolamento total: mensagens restritas a esta escola.
                 </div>
               </div>
@@ -1086,12 +1086,12 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
               </div>
 
               <div className="p-4 text-center border-b border-slate-100">
-                <div className="w-16 h-16 mx-auto rounded-full bg-gradient-to-tr from-[#f75142] to-[#f86f63] flex items-center justify-center text-xl font-black text-white shadow-sm mb-2.5">
+                <div className="w-16 h-16 mx-auto rounded-full bg-[#f75142] flex items-center justify-center text-xl font-black text-white shadow-sm mb-2.5">
                   <School className="w-8 h-8" />
                 </div>
                 <h4 className="text-sm font-bold text-slate-900">{userSchoolName}</h4>
                 <p className="text-xs text-slate-500 mt-0.5">{activeChannel.name}</p>
-                <span className="inline-block mt-2 bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold px-2 py-0.5 rounded-full">
+                <span className="inline-block mt-2 bg-slate-100 text-[#002133] border border-slate-200 text-[10px] font-bold px-2 py-0.5 rounded-md">
                   • Isolamento Institucional Ativo
                 </span>
               </div>
@@ -1118,7 +1118,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                           <span className="font-bold text-slate-800 block">{m.name}</span>
                           <span className="text-slate-500 text-[10px]">{m.role}</span>
                         </div>
-                        <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                        <span className="w-2 h-2 rounded-full bg-[#002133]" />
                       </div>
                     ))}
                   </div>
@@ -1129,7 +1129,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     Criptografia & Auditoria
                   </span>
                   <div className="flex items-center gap-1.5 text-slate-700 text-[11px]">
-                    <Lock className="w-3.5 h-3.5 text-emerald-600" />
+                    <Lock className="w-3.5 h-3.5 text-[#002133]" />
                     <span>Criptografia de ponta a ponta</span>
                   </div>
                 </div>

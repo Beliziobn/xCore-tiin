@@ -206,22 +206,22 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
 
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         {deleteToast && (
-          <div className="mb-6 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-bold flex items-center justify-between gap-3 shadow-xs">
+          <div className="mb-6 p-4 rounded-2xl bg-slate-50 border border-slate-300 text-[#002133] text-xs font-bold flex items-center justify-between gap-3 shadow-xs">
             <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0" />
               <span>{deleteToast}</span>
             </div>
             <button
               type="button"
               onClick={() => setDeleteToast(null)}
-              className="text-emerald-700 hover:underline text-[11px] font-bold cursor-pointer"
+              className="text-[#002133] hover:underline text-[11px] font-bold cursor-pointer"
             >
               Fechar
             </button>
           </div>
         )}
         {/* Security Hierarchy Banner */}
-        <div className="mb-6 p-4 bg-gradient-to-r from-[#fef2f1] to-white border border-[#fee4e2] rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-800 shadow-2xs">
+        <div className="mb-6 p-4 bg-white border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-800 shadow-2xs">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#f75142] text-white flex items-center justify-center shrink-0 shadow-xs">
               <ShieldCheck className="w-5 h-5" />
@@ -254,7 +254,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
               <h3 className="text-sm font-black text-slate-900 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-600" />
+                <Clock className="w-4 h-4 text-[#002133]" />
                 <span>Controlo de Quotas Docentes por Escola — Instrumento Complementar 2026/2027</span>
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -266,13 +266,13 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                 <span className="block text-[9px] font-bold uppercase text-slate-500">Declarados</span>
                 <span className="text-sm font-black text-slate-900">{totalDeclaredAllSchools}</span>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
-                <span className="block text-[9px] font-bold uppercase text-emerald-700">Cadastrados (Planilha)</span>
-                <span className="text-sm font-black text-emerald-800">{totalRegisteredAllSchools}</span>
+              <div className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-300 text-center">
+                <span className="block text-[9px] font-bold uppercase text-slate-600">Cadastrados (Planilha)</span>
+                <span className="text-sm font-black text-[#002133]">{totalRegisteredAllSchools}</span>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-center">
-                <span className="block text-[9px] font-bold uppercase text-amber-800">Pendentes</span>
-                <span className="text-sm font-black text-amber-900">{totalPendingAllSchools}</span>
+              <div className="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-900 text-center">
+                <span className="block text-[9px] font-bold uppercase text-slate-300">Pendentes</span>
+                <span className="text-sm font-black text-white">{totalPendingAllSchools}</span>
               </div>
             </div>
           </div>
@@ -289,35 +289,35 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                       {school.name}
                     </h4>
                     <span
-                      className={`shrink-0 text-[10px] font-black px-2 py-0.5 rounded-full border ${
+                      className={`shrink-0 text-[10px] font-black px-2 py-0.5 rounded-md border ${
                         quota.pendingCount > 0
-                          ? 'bg-amber-100 text-amber-900 border-amber-300'
-                          : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-slate-100 text-[#002133] border-slate-300'
                       }`}
                     >
                       {quota.pendingCount > 0 ? `${quota.pendingCount} Pendentes` : 'Concluído'}
                     </span>
                   </div>
                   <div className="grid grid-cols-3 gap-1.5 mt-2.5 text-center">
-                    <div className="bg-white rounded-lg py-1 px-1.5 border border-slate-200/80">
+                    <div className="bg-white rounded-lg py-1 px-1.5 border border-slate-200">
                       <span className="block text-[9px] uppercase text-slate-400 font-bold">Declarados</span>
                       <span className="text-xs font-black text-slate-800">{quota.declaredTotal}</span>
                     </div>
-                    <div className="bg-emerald-50/70 rounded-lg py-1 px-1.5 border border-emerald-200/80">
-                      <span className="block text-[9px] uppercase text-emerald-700 font-bold">Na Planilha</span>
-                      <span className="text-xs font-black text-emerald-800">{quota.registeredCount}</span>
+                    <div className="bg-white rounded-lg py-1 px-1.5 border border-slate-200">
+                      <span className="block text-[9px] uppercase text-slate-600 font-bold">Na Planilha</span>
+                      <span className="text-xs font-black text-[#002133]">{quota.registeredCount}</span>
                     </div>
-                    <div className="bg-amber-50/80 rounded-lg py-1 px-1.5 border border-amber-200/80">
-                      <span className="block text-[9px] uppercase text-amber-800 font-bold">Faltam</span>
-                      <span className="text-xs font-black text-amber-900">{quota.pendingCount}</span>
+                    <div className="bg-slate-100 rounded-lg py-1 px-1.5 border border-slate-300">
+                      <span className="block text-[9px] uppercase text-slate-700 font-bold">Faltam</span>
+                      <span className="text-xs font-black text-slate-900">{quota.pendingCount}</span>
                     </div>
                   </div>
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-1">
-                  <div className="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                  <div className="flex-1 h-1.5 bg-slate-200 rounded-sm overflow-hidden">
                     <div
-                      className="h-full bg-emerald-600 rounded-full transition-all"
+                      className="h-full bg-[#002133] rounded-sm transition-all"
                       style={{ width: `${quota.progressPercent}%` }}
                     />
                   </div>
@@ -451,10 +451,10 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                     <h3 className="text-base sm:text-lg font-black text-slate-900 leading-tight">
                       {activeTeacher.nomeCompleto}
                     </h3>
-                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
+                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 text-[#002133] border border-slate-300">
                       {activeTeacher.regimeTrabalho}
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
                       Faixa: {activeTeacher.faixaEtaria}
                     </span>
                   </div>
@@ -468,8 +468,8 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
 
               {/* Status and Location */}
               <div className="flex items-center gap-2 text-xs">
-                <span className="bg-emerald-50 text-emerald-800 px-3 py-1 rounded-xl border border-emerald-200 flex items-center gap-1.5 font-bold">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                <span className="bg-slate-100 text-[#002133] px-3 py-1 rounded-xl border border-slate-300 flex items-center gap-1.5 font-bold">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#002133]" />
                   {activeTeacher.possuiValidacaoHabilitacoes ? 'Habilitações Validadas' : 'Validação Pendente'}
                 </span>
                 <span className="bg-slate-50 text-slate-600 px-3 py-1 rounded-xl border border-slate-200 flex items-center gap-1.5 font-medium">
@@ -625,12 +625,12 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
 
                       {/* Classificação pedagógica */}
                       <td className="p-3.5">
-                        <span className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold ${
+                        <span className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-bold border ${
                           t.classificacaoPedagogica === 'Com magistério e com IMNE completo'
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            ? 'bg-[#002133] text-white border-[#002133]'
                             : t.classificacaoPedagogica === 'Sem Magistério e com formação Pedagógica'
-                            ? 'bg-blue-50 text-blue-800 border border-blue-200'
-                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                            ? 'bg-slate-100 text-[#002133] border-slate-300'
+                            : 'bg-white text-slate-700 border-slate-300'
                         }`}>
                           {t.classificacaoPedagogica}
                         </span>
@@ -643,7 +643,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
 
                       {/* Faixa Etária */}
                       <td className="p-3.5 text-center font-mono font-bold text-slate-800">
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-[11px]">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-[11px] border border-slate-200">
                           {t.faixaEtaria}
                         </span>
                       </td>
@@ -651,7 +651,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                       {/* Validação */}
                       <td className="p-3.5 text-center">
                         <span className={`inline-flex items-center gap-1 text-[11px] font-bold ${
-                          t.possuiValidacaoHabilitacoes ? 'text-emerald-700' : 'text-amber-700'
+                          t.possuiValidacaoHabilitacoes ? 'text-[#002133]' : 'text-slate-600'
                         }`}>
                           <ShieldCheck className="w-3.5 h-3.5" />
                           {t.possuiValidacaoHabilitacoes ? 'Validado' : 'Pendente'}

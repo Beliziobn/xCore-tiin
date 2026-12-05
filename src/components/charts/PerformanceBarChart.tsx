@@ -166,7 +166,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
               onClick={() => setTargetRate(rate)}
               className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                 targetRate === rate
-                  ? 'bg-emerald-600 text-white shadow-2xs'
+                  ? 'bg-[#002133] text-white shadow-2xs'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
               }`}
             >
@@ -180,7 +180,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
         </span>
       </div>
 
-      {/* Capsule Bar Chart with Vertical Gradient & Floating White Pill Bubble */}
+      {/* Capsule Bar Chart */}
       <div className="relative h-60 w-full flex items-center justify-center my-2">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
@@ -194,28 +194,6 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
             }}
             onMouseLeave={() => setHoveredIndex(null)}
           >
-            <defs>
-              {/* Primary Bar Gradient - Deep Violet to Soft Purple (Screenshot 3) */}
-              <linearGradient id="barGradApproval" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#6366f1" stopOpacity={0.95} />
-                <stop offset="60%" stopColor="#818cf8" stopOpacity={0.65} />
-                <stop offset="100%" stopColor="#c7d2fe" stopOpacity={0.2} />
-              </linearGradient>
-
-              {/* Hovered Bar Gradient */}
-              <linearGradient id="barGradApprovalHover" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#4f46e5" stopOpacity={1} />
-                <stop offset="60%" stopColor="#6366f1" stopOpacity={0.85} />
-                <stop offset="100%" stopColor="#a5b4fc" stopOpacity={0.35} />
-              </linearGradient>
-
-              {/* Secondary Bar Gradient - Subtle Smoke Slate */}
-              <linearGradient id="barGradReproval" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#94a3b8" stopOpacity={0.7} />
-                <stop offset="100%" stopColor="#e2e8f0" stopOpacity={0.15} />
-              </linearGradient>
-            </defs>
-
             <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#f1f5f9" />
 
             <XAxis
@@ -227,7 +205,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
                     x={x}
                     y={y + 12}
                     textAnchor="middle"
-                    fill={isSelected ? '#4f46e5' : '#64748b'}
+                    fill={isSelected ? '#002133' : '#64748b'}
                     fontSize={11}
                     fontWeight={isSelected ? 800 : 500}
                     fontFamily="inherit"
@@ -258,19 +236,19 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
                   const rep = payload.find((p) => p.dataKey === 'reprovacao')?.value;
 
                   return (
-                    <div className="bg-slate-900/95 backdrop-blur-md text-white p-3 rounded-2xl shadow-xl text-xs border border-slate-700/60">
-                      <div className="flex items-center justify-between gap-4 mb-2 pb-1.5 border-b border-slate-800">
+                    <div className="bg-[#002133] text-white p-3 rounded-xl shadow-xl text-xs border border-slate-700">
+                      <div className="flex items-center justify-between gap-4 mb-2 pb-1.5 border-b border-slate-700">
                         <span className="font-bold text-slate-200">{label}</span>
-                        <span className="text-[10px] bg-indigo-950 text-indigo-300 font-bold px-2 py-0.5 rounded-full border border-indigo-700/60">
+                        <span className="text-[10px] bg-slate-800 text-slate-200 font-bold px-2 py-0.5 rounded-md border border-slate-600">
                           Meta: {targetRate}%
                         </span>
                       </div>
                       <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-4 font-bold text-indigo-300">
+                        <div className="flex items-center justify-between gap-4 font-bold text-slate-100">
                           <span>Aprovação:</span>
                           <span className="font-mono text-sm text-white">{ap}%</span>
                         </div>
-                        <div className="flex items-center justify-between gap-4 text-slate-400 font-medium">
+                        <div className="flex items-center justify-between gap-4 text-slate-300 font-medium">
                           <span>Reprovação:</span>
                           <span className="font-mono text-sm">{rep}%</span>
                         </div>
@@ -285,17 +263,17 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
             {/* Target line for educational goal */}
             <ReferenceLine
               y={targetRate}
-              stroke="#10b981"
+              stroke="#475569"
               strokeDasharray="4 4"
               strokeWidth={1.5}
               strokeOpacity={0.8}
             />
 
-            {/* Primary Capsule Bars (Aprovação) with Rounded Top and Gradient */}
+            {/* Primary Bars (Aprovação) */}
             <Bar
               name="% Aprovação"
               dataKey="aprovacao"
-              radius={[16, 16, 4, 4]}
+              radius={[10, 10, 4, 4]}
               maxBarSize={32}
               isAnimationActive={true}
               animationDuration={900}
@@ -309,19 +287,19 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
                 return (
                   <Cell
                     key={`approval-cell-${idx}`}
-                    fill={isSelected ? 'url(#barGradApprovalHover)' : 'url(#barGradApproval)'}
+                    fill={isSelected ? '#002133' : '#334155'}
                     className="transition-all duration-200 cursor-pointer"
                   />
                 );
               })}
             </Bar>
 
-            {/* Secondary Capsule Bars (Reprovação) */}
+            {/* Secondary Bars (Reprovação) */}
             <Bar
               name="% Reprovação"
               dataKey="reprovacao"
-              fill="url(#barGradReproval)"
-              radius={[12, 12, 4, 4]}
+              fill="#f75142"
+              radius={[10, 10, 4, 4]}
               maxBarSize={24}
               isAnimationActive={true}
               animationDuration={900}
@@ -342,23 +320,23 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.2 }}
-            className="my-3 p-3.5 rounded-2xl bg-indigo-50/60 border border-indigo-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+            className="my-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
           >
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-bold text-slate-900">{selectedItem.period}</span>
                 <span
-                  className={`text-[10px] font-bold px-2 py-0.2 rounded-full ${
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                     selectedItem.aprovacao >= targetRate
-                      ? 'bg-emerald-100 text-emerald-800'
-                      : 'bg-amber-100 text-amber-800'
+                      ? 'bg-[#002133] text-white'
+                      : 'bg-slate-200 text-slate-800'
                   }`}
                 >
                   {selectedItem.aprovacao}% Aproveitamento ({selectedItem.aprovacao >= targetRate ? 'Acima da Meta' : 'Abaixo da Meta'})
                 </span>
               </div>
               <p className="text-slate-500 text-[11px] mt-1 flex items-center gap-3">
-                <span>Distinção: <strong className="text-indigo-700">{selectedItem.distincao || 20}</strong></span>
+                <span>Distinção: <strong className="text-[#002133]">{selectedItem.distincao || 20}</strong></span>
                 <span>•</span>
                 <span>Regular: <strong className="text-slate-700">{selectedItem.regular || 21}</strong></span>
                 <span>•</span>
@@ -369,7 +347,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
             <button
               type="button"
               onClick={() => onOpenDrillDown?.(selectedItem.period)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 text-indigo-700 font-bold rounded-xl border border-indigo-200 transition-colors shadow-2xs self-start sm:self-center cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 text-[#002133] font-bold rounded-xl border border-slate-300 transition-colors shadow-2xs self-start sm:self-center cursor-pointer shrink-0"
             >
               <span>Filtrar Alunos</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -382,19 +360,19 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
       <div className="pt-3 border-t border-slate-100/90 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 font-bold text-slate-800">
-            <span className="w-2.5 h-2.5 rounded-full bg-indigo-600 ring-2 ring-indigo-200 shrink-0" />
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#002133] shrink-0" />
             <span>Aprovação</span>
           </div>
 
-          <div className="flex items-center gap-1.5 font-medium text-slate-500">
-            <span className="w-2.5 h-2.5 rounded-full bg-slate-400 ring-2 ring-slate-200 shrink-0" />
+          <div className="flex items-center gap-1.5 font-medium text-slate-600">
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#f75142] shrink-0" />
             <span>Reprovação</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] font-bold text-slate-500 bg-slate-50 px-3 py-1 rounded-full border border-slate-200/60">
-          <Target className="w-3.5 h-3.5 text-emerald-500" />
-          <span>Meta: <strong className="text-emerald-700 font-mono">{targetRate}%</strong></span>
+        <div className="flex items-center gap-2 text-[11px] font-bold text-slate-600 bg-slate-50 px-3 py-1 rounded-md border border-slate-200">
+          <Target className="w-3.5 h-3.5 text-[#002133]" />
+          <span>Meta: <strong className="text-[#002133] font-mono">{targetRate}%</strong></span>
         </div>
       </div>
     </motion.div>

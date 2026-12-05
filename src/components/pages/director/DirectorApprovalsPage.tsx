@@ -493,9 +493,8 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
       {/* Hero Header */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
-        customTitle="Homologações Centralizadas na DME"
-        customSubtitle={`Todas as homologações de inscrições (${schoolName || 'Unidade Escolar'} e restante rede municipal) são agora encaminhadas exclusivamente à conta administrativa central (${OFFICIAL_DME_ADMIN_EMAIL}).`}
-        badge="Direcção Municipal (DME)"
+        customTitle="Homologações"
+        customSubtitle=""
         breadcrumbs={[
           { label: 'Início', onClick: () => window.location.reload() },
           { label: 'Direção Escolar' },
@@ -505,124 +504,84 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 relative z-10">
-        {/* Executive Summary & School Protocol Strip */}
-        <section className="bg-white rounded-2xl border border-slate-200/90 shadow-xs mb-6 overflow-hidden">
-          <div className="p-5 sm:p-6 bg-transparent text-slate-900 border-b border-slate-100">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-              <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-amber-50 text-amber-900 text-[11px] font-semibold tracking-wide border border-amber-200">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Homologação Centralizada • {OFFICIAL_DME_ADMIN_EMAIL}</span>
-                </div>
-                <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-                  Todas as Homologações Encaminhadas para a Conta Admin DME
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-500 max-w-2xl leading-relaxed">
-                  Por norma da Direcção Municipal da Educação, todas as solicitações de homologação (Diretores Gerais, Subdiretores Pedagógicos, Subdiretores Administrativos, Professores, Secretários Escolares e Funcionários) são agora enviadas diretamente para a conta administrativa <strong>{OFFICIAL_DME_ADMIN_EMAIL}</strong>.
-                </p>
-              </div>
-
-              {/* Quick Actions in Header */}
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={loadApplications}
-                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-all border border-slate-200 flex items-center gap-1.5 cursor-pointer"
-                  title="Atualizar lista de candidaturas"
-                >
-                  <RefreshCw className="w-3.5 h-3.5 text-slate-600" />
-                  <span>Sincronizar</span>
-                </button>
-              </div>
+        {/* Status Tabs & Summary Strip */}
+        <section className="bg-white rounded-2xl border border-slate-200 mb-6 overflow-hidden">
+          <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100">
+            <div>
+              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
+                Inscrições & Homologações
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Encaminhamento centralizado: {OFFICIAL_DME_ADMIN_EMAIL}
+              </p>
             </div>
+
+            <button
+              type="button"
+              onClick={loadApplications}
+              className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors border border-slate-200 flex items-center gap-1.5 cursor-pointer self-start lg:self-auto"
+              title="Atualizar lista de candidaturas"
+            >
+              <RefreshCw className="w-3.5 h-3.5 text-slate-600" />
+              <span>Sincronizar</span>
+            </button>
           </div>
 
-          {/* Segmented Status Tab Navigation */}
-          <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-200/80 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-            {/* Status Tabs */}
+          <div className="p-3 sm:p-4 bg-slate-50 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none">
               <button
                 type="button"
                 onClick={() => setStatusFilter("pendente")}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border tabular-nums ${
                   statusFilter === "pendente"
-                    ? "bg-amber-500 text-slate-950 shadow-xs ring-2 ring-amber-500/20"
-                    : "bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/80"
+                    ? "bg-[#002133] text-white border-[#002133]"
+                    : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
                 }`}
               >
-                <Clock className="w-3.5 h-3.5 text-slate-950" />
-                <span>Pendentes de Homologação</span>
-                <span className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
-                  statusFilter === "pendente" ? "bg-slate-950 text-amber-400" : "bg-amber-100 text-amber-900"
-                }`}>
-                  {counts.pendentes}
-                </span>
+                Pendentes ({counts.pendentes})
               </button>
 
               <button
                 type="button"
                 onClick={() => setStatusFilter("aprovado")}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border tabular-nums ${
                   statusFilter === "aprovado"
-                    ? "bg-emerald-600 text-white shadow-xs"
-                    : "bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/80"
+                    ? "bg-[#002133] text-white border-[#002133]"
+                    : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
                 }`}
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Homologados & Integrados</span>
-                <span className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
-                  statusFilter === "aprovado" ? "bg-white text-emerald-800" : "bg-emerald-50 text-emerald-800"
-                }`}>
-                  {counts.aprovados}
-                </span>
+                Homologados ({counts.aprovados})
               </button>
 
               <button
                 type="button"
                 onClick={() => setStatusFilter("rejeitado")}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border tabular-nums ${
                   statusFilter === "rejeitado"
-                    ? "bg-rose-600 text-white shadow-xs"
-                    : "bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/80"
+                    ? "bg-[#002133] text-white border-[#002133]"
+                    : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
                 }`}
               >
-                <XCircle className="w-3.5 h-3.5" />
-                <span>Indeferidos</span>
-                <span className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
-                  statusFilter === "rejeitado" ? "bg-white text-rose-800" : "bg-rose-50 text-rose-800"
-                }`}>
-                  {counts.rejeitados}
-                </span>
+                Indeferidos ({counts.rejeitados})
               </button>
 
               <button
                 type="button"
                 onClick={() => setStatusFilter("todos")}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer ${
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border tabular-nums ${
                   statusFilter === "todos"
-                    ? "bg-slate-900 text-white shadow-xs"
-                    : "bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/80"
+                    ? "bg-[#002133] text-white border-[#002133]"
+                    : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
                 }`}
               >
-                <span>Todos os Registos</span>
-                <span className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
-                  statusFilter === "todos" ? "bg-slate-800 text-slate-200" : "bg-slate-100 text-slate-700"
-                }`}>
-                  {counts.total}
-                </span>
+                Todos ({counts.total})
               </button>
             </div>
 
-            {/* Quick KPI stats inline */}
-            <div className="hidden lg:flex items-center gap-4 text-xs font-medium text-slate-600 border-l border-slate-200/80 pl-4">
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-400">Taxa de Homologação:</span>
-                <span className="font-bold text-emerald-700">{counts.taxaAprovacao}%</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-400">Direção:</span>
-                <span className="font-bold text-slate-800">{directorName}</span>
-              </div>
+            <div className="hidden lg:flex items-center gap-4 text-xs text-slate-600 pl-4 tabular-nums">
+              <span>Taxa: <strong className="text-slate-900">{counts.taxaAprovacao}%</strong></span>
+              <span aria-hidden="true">·</span>
+              <span>Direção: <strong className="text-slate-900">{directorName}</strong></span>
             </div>
           </div>
         </section>
@@ -655,60 +614,32 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
             {/* Active School Badge */}
             {schoolName && (
               <div className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200/80 text-xs font-bold text-[#002133] flex items-center gap-1.5 shrink-0">
-                <Building2 className="w-3.5 h-3.5 text-amber-600" />
+                <Building2 className="w-3.5 h-3.5 text-[#002133]" />
                 <span>{schoolName.length > 28 ? schoolName.slice(0, 26) + '...' : schoolName}</span>
               </div>
             )}
 
-            {/* Role Filter Chips */}
+            {/* Role Filter Tabs */}
             <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none">
-              <button
-                type="button"
-                onClick={() => setRoleFilter("todos")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all ${
-                  roleFilter === "todos"
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-              >
-                Todos ({schoolScopedApps.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setRoleFilter("professor")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all flex items-center gap-1.5 ${
-                  roleFilter === "professor"
-                    ? "bg-[#002133] text-white shadow-xs"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-              >
-                <GraduationCap className="w-3.5 h-3.5 text-amber-300" />
-                <span>Professores ({schoolScopedApps.filter((a) => a.type === "professor").length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setRoleFilter("aluno")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all flex items-center gap-1.5 ${
-                  roleFilter === "aluno"
-                    ? "bg-blue-600 text-white shadow-xs"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-              >
-                <User className="w-3.5 h-3.5" />
-                <span>Alunos ({schoolScopedApps.filter((a) => a.type === "aluno").length})</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setRoleFilter("funcionario")}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all flex items-center gap-1.5 ${
-                  roleFilter === "funcionario"
-                    ? "bg-indigo-600 text-white shadow-xs"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-                }`}
-              >
-                <Briefcase className="w-3.5 h-3.5" />
-                <span>Subdiretores & Secretaria ({schoolScopedApps.filter((a) => a.type === "funcionario").length})</span>
-              </button>
+              {[
+                { id: "todos", label: `Todos (${schoolScopedApps.length})` },
+                { id: "professor", label: `Professores (${schoolScopedApps.filter((a) => a.type === "professor").length})` },
+                { id: "aluno", label: `Alunos (${schoolScopedApps.filter((a) => a.type === "aluno").length})` },
+                { id: "funcionario", label: `Subdiretores & Secretaria (${schoolScopedApps.filter((a) => a.type === "funcionario").length})` },
+              ].map((rf) => (
+                <button
+                  key={rf.id}
+                  type="button"
+                  onClick={() => setRoleFilter(rf.id as any)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap tabular-nums ${
+                    roleFilter === rf.id
+                      ? "bg-[#002133] text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  {rf.label}
+                </button>
+              ))}
             </div>
 
             {/* View Mode Toggle */}
@@ -792,23 +723,15 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                         {/* Candidato */}
                         <td className="py-3.5 px-4">
                           <div className="flex items-center gap-3">
-                            <div
-                              className={`w-9 h-9 rounded-xl flex items-center justify-center text-white font-bold text-xs shrink-0 shadow-xs ${
-                                app.type === "professor"
-                                  ? "bg-[#002133]"
-                                  : app.type === "aluno"
-                                  ? "bg-blue-600"
-                                  : "bg-indigo-600"
-                              }`}
-                            >
+                            <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 flex items-center justify-center font-bold text-xs shrink-0">
                               {app.fullName.charAt(0)}
                             </div>
                             <div className="min-w-0">
-                              <span className="font-bold text-slate-900 block truncate group-hover:text-slate-950">
+                              <span className="font-semibold text-slate-900 block truncate">
                                 {app.fullName}
                               </span>
-                              <span className="text-[11px] text-slate-400 truncate block">
-                                {app.email} • {app.phone}
+                              <span className="text-[11px] text-slate-500 truncate block">
+                                {app.email} · {app.phone}
                               </span>
                             </div>
                           </div>
@@ -816,76 +739,55 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
 
                         {/* Categoria */}
                         <td className="py-3.5 px-4">
-                          <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full capitalize ${
-                            app.type === "professor"
-                              ? "bg-amber-50 text-amber-900 border border-amber-200"
-                              : app.type === "aluno"
-                              ? "bg-blue-50 text-blue-800 border border-blue-200"
-                              : "bg-indigo-50 text-indigo-800 border border-indigo-200"
-                          }`}>
+                          <span className="font-medium text-slate-800 capitalize block">
                             {app.roleRequested || (app.type === "professor" ? "Docente" : app.type === "aluno" ? "Aluno" : "Colaborador")}
                           </span>
-                          {app.subject && (
-                            <span className="block text-[11px] text-slate-500 font-medium mt-0.5">
-                              {app.subject}
-                            </span>
-                          )}
-                          {app.gradeClass && !app.subject && (
-                            <span className="block text-[11px] text-slate-500 font-medium mt-0.5">
-                              {app.gradeClass}
+                          {(app.subject || app.gradeClass) && (
+                            <span className="block text-[11px] text-slate-500 mt-0.5">
+                              {app.subject || app.gradeClass}
                             </span>
                           )}
                         </td>
 
                         {/* BI */}
                         <td className="py-3.5 px-4">
-                          <span className="font-mono text-slate-700 font-semibold block text-xs">
+                          <span className="font-mono text-slate-700 font-medium block text-xs">
                             {app.biNumber}
                           </span>
-                          {app.documentosConferidosPresencialmente ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] text-emerald-700 font-semibold mt-0.5">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                              Docs conferidos
-                            </span>
-                          ) : (
-                            <span className="text-[10px] text-slate-400 block mt-0.5">
-                              A conferir físico
-                            </span>
-                          )}
+                          <span className="text-[11px] text-slate-500 block mt-0.5">
+                            {app.documentosConferidosPresencialmente ? 'Docs conferidos' : 'Por conferir'}
+                          </span>
                         </td>
 
                         {/* Turma / Sala / Turno */}
                         <td className="py-3.5 px-4">
-                          <span className="font-semibold text-slate-800 text-xs block">
+                          <span className="font-medium text-slate-800 text-xs block">
                             {app.assignedTurma || app.gradeClass || "A atribuir"}
                           </span>
                           <span className="text-[11px] text-slate-500 block">
-                            {app.assignedRoom ? `${app.assignedRoom} • ` : ""}{app.assignedShift || "Manhã"}
+                            {app.assignedRoom ? `${app.assignedRoom} · ` : ""}{app.assignedShift || "Manhã"}
                           </span>
                         </td>
 
                         {/* Data */}
-                        <td className="py-3.5 px-4 text-slate-500 text-[11px] whitespace-nowrap">
+                        <td className="py-3.5 px-4 text-slate-500 text-[11px] whitespace-nowrap tabular-nums">
                           {app.createdAt ? app.createdAt.split(",")[0] : "Hoje"}
                         </td>
 
                         {/* Situação */}
                         <td className="py-3.5 px-4 text-center whitespace-nowrap">
                           {isPending && (
-                            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-900 border border-amber-200">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-300">
                               Pendente
                             </span>
                           )}
                           {isApproved && (
-                            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#002133] text-white border border-[#002133]">
                               Homologado
                             </span>
                           )}
                           {isRejected && (
-                            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
-                              <XCircle className="w-3.5 h-3.5 text-rose-600" />
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-rose-50 text-rose-800 border border-rose-200">
                               Inativo / Recusado
                             </span>
                           )}
@@ -907,10 +809,10 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleOpenReject(app)}
-                                className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 cursor-pointer transition-colors flex items-center gap-1"
+                                className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 cursor-pointer transition-colors flex items-center gap-1"
                                 title="Invalidar Homologação (Tornar Inativo)"
                               >
-                                <UserX className="w-3.5 h-3.5 text-amber-700" />
+                                <UserX className="w-3.5 h-3.5 text-rose-700" />
                                 <span>Invalidar</span>
                               </button>
                             )}
@@ -919,7 +821,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleOpenApprove(app)}
-                                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer shadow-xs transition-colors flex items-center gap-1"
+                                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#002133] hover:bg-slate-800 text-white cursor-pointer shadow-xs transition-colors flex items-center gap-1"
                                 title="Validar e Reativar Homologação"
                               >
                                 <UserCheck className="w-3.5 h-3.5 text-white" />
@@ -943,7 +845,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                                   className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#002133] hover:bg-slate-800 text-white cursor-pointer shadow-xs transition-colors flex items-center gap-1"
                                   title="Homologar com Documentos"
                                 >
-                                  <UserCheck className="w-3.5 h-3.5 text-amber-300" />
+                                  <UserCheck className="w-3.5 h-3.5 text-white" />
                                   <span>Homologar</span>
                                 </button>
                               </>
@@ -970,137 +872,67 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                   key={app.id}
                   className={`bg-white rounded-2xl p-5 sm:p-6 border transition-all shadow-xs ${
                     isPending
-                      ? "border-amber-200/90 hover:border-amber-400 hover:shadow-md"
+                      ? "border-slate-300 hover:border-[#002133]/50 hover:shadow-md"
                       : isApproved
-                      ? "border-slate-200/90 hover:border-emerald-300"
+                      ? "border-slate-200/90 hover:border-slate-400"
                       : "border-slate-200/90 opacity-75"
                   }`}
                 >
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-                    {/* Left: Avatar & Candidate Info */}
                     <div className="flex items-start gap-4">
-                      <div
-                        className={`w-12 h-12 rounded-2xl flex items-center justify-center text-white font-black text-sm shrink-0 shadow-xs ${
-                          app.type === "professor"
-                            ? "bg-[#002133]"
-                            : app.type === "aluno"
-                            ? "bg-blue-600"
-                            : "bg-indigo-600"
-                        }`}
-                      >
+                      <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-800 border border-slate-200 flex items-center justify-center font-bold text-sm shrink-0">
                         {app.fullName.charAt(0)}
                       </div>
 
                       <div>
                         <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <h4 className="text-base font-bold text-slate-950">{app.fullName}</h4>
-                          
-                          {/* Role Tag */}
-                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                            app.type === "professor"
-                              ? "bg-amber-50 text-amber-900 border border-amber-200"
-                              : app.type === "aluno"
-                              ? "bg-blue-50 text-blue-700 border border-blue-200/60"
-                              : "bg-indigo-50 text-indigo-700 border border-indigo-200/60"
-                          }`}>
-                            {app.roleRequested || (app.type === "professor" ? "Docente" : app.type === "aluno" ? "Aluno" : "Funcionário")}
+                          <h4 className="text-base font-bold text-slate-900">{app.fullName}</h4>
+                          <span className="text-xs text-slate-500">
+                            · {app.roleRequested || (app.type === "professor" ? "Docente" : app.type === "aluno" ? "Aluno" : "Funcionário")}
                           </span>
-
-                          {/* Status Tag */}
-                          {isPending && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
-                              Pendente de Homologação
-                            </span>
-                          )}
-                          {isApproved && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                              Homologado & Integrado
-                            </span>
-                          )}
-                          {isRejected && (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
-                              <XCircle className="w-3 h-3 text-rose-600" />
-                              Indeferido
-                            </span>
-                          )}
+                          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
+                            isPending
+                              ? "bg-slate-100 text-slate-800 border-slate-300"
+                              : isApproved
+                              ? "bg-[#002133] text-white border-[#002133]"
+                              : "bg-rose-50 text-rose-800 border-rose-200"
+                          }`}>
+                            {isPending ? "Pendente" : isApproved ? "Homologado" : "Indeferido"}
+                          </span>
                         </div>
 
-                        {/* Details grid */}
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 mt-1.5">
-                          <span className="flex items-center gap-1 font-bold text-slate-900">
-                            <School className="w-3.5 h-3.5 text-[#f75142]" />
-                            <span>{app.schoolName || schoolName}</span>
-                          </span>
-                          <span className="flex items-center gap-1 font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/70">
-                            <ShieldCheck className="w-3 h-3 text-emerald-600" />
-                            <span>
-                              Homologação: Diretor(a) {app.approverDirectorName || resolveSchoolDirectorName(null, app.schoolName || schoolName)}
-                            </span>
-                          </span>
-                          <span className="flex items-center gap-1 font-mono text-slate-700">
-                            <span className="font-sans text-slate-400 font-semibold">BI:</span> {app.biNumber}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Mail className="w-3 h-3 text-slate-400" /> {app.email}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <Phone className="w-3 h-3 text-slate-400" /> {app.phone}
-                          </span>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-1">
+                          <span className="font-medium text-slate-800">{app.schoolName || schoolName}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>Dir.: {app.approverDirectorName || resolveSchoolDirectorName(null, app.schoolName || schoolName)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono text-slate-700">BI: {app.biNumber}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{app.email}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="tabular-nums">{app.phone}</span>
                           {app.subject && (
-                            <span className="flex items-center gap-1 font-semibold text-slate-800">
-                              <BookOpen className="w-3 h-3 text-amber-600" /> {app.subject}
-                            </span>
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-medium text-slate-700">{app.subject}</span>
+                            </>
                           )}
                           {(app.assignedTurma || app.gradeClass) && (
-                            <span className="flex items-center gap-1 text-slate-700">
-                              <span className="text-slate-400 font-semibold">Turma/Classe:</span> {app.assignedTurma || app.gradeClass}
-                            </span>
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-slate-700">{app.assignedTurma || app.gradeClass}</span>
+                            </>
                           )}
                         </div>
 
-                        {/* Pre-registration status note */}
-                        <div className="mt-2.5 flex items-center gap-2">
-                          {app.isPreRegistered ? (
-                            <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700 bg-emerald-50/80 px-2.5 py-1 rounded-lg border border-emerald-200/70">
-                              <Sparkles className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                              <span>{app.preRegisteredDetails || "Pré-cadastro localizado no livro docente da escola."}</span>
-                            </div>
-                          ) : (
-                            <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
-                              <FileText className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                              <span>Candidatura externa direta. Análise curricular da Direção.</span>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Complementary data badge if present */}
-                        {(app.nivelAcademico || typeof app.anosServico === "number" || app.documentosConferidosPresencialmente) && (
-                          <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[11px]">
-                            {app.nivelAcademico && (
-                              <span className="inline-flex items-center gap-1 bg-amber-50 text-amber-900 border border-amber-200/80 px-2.5 py-0.5 rounded-lg font-medium">
-                                <GraduationCap className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                                <span>{app.nivelAcademico}</span>
-                              </span>
-                            )}
+                        {(app.nivelAcademico || typeof app.anosServico === "number" || app.regimeTrabalho || app.documentosConferidosPresencialmente) && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                            {app.nivelAcademico && <span>{app.nivelAcademico}</span>}
                             {typeof app.anosServico === "number" && (
-                              <span className="inline-flex items-center gap-1 bg-blue-50 text-blue-900 border border-blue-200/80 px-2.5 py-0.5 rounded-lg font-medium">
-                                <Briefcase className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                                <span>{app.anosServico} {app.anosServico === 1 ? "ano" : "anos"} de serviço</span>
-                              </span>
+                              <span>· {app.anosServico} {app.anosServico === 1 ? "ano" : "anos"} de serviço</span>
                             )}
-                            {app.regimeTrabalho && (
-                              <span className="inline-flex items-center gap-1 bg-purple-50 text-purple-900 border border-purple-200/80 px-2.5 py-0.5 rounded-lg font-medium">
-                                <span>Regime: {app.regimeTrabalho}</span>
-                              </span>
-                            )}
-                            {app.documentosConferidosPresencialmente && (
-                              <span className="inline-flex items-center gap-1 bg-emerald-50 text-emerald-800 border border-emerald-200 px-2.5 py-0.5 rounded-lg font-medium">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                <span>Documentos em mãos</span>
-                              </span>
-                            )}
+                            {app.regimeTrabalho && <span>· {app.regimeTrabalho}</span>}
+                            {app.documentosConferidosPresencialmente && <span>· Docs conferidos</span>}
                           </div>
                         )}
                       </div>
@@ -1121,10 +953,10 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenReject(app)}
-                          className="px-3.5 py-2 rounded-xl text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-300 transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
+                          className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
                           title="Invalidar homologação e tornar conta inativa (mesmo com credenciais)"
                         >
-                          <UserX className="w-3.5 h-3.5 text-amber-700" />
+                          <UserX className="w-3.5 h-3.5 text-rose-700" />
                           <span>Invalidar Homologação</span>
                         </button>
                       )}
@@ -1133,7 +965,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenApprove(app)}
-                          className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                          className="px-4 py-2 rounded-xl text-xs font-bold bg-[#002133] hover:bg-slate-800 text-white transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
                           title="Validar homologação recusada/invalidada e reativar acesso ao sistema"
                         >
                           <UserCheck className="w-3.5 h-3.5 text-white" />
@@ -1157,7 +989,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                             onClick={() => handleOpenApprove(app)}
                             className="px-4 py-2 rounded-xl text-xs font-bold bg-[#002133] hover:bg-slate-800 text-white transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
                           >
-                            <UserCheck className="w-3.5 h-3.5 text-amber-300" />
+                            <UserCheck className="w-3.5 h-3.5 text-white" />
                             <span>Homologar com Documentos</span>
                           </button>
                         </>
@@ -1196,13 +1028,13 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
             {/* Modal Header */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-white sticky top-0 z-10 rounded-t-2xl">
               <div className="flex items-center gap-3">
-                <span className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center shrink-0 border border-slate-200">
                   <ShieldCheck className="w-5 h-5" />
                 </span>
                 <div>
                   <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                     <span>Homologar Inscrição</span>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
                       Decisão da Direção
                     </span>
                   </h3>
@@ -1221,7 +1053,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
             {/* Modal Body - Scrollable */}
             <div className="p-6 space-y-5 overflow-y-auto flex-1">
               {/* Candidate Info Summary Bar */}
-              <div className="bg-gradient-to-r from-slate-50 to-slate-100/60 p-3.5 rounded-xl border border-slate-200/90 text-xs">
+              <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/90 text-xs">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div>
                     <span className="text-slate-400 block font-semibold text-[11px]">Candidato</span>
@@ -1244,22 +1076,22 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
 
               {/* SEÇÃO 1: Atribuição Pedagógica Imediata (Apenas Docentes e Alunos — Subdirectores não recebem turma) */}
               {isSubdirectorOrNonTeachingRole(appToApprove) ? (
-                <div className="border border-indigo-200 rounded-xl p-4 bg-indigo-50/60 shadow-xs space-y-2">
+                <div className="border border-slate-200 rounded-xl p-4 bg-slate-50 shadow-xs space-y-2">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-indigo-950 flex items-center gap-1.5">
-                      <Briefcase className="w-4 h-4 text-indigo-700" />
+                    <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                      <Briefcase className="w-4 h-4 text-[#002133]" />
                       Enquadramento Diretivo / Administrativo (Sem Atribuição de Turma)
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-200 text-slate-800 border border-slate-300">
                       {appToApprove.roleRequested || 'Subdirecção / Secretaria'}
                     </span>
                   </div>
-                  <p className="text-xs text-indigo-900/80 leading-relaxed">
+                  <p className="text-xs text-slate-600 leading-relaxed">
                     Os Subdirectores de Escola (Subdirector Pedagógico e Subdirector Administrativo) e o Pessoal de Secretaria exercem funções diretivas e técnico-administrativas, pelo que <strong>não lhes é atribuída regência de turma</strong>.
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <div>
-                      <label className="block text-[11px] font-bold text-indigo-900 mb-1">
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
                         Gabinete / Sector de Afetação
                       </label>
                       <input
@@ -1267,17 +1099,17 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                         value={assignedRoom}
                         onChange={(e) => setAssignedRoom(e.target.value)}
                         placeholder="Ex: Gabinete da Subdirecção"
-                        className="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-bold text-indigo-900 mb-1">
+                      <label className="block text-[11px] font-bold text-slate-700 mb-1">
                         Turno de Coordenação
                       </label>
                       <select
                         value={assignedShift}
                         onChange={(e) => setAssignedShift(e.target.value as any)}
-                        className="w-full px-3 py-2 bg-white border border-indigo-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]"
                       >
                         <option value="Manhã">Turno da Manhã</option>
                         <option value="Tarde">Turno da Tarde</option>
@@ -1365,16 +1197,16 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
               })()}
 
               {/* SEÇÃO 2: DADOS COMPLEMENTARES (DOCUMENTOS EM MÃOS) */}
-              <div className="border border-amber-200/90 rounded-xl p-4 bg-gradient-to-b from-amber-50/40 via-white to-white shadow-xs space-y-4">
-                <div className="flex items-start justify-between gap-3 pb-2.5 border-b border-amber-200/60">
+              <div className="border border-slate-200 rounded-xl p-4 bg-white shadow-xs space-y-4">
+                <div className="flex items-start justify-between gap-3 pb-2.5 border-b border-slate-100">
                   <div className="flex items-center gap-2">
-                    <span className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+                    <span className="w-8 h-8 rounded-lg bg-slate-100 text-[#002133] flex items-center justify-center shrink-0 border border-slate-200">
                       <GraduationCap className="w-4 h-4" />
                     </span>
                     <div>
                       <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                         Dados Complementares de Enquadramento
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
                           Documentos em mãos
                         </span>
                       </h4>
@@ -1390,12 +1222,12 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 mb-1 flex items-center justify-between">
                       <span>Nível Académico / Habilitações</span>
-                      <span className="text-[10px] text-amber-700 font-semibold">Oficial SIGE</span>
+                      <span className="text-[10px] text-slate-500 font-semibold">Oficial SIGE</span>
                     </label>
                     <select
                       value={nivelAcademico}
                       onChange={(e) => setNivelAcademico(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 font-medium"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133] font-medium"
                     >
                       <option value="Licenciado">Licenciado (Ensino Superior)</option>
                       <option value="Bacharelato">Bacharelato</option>
@@ -1412,7 +1244,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                         value={nivelAcademicoOutro}
                         onChange={(e) => setNivelAcademicoOutro(e.target.value)}
                         placeholder="Especifique o nível ou habilitação..."
-                        className="mt-2 w-full px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                        className="mt-2 w-full px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]"
                       />
                     )}
                   </div>
@@ -1431,7 +1263,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                           max="50"
                           value={anosServico}
                           onChange={(e) => setAnosServico(Math.max(0, parseInt(e.target.value) || 0))}
-                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 font-bold"
+                          className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133] font-bold"
                         />
                         <span className="absolute right-3 top-2 text-xs text-slate-400 font-medium">anos</span>
                       </div>
@@ -1461,7 +1293,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                           onClick={() => setAnosServico(val)}
                           className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
                             anosServico === val
-                              ? 'bg-amber-500 text-white border-amber-500'
+                              ? 'bg-[#002133] text-white border-[#002133]'
                               : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                           }`}
                         >
@@ -1479,7 +1311,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                     <select
                       value={classificacaoPedagogica}
                       onChange={(e) => setClassificacaoPedagogica(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]"
                     >
                       <option value="Com magistério e com IMNE completo">Com Magistério e com IMNE completo</option>
                       <option value="Sem Magistério e com formação Pedagógica">Sem Magistério e com formação Pedagógica</option>
@@ -1495,7 +1327,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                     <select
                       value={regimeTrabalho}
                       onChange={(e) => setRegimeTrabalho(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500 font-medium"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133] font-medium"
                     >
                       <option value="Efectivo">Efectivo (Quadro Definitivo MED)</option>
                       <option value="Contratado">Contratado / Regime a Termo</option>
@@ -1516,7 +1348,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                       value={especialidadeCurso}
                       onChange={(e) => setEspecialidadeCurso(e.target.value)}
                       placeholder="Ex: Língua Portuguesa, Matemática, Primário"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]"
                     />
                   </div>
 
@@ -1531,7 +1363,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                       value={numeroCertificadoDiploma}
                       onChange={(e) => setNumeroCertificadoDiploma(e.target.value)}
                       placeholder="Ex: CERT-MED-74892/2025"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]"
                     />
                   </div>
 
@@ -1546,7 +1378,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                       value={numeroMecanograficoOuNif}
                       onChange={(e) => setNumeroMecanograficoOuNif(e.target.value)}
                       placeholder="Ex: MEC-109283 / NIF"
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]"
                     />
                   </div>
 
@@ -1559,19 +1391,19 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                       type="date"
                       value={dataInicioFuncoes}
                       onChange={(e) => setDataInicioFuncoes(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                      className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]"
                     />
                   </div>
                 </div>
 
                 {/* Validação Documental em mãos */}
-                <div className="bg-white p-3 rounded-xl border border-amber-200/90 flex items-start gap-3">
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-start gap-3">
                   <input
                     id="doc-check"
                     type="checkbox"
                     checked={documentosConferidosPresencialmente}
                     onChange={(e) => setDocumentosConferidosPresencialmente(e.target.checked)}
-                    className="w-4 h-4 mt-0.5 rounded text-emerald-600 focus:ring-emerald-500 border-slate-300 cursor-pointer"
+                    className="w-4 h-4 mt-0.5 rounded text-[#002133] focus:ring-[#002133] border-slate-300 cursor-pointer"
                   />
                   <label htmlFor="doc-check" className="text-xs text-slate-700 cursor-pointer select-none">
                     <strong className="text-slate-900 block font-semibold">
@@ -1598,8 +1430,8 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                 />
               </div>
 
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-800 flex items-start gap-2">
-                <Check className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-700 flex items-start gap-2">
+                <Check className="w-4 h-4 text-[#002133] mt-0.5 shrink-0" />
                 <span>
                   Ao confirmar a homologação, os dados complementares são salvos no dossiê oficial, a conta é ativada no Sigre e o utilizador é integrado no quadro com acesso imediato.
                 </span>
@@ -1623,7 +1455,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleConfirmApprove}
-                  className="px-5 py-2.5 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition-colors cursor-pointer shadow-xs flex items-center gap-1.5"
+                  className="px-5 py-2.5 text-xs font-bold bg-[#002133] hover:bg-slate-800 text-white rounded-xl transition-colors cursor-pointer shadow-xs flex items-center gap-1.5"
                 >
                   {isSubmitting ? (
                     <span>A homologar...</span>
@@ -1785,50 +1617,50 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
 
               {/* Complementary data if available */}
               {(selectedApp.nivelAcademico || typeof selectedApp.anosServico === 'number' || selectedApp.regimeTrabalho) && (
-                <div className="p-3 bg-amber-50/70 rounded-xl space-y-2 border border-amber-200 text-xs">
-                  <div className="flex items-center gap-1.5 font-bold text-amber-900 mb-1">
-                    <GraduationCap className="w-4 h-4 text-amber-700" />
+                <div className="p-3 bg-slate-50 rounded-xl space-y-2 border border-slate-200 text-xs">
+                  <div className="flex items-center gap-1.5 font-bold text-slate-900 mb-1">
+                    <GraduationCap className="w-4 h-4 text-[#002133]" />
                     <span>Dados de Enquadramento Oficial (Conferidos pelo Diretor)</span>
                   </div>
                   {selectedApp.nivelAcademico && (
                     <div className="flex justify-between">
-                      <span className="text-amber-800">Nível Académico:</span>
-                      <strong className="text-amber-950">{selectedApp.nivelAcademico}</strong>
+                      <span className="text-slate-500">Nível Académico:</span>
+                      <strong className="text-slate-900">{selectedApp.nivelAcademico}</strong>
                     </div>
                   )}
                   {typeof selectedApp.anosServico === 'number' && (
                     <div className="flex justify-between">
-                      <span className="text-amber-800">Tempo de Serviço:</span>
-                      <strong className="text-amber-950">{selectedApp.anosServico} anos</strong>
+                      <span className="text-slate-500">Tempo de Serviço:</span>
+                      <strong className="text-slate-900">{selectedApp.anosServico} anos</strong>
                     </div>
                   )}
                   {selectedApp.regimeTrabalho && (
                     <div className="flex justify-between">
-                      <span className="text-amber-800">Regime de Trabalho:</span>
-                      <strong className="text-amber-950">{selectedApp.regimeTrabalho}</strong>
+                      <span className="text-slate-500">Regime de Trabalho:</span>
+                      <strong className="text-slate-900">{selectedApp.regimeTrabalho}</strong>
                     </div>
                   )}
                   {selectedApp.classificacaoPedagogica && (
                     <div className="flex justify-between">
-                      <span className="text-amber-800">Classif. Pedagógica:</span>
-                      <span className="text-amber-950 font-medium text-right max-w-[220px]">{selectedApp.classificacaoPedagogica}</span>
+                      <span className="text-slate-500">Classif. Pedagógica:</span>
+                      <span className="text-slate-900 font-medium text-right max-w-[220px]">{selectedApp.classificacaoPedagogica}</span>
                     </div>
                   )}
                   {selectedApp.numeroCertificadoDiploma && (
                     <div className="flex justify-between">
-                      <span className="text-amber-800">Diploma / Certificado:</span>
-                      <span className="font-mono text-amber-950 font-semibold">{selectedApp.numeroCertificadoDiploma}</span>
+                      <span className="text-slate-500">Diploma / Certificado:</span>
+                      <span className="font-mono text-slate-900 font-semibold">{selectedApp.numeroCertificadoDiploma}</span>
                     </div>
                   )}
                   {selectedApp.numeroMecanograficoOuNif && (
                     <div className="flex justify-between">
-                      <span className="text-amber-800">Mecanográfico / NIF:</span>
-                      <span className="font-mono text-amber-950 font-semibold">{selectedApp.numeroMecanograficoOuNif}</span>
+                      <span className="text-slate-500">Mecanográfico / NIF:</span>
+                      <span className="font-mono text-slate-900 font-semibold">{selectedApp.numeroMecanograficoOuNif}</span>
                     </div>
                   )}
                   {selectedApp.documentosConferidosPresencialmente && (
-                    <div className="flex items-center gap-1.5 text-emerald-800 font-semibold pt-1 border-t border-amber-200/60">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <div className="flex items-center gap-1.5 text-[#002133] font-semibold pt-1 border-t border-slate-200">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-[#002133] shrink-0" />
                       <span>Documentação física original em mãos confirmada</span>
                     </div>
                   )}
@@ -1853,7 +1685,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                       setSelectedApp(null);
                       handleOpenApprove(app);
                     }}
-                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+                    className="px-4 py-2 bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
                   >
                     <UserCheck className="w-3.5 h-3.5" />
                     <span>

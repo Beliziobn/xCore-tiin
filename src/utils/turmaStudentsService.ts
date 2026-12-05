@@ -197,6 +197,7 @@ export interface GetTurmaStudentsOptions {
   minStudents?: number;
   maxStudents?: number;
   sortByAZ?: boolean;
+  professorTitular?: string;
 }
 
 /**
@@ -405,7 +406,7 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
       existing?.numeroDocumento ||
       (hasDocs ? 'Regularizado' : 'Em emissão');
 
-    const dob = candidate.dataNascimento || reg?.dataNascimento || existing?.dataNascimento || '2016-04-12';
+    const dob = candidate.dataNascimento || reg?.dataNascimento || existing?.dataNascimento || '';
     const numericAge = Number(candidate.idade ?? candidate.age ?? reg?.idade);
     const resolvedAge =
       Number.isFinite(numericAge) && numericAge > 0
@@ -577,7 +578,13 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
     }
   } catch {}
 
-  const teacher = resolvedTeacherName || 'Professor(a) Titular';
+  const teacher =
+    resolvedTeacherName ||
+    (options.professorTitular &&
+    !options.professorTitular.toLowerCase().includes('professor(a) titular')
+      ? options.professorTitular.trim()
+      : '') ||
+    'Sem docente atribuído';
 
   const monthsPt = [
     'Janeiro',
@@ -616,7 +623,7 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
     turno: shift,
     sala: room,
     professorTitular: teacher,
-    diretorEscola: resolvedDirector || 'Direção Geral da Escola',
+    diretorEscola: resolvedDirector,
     subdiretorPedagogico: resolvedSubdirector,
     dataEmissao,
     codigoAutenticacao,

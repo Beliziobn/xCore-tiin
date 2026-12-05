@@ -136,8 +136,8 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
     : `Prazo de vigência do edital concluído em ${formattedExpDate}.`;
 
   const demandBadge = {
-    notas: { label: 'Notas', bg: 'bg-blue-50 text-blue-700 border-blue-200' },
-    matriculas: { label: 'Matrículas', bg: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+    notas: { label: 'Notas', bg: 'bg-slate-100 text-slate-800 border-slate-200' },
+    matriculas: { label: 'Matrículas', bg: 'bg-slate-100 text-slate-800 border-slate-200' },
     geral: { label: 'Geral', bg: 'bg-slate-100 text-slate-700 border-slate-200' },
   }[announcement.demandType] || { label: 'Oficial', bg: 'bg-slate-100 text-slate-700 border-slate-200' };
 
@@ -186,16 +186,16 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
             <span
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-semibold border ${
                 isExpired
-                  ? 'bg-amber-50/80 text-amber-800 border-amber-200/70'
+                  ? 'bg-slate-100 text-slate-700 border-slate-300'
                   : progressPct > 80
                   ? 'bg-rose-50 text-rose-700 border-rose-200'
-                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-slate-100 text-[#002133] border-slate-200'
               }`}
             >
               {isExpired ? (
-                <Lock className="w-3 h-3 text-amber-700 shrink-0" />
+                <Lock className="w-3 h-3 text-slate-600 shrink-0" />
               ) : (
-                <Clock className="w-3 h-3 text-emerald-600 shrink-0" />
+                <Clock className="w-3 h-3 text-[#002133] shrink-0" />
               )}
               <span>{remainingTimeText}</span>
             </span>
@@ -256,32 +256,32 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
                     }}
                     className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 cursor-pointer font-medium"
                   >
-                    <RotateCcw className="w-3.5 h-3.5 text-blue-500" />
-                    <span>Prorrogar prazo (+7 dias)</span>
-                  </button>
-                )}
+                      <RotateCcw className="w-3.5 h-3.5 text-[#002133]" />
+                      <span>Prorrogar prazo (+7 dias)</span>
+                    </button>
+                  )}
 
-                {onToggleExpireNow && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsMenuOpen(false);
-                      onToggleExpireNow(announcement);
-                    }}
-                    className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 cursor-pointer font-medium"
-                  >
-                    {isExpired ? (
-                      <>
-                        <Unlock className="w-3.5 h-3.5 text-emerald-600" />
-                        <span className="text-emerald-700">Reativar no sistema</span>
-                      </>
-                    ) : (
-                      <>
-                        <Lock className="w-3.5 h-3.5 text-amber-600" />
-                        <span className="text-amber-800">Simular bloqueio agora</span>
-                      </>
-                    )}
-                  </button>
+                  {onToggleExpireNow && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        onToggleExpireNow(announcement);
+                      }}
+                      className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 cursor-pointer font-medium"
+                    >
+                      {isExpired ? (
+                        <>
+                          <Unlock className="w-3.5 h-3.5 text-[#002133]" />
+                          <span className="text-[#002133]">Reativar no sistema</span>
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="w-3.5 h-3.5 text-slate-700" />
+                          <span className="text-slate-800">Simular bloqueio agora</span>
+                        </>
+                      )}
+                    </button>
                 )}
 
                 {onDelete && (
@@ -319,7 +319,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
               </div>
 
               <span className={`text-[11px] font-bold ${
-                isExpired ? 'text-slate-500' : progressPct > 80 ? 'text-rose-600' : 'text-emerald-700'
+                isExpired ? 'text-slate-500' : progressPct > 80 ? 'text-rose-600' : 'text-[#002133]'
               }`}>
                 {isExpired ? '100% transcorrido' : `${progressPct}% do prazo`}
               </span>
@@ -333,9 +333,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
                     ? 'bg-slate-400'
                     : progressPct > 85
                     ? 'bg-rose-500'
-                    : progressPct > 65
-                    ? 'bg-amber-500'
-                    : 'bg-emerald-500'
+                    : 'bg-[#002133]'
                 }`}
                 style={{ width: `${progressPct}%` }}
               />
@@ -366,7 +364,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
           {isExpired && (
             <div className="pt-1">
               <p className="text-[11px] text-slate-500 flex items-center gap-1.5 italic">
-                <Info className="w-3 h-3 text-amber-600 shrink-0 not-italic" />
+                <Info className="w-3 h-3 text-slate-600 shrink-0 not-italic" />
                 <span>{blockExplanation}</span>
               </p>
             </div>

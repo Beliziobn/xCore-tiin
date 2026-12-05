@@ -584,25 +584,25 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                   ))}
                 </select>
               )}
-              <div className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-center">
-                <span className="block text-[9px] font-bold uppercase text-slate-500">Declarados</span>
-                <span className="text-sm font-black text-slate-900">{directorSchoolQuota.declaredTotal}</span>
+              <div className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-center">
+                <span className="block text-[9px] font-semibold uppercase text-slate-500">Declarados</span>
+                <span className="text-sm font-bold text-slate-900 tabular-nums">{directorSchoolQuota.declaredTotal}</span>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
-                <span className="block text-[9px] font-bold uppercase text-emerald-700">Cadastrados</span>
-                <span className="text-sm font-black text-emerald-800">{directorSchoolQuota.registeredCount}</span>
+              <div className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-center">
+                <span className="block text-[9px] font-semibold uppercase text-slate-500">Cadastrados</span>
+                <span className="text-sm font-bold text-slate-900 tabular-nums">{directorSchoolQuota.registeredCount}</span>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-center">
-                <span className="block text-[9px] font-bold uppercase text-rose-700">Feminino</span>
-                <span className="text-sm font-black text-rose-800">{directorSchoolQuota.registeredFemaleCount}</span>
+              <div className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-center">
+                <span className="block text-[9px] font-semibold uppercase text-slate-500">Feminino</span>
+                <span className="text-sm font-bold text-slate-900 tabular-nums">{directorSchoolQuota.registeredFemaleCount}</span>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-center">
-                <span className="block text-[9px] font-bold uppercase text-indigo-700">Masculino</span>
-                <span className="text-sm font-black text-indigo-800">{directorSchoolQuota.registeredMaleCount}</span>
+              <div className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-center">
+                <span className="block text-[9px] font-semibold uppercase text-slate-500">Masculino</span>
+                <span className="text-sm font-bold text-slate-900 tabular-nums">{directorSchoolQuota.registeredMaleCount}</span>
               </div>
-              <div className="px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-center">
-                <span className="block text-[9px] font-bold uppercase text-amber-800">Pendentes</span>
-                <span className="text-sm font-black text-amber-900">{directorSchoolQuota.pendingCount}</span>
+              <div className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-center">
+                <span className="block text-[9px] font-semibold uppercase text-slate-500">Pendentes</span>
+                <span className="text-sm font-bold text-slate-900 tabular-nums">{directorSchoolQuota.pendingCount}</span>
               </div>
             </div>
           </div>
@@ -642,7 +642,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                   className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700 flex items-center justify-between"
                 >
                   <span>Com Documentos</span>
-                  <span className="text-[10px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-full font-bold">{schoolScopedStudents.filter((s) => s.hasDocuments).length}</span>
+                  <span className="text-xs text-slate-500 font-semibold tabular-nums">{schoolScopedStudents.filter((s) => s.hasDocuments).length}</span>
                 </button>
                 <button
                   onClick={() => {
@@ -652,7 +652,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                   className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700 flex items-center justify-between"
                 >
                   <span>Sem Documentos</span>
-                  <span className="text-[10px] text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded-full font-bold">{schoolScopedStudents.filter((s) => !s.hasDocuments).length}</span>
+                  <span className="text-xs text-slate-500 font-semibold tabular-nums">{schoolScopedStudents.filter((s) => !s.hasDocuments).length}</span>
                 </button>
               </div>
             )}
@@ -698,17 +698,12 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
           {/* Header com dados do aluno e seletor rápido */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 mb-5 border-b border-slate-100">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#fef2f1] text-[#f75142] border border-[#fee4e2] flex items-center justify-center font-bold">
+              <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 flex items-center justify-center">
                 <GraduationCap className="w-4 h-4" />
               </div>
-              <div>
-                <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                  Ficha do Aluno Selecionado
-                </h3>
-                <p className="text-[11px] text-slate-400">
-                  Dados cadastrais, alocação escolar e situação documental
-                </p>
-              </div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                Ficha do Aluno Selecionado
+              </h3>
             </div>
 
             {currentStudent && (
@@ -742,7 +737,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                   <span>Apagar</span>
                 </button>
                 <span
-                  className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full border ${
+                  className={`text-[11px] font-semibold px-2.5 py-1 rounded-md border ${
                     currentStudent?.hasDocuments
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       : 'bg-rose-50 text-rose-700 border-rose-200'
@@ -879,23 +874,18 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
           )}
         </div>
 
-        {/* Second Row: Métricas e Indicadores da Unidade - Layout Limpo e Organizado */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
+        {/* Second Row: Métricas e Indicadores da Unidade */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
-            <div>
-              <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                Métricas Consolidadas da Turma & Regularização
-              </h4>
-              <p className="text-[11px] text-slate-400">
-                Situação documental, aproveitamento médio e frequência escolar dos discentes
-              </p>
-            </div>
-            <span className="text-[10px] font-semibold bg-slate-50 text-slate-600 px-2.5 py-1 rounded-lg border border-slate-200/70">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+              Métricas Consolidadas da Turma & Regularização
+            </h4>
+            <span className="text-[11px] font-semibold text-slate-500">
               Ano Lectivo 2026 / 2027
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 pt-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 pt-1">
             {/* 1. Alunos com Documentos */}
             <div
               className="flex flex-col justify-between cursor-pointer group"
@@ -905,23 +895,17 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
               }}
             >
               <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 block group-hover:text-[#f75142] transition-colors">
-                  Alunos com Documentos
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block group-hover:text-slate-900 transition-colors">
+                  Com Documentos
                 </span>
-                <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-3xl font-black text-slate-900 tracking-tight group-hover:text-[#f75142] transition-colors">
+                <div className="flex items-baseline gap-2 mt-0.5 tabular-nums">
+                  <span className="text-3xl font-bold text-slate-900 tracking-tight">
                     {schoolScopedStudents.filter((s) => s.hasDocuments).length}
                   </span>
-                  <span className="text-xs text-slate-500 font-medium">
-                    {schoolScopedStudents.length > 0 ? `${Math.round((schoolScopedStudents.filter((s) => s.hasDocuments).length / schoolScopedStudents.length) * 100)}% da escola` : '0% da escola'}
+                  <span className="text-xs text-emerald-700 font-semibold">
+                    {schoolScopedStudents.length > 0 ? `${Math.round((schoolScopedStudents.filter((s) => s.hasDocuments).length / schoolScopedStudents.length) * 100)}%` : '0%'}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">Regularizados com certidão ou B.I.</p>
-              </div>
-              <div className="mt-3">
-                <span className="inline-flex items-center text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  Documentação Homologada
-                </span>
               </div>
             </div>
 
@@ -934,65 +918,47 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
               }}
             >
               <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 block group-hover:text-[#f75142] transition-colors">
-                  Alunos sem Documentos
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block group-hover:text-slate-900 transition-colors">
+                  Sem Documentos
                 </span>
-                <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-3xl font-black text-slate-900 tracking-tight group-hover:text-[#f75142] transition-colors">
+                <div className="flex items-baseline gap-2 mt-0.5 tabular-nums">
+                  <span className="text-3xl font-bold text-slate-900 tracking-tight">
                     {schoolScopedStudents.filter((s) => !s.hasDocuments).length}
                   </span>
-                  <span className="text-xs text-slate-500 font-medium">
-                    {schoolScopedStudents.length > 0 ? `${Math.round((schoolScopedStudents.filter((s) => !s.hasDocuments).length / schoolScopedStudents.length) * 100)}% pendentes` : '0% pendentes'}
+                  <span className="text-xs text-amber-700 font-semibold">
+                    {schoolScopedStudents.length > 0 ? `${Math.round((schoolScopedStudents.filter((s) => !s.hasDocuments).length / schoolScopedStudents.length) * 100)}%` : '0%'}
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">Pendentes de certidão ou registo civil</p>
-              </div>
-              <div className="mt-3">
-                <span className="inline-flex items-center text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
-                  Processo em Apoio
-                </span>
               </div>
             </div>
 
             {/* 3. Desempenho Geral */}
             <div className="flex flex-col justify-between">
               <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 block">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">
                   Desempenho Geral
                 </span>
-                <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-3xl font-black text-slate-900 tracking-tight">
+                <div className="flex items-baseline gap-1.5 mt-0.5 tabular-nums">
+                  <span className="text-3xl font-bold text-slate-900 tracking-tight">
                     {currentStudent ? String(currentStudent.performanceScore || '0.0') : '0.0'}
                   </span>
                   <span className="text-xs text-slate-500 font-medium">/ 10 valores</span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">Aproveitamento médio curricular</p>
-              </div>
-              <div className="mt-3">
-                <span className="inline-flex items-center text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  {currentStudent ? 'Bom Rendimento' : 'Sem Registos'}
-                </span>
               </div>
             </div>
 
             {/* 4. Presença dos Alunos */}
             <div className="flex flex-col justify-between">
               <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 block">
-                  Presença dos Alunos
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1 block">
+                  Assiduidade
                 </span>
-                <div className="flex items-baseline gap-1.5 mt-0.5">
-                  <span className="text-3xl font-black text-slate-900 tracking-tight">
+                <div className="flex items-baseline gap-1.5 mt-0.5 tabular-nums">
+                  <span className="text-3xl font-bold text-slate-900 tracking-tight">
                     {currentStudent ? `${currentStudent.presenceRate || 0}%` : '0%'}
                   </span>
-                  <span className="text-xs text-slate-500 font-medium">assiduidade</span>
+                  <span className="text-xs text-slate-500 font-medium">presença média</span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-1">Frequência geral nas salas de aula</p>
-              </div>
-              <div className="mt-3">
-                <span className="inline-flex items-center text-[10px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-                  Assiduidade Coletiva
-                </span>
               </div>
             </div>
           </div>
@@ -1001,18 +967,13 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
         {/* Lista Completa de Alunos Matriculados na Escola */}
         <div
           id="director-students-table"
-          className="mt-8 bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden"
+          className="mt-8 bg-white rounded-2xl border border-slate-200 overflow-hidden"
         >
           <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/50">
-            <div>
-              <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">
-                Alunos Matriculados na Escola ({filteredStudents.length} {filteredStudents.length === 1 ? 'aluno' : 'alunos'})
-              </h4>
-              <p className="text-[11px] text-slate-500 mt-0.5">
-                Clique em qualquer aluno para inspecionar a ficha detalhada acima ou gerir os dados cadastrais.
-              </p>
-            </div>
-            <span className="text-[11px] font-semibold text-slate-600 bg-white px-3 py-1 rounded-full border border-slate-200 self-start sm:self-auto">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 tabular-nums">
+              Alunos Matriculados ({filteredStudents.length})
+            </h4>
+            <span className="text-xs font-semibold text-slate-600">
               {directorSchoolQuota.schoolName}
             </span>
           </div>

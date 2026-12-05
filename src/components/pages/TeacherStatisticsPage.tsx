@@ -79,28 +79,26 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
       />
 
       {/* Top Header & Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-8 pb-4 border-b border-slate-100">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-[10px] uppercase font-black tracking-[0.2em] bg-[#fef2f1] text-[#f75142] border border-[#fee4e2] px-3 py-1 rounded-full">
-            Painel do Professor
-          </span>
-          <span className={`text-xs font-bold ${hasAssignedTurmas ? 'text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full' : 'text-amber-700 bg-amber-50 border border-amber-200 px-3 py-1 rounded-full'}`}>
-            {headerAssignmentLabel}
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-8 pb-4 border-b border-slate-200">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+          <span className="font-semibold text-slate-900">
+            {hasAssignedTurmas ? headerAssignmentLabel : 'Sem turma atribuída'}
           </span>
           {teacher?.escola && (
-            <span className="text-xs font-semibold text-slate-500">
-              • {teacher.escola}
-            </span>
+            <>
+              <span aria-hidden="true">·</span>
+              <span className="text-slate-500">{teacher.escola}</span>
+            </>
           )}
         </div>
 
         {/* View mode toggle */}
-        <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-full border border-slate-200 text-xs font-bold">
+        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs font-semibold">
           <button
             onClick={() => setDataView('global')}
-            className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
+            className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer tabular-nums ${
               isGlobal
-                ? 'bg-[#f75142] text-white shadow-xs'
+                ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -108,9 +106,9 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
           </button>
           <button
             onClick={() => setDataView('turma')}
-            className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
+            className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer tabular-nums ${
               !isGlobal
-                ? 'bg-[#f75142] text-white shadow-xs'
+                ? 'bg-white text-slate-900 shadow-2xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -356,15 +354,15 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
       <div className="mt-14 pt-8 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
         <button
           onClick={onNavigateToTeacherProfile}
-          className="inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-[#f75142] bg-slate-50 hover:bg-slate-100 border border-slate-200 px-4 py-2 rounded-full transition-all cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 hover:text-slate-950 bg-white hover:bg-slate-50 border border-slate-200 px-4 py-2 rounded-xl transition-colors cursor-pointer"
         >
-          <Users className="w-4 h-4 text-[#f75142]" />
+          <Users className="w-4 h-4 text-slate-500" />
           <span>Abrir Meu Perfil Docente</span>
         </button>
 
         <button
           onClick={onNavigateToClass}
-          className="inline-flex items-center gap-2 text-xs font-bold text-white bg-[#f75142] hover:bg-[#e04436] px-5 py-2.5 rounded-full transition-all shadow-md cursor-pointer active:scale-95"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-[#f75142] hover:bg-[#e04436] px-5 py-2.5 rounded-xl transition-colors cursor-pointer"
         >
           <span>Gerir Alunos da Minha Turma</span>
           <ArrowRight className="w-4 h-4" />

@@ -667,8 +667,9 @@ export async function downloadDeclaracaoEfectividadePdf(
   doc.text('O Director Municipal', centerX, y, { align: 'center' });
 
   y += 15;
-  doc.setLineWidth(0.35);
-  doc.line(centerX - 33, y, centerX + 33, y);
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.45);
+  doc.line(centerX - 36, y, centerX + 36, y);
 
   y += 5.5;
   doc.setFont('times', 'bold');
@@ -1139,9 +1140,9 @@ export function printSinglePageA4Clean(elementId: string = 'oficial-a4-sheet'): 
     #ficha-avaliacao-a4-sheet .ficha-sig-line,
     #turma-lista-a4-sheet .ficha-sig-line {
       width: 250px !important;
-      border-bottom: 1px solid #000000 !important;
+      border-bottom: 1.5px solid #000000 !important;
       margin: 0 auto !important;
-      height: 1px !important;
+      height: 2px !important;
       display: block !important;
     }
     #ficha-avaliacao-a4-sheet img,
@@ -1663,8 +1664,9 @@ export async function downloadQuickServiceDocumentPdf(
   );
 
   y += 15;
-  doc.setLineWidth(0.35);
-  doc.line(centerX - 33, y, centerX + 33, y);
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.45);
+  doc.line(centerX - 36, y, centerX + 36, y);
 
   y += 5.5;
   doc.setFont('times', 'bold');
@@ -1834,8 +1836,9 @@ export async function downloadDeclaracaoServicoPdf(
   doc.text('O Director Municipal', centerX, y, { align: 'center' });
 
   y += 18;
-  doc.setLineWidth(0.35);
-  doc.line(centerX - 35, y, centerX + 35, y);
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.45);
+  doc.line(centerX - 36, y, centerX + 36, y);
 
   if (record.director) {
     y += 5.5;
@@ -2000,8 +2003,9 @@ export async function downloadGuiaFeriasPdf(
   doc.text('O Director Municipal', centerX, y, { align: 'center' });
 
   y += 16;
-  doc.setLineWidth(0.35);
-  doc.line(centerX - 35, y, centerX + 35, y);
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.45);
+  doc.line(centerX - 36, y, centerX + 36, y);
 
   if (record.dir) {
     y += 5.5;
@@ -2155,8 +2159,9 @@ export async function downloadGuiaColocacaoPdf(
   doc.text('O Director Municipal', centerX, y, { align: 'center' });
 
   y += 16;
-  doc.setLineWidth(0.35);
-  doc.line(centerX - 35, y, centerX + 35, y);
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.45);
+  doc.line(centerX - 36, y, centerX + 36, y);
 
   if (record.dir) {
     y += 5.5;
@@ -3158,7 +3163,8 @@ export async function downloadFichaAvaliacaoPdf(
   doc.setFontSize(10);
   doc.text('O Avaliador', centerX, y, { align: 'center' });
   y += 14;
-  doc.setLineWidth(0.35);
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.45);
   doc.line(centerX - 42, y, centerX + 42, y);
   if (record.avNome) {
     y += 4.5;
@@ -3197,7 +3203,8 @@ export async function downloadFichaAvaliacaoPdf(
   doc.setFontSize(10);
   doc.text('O Avaliado', centerX, y, { align: 'center' });
   y += 14;
-  doc.setLineWidth(0.35);
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.45);
   doc.line(centerX - 42, y, centerX + 42, y);
   y += 13;
 
@@ -3208,7 +3215,8 @@ export async function downloadFichaAvaliacaoPdf(
   doc.setFontSize(10);
   doc.text('O Homologante', centerX, y, { align: 'center' });
   y += 14;
-  doc.setLineWidth(0.35);
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.45);
   doc.line(centerX - 42, y, centerX + 42, y);
 
   // Numerar páginas no rodapé

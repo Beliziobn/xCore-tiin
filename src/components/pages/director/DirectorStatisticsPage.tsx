@@ -310,39 +310,34 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
           }}
         />
 
-        {/* Painel Institucional Dedicado de Exportação SIGE 2026/2027 (Nível Micro - Escola) */}
+        {/* Painel de Exportação SIGE 2026/2027 */}
         <section
           id="director-sige-export-panel"
-          className="mb-10 bg-white rounded-2xl p-5 sm:p-6 border border-[#0b3d5c]/25 border-l-4 border-l-[#0b3d5c] shadow-xs"
+          className="mb-10 bg-white rounded-2xl p-5 sm:p-6 border border-slate-200"
         >
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-            <div className="space-y-1.5 max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#0b3d5c]/10 text-[#0b3d5c] text-[11px] font-bold">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#0b3d5c]" />
-                  <span>Nível Micro • Visão Institucional Dedicada ({resolvedSchoolName})</span>
-                </span>
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
-                  <CheckCircle2 className="w-3 h-3" />
-                  <span>Sincronizado com a Direção Municipal</span>
-                </span>
+            <div className="space-y-1 max-w-2xl">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span>{resolvedSchoolName}</span>
+                <span aria-hidden="true">·</span>
+                <span>SIGE 2026/2027</span>
               </div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight break-all">
                 {officialSchoolFileName}
               </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Espelha exatamente a estrutura oficial de colunas e abas do SIGE 2026/2027, filtrada exclusivamente para os alunos ({totalStudentsCount}), professores ({totalTeachersCount}), turmas ({totalTurmasCount}) e estatísticas de <strong>{resolvedSchoolName}</strong>.
+              <p className="text-xs text-slate-600 tabular-nums">
+                {totalStudentsCount} alunos · {totalTeachersCount} professores · {totalTurmasCount} turmas
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsSigeViewerOpen(true)}
-                className="h-11 px-4 rounded-xl bg-[#0891b2] hover:bg-[#0e7490] text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="h-10 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 title="Visualizar as abas oficiais SIGE 2026/2027 filtradas para esta escola"
               >
-                <Table className="w-4 h-4 shrink-0" />
+                <Table className="w-4 h-4 text-slate-600 shrink-0" />
                 <span>Visualizar Relatório SIGE</span>
               </button>
 
@@ -351,7 +346,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                 id="btn-director-export-sige-excel"
                 onClick={handleDirectSchoolSigeExport}
                 disabled={isExportingSige}
-                className="h-11 px-4 rounded-xl bg-[#0b3d5c] hover:bg-[#072a40] text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="h-10 px-4 rounded-xl bg-[#002133] hover:bg-[#0b3d5c] text-white font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 title={`Baixar ${officialSchoolFileName}`}
               >
                 <ArrowDownToLine className="w-4 h-4 shrink-0" />
@@ -362,10 +357,10 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenExcelExport}
-                  className="h-11 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-bold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="h-10 px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   title="Abrir Central de Exportação da Escola"
                 >
-                  <FileSpreadsheet className="w-4 h-4 text-[#0b3d5c] shrink-0" />
+                  <FileSpreadsheet className="w-4 h-4 text-slate-600 shrink-0" />
                   <span>Mais Opções</span>
                 </button>
               )}

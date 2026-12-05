@@ -32,6 +32,11 @@ import {
   isSameCanonicalTeacher,
   stripTeacherIdPrefix,
 } from '../utils/teacherStorage';
+import {
+  resolveSchoolDirectorName,
+  resolveSchoolSubdirectorPedagogicoName,
+  resolveSchoolLeadership,
+} from '../utils/authApprovalStorage';
 
 describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e Pautas)', () => {
   describe('Escalas de Avaliação Oficiais por Classe/Etapa/Módulo', () => {
@@ -72,32 +77,127 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
     });
   });
 
-  describe('Grelha Curricular de Disciplinas (10ª–12ª Classe nunca cai em 1ª–4ª)', () => {
-    test('10ª, 11ª e 12ª Classe retornam disciplinas do II Ciclo em miniPautaStorage', () => {
-      for (const classe of ['10ª Classe', '11ª Classe', '12ª Classe']) {
+  describe('Grelha Curricular Oficial MED / INIDE Angola por Classe, Etapa e Módulo', () => {
+    test('Classe de Iniciação retorna as 6 áreas curriculares oficiais do MED Angola', () => {
+      const expectedIniciacao = [
+        'Comunicação Linguística',
+        'Representação Matemática',
+        'Meio Físico e Social',
+        'Expressão Manual e Plástica',
+        'Expressão Musical',
+        'Expressão Motora',
+      ];
+      assert.deepEqual(getDisciplinasForClass('Iniciação'), expectedIniciacao);
+      assert.deepEqual(
+        getCurricularSubjects('Iniciação').map((s) => s.nome),
+        expectedIniciacao
+      );
+    });
+
+    test('1ª a 4ª Classe e PRAEER Etapa 1 e 2 retornam as 6 disciplinas oficiais do Ensino Primário (1.º e 2.º Ciclos)', () => {
+      const expectedPrimario14 = [
+        'Língua Portuguesa',
+        'Matemática',
+        'Estudo do Meio',
+        'Educação Manual e Plástica',
+        'Educação Musical',
+        'Educação Física',
+      ];
+      for (const classe of ['1ª Classe', '2ª Classe', '3ª Classe', '4ª Classe', 'PRAEER Etapa 1', 'PRAEER Etapa 2']) {
+        assert.deepEqual(getDisciplinasForClass(classe), expectedPrimario14, `Disciplinas incorretas para ${classe}`);
+        assert.deepEqual(
+          getCurricularSubjects(classe).map((s) => s.nome),
+          expectedPrimario14,
+          `Boletim incorreto para ${classe}`
+        );
+      }
+    });
+
+    test('5ª e 6ª Classe e PRAEER Etapa 3 retornam as 9 disciplinas oficiais do 3.º Ciclo do Ensino Primário', () => {
+      const expectedPrimario56 = [
+        'Língua Portuguesa',
+        'Matemática',
+        'Ciências da Natureza',
+        'História',
+        'Geografia',
+        'Educação Moral e Cívica',
+        'Educação Manual e Plástica',
+        'Educação Musical',
+        'Educação Física',
+      ];
+      for (const classe of ['5ª Classe', '6ª Classe', 'PRAEER Etapa 3']) {
+        assert.deepEqual(getDisciplinasForClass(classe), expectedPrimario56, `Disciplinas incorretas para ${classe}`);
+        assert.deepEqual(
+          getCurricularSubjects(classe).map((s) => s.nome),
+          expectedPrimario56,
+          `Boletim incorreto para ${classe}`
+        );
+      }
+    });
+
+    test('7ª, 8ª e 9ª Classe retornam as 12 disciplinas oficiais do I.º Ciclo do Ensino Secundário Geral', () => {
+      const expectedSecundario79 = [
+        'Língua Portuguesa',
+        'Língua Estrangeira (Inglês)',
+        'Matemática',
+        'Biologia',
+        'Física',
+        'Química',
+        'História',
+        'Geografia',
+        'Educação Moral e Cívica',
+        'Educação Visual e Plástica (EVP)',
+        'Educação Laboral',
+        'Educação Física',
+      ];
+      for (const classe of ['7ª Classe', '8ª Classe', '9ª Classe']) {
+        assert.deepEqual(getDisciplinasForClass(classe), expectedSecundario79, `Disciplinas incorretas para ${classe}`);
+        assert.deepEqual(
+          getCurricularSubjects(classe).map((s) => s.nome),
+          expectedSecundario79,
+          `Boletim incorreto para ${classe}`
+        );
+      }
+    });
+
+    test('10ª, 11ª, 12ª e 13ª Classe retornam disciplinas oficiais do II Ciclo em miniPautaStorage e boletimGenerator', () => {
+      const expectedSecundario1013 = [
+        'Língua Portuguesa',
+        'Língua Estrangeira (Inglês)',
+        'Matemática',
+        'Física',
+        'Química',
+        'Biologia',
+        'Informática',
+        'Filosofia',
+        'Educação Física',
+      ];
+      for (const classe of ['10ª Classe', '11ª Classe', '12ª Classe', '13ª Classe']) {
         const disciplinas = getDisciplinasForClass(classe);
-        assert.ok(disciplinas.includes('Língua Portuguesa'), `${classe} deve incluir Língua Portuguesa`);
-        assert.ok(disciplinas.includes('Matemática'), `${classe} deve incluir Matemática`);
-        assert.ok(disciplinas.includes('Física'), `${classe} deve incluir Física`);
-        assert.ok(disciplinas.includes('Química'), `${classe} deve incluir Química`);
-        assert.ok(disciplinas.includes('Filosofia'), `${classe} deve incluir Filosofia`);
+        assert.deepEqual(disciplinas, expectedSecundario1013, `Disciplinas incorretas para ${classe}`);
         assert.ok(!disciplinas.includes('Estudo do Meio'), `${classe} NÃO pode incluir Estudo do Meio`);
-      }
-    });
-
-    test('10ª, 11ª e 12ª Classe retornam disciplinas do II Ciclo em boletimGenerator', () => {
-      for (const classe of ['10ª Classe', '11ª Classe', '12ª Classe']) {
         const subjectNames = getCurricularSubjects(classe).map((s) => s.nome);
-        assert.ok(subjectNames.includes('Física'), `${classe} no boletim deve incluir Física`);
-        assert.ok(subjectNames.includes('Filosofia'), `${classe} no boletim deve incluir Filosofia`);
-        assert.ok(!subjectNames.includes('Estudo do Meio'), `${classe} no boletim NÃO pode incluir Estudo do Meio`);
+        assert.deepEqual(subjectNames, expectedSecundario1013, `Boletim incorreto para ${classe}`);
       }
     });
 
-    test('1ª a 4ª Classe mantêm grelha primária com Estudo do Meio', () => {
-      const prim = getDisciplinasForClass('4ª Classe');
-      assert.ok(prim.includes('Estudo do Meio'));
-      assert.ok(!prim.includes('Filosofia'));
+    test('Módulo 1, Módulo 2 e Módulo 3 (EJA / PAA) retornam as disciplinas nucleares oficiais do MED Angola', () => {
+      for (const mod of ['Módulo 1', 'Módulo 2']) {
+        assert.deepEqual(getDisciplinasForClass(mod), [
+          'Língua Portuguesa',
+          'Matemática',
+          'Estudo do Meio',
+          'Educação Moral e Cívica',
+        ]);
+      }
+      assert.deepEqual(getDisciplinasForClass('Módulo 3'), [
+        'Língua Portuguesa',
+        'Matemática',
+        'Ciências da Natureza',
+        'História',
+        'Geografia',
+        'Educação Moral e Cívica',
+      ]);
     });
   });
 
@@ -672,6 +772,235 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
         assert.equal(pauta.students.length, 1);
         assert.equal(pauta.students[0].studentId, 'std-real-1');
         assert.equal(pauta.students[0].byDiscipline['Língua Portuguesa']?.t1.mt, 8.3);
+      } finally {
+        (globalThis as any).window = prevWindow;
+        (globalThis as any).localStorage = prevStorage;
+      }
+    });
+
+    test('consolidateTurmaPauta sincroniza em tempo real o professor actualmente atribuído à turma mesmo quando a mini-pauta gravada tinha o nome anterior', () => {
+      const prevWindow = (globalThis as any).window;
+      const prevStorage = (globalThis as any).localStorage;
+      const store = new Map<string, string>();
+      (globalThis as any).localStorage = {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      };
+      (globalThis as any).window = {
+        dispatchEvent: () => true,
+      };
+
+      try {
+        store.set(
+          'ucore_admin_schools',
+          JSON.stringify([{ id: 'sch-55', name: 'Escola Primária n.º 55 do Quêssua', municipality: 'Malanje', province: 'Malanje' }])
+        );
+        store.set(
+          'ucore_registered_students_v2',
+          JSON.stringify([
+            {
+              id: 'std-live-1',
+              nomeCompleto: 'Isabel Cativa',
+              genero: 'F',
+              classeEtapaModulo: '5ª Classe',
+              turma: 'Turma A',
+              sala: 'Sala 01',
+              escola: 'Escola Primária n.º 55 do Quêssua',
+              schoolId: 'sch-55',
+            },
+          ])
+        );
+
+        saveTeacherMiniPauta(
+          {
+            id: 'mp-old-teacher',
+            teacherId: 'usr_old',
+            teacherName: 'Prof. Antigo Substituído',
+            schoolName: 'Escola Primária n.º 55 do Quêssua',
+            classe: '5ª Classe',
+            turma: 'Turma A',
+            sala: 'Sala 01',
+            turno: 'Manhã',
+            anoLectivo: '2026',
+            regimeClasse: 'monodocente',
+            disciplina: 'Língua Portuguesa',
+            trimestresSubmetidos: ['I'],
+            status: 'submetida',
+            updatedAt: '',
+            rows: [
+              {
+                studentId: 'std-live-1',
+                numero: 1,
+                codigo: 'AL-200',
+                nomeCompleto: 'Isabel Cativa',
+                genero: 'F',
+                t1: { mac: 7, npp: 8, npt: 9, mt: 8 },
+                t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                mfd: 8,
+                observacao: 'Transita',
+              },
+            ],
+          },
+          { activeTrimestre: 'I' }
+        );
+
+        // Novo professor activo atribuído à mesma turma/disciplina
+        store.set(
+          'ucore_registered_teachers_v2',
+          JSON.stringify([
+            {
+              id: 'usr_new_prof',
+              nomeCompleto: 'Prof. Manuel António Ngunza',
+              nomeEscola: 'Escola Primária n.º 55 do Quêssua',
+              escolaId: 'sch-55',
+              status: 'ativo',
+              disciplinas: 'Língua Portuguesa',
+              _assignmentsUpdatedAt: 1799999999000,
+              assignedTurmas: [
+                {
+                  id: 'asg-live-1',
+                  gradeClass: '5ª Classe',
+                  turma: 'Turma A',
+                  room: 'Sala 01',
+                  shift: 'Manhã',
+                  subject: 'Língua Portuguesa',
+                  isClassRegent: false,
+                },
+              ],
+            },
+          ])
+        );
+
+        const pauta = consolidateTurmaPauta('5ª Classe', 'Turma A', 'Escola Primária n.º 55 do Quêssua', undefined, 'sch-55');
+        assert.equal(pauta.teachersByDiscipline['Língua Portuguesa'], 'Prof. Manuel António Ngunza');
+      } finally {
+        (globalThis as any).window = prevWindow;
+        (globalThis as any).localStorage = prevStorage;
+      }
+    });
+  });
+
+  describe('Sincronização em Tempo Real da Liderança Escolar (Director e Subdirector Pedagógico)', () => {
+    test('resolveSchoolLeadership resolve titulares activos, reflecte reatribuição de cargo mais recente, exclui inactivos e devolve fallback explícito quando vago', () => {
+      const prevWindow = (globalThis as any).window;
+      const prevStorage = (globalThis as any).localStorage;
+      const store = new Map<string, string>();
+      (globalThis as any).localStorage = {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      };
+      (globalThis as any).window = {
+        dispatchEvent: () => true,
+      };
+
+      try {
+        const schoolName = 'Escola Primária n.º 55 do Quêssua';
+        store.set(
+          'ucore_admin_schools',
+          JSON.stringify([
+            {
+              id: 'sch-55',
+              name: schoolName,
+              municipality: 'Malanje',
+              province: 'Malanje',
+              directorName: 'A Designar',
+            },
+          ])
+        );
+
+        // 1. Sem registos activos -> fallback honesto explícito (nunca nome fictício)
+        store.set('ucore_registered_users', JSON.stringify([]));
+        store.set('ucore_pending_applications', JSON.stringify([]));
+        const emptyLead = resolveSchoolLeadership(null, schoolName);
+        assert.equal(emptyLead.directorName, 'Director(a) não registado(a)');
+        assert.equal(emptyLead.subdirectorPedagogicoName, 'Subdirector(a) Pedagógico(a) não registado(a)');
+
+        // 2. Titulares activos registados no sistema
+        store.set(
+          'ucore_registered_users',
+          JSON.stringify([
+            {
+              id: 'usr_dir_old',
+              fullName: 'António Pascoal Inactivo',
+              role: 'diretor',
+              schoolRole: 'diretor_geral',
+              roleRequested: 'Director Geral',
+              schoolName,
+              schoolId: 'sch-55',
+              status: 'inativo',
+              _updatedAt: 1700000005000,
+            },
+            {
+              id: 'usr_dir_1',
+              fullName: 'Maria Teresa Cassule',
+              role: 'diretor',
+              schoolRole: 'diretor_geral',
+              roleRequested: 'Director Geral',
+              schoolName,
+              schoolId: 'sch-55',
+              status: 'ativo',
+              _updatedAt: 1700000001000,
+            },
+            {
+              id: 'usr_sub_1',
+              fullName: 'Joaquim Pedro Bastos',
+              role: 'diretor',
+              schoolRole: 'subdiretor_pedagogico',
+              roleRequested: 'Subdirector Pedagógico',
+              schoolName,
+              schoolId: 'sch-55',
+              status: 'ativo',
+              _updatedAt: 1700000002000,
+            },
+          ])
+        );
+
+        assert.equal(resolveSchoolDirectorName(null, schoolName), 'Maria Teresa Cassule');
+        assert.equal(resolveSchoolSubdirectorPedagogicoName(null, schoolName), 'Joaquim Pedro Bastos');
+
+        // 3. Reatribuição de cargo: Joaquim torna-se Director Geral mais recente, enquanto Maria passa a inactiva
+        store.set(
+          'ucore_registered_users',
+          JSON.stringify([
+            {
+              id: 'usr_dir_1',
+              fullName: 'Maria Teresa Cassule',
+              role: 'diretor',
+              schoolRole: 'diretor_geral',
+              roleRequested: 'Director Geral',
+              schoolName,
+              schoolId: 'sch-55',
+              status: 'inativo',
+              _updatedAt: 1700000009000,
+            },
+            {
+              id: 'usr_sub_1',
+              fullName: 'Joaquim Pedro Bastos',
+              role: 'diretor',
+              schoolRole: 'diretor_geral',
+              roleRequested: 'Director Geral',
+              schoolName,
+              schoolId: 'sch-55',
+              status: 'ativo',
+              _updatedAt: 1700000010000,
+            },
+          ])
+        );
+
+        const reassignedLead = resolveSchoolLeadership(null, schoolName);
+        assert.equal(reassignedLead.directorName, 'Joaquim Pedro Bastos');
+        assert.equal(reassignedLead.subdirectorPedagogicoName, 'Subdirector(a) Pedagógico(a) não registado(a)');
       } finally {
         (globalThis as any).window = prevWindow;
         (globalThis as any).localStorage = prevStorage;

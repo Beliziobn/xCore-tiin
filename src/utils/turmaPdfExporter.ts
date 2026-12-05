@@ -53,6 +53,14 @@ export async function exportTurmaStudentListToPDF(
   const cleanTurma = data.metadata.turma.replace(/^Turma\s+/i, '');
   const cleanSala = data.metadata.sala.replace(/^Sala\s+/i, '');
 
+  const formatDobPt = (raw?: string): string => {
+    const clean = (raw || '').trim();
+    if (!clean) return '—';
+    const isoMatch = clean.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+    return clean;
+  };
+
   // Colunas da tabela nominal (soma = 178mm)
   const columns: {
     key: string;
@@ -60,12 +68,10 @@ export async function exportTurmaStudentListToPDF(
     width: number;
     align: 'left' | 'center' | 'right';
   }[] = [
-    { key: 'ordem', title: 'Nº', width: 12, align: 'center' },
-    { key: 'codigo', title: 'Código', width: 28, align: 'center' },
-    { key: 'nome', title: 'Nome Completo do Aluno', width: 82, align: 'left' },
-    { key: 'genero', title: 'Sexo', width: 14, align: 'center' },
-    { key: 'idade', title: 'Idade', width: 14, align: 'center' },
-    { key: 'situacao', title: 'Observação', width: 28, align: 'center' },
+    { key: 'ordem', title: 'Nº', width: 16, align: 'center' },
+    { key: 'nome', title: 'Nome Completo', width: 104, align: 'left' },
+    { key: 'genero', title: 'Sexo', width: 20, align: 'center' },
+    { key: 'dataNascimento', title: 'Data de Nascimento', width: 38, align: 'center' },
   ];
 
   pdf.setDrawColor(0, 0, 0);
@@ -152,10 +158,10 @@ export async function exportTurmaStudentListToPDF(
   }
   y += idRowH;
 
-  // Linha 4: Professor Titular | Data de Emissão
+  // Linha 4: Professor da Turma | Data de Emissão
   pdf.rect(marginX, y, halfW, idRowH);
   pdf.rect(marginX + halfW, y, halfW, idRowH);
-  pdf.text(`Professor(a) Titular: ${data.metadata.professorTitular}`, marginX + 3, y + 4.6);
+  pdf.text(`Professor(a) da Turma: ${data.metadata.professorTitular}`, marginX + 3, y + 4.6);
   pdf.text(`Data de Emissão: ${data.metadata.dataEmissao}`, marginX + halfW + 3, y + 4.6);
   y += idRowH + 6;
 
@@ -205,20 +211,12 @@ export async function exportTurmaStudentListToPDF(
       let val = '';
       if (col.key === 'ordem') {
         val = String(student.numeroOrdem).padStart(2, '0');
-      } else if (col.key === 'codigo') {
-        val = student.codigoMatricula || '—';
       } else if (col.key === 'nome') {
         val = student.nomeCompleto;
       } else if (col.key === 'genero') {
         val = student.genero;
-      } else if (col.key === 'idade') {
-        val = `${student.idade}`;
-      } else if (col.key === 'situacao') {
-        val =
-          (student.condicaoMatricula as string) === 'Matriculado' ||
-          student.condicaoMatricula === 'Novo'
-            ? ''
-            : student.condicaoMatricula;
+      } else if (col.key === 'dataNascimento') {
+        val = formatDobPt(student.dataNascimento);
       }
 
       const maxTextW = col.width - 4;
@@ -290,25 +288,27 @@ export async function exportTurmaStudentListToPDF(
     y += 6;
   }
 
-  // Bloco de Assinaturas (estilo Ficha Individual: 10pt negrito + linha 0.3mm + nome 8pt)
+  // Bloco de Assinaturas (10pt negrito + linha sólida 0.45mm + nome 8.5pt)
   const colCenter1 = marginX + usableWidth * 0.25;
   const colCenter2 = marginX + usableWidth * 0.75;
 
+  pdf.setTextColor(0, 0, 0);
+  pdf.setDrawColor(0, 0, 0);
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(10);
-  pdf.text('O(A) Professor(a) / Director(a) de Turma', colCenter1, y, { align: 'center' });
-  pdf.text('O(A) Director(a) da Escola', colCenter2, y, { align: 'center' });
-  y += 14;
+  pdf.text('O(A) Professor(a) da Turma', colCenter1, y, { align: 'center' });
+  pdf.text('O(A) Subdirector(a) Pedagógico(a)', colCenter2, y, { align: 'center' });
+  y += 14.5;
 
-  pdf.setLineWidth(0.3);
-  pdf.line(colCenter1 - 35, y, colCenter1 + 35, y);
-  pdf.line(colCenter2 - 35, y, colCenter2 + 35, y);
-  y += 4.5;
+  pdf.setLineWidth(0.45);
+  pdf.line(colCenter1 - 38, y, colCenter1 + 38, y);
+  pdf.line(colCenter2 - 38, y, colCenter2 + 38, y);
+  y += 4.8;
 
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(8);
+  pdf.setFontSize(8.5);
   pdf.text(data.metadata.professorTitular, colCenter1, y, { align: 'center' });
-  pdf.text(data.metadata.diretorEscola, colCenter2, y, { align: 'center' });
+  pdf.text(data.metadata.subdiretorPedagogico, colCenter2, y, { align: 'center' });
 
   onProgress?.('Finalizando documento e descarregando...');
 

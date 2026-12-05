@@ -759,6 +759,14 @@ export function deleteSchoolAndRelatedData(schoolId: string, schoolName?: string
 
     window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
+    window.dispatchEvent(new CustomEvent('ucore-schools-updated'));
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('sigre_realtime_channel');
+        bc.postMessage({ type: 'SCHOOLS_UPDATED', timestamp: Date.now() });
+        bc.close();
+      }
+    } catch {}
 
     // Also delete from Firestore cloud database in real time
     deleteSchoolFromFirestore(targetId || matchedSchool?.id || '', schoolName || matchedSchool?.name).catch(() => {});
@@ -944,6 +952,14 @@ export function saveRegisteredSchool(school: AdminSchool): AdminSchool[] {
     }).catch(() => {});
 
     window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+    window.dispatchEvent(new CustomEvent('ucore-schools-updated'));
+    try {
+      if (typeof BroadcastChannel !== 'undefined') {
+        const bc = new BroadcastChannel('sigre_realtime_channel');
+        bc.postMessage({ type: 'SCHOOLS_UPDATED', timestamp: Date.now() });
+        bc.close();
+      }
+    } catch {}
     return nextSchools;
   } catch (err) {
     console.error('Erro ao salvar escola cadastrada:', err);

@@ -241,14 +241,14 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
             <button
               key={r.id}
               onClick={() => setSelectedRoomId(r.id)}
-              className={`text-xs px-3.5 py-1.5 rounded-full font-bold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
+              className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1.5 border ${
                 currentRoom?.id === r.id
-                  ? 'bg-[#f75142] text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  ? 'bg-[#002133] text-white border-[#002133]'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
             >
               <span>{r.roomNumber}</span>
-              <span className="text-[10px] opacity-80 font-normal">({r.type.slice(0, 7)})</span>
+              <span className="text-[10px] opacity-75 font-normal">({r.type.slice(0, 7)})</span>
             </button>
           ))}
         </div>
@@ -322,20 +322,12 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
             <>
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                 <div>
-                  <span className="text-[10px] uppercase font-black tracking-[0.2em] text-[#f75142]">
-                    Ficha Técnica da Sala
-                  </span>
-                  <h3 className="text-xl font-black text-slate-900 mt-0.5">
-                    {currentRoom.roomNumber} • {currentRoom.name}
+                  <h3 className="text-lg font-bold text-slate-900">
+                    {currentRoom.roomNumber} · {currentRoom.name}
                   </h3>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-full font-bold">
-                    {currentRoom.status || 'Ativa'}
-                  </span>
-                  <span className="text-xs bg-[#fef2f1] text-[#e04436] border border-[#fee4e2] px-3 py-1 rounded-full font-bold">
-                    {currentRoom.type}
-                  </span>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {currentRoom.type} · <span className="text-emerald-700 font-semibold">{currentRoom.status || 'Ativa'}</span>
+                  </p>
                 </div>
               </div>
 

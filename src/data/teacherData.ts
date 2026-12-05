@@ -64,11 +64,10 @@ export interface TeacherData {
 export const defaultDisciplinasList = [
   'Língua Portuguesa',
   'Matemática',
-  'Ciências Naturais',
-  'História',
-  'Geografia',
+  'Estudo do Meio',
+  'Educação Manual e Plástica',
+  'Educação Musical',
   'Educação Física',
-  'Educação Visual e Plástica',
 ];
 
 export const initialTeacherData: TeacherData = {

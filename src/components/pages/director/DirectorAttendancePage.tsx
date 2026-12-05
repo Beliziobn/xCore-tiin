@@ -508,63 +508,63 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
       {/* Metric Summary Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-6">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total de Professores</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total de Professores</span>
             <Users className="w-4 h-4 text-slate-400" />
           </div>
-          <p className="text-2xl font-black text-slate-900">{metrics.total}</p>
+          <p className="text-2xl font-bold text-slate-900 tabular-nums">{metrics.total}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-emerald-200/80 shadow-2xs bg-emerald-50/20">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700">Presentes em Aula</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Presentes em Aula</span>
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-2xl font-black text-emerald-700">{metrics.presentes}</p>
+          <p className="text-2xl font-bold text-emerald-700 tabular-nums">{metrics.presentes}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-rose-200/80 shadow-2xs bg-rose-50/20">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-black uppercase tracking-wider text-rose-700">Ausências / Faltas</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Ausências / Faltas</span>
             <XCircle className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="text-2xl font-black text-rose-700">{metrics.faltas}</p>
+          <p className="text-2xl font-bold text-rose-700 tabular-nums">{metrics.faltas}</p>
         </div>
 
-        <div className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+        <div className="bg-white p-4 rounded-xl border border-slate-200">
           <div className="flex items-center justify-between mb-1">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Pendentes</span>
-            <Clock className="w-4 h-4 text-amber-500" />
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Pendentes</span>
+            <Clock className="w-4 h-4 text-slate-400" />
           </div>
-          <p className={`text-2xl font-black ${metrics.pendentes > 0 ? 'text-amber-600' : 'text-slate-900'}`}>
+          <p className={`text-2xl font-bold tabular-nums ${metrics.pendentes > 0 ? 'text-amber-700' : 'text-slate-900'}`}>
             {metrics.pendentes}
           </p>
         </div>
       </div>
 
       {/* Control Bar: Date Info, Quick Actions, Search & Shift Filter */}
-      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs mb-6">
+      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 mb-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-black text-slate-900 capitalize">
+            <div className="flex items-center gap-2.5">
+              <span className="text-sm font-bold text-slate-900 capitalize">
                 {formattedDateFriendly}
               </span>
               {metrics.isDayFullyClosed ? (
-                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  <Lock className="w-3 h-3 text-emerald-700" />
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <Lock className="w-3 h-3" />
                   <span>Livro Homologado</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
-                  <Clock className="w-3 h-3 text-amber-700" />
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                  <Clock className="w-3 h-3" />
                   <span>Ponto Aberto</span>
                 </span>
               )}
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Assiduidade docente do dia: <strong>{metrics.assiduidadeRate}%</strong>
+            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+              Assiduidade docente do dia: <strong className="text-slate-800">{metrics.assiduidadeRate}%</strong>
             </p>
           </div>
 
@@ -633,15 +633,9 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
               <button
                 key={status}
                 onClick={() => setStatusFilter(status)}
-                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer tabular-nums ${
                   statusFilter === status
-                    ? status === 'presente'
-                      ? 'bg-emerald-600 text-white'
-                      : status === 'falta'
-                      ? 'bg-rose-600 text-white'
-                      : status === 'pending'
-                      ? 'bg-amber-600 text-white'
-                      : 'bg-slate-900 text-white'
+                    ? 'bg-[#002133] text-white'
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
@@ -675,23 +669,17 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
               return (
                 <div
                   key={teacher.id}
-                  className={`p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-all ${
-                    isLocked
-                      ? isMarkedPresent
-                        ? 'bg-emerald-50/20'
-                        : 'bg-rose-50/20'
-                      : 'hover:bg-slate-50/70'
-                  }`}
+                  className="p-4 sm:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors bg-white hover:bg-slate-50/70"
                 >
                   {/* Teacher Info */}
                   <div className="flex items-center gap-3.5 min-w-0">
                     <div className="relative">
-                      <div className="w-12 h-12 rounded-full bg-[#002133] text-white flex items-center justify-center font-bold text-base border border-slate-200 shrink-0">
+                      <div className="w-11 h-11 rounded-xl bg-[#002133] text-white flex items-center justify-center font-bold text-sm border border-slate-200 shrink-0">
                         {teacher.name.charAt(0)}
                       </div>
                       {isLocked && (
                         <div
-                          className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-xs"
+                          className="absolute -bottom-1 -right-1 w-4.5 h-4.5 rounded-full bg-slate-900 text-white flex items-center justify-center"
                           title="Ponto homologado e trancado pela Direção"
                         >
                           <Lock className="w-2.5 h-2.5 text-amber-400" />
@@ -704,15 +692,12 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                         <span className="font-bold text-sm text-slate-900">
                           {teacher.name}
                         </span>
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">
-                          {teacher.shift}
-                        </span>
-                        <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                          {teacher.gradeClass} • {teacher.room}
+                        <span className="text-xs text-slate-500">
+                          · {teacher.shift} · {teacher.gradeClass} · {teacher.room}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-600 font-medium truncate mt-0.5">
-                        Disciplina(s): <strong>{teacher.subject}</strong> • Turma: {teacher.turma}
+                      <p className="text-xs text-slate-600 truncate mt-0.5">
+                        {teacher.subject} · Turma {teacher.turma}
                       </p>
                       {observacao && (
                         <p className="text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 mt-1 inline-block">

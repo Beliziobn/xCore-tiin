@@ -56,18 +56,23 @@ export const UCORE_MUNICIPALITIES = [
 export const UCORE_DISCIPLINAS = [
   'Língua Portuguesa',
   'Matemática',
+  'Estudo do Meio',
   'Ciências da Natureza',
   'História',
   'Geografia',
+  'Educação Moral e Cívica',
+  'Educação Manual e Plástica',
+  'Educação Musical',
+  'Educação Física',
+  'Língua Estrangeira (Inglês)',
+  'Biologia',
   'Física',
   'Química',
-  'Biologia',
-  'Educação Física',
-  'Educação Moral e Cívica',
-  'Educação Visual e Plástica',
-  'Inglês',
-  'Francês',
-  'Geral Polivalente (1ª à 4ª Classe)',
+  'Educação Visual e Plástica (EVP)',
+  'Educação Laboral',
+  'Informática',
+  'Filosofia',
+  'Regente (Monodocência - Ensino Primário)',
 ];
 
 export const UCORE_GRAUS_CLASSES = [
@@ -2541,7 +2546,10 @@ export function approveApplication(
           keepalive: true,
         }).catch(() => {});
       }
-      window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+      broadcastSigreRealtimeUpdate('CARGO_UPDATED', ['ucore-teachers-updated', 'ucore-schools-updated'], {
+        applicationId: updatedApp.id,
+        schoolName: updatedApp.schoolName,
+      });
     }
 
     return { success: true, app: updatedApp, activatedUser, roleSyncPromises };
@@ -2606,9 +2614,10 @@ export async function approveApplicationAsync(
     ...(isExpressApiAvailable() ? [postToServer().catch(() => postToServer().catch(() => {}))] : []),
   ]);
 
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('sigre-data-synced'));
-  }
+  broadcastSigreRealtimeUpdate('CARGO_UPDATED', ['ucore-teachers-updated', 'ucore-schools-updated'], {
+    applicationId: updatedApp.id,
+    schoolName: updatedApp.schoolName,
+  });
 
   return res;
 }
@@ -2834,7 +2843,10 @@ export function rejectApplication(
           keepalive: true,
         }).catch(() => {});
       }
-      window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+      broadcastSigreRealtimeUpdate('CARGO_UPDATED', ['ucore-teachers-updated', 'ucore-schools-updated'], {
+        applicationId: updatedApp.id,
+        schoolName: updatedApp.schoolName,
+      });
     }
 
     return { success: true, app: updatedApp, deactivatedUser, roleSyncPromises };
@@ -2906,10 +2918,10 @@ export async function rejectApplicationAsync(
         ]
       : []),
   ]);
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
-    window.dispatchEvent(new CustomEvent('sigre-data-synced'));
-  }
+  broadcastSigreRealtimeUpdate('CARGO_UPDATED', ['ucore-teachers-updated', 'ucore-schools-updated'], {
+    applicationId: updatedApp.id,
+    schoolName: updatedApp.schoolName,
+  });
   return res;
 }
 
@@ -3365,277 +3377,77 @@ export function findRegisteredAccountByEmail(email: string): {
   return { exists: false };
 }
 
-/**
- * Resolves the active Director's name for a given school from approved applications,
- * registered director dossiers, or the school record itself (e.g. "Carl").
- */
-export function resolveSchoolDirectorName(
-  school?: AdminSchool | null,
-  fallbackSchoolName?: string
-): string {
-  const rawTarget = school?.name || fallbackSchoolName || '';
-  const targetName = normalizeSchoolText(rawTarget);
-  const cleanTargetNoParens = normalizeSchoolText(rawTarget.replace(/\([^)]*\)/g, ''));
-
-  const isValidDirectorName = (name?: string | null): name is string => {
-    if (!name || typeof name !== 'string') return false;
-    const trimmed = name.trim();
-    if (!trimmed) return false;
-    const low = trimmed.toLowerCase();
-    return (
-      !low.includes('a designar') &&
-      !low.includes('não informado') &&
-      !low.includes('nao informado') &&
-      !low.includes('fert horlan') &&
-      low !== 'direção geral da escola' &&
-      low !== 'direcao geral da escola' &&
-      low !== 'direcção escolar' &&
-      low !== 'direção escolar' &&
-      low !== 'direção da escola' &&
-      low !== 'o director da escola'
-    );
-  };
-
-  const isSubdirectorOrSecretaryEntry = (entry: any): boolean => {
-    if (!entry) return false;
-    const sr = String(entry.schoolRole || '').trim().toLowerCase();
-    if (
-      sr === 'subdiretor_pedagogico' ||
-      sr === 'subdiretor_administrativo' ||
-      sr === 'secretario_escolar'
-    ) {
-      return true;
+export function broadcastSigreRealtimeUpdate(
+  type: string,
+  extraEvents: string[] = [],
+  payload?: Record<string, any>
+): void {
+  const ts = Date.now();
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      const bc = new BroadcastChannel('sigre_realtime_channel');
+      bc.postMessage({ type, timestamp: ts, ...(payload || {}) });
+      bc.close();
     }
-    const cargoText = String(
-      entry.roleRequested ||
-        entry.cargoTitle ||
-        entry.roleTitle ||
-        entry.cargo ||
-        entry.funcao ||
-        entry.registrationData?.cargo ||
-        entry.registrationData?.funcao ||
-        ''
-    )
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase();
-    if (
-      cargoText.includes('subdirector') ||
-      cargoText.includes('subdiretor') ||
-      cargoText.includes('sub-director') ||
-      cargoText.includes('administrativ') ||
-      cargoText.includes('pedagogic') ||
-      cargoText.includes('secretari')
-    ) {
-      return true;
-    }
-    return false;
-  };
-
-  const matchesTargetSchool = (candidateName?: string, candidateId?: string) => {
-    if (schoolsMatch(candidateName, rawTarget, candidateId, school?.id)) return true;
-    const normCand = normalizeSchoolText(candidateName);
-    if (!normCand || !cleanTargetNoParens) return false;
-    return normCand === cleanTargetNoParens;
-  };
-
-  if (targetName) {
-    // 1. Check school object explicitly passed in first if it already carries the assigned director
-    const fromSchoolObj =
-      school?.directorName ||
-      school?.registrationData?.director?.nome;
-    if (isValidDirectorName(fromSchoolObj)) {
-      return fromSchoolObj.trim();
-    }
-
-    // 2. Check stored schools in localStorage (the canonical school record with its attributed director)
-    for (const scKey of ['ucore_admin_schools', 'ucore_registered_schools_v1']) {
-      try {
-        const rawSchools = localStorage.getItem(scKey);
-        if (rawSchools) {
-          const parsedSchools = JSON.parse(rawSchools);
-          if (Array.isArray(parsedSchools)) {
-            const matchedSc = parsedSchools.find((s: any) => {
-              const sName = s?.name || s?.nomeOficial || '';
-              return matchesTargetSchool(sName, s?.id);
-            });
-            const sDir =
-              matchedSc?.directorName ||
-              matchedSc?.registrationData?.director?.nome ||
-              matchedSc?.director?.nome;
-            if (isValidDirectorName(sDir)) {
-              return sDir.trim();
-            }
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    // 2b. Check detailed school registrations map (sigre_school_registrations)
+  } catch {}
+  if (typeof window !== 'undefined') {
     try {
-      const rawRegs = localStorage.getItem('sigre_school_registrations');
-      if (rawRegs) {
-        const regsObj = JSON.parse(rawRegs);
-        if (regsObj && typeof regsObj === 'object') {
-          const entries = Array.isArray(regsObj) ? regsObj : Object.values(regsObj);
-          const matchedReg: any = entries.find((r: any) =>
-            matchesTargetSchool(r?.nomeOficial || r?.name, r?.id)
-          );
-          const regDirName = matchedReg?.director?.nome;
-          if (isValidDirectorName(regDirName)) {
-            return regDirName.trim();
-          }
+      window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+      extraEvents.forEach((evt) => {
+        if (evt && evt !== 'sigre-data-synced') {
+          window.dispatchEvent(new CustomEvent(evt, payload ? { detail: payload } : undefined));
         }
-      }
-    } catch {
-      // ignore
-    }
+      });
+    } catch {}
+  }
+}
 
-    // 3. Check approved Diretor Geral applications for this school (excluding subdirectors & secretaries)
-    try {
-      const apps = getPendingApplications();
-      const approvedDir = apps.find(
-        (a) =>
-          a.type === 'diretor' &&
-          a.status === 'aprovado' &&
-          !isSubdirectorOrSecretaryEntry(a) &&
-          a.schoolName &&
-          matchesTargetSchool(a.schoolName, a.schoolId) &&
-          isValidDirectorName(a.fullName)
-      );
-      if (approvedDir?.fullName) {
-        return approvedDir.fullName.trim();
-      }
-    } catch {
-      // ignore
-    }
-
-    // 4. Check registered director dossiers in localStorage (excluding subdirectors & secretaries)
-    for (const dirKey of ['ucore_admin_directors', 'sigre_admin_directors', 'ucore_registered_directors_v2']) {
-      try {
-        const rawDirs = localStorage.getItem(dirKey);
-        if (rawDirs) {
-          const parsedDirs = JSON.parse(rawDirs);
-          if (Array.isArray(parsedDirs)) {
-            const matchedDir = parsedDirs.find((d: any) => {
-              if (isSubdirectorOrSecretaryEntry(d)) return false;
-              const dSchool = d?.schoolName || d?.nomeEscola || d?.registrationData?.nomeEscola || '';
-              return matchesTargetSchool(dSchool, d?.schoolId);
-            });
-            const dName =
-              matchedDir?.name ||
-              matchedDir?.nomeCompleto ||
-              matchedDir?.registrationData?.nomeCompleto;
-            if (isValidDirectorName(dName)) {
-              return dName.trim();
-            }
-          }
-        }
-      } catch {
-        // ignore
-      }
-    }
-
-    // 5. Check registered users & active user session for a Diretor Geral of this school
-    try {
-      const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
-      if (rawUsers) {
-        const usersList = JSON.parse(rawUsers);
-        if (Array.isArray(usersList)) {
-          const matchedUser = usersList.find(
-            (u: any) =>
-              u &&
-              u.role === 'diretor' &&
-              !isSubdirectorOrSecretaryEntry(u) &&
-              matchesTargetSchool(u.schoolName, u.schoolId)
-          );
-          const uFull =
-            matchedUser?.fullName ||
-            `${matchedUser?.firstName || ''} ${matchedUser?.lastName || ''}`.trim();
-          if (isValidDirectorName(uFull)) {
-            return uFull.trim();
-          }
-        }
-      }
-      const rawActive = localStorage.getItem('ucore_active_user');
-      if (rawActive) {
-        const activeUser = JSON.parse(rawActive);
-        if (
-          activeUser &&
-          activeUser.role === 'diretor' &&
-          !isSubdirectorOrSecretaryEntry(activeUser) &&
-          matchesTargetSchool(activeUser.schoolName, activeUser.schoolId)
-        ) {
-          const aFull =
-            activeUser.fullName ||
-            `${activeUser.firstName || ''} ${activeUser.lastName || ''}`.trim();
-          if (isValidDirectorName(aFull)) {
-            return aFull.trim();
-          }
-        }
-      }
-    } catch {
-      // ignore
-    }
-
-    // 6. Check canonical seed schools / directors
-    const seedSchool = initialAdminSchools.find((s) => matchesTargetSchool(s.name, s.id));
-    if (seedSchool && isValidDirectorName(seedSchool.directorName)) {
-      return seedSchool.directorName.trim();
-    }
-    const seedDirector = initialAdminDirectors.find((d) =>
-      matchesTargetSchool(d.schoolName, (d as any).schoolId)
-    );
-    if (seedDirector && isValidDirectorName(seedDirector.name)) {
-      return seedDirector.name.trim();
+function parseRegistryTimestamp(entry: any): number {
+  if (!entry || typeof entry !== 'object') return 0;
+  const numericFields = [entry._cargoUpdatedAt, entry._assignmentsUpdatedAt, entry._updatedAt];
+  for (const val of numericFields) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) return val;
+  }
+  const strFields = [entry.updatedAt, entry.approvedAt, entry.createdAt];
+  for (const raw of strFields) {
+    if (typeof raw !== 'string' || !raw.trim()) continue;
+    const trimmed = raw.trim();
+    const direct = Date.parse(trimmed);
+    if (!Number.isNaN(direct) && direct > 0) return direct;
+    const dmy = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:,\s*(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+    if (dmy) {
+      const parsed = new Date(
+        Number(dmy[3]),
+        Number(dmy[2]) - 1,
+        Number(dmy[1]),
+        Number(dmy[4] || 0),
+        Number(dmy[5] || 0),
+        Number(dmy[6] || 0)
+      ).getTime();
+      if (!Number.isNaN(parsed) && parsed > 0) return parsed;
     }
   }
+  return 0;
+}
 
-  if (isValidDirectorName(school?.directorName)) {
-    return school!.directorName!.trim();
-  }
-
-  return 'Direção Geral da Escola';
+export interface ResolvedSchoolLeadership {
+  directorName: string;
+  subdirectorPedagogicoName: string;
+  isDirectorRegistered: boolean;
+  isSubdirectorRegistered: boolean;
 }
 
 /**
- * Resolves the active Subdirector(a) Pedagógico(a) name for a given school from
- * registered staff, approved applications, or active teacher/user rosters.
+ * Resolves live, verified school leadership (Diretor Geral and Subdiretor Pedagógico)
+ * directly from active system registrations, honoring cargo reassignments and recency.
  */
-export function resolveSchoolSubdirectorPedagogicoName(
+export function resolveSchoolLeadership(
   school?: AdminSchool | null,
   fallbackSchoolName?: string
-): string {
+): ResolvedSchoolLeadership {
   const rawTarget = school?.name || fallbackSchoolName || '';
   const targetName = normalizeSchoolText(rawTarget);
   const cleanTargetNoParens = normalizeSchoolText(rawTarget.replace(/\([^)]*\)/g, ''));
-
-  const isSubPedRole = (entry: any): boolean => {
-    if (!entry) return false;
-    const sr = String(entry.schoolRole || '').trim().toLowerCase();
-    if (sr === 'subdiretor_pedagogico') return true;
-    const cargoText = String(
-      entry.roleRequested ||
-        entry.cargoTitle ||
-        entry.roleTitle ||
-        entry.role ||
-        entry.funcao ||
-        entry.funcaoCategoria ||
-        entry.category ||
-        ''
-    )
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase();
-    return (
-      (cargoText.includes('subdirector') ||
-        cargoText.includes('subdiretor') ||
-        cargoText.includes('sub-director')) &&
-      cargoText.includes('pedagogic')
-    );
-  };
 
   const isValidPersonName = (name?: string | null): name is string => {
     if (!name || typeof name !== 'string') return false;
@@ -3646,10 +3458,97 @@ export function resolveSchoolSubdirectorPedagogicoName(
       !low.includes('a designar') &&
       !low.includes('não informado') &&
       !low.includes('nao informado') &&
+      !low.includes('não registad') &&
+      !low.includes('nao registad') &&
+      !low.includes('não preenchid') &&
+      !low.includes('nao preenchid') &&
       !low.includes('fert horlan') &&
+      low !== 'direção geral da escola' &&
+      low !== 'direcao geral da escola' &&
+      low !== 'direcção geral da escola' &&
+      low !== 'direcção escolar' &&
+      low !== 'direção escolar' &&
+      low !== 'direção da escola' &&
+      low !== 'o director da escola' &&
       !low.includes('subdirecção pedagógica') &&
       !low.includes('subdireção pedagógica') &&
       !low.includes('sub-direcção pedagógica')
+    );
+  };
+
+  const isEntryInactive = (entry: any): boolean => {
+    if (!entry) return true;
+    const statusLow = String(entry.status || '').trim().toLowerCase();
+    if (
+      statusLow === 'inativo' ||
+      statusLow === 'inactivo' ||
+      statusLow === 'rejeitado' ||
+      statusLow === 'pendente' ||
+      statusLow === 'revogado'
+    ) {
+      return true;
+    }
+    if (entry.id && isEntityTombstoned('directors', String(entry.id))) return true;
+    if (entry.id && isEntityTombstoned('users', String(entry.id))) return true;
+    return false;
+  };
+
+  const getCargoText = (entry: any): string =>
+    String(
+      entry?.roleRequested ||
+        entry?.cargoTitle ||
+        entry?.roleTitle ||
+        entry?.cargo ||
+        entry?.funcao ||
+        entry?.funcaoCategoria ||
+        entry?.category ||
+        entry?.registrationData?.cargo ||
+        entry?.registrationData?.funcao ||
+        ''
+    )
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+
+  const isSubdirectorOrSecretaryEntry = (entry: any): boolean => {
+    if (!entry) return false;
+    const sr = String(entry.schoolRole || '').trim().toLowerCase();
+    if (
+      sr === 'subdiretor_pedagogico' ||
+      sr === 'subdiretor_administrativo' ||
+      sr === 'secretario_escolar' ||
+      sr === 'professor' ||
+      sr === 'coordenador_turno' ||
+      sr === 'coordenador_pedagogico'
+    ) {
+      return true;
+    }
+    const sc = String(entry.scope || '').trim().toLowerCase();
+    if (sc === 'administracao') return true;
+    const rl = String(entry.role || '').trim().toLowerCase();
+    if (rl === 'admin' || rl === 'professor') return true;
+    const cargoText = getCargoText(entry);
+    return (
+      cargoText.includes('subdirector') ||
+      cargoText.includes('subdiretor') ||
+      cargoText.includes('sub-director') ||
+      cargoText.includes('administrativ') ||
+      cargoText.includes('pedagogic') ||
+      cargoText.includes('secretari')
+    );
+  };
+
+  const isSubPedRole = (entry: any): boolean => {
+    if (!entry) return false;
+    const sr = String(entry.schoolRole || '').trim().toLowerCase();
+    if (sr === 'subdiretor_pedagogico') return true;
+    if (sr && sr !== 'subdiretor_pedagogico') return false;
+    const cargoText = getCargoText(entry);
+    return (
+      (cargoText.includes('subdirector') ||
+        cargoText.includes('subdiretor') ||
+        cargoText.includes('sub-director')) &&
+      cargoText.includes('pedagogic')
     );
   };
 
@@ -3660,84 +3559,298 @@ export function resolveSchoolSubdirectorPedagogicoName(
     return normCand === cleanTargetNoParens;
   };
 
-  if (targetName) {
-    // 1. Check ucore_registered_staff_v1
-    try {
-      const rawStaff = localStorage.getItem('ucore_registered_staff_v1');
-      if (rawStaff) {
-        const list = JSON.parse(rawStaff);
-        if (Array.isArray(list)) {
-          const matched = list.find(
-            (s: any) =>
-              s &&
-              s.status !== 'Inativo' &&
-              isSubPedRole(s) &&
-              matchesTargetSchool(s.schoolName || s.nomeEscola, s.schoolId)
-          );
-          const candidateName = matched?.fullName || matched?.name;
-          if (isValidPersonName(candidateName)) return candidateName.trim();
-        }
-      }
-    } catch {}
+  const hasStorage = typeof localStorage !== 'undefined';
 
-    // 2. Check approved applications
-    try {
-      const apps = getPendingApplications();
-      const matchedApp = apps.find(
-        (a) =>
-          a.status === 'aprovado' &&
-          isSubPedRole(a) &&
-          a.schoolName &&
-          matchesTargetSchool(a.schoolName, a.schoolId) &&
-          isValidPersonName(a.fullName)
-      );
-      if (matchedApp?.fullName) return matchedApp.fullName.trim();
-    } catch {}
-
-    // 3. Check registered teachers/staff entries
-    for (const key of ['ucore_registered_teachers_v2', 'ucore_admin_teachers']) {
-      try {
-        const raw = localStorage.getItem(key);
-        if (raw) {
-          const list = JSON.parse(raw);
-          if (Array.isArray(list)) {
-            const matched = list.find(
-              (t: any) =>
-                t &&
-                t.status !== 'Inativo' &&
-                isSubPedRole(t) &&
-                matchesTargetSchool(t.schoolName || t.nomeEscola, t.schoolId || t.escolaId)
-            );
-            const candidateName = matched?.nomeCompleto || matched?.name;
-            if (isValidPersonName(candidateName)) return candidateName.trim();
-          }
-        }
-      } catch {}
-    }
-
-    // 4. Check registered users
+  // Index current registered users & applications so stale entries in secondary lists
+  // never overwrite a user whose cargo/status/school has already changed.
+  const latestUsers: UserAccount[] = [];
+  if (hasStorage) {
     try {
       const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
       if (rawUsers) {
-        const usersList = JSON.parse(rawUsers);
-        if (Array.isArray(usersList)) {
-          const matchedUser = usersList.find(
-            (u: any) =>
-              u &&
-              u.status === 'ativo' &&
-              isSubPedRole(u) &&
-              matchesTargetSchool(u.schoolName, u.schoolId)
-          );
-          const uFull =
-            matchedUser?.fullName ||
-            `${matchedUser?.firstName || ''} ${matchedUser?.lastName || ''}`.trim();
-          if (isValidPersonName(uFull)) return uFull.trim();
-        }
+        const parsed = JSON.parse(rawUsers);
+        if (Array.isArray(parsed)) latestUsers.push(...parsed.filter(Boolean));
+      }
+      const rawActive = localStorage.getItem('ucore_active_user');
+      if (rawActive) {
+        const activeU = JSON.parse(rawActive);
+        if (activeU && typeof activeU === 'object') latestUsers.unshift(activeU);
       }
     } catch {}
   }
 
-  return 'Subdirecção Pedagógica';
+  const findAuthoritativeUser = (entry: any): UserAccount | undefined => {
+    if (!entry || latestUsers.length === 0) return undefined;
+    const eId = stripAppIdPrefix(String(entry.userId || entry.id || '')).trim().toLowerCase();
+    const eEmail = String(entry.email || entry.emailPessoal || entry.emailInstitucional || '').trim().toLowerCase();
+    const eBi = normalizeBi(entry.biNumber || entry.biNif || entry.registrationData?.biNif || '');
+    return latestUsers.find((u) => {
+      const uId = stripAppIdPrefix(String(u.id || '')).trim().toLowerCase();
+      if (eId && uId && eId === uId) return true;
+      const uEmail = String(u.email || '').trim().toLowerCase();
+      if (eEmail && !isGenericSchoolEmail(eEmail) && uEmail === eEmail) return true;
+      const uBi = normalizeBi(u.biNumber || '');
+      if (eBi.length >= 5 && uBi.length >= 5 && eBi === uBi) return true;
+      return false;
+    });
+  };
+
+  const getUserFullName = (u: any): string =>
+    (u?.fullName || u?.nomeCompleto || u?.name || `${u?.firstName || ''} ${u?.lastName || ''}`).trim();
+
+  const isAuthoritativelyStillDirectorHere = (entry: any): boolean => {
+    const authUser = findAuthoritativeUser(entry);
+    if (!authUser) return true;
+    if (isEntryInactive(authUser)) return false;
+    const normUser = normalizeUserCargoFields(authUser);
+    if (normUser.role !== 'diretor' || isSubdirectorOrSecretaryEntry(normUser)) return false;
+    if (targetName && !matchesTargetSchool(normUser.schoolName, normUser.schoolId)) return false;
+    return true;
+  };
+
+  const isAuthoritativelyStillSubPedHere = (entry: any): boolean => {
+    const authUser = findAuthoritativeUser(entry);
+    if (!authUser) return true;
+    if (isEntryInactive(authUser)) return false;
+    const normUser = normalizeUserCargoFields(authUser);
+    if (!isSubPedRole(normUser)) return false;
+    if (targetName && !matchesTargetSchool(normUser.schoolName, normUser.schoolId)) return false;
+    return true;
+  };
+
+  interface RankedCandidate {
+    name: string;
+    ts: number;
+    tier: number;
+  }
+
+  const directorCandidates: RankedCandidate[] = [];
+  const subPedCandidates: RankedCandidate[] = [];
+
+  const pushCandidate = (
+    list: RankedCandidate[],
+    name: string | undefined | null,
+    entry: any,
+    tier: number
+  ) => {
+    if (!isValidPersonName(name)) return;
+    list.push({
+      name: name.trim(),
+      ts: parseRegistryTimestamp(entry),
+      tier,
+    });
+  };
+
+  const pickBestCandidate = (candidates: RankedCandidate[]): string | null => {
+    if (candidates.length === 0) return null;
+    const sorted = [...candidates].sort((a, b) => {
+      if (b.ts !== a.ts) return b.ts - a.ts;
+      return b.tier - a.tier;
+    });
+    return sorted[0].name;
+  };
+
+  if (targetName) {
+    // 1. Live active & registered users (highest authority)
+    latestUsers.forEach((rawU, idx) => {
+      if (!rawU || isEntryInactive(rawU)) return;
+      const u = normalizeUserCargoFields(rawU);
+      if (!matchesTargetSchool(u.schoolName, u.schoolId)) return;
+      const tier = idx === 0 && hasStorage && localStorage.getItem('ucore_active_user') ? 105 : 100;
+      const fullName = getUserFullName(u);
+      if (u.role === 'diretor' && !isSubdirectorOrSecretaryEntry(u)) {
+        pushCandidate(directorCandidates, fullName, u, tier);
+      }
+      if (isSubPedRole(u)) {
+        pushCandidate(subPedCandidates, fullName, u, tier);
+      }
+    });
+
+    // 2. Approved applications
+    if (hasStorage) {
+      try {
+        const apps = getPendingApplications();
+        apps.forEach((a) => {
+          if (!a || a.status !== 'aprovado' || !a.schoolName) return;
+          if (!matchesTargetSchool(a.schoolName, a.schoolId)) return;
+          if (a.type === 'diretor' && !isSubdirectorOrSecretaryEntry(a) && isAuthoritativelyStillDirectorHere(a)) {
+            pushCandidate(directorCandidates, a.fullName, a, 92);
+          }
+          if (isSubPedRole(a) && isAuthoritativelyStillSubPedHere(a)) {
+            pushCandidate(subPedCandidates, a.fullName, a, 92);
+          }
+        });
+      } catch {}
+
+      // 3. Registered staff (Subdirecção Pedagógica)
+      try {
+        const rawStaff = localStorage.getItem('ucore_registered_staff_v1');
+        if (rawStaff) {
+          const list = JSON.parse(rawStaff);
+          if (Array.isArray(list)) {
+            list.forEach((s: any) => {
+              if (!s || isEntryInactive(s)) return;
+              if (!matchesTargetSchool(s.schoolName || s.nomeEscola, s.schoolId)) return;
+              if (isSubPedRole(s) && isAuthoritativelyStillSubPedHere(s)) {
+                pushCandidate(subPedCandidates, s.fullName || s.name, s, 88);
+              }
+            });
+          }
+        }
+      } catch {}
+
+      // 4. Director & School leadership dossiers
+      for (const dirKey of ['ucore_admin_directors', 'sigre_admin_directors', 'ucore_registered_directors_v2']) {
+        try {
+          const rawDirs = localStorage.getItem(dirKey);
+          if (rawDirs) {
+            const parsedDirs = JSON.parse(rawDirs);
+            if (Array.isArray(parsedDirs)) {
+              parsedDirs.forEach((d: any) => {
+                if (!d || isEntryInactive(d)) return;
+                const dSchool = d.schoolName || d.nomeEscola || d.registrationData?.nomeEscola || '';
+                if (!matchesTargetSchool(dSchool, d.schoolId)) return;
+                const dName = d.name || d.nomeCompleto || d.registrationData?.nomeCompleto;
+                if (!isSubdirectorOrSecretaryEntry(d) && isAuthoritativelyStillDirectorHere(d)) {
+                  pushCandidate(directorCandidates, dName, d, 84);
+                }
+                if (isSubPedRole(d) && isAuthoritativelyStillSubPedHere(d)) {
+                  pushCandidate(subPedCandidates, dName, d, 84);
+                }
+              });
+            }
+          }
+        } catch {}
+      }
+
+      // 5. Teacher rosters that may store subdiretor_pedagogico assignments
+      for (const key of ['ucore_registered_teachers_v2', 'ucore_admin_teachers', 'ucore_director_teachers_v1']) {
+        try {
+          const raw = localStorage.getItem(key);
+          if (raw) {
+            const list = JSON.parse(raw);
+            if (Array.isArray(list)) {
+              list.forEach((t: any) => {
+                if (!t || isEntryInactive(t)) return;
+                if (!matchesTargetSchool(t.schoolName || t.nomeEscola, t.schoolId || t.escolaId)) return;
+                if (isSubPedRole(t) && isAuthoritativelyStillSubPedHere(t)) {
+                  pushCandidate(subPedCandidates, t.nomeCompleto || t.name, t, 80);
+                }
+              });
+            }
+          }
+        } catch {}
+      }
+
+      // 6. Stored school records & detailed registration (only if not contradicted by a revoked/reassigned user)
+      const isNameRevokedElsewhere = (candidateName: string): boolean => {
+        const normCandName = normalizeSchoolText(candidateName);
+        if (!normCandName) return false;
+        const matchingUser = latestUsers.find((u) => normalizeSchoolText(getUserFullName(u)) === normCandName);
+        if (!matchingUser) return false;
+        if (isEntryInactive(matchingUser)) return true;
+        const normUser = normalizeUserCargoFields(matchingUser);
+        if (normUser.role !== 'diretor' || isSubdirectorOrSecretaryEntry(normUser)) return true;
+        if (targetName && !matchesTargetSchool(normUser.schoolName, normUser.schoolId)) return true;
+        return false;
+      };
+
+      if (school) {
+        const fromObj = school.directorName || school.registrationData?.director?.nome;
+        if (isValidPersonName(fromObj) && !isNameRevokedElsewhere(fromObj)) {
+          pushCandidate(directorCandidates, fromObj, school, 60);
+        }
+      }
+
+      for (const scKey of ['ucore_admin_schools', 'ucore_registered_schools_v1']) {
+        try {
+          const rawSchools = localStorage.getItem(scKey);
+          if (rawSchools) {
+            const parsedSchools = JSON.parse(rawSchools);
+            if (Array.isArray(parsedSchools)) {
+              parsedSchools.forEach((s: any) => {
+                if (!s) return;
+                const sName = s.name || s.nomeOficial || '';
+                if (!matchesTargetSchool(sName, s.id)) return;
+                const sDir = s.directorName || s.registrationData?.director?.nome || s.director?.nome;
+                if (isValidPersonName(sDir) && !isNameRevokedElsewhere(sDir)) {
+                  pushCandidate(directorCandidates, sDir, s, 65);
+                }
+              });
+            }
+          }
+        } catch {}
+      }
+
+      try {
+        const rawRegs = localStorage.getItem('sigre_school_registrations');
+        if (rawRegs) {
+          const regsObj = JSON.parse(rawRegs);
+          if (regsObj && typeof regsObj === 'object') {
+            const entries = Array.isArray(regsObj) ? regsObj : Object.values(regsObj);
+            entries.forEach((r: any) => {
+              if (!r || !matchesTargetSchool(r.nomeOficial || r.name, r.id)) return;
+              const regDirName = r.director?.nome;
+              if (isValidPersonName(regDirName) && !isNameRevokedElsewhere(regDirName)) {
+                pushCandidate(directorCandidates, regDirName, r, 62);
+              }
+            });
+          }
+        }
+      } catch {}
+    } else if (school) {
+      const fromObj = school.directorName || school.registrationData?.director?.nome;
+      pushCandidate(directorCandidates, fromObj, school, 60);
+    }
+
+    // 7. Lowest-priority seed fallback only when no live registry record exists for the school
+    if (directorCandidates.length === 0) {
+      const seedSchool = initialAdminSchools.find((s) => matchesTargetSchool(s.name, s.id));
+      if (seedSchool) {
+        pushCandidate(directorCandidates, seedSchool.directorName, seedSchool, 10);
+      }
+      const seedDirector = initialAdminDirectors.find(
+        (d) => !isSubdirectorOrSecretaryEntry(d) && matchesTargetSchool(d.schoolName, (d as any).schoolId)
+      );
+      if (seedDirector) {
+        pushCandidate(directorCandidates, seedDirector.name, seedDirector, 10);
+      }
+    }
+  } else if (school && isValidPersonName(school.directorName)) {
+    pushCandidate(directorCandidates, school.directorName, school, 60);
+  }
+
+  const bestDirector = pickBestCandidate(directorCandidates);
+  const bestSubdirector = pickBestCandidate(subPedCandidates);
+
+  return {
+    directorName: bestDirector || 'Director(a) não registado(a)',
+    subdirectorPedagogicoName: bestSubdirector || 'Subdirector(a) Pedagógico(a) não registado(a)',
+    isDirectorRegistered: Boolean(bestDirector),
+    isSubdirectorRegistered: Boolean(bestSubdirector),
+  };
+}
+
+/**
+ * Resolves the active Director's name for a given school from live registered users,
+ * approved applications, director dossiers, or the school record itself.
+ */
+export function resolveSchoolDirectorName(
+  school?: AdminSchool | null,
+  fallbackSchoolName?: string
+): string {
+  return resolveSchoolLeadership(school, fallbackSchoolName).directorName;
+}
+
+/**
+ * Resolves the active Subdirector(a) Pedagógico(a) name for a given school from live
+ * registered users, approved applications, leadership dossiers, or staff rosters.
+ */
+export function resolveSchoolSubdirectorPedagogicoName(
+  school?: AdminSchool | null,
+  fallbackSchoolName?: string
+): string {
+  return resolveSchoolLeadership(school, fallbackSchoolName).subdirectorPedagogicoName;
 }
 
 /**
@@ -5097,9 +5210,11 @@ export async function assignUserCargoAsync(
     ...(isExpressApiAvailable() ? [postToServer().catch(() => {})] : []),
   ]);
 
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('sigre-data-synced'));
-  }
+  broadcastSigreRealtimeUpdate(
+    'CARGO_UPDATED',
+    ['ucore-teachers-updated', 'ucore-schools-updated'],
+    { user: normalizedUser, schoolName: resolvedSchoolName }
+  );
 
   return { success: true, updatedUser: normalizedUser, updatedApp };
 }
@@ -5257,9 +5372,9 @@ export async function deleteDmeStaffMemberAsync(member: {
     syncPromises.map((p) => Promise.race([p, new Promise<void>((resolve) => setTimeout(resolve, 4000))]))
   );
 
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent('sigre-data-synced'));
-  }
+  broadcastSigreRealtimeUpdate('CARGO_UPDATED', ['ucore-teachers-updated', 'ucore-schools-updated'], {
+    revokedDmeId: member.id,
+  });
 
   return { success: true };
 }

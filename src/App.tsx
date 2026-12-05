@@ -675,8 +675,17 @@ export default function App() {
         e.key === 'ucore_teachers_sync_ping' ||
         e.key === 'ucore_director_classes' ||
         e.key === 'ucore_admin_students' ||
-        e.key === 'ucore_teacher_students'
+        e.key === 'ucore_teacher_students' ||
+        e.key === 'ucore_admin_schools' ||
+        e.key === 'ucore_registered_schools_v1' ||
+        e.key === 'ucore_admin_directors' ||
+        e.key === 'ucore_registered_directors_v2' ||
+        e.key === 'ucore_registered_staff_v1' ||
+        e.key === 'ucore_registered_users' ||
+        e.key === 'ucore_pending_applications' ||
+        e.key === 'ucore_active_user'
       ) {
+        bumpMiniPautas();
         runSyncNow();
       }
     };
@@ -722,8 +731,10 @@ export default function App() {
 
     window.addEventListener('sigre-data-synced', handleSync);
     window.addEventListener('sigre-minipautas-updated', bumpMiniPautas);
-    window.addEventListener('ucore-teachers-updated', runSyncNow);
-    window.addEventListener('ucore-auth-changed', runSyncNow);
+    window.addEventListener('ucore-teachers-updated', handleStudentsOrMiniPautas);
+    window.addEventListener('ucore-schools-updated', handleStudentsOrMiniPautas);
+    window.addEventListener('sigre-user-cargo-updated', handleStudentsOrMiniPautas);
+    window.addEventListener('ucore-auth-changed', handleStudentsOrMiniPautas);
     window.addEventListener('ucore-students-updated', handleStudentsOrMiniPautas);
     window.addEventListener('storage', handleStorageSync);
     let bc: BroadcastChannel | null = null;
@@ -731,9 +742,15 @@ export default function App() {
       try {
         bc = new BroadcastChannel('sigre_realtime_channel');
         bc.onmessage = (ev) => {
-          if (ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED') {
+          const msgType = ev?.data?.type;
+          if (
+            msgType === 'TEACHER_ASSIGNMENTS_UPDATED' ||
+            msgType === 'CARGO_UPDATED' ||
+            msgType === 'SCHOOLS_UPDATED'
+          ) {
+            bumpMiniPautas();
             runSyncNow();
-          } else if (ev?.data?.type === 'MINI_PAUTAS_UPDATED') {
+          } else if (msgType === 'MINI_PAUTAS_UPDATED') {
             bumpMiniPautas();
           }
         };
@@ -743,8 +760,10 @@ export default function App() {
       if (syncTimer) clearTimeout(syncTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('sigre-minipautas-updated', bumpMiniPautas);
-      window.removeEventListener('ucore-teachers-updated', runSyncNow);
-      window.removeEventListener('ucore-auth-changed', runSyncNow);
+      window.removeEventListener('ucore-teachers-updated', handleStudentsOrMiniPautas);
+      window.removeEventListener('ucore-schools-updated', handleStudentsOrMiniPautas);
+      window.removeEventListener('sigre-user-cargo-updated', handleStudentsOrMiniPautas);
+      window.removeEventListener('ucore-auth-changed', handleStudentsOrMiniPautas);
       window.removeEventListener('ucore-students-updated', handleStudentsOrMiniPautas);
       window.removeEventListener('storage', handleStorageSync);
       if (bc) {

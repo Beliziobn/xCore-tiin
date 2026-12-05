@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   CheckCircle2,
-  Eye,
   FileDown,
   Search,
   X,
@@ -22,7 +21,7 @@ import {
 import { SCHOOL_TURMA_LETTERS } from '../../../data/classesConfig';
 import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../../utils/schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
-import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from '../../../utils/authApprovalStorage';
+import { resolveSchoolLeadership } from '../../../utils/authApprovalStorage';
 
 interface DirectorPautasPageProps {
   onOpenGetStarted: () => void;
@@ -74,9 +73,12 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
       try {
         bc = new BroadcastChannel('sigre_realtime_channel');
         bc.onmessage = (ev) => {
+          const msgType = ev?.data?.type;
           if (
-            ev?.data?.type === 'MINI_PAUTAS_UPDATED' ||
-            ev?.data?.type === 'TEACHER_ASSIGNMENTS_UPDATED'
+            msgType === 'MINI_PAUTAS_UPDATED' ||
+            msgType === 'TEACHER_ASSIGNMENTS_UPDATED' ||
+            msgType === 'CARGO_UPDATED' ||
+            msgType === 'SCHOOLS_UPDATED'
           ) {
             reloadMiniPautas();
           }
@@ -85,11 +87,19 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     }
     window.addEventListener('sigre-minipautas-updated', handler);
     window.addEventListener('ucore-students-updated', handler);
+    window.addEventListener('ucore-teachers-updated', handler);
+    window.addEventListener('ucore-schools-updated', handler);
+    window.addEventListener('sigre-user-cargo-updated', handler);
+    window.addEventListener('ucore-auth-changed', handler);
     window.addEventListener('sigre-data-synced', handler);
     window.addEventListener('storage', handler);
     return () => {
       window.removeEventListener('sigre-minipautas-updated', handler);
       window.removeEventListener('ucore-students-updated', handler);
+      window.removeEventListener('ucore-teachers-updated', handler);
+      window.removeEventListener('ucore-schools-updated', handler);
+      window.removeEventListener('sigre-user-cargo-updated', handler);
+      window.removeEventListener('ucore-auth-changed', handler);
       window.removeEventListener('sigre-data-synced', handler);
       window.removeEventListener('storage', handler);
       if (bc) {
@@ -122,24 +132,12 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     return consolidateTurmaPauta(selectedClasse, selectedTurma, effectiveSchoolName);
   }, [selectedClasse, selectedTurma, effectiveSchoolName, allMiniPautas, studentsSyncTick]);
 
-  const resolvedDirectorName = useMemo(() => {
-    const cleanProp = (directorName || '').trim();
-    const low = cleanProp.toLowerCase();
-    if (
-      cleanProp &&
-      !low.includes('fert horlan') &&
-      !low.includes('a designar') &&
-      low !== 'direção geral da escola' &&
-      low !== 'o director da escola'
-    ) {
-      return cleanProp;
-    }
-    return resolveSchoolDirectorName(null, consolidated.schoolName || effectiveSchoolName);
-  }, [directorName, consolidated.schoolName, effectiveSchoolName, studentsSyncTick]);
-
-  const resolvedSubDirectorName = useMemo(() => {
-    return resolveSchoolSubdirectorPedagogicoName(null, consolidated.schoolName || effectiveSchoolName);
+  const schoolLeadership = useMemo(() => {
+    return resolveSchoolLeadership(null, consolidated.schoolName || effectiveSchoolName);
   }, [consolidated.schoolName, effectiveSchoolName, studentsSyncTick]);
+
+  const resolvedDirectorName = schoolLeadership.directorName;
+  const resolvedSubDirectorName = schoolLeadership.subdirectorPedagogicoName;
 
   const currentScale = consolidated.gradingScale;
   const isQualScale = currentScale.type === 'qualitativo';
@@ -331,16 +329,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     homologatedTurmas[`${selectedClasse}::${selectedTurma}`]
   );
 
-  const activePeriodLabel =
-    selectedPeriodo === 'FINAL'
-      ? 'Pauta Final Anual'
-      : isSingleDisciplineSelected
-      ? `Mini-Pauta do ${selectedPeriodo}º Trimestre`
-      : `Pauta Final do ${selectedPeriodo}º Trimestre`;
-
-  const activeDisciplineLabel = isSingleDisciplineSelected
-    ? selectedDisciplinaFilter
-    : 'Todas as Disciplinas';
+  const activeResponsibleTeacher = isSingleDisciplineSelected
+    ? consolidated.teachersByDiscipline[selectedDisciplinaFilter] ||
+      consolidated.responsibleTeacherName ||
+      consolidated.contributingTeachers[0]?.teacherName ||
+      'Sem docente atribuído'
+    : consolidated.contributingTeachers.length > 0
+    ? consolidated.contributingTeachers.map((t) => t.teacherName).join(' · ')
+    : consolidated.responsibleTeacherName || 'Sem docente atribuído';
 
   return (
     <div id="director-pautas-page" className="w-full min-h-screen bg-[#f7f3f3]">
@@ -348,51 +344,39 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
         onOpenGetStarted={onOpenGetStarted}
         isLoggedIn={isLoggedIn}
         customTitle="Central de Mini-Pautas & Pauta Final"
-        customSubtitle="Gere a Mini-Pauta exclusiva do Iº Trimestre, IIº Trimestre, IIIº Trimestre ou a Pauta Final Anual — filtrando por uma única disciplina (ex.: Matemática) ou reunindo todas as disciplinas da turma."
-        badge="Direção Pedagógica"
       />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
         {/* Toast feedback banner */}
         {toastBanner && (
-          <div className="bg-emerald-950 text-white px-5 py-3.5 rounded-2xl shadow-lg border border-emerald-700 flex items-center justify-between gap-3 animate-in fade-in duration-200">
-            <div className="flex items-center gap-2.5 text-xs sm:text-sm font-bold">
-              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+          <div className="bg-neutral-900 text-white px-5 py-3.5 rounded-xl shadow-lg border border-neutral-700 flex items-center justify-between gap-3 animate-in fade-in duration-200">
+            <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+              <CheckCircle2 className="w-4 h-4 text-neutral-300 shrink-0" />
               <span>{toastBanner}</span>
             </div>
             <button
               onClick={() => setToastBanner(null)}
-              className="text-emerald-300 hover:text-white p-1 cursor-pointer"
+              className="text-neutral-300 hover:text-white p-1 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         )}
 
-        {/* SECTION 1: TURMAS COM MINI-PAUTAS SUBMETIDAS PELOS PROFESSORES (COMPACTO E PROFISSIONAL) */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-2xs space-y-3.5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                Mini-Pautas Submetidas pelos Professores ({submittedTurmaCards.length} turmas)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Consulte as mini-pautas enviadas pelos docentes, filtre por trimestre ou disciplina e exporte os mapas e pautas oficiais em PDF. Apenas os professores titulares podem lançar ou editar notas.
-              </p>
-            </div>
-
-            <span className="inline-flex items-center gap-1.5 bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold px-3 py-1.5 rounded-lg shrink-0 self-start sm:self-auto whitespace-nowrap">
-              <Eye className="w-3.5 h-3.5 text-[#002133]" />
-              <span>Consulta Pedagógica (Somente Leitura)</span>
+        {/* SECTION 1: TURMAS COM MINI-PAUTAS SUBMETIDAS */}
+        <section className="bg-white rounded-xl border border-neutral-200 p-4 sm:p-5 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm sm:text-base font-bold text-neutral-900">
+              Mini-Pautas Submetidas ({submittedTurmaCards.length})
+            </h2>
+            <span className="text-xs font-medium text-neutral-500">
+              Somente leitura
             </span>
           </div>
 
-          {/* Lista horizontal simples e limpa das turmas submetidas */}
           {submittedTurmaCards.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-500 flex items-center justify-between gap-3">
-              <span>
-                Por enquanto ainda nenhum professor enviou ou anexou notas. As mini-pautas e pautas encontram-se em branco.
-              </span>
+            <div className="rounded-lg border border-dashed border-neutral-200 bg-neutral-50/60 px-4 py-3 text-xs text-neutral-500">
+              Nenhuma mini-pauta lançada ainda nesta unidade escolar.
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -409,8 +393,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                     }}
                     className={`px-3 py-2 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
                       isSelected
-                        ? 'bg-[#002133] text-white border-[#002133] shadow-2xs'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200'
+                        ? 'bg-neutral-900 text-white border-neutral-900 shadow-2xs'
+                        : 'bg-neutral-50 hover:bg-neutral-100 text-neutral-800 border-neutral-200'
                     }`}
                   >
                     <div>
@@ -419,7 +403,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       </div>
                       <div
                         className={`text-[11px] leading-tight mt-0.5 ${
-                          isSelected ? 'text-slate-300' : 'text-slate-500'
+                          isSelected ? 'text-neutral-300' : 'text-neutral-500'
                         }`}
                       >
                         {card.teachers.length}{' '}
@@ -434,20 +418,20 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
         </section>
 
         {/* SECTION 2: CONSULTA E EMISSÃO DE PAUTA (BARRA LIMPA E PROFISSIONAL) */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-2xs space-y-5">
+        <section className="bg-white rounded-2xl border border-neutral-200 p-5 sm:p-6 shadow-2xs space-y-5">
           {/* Barra Única de Filtros e Ação */}
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-slate-100">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-4 border-b border-neutral-100">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 flex-1">
               {/* Classe */}
               <div>
-                <label htmlFor="director-pauta-select-classe" className="block text-xs font-semibold text-slate-600 mb-1.5">
+                <label htmlFor="director-pauta-select-classe" className="block text-xs font-semibold text-neutral-600 mb-1.5">
                   Classe
                 </label>
                 <select
                   id="director-pauta-select-classe"
                   value={selectedClasse}
                   onChange={(e) => setSelectedClasse(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-slate-900 outline-none cursor-pointer transition-colors"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:bg-white focus:border-neutral-900 outline-none cursor-pointer transition-colors"
                 >
                   <optgroup label="Qualitativa (Muito Bom a Péssimo)">
                     <option value="Iniciação">Iniciação</option>
@@ -467,6 +451,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                     <option value="7ª Classe">7ª Classe</option>
                     <option value="8ª Classe">8ª Classe</option>
                     <option value="9ª Classe">9ª Classe</option>
+                    <option value="10ª Classe">10ª Classe</option>
+                    <option value="11ª Classe">11ª Classe</option>
+                    <option value="12ª Classe">12ª Classe</option>
                     <option value="Módulo 1">Módulo 1</option>
                     <option value="Módulo 2">Módulo 2</option>
                     <option value="Módulo 3">Módulo 3</option>
@@ -476,13 +463,13 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
 
               {/* Turma */}
               <div>
-                <span id="director-pauta-label-turma" className="block text-xs font-semibold text-slate-600 mb-1.5">
+                <span id="director-pauta-label-turma" className="block text-xs font-semibold text-neutral-600 mb-1.5">
                   Turma
                 </span>
                 <div
                   role="group"
                   aria-labelledby="director-pauta-label-turma"
-                  className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200"
+                  className="flex items-center gap-1 bg-neutral-100 p-1 rounded-lg border border-neutral-200"
                 >
                   {SCHOOL_TURMA_LETTERS.map((letter) => {
                     const tName = `Turma ${letter}`;
@@ -495,8 +482,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         onClick={() => setSelectedTurma(tName)}
                         className={`flex-1 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                           active
-                            ? 'bg-[#002133] text-white shadow-2xs'
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                            ? 'bg-neutral-900 text-white shadow-2xs'
+                            : 'text-neutral-600 hover:text-neutral-900 hover:bg-white/60'
                         }`}
                       >
                         {letter}
@@ -508,14 +495,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
 
               {/* Disciplina */}
               <div>
-                <label htmlFor="director-pauta-select-disciplina" className="block text-xs font-semibold text-slate-600 mb-1.5">
+                <label htmlFor="director-pauta-select-disciplina" className="block text-xs font-semibold text-neutral-600 mb-1.5">
                   Disciplina
                 </label>
                 <select
                   id="director-pauta-select-disciplina"
                   value={selectedDisciplinaFilter}
                   onChange={(e) => setSelectedDisciplinaFilter(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-slate-900 outline-none cursor-pointer transition-colors"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:bg-white focus:border-neutral-900 outline-none cursor-pointer transition-colors"
                 >
                   <option value="TODAS">
                     Todas as Disciplinas ({consolidated.disciplinas.length})
@@ -530,7 +517,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
 
               {/* Período */}
               <div>
-                <label htmlFor="director-pauta-select-periodo" className="block text-xs font-semibold text-slate-600 mb-1.5">
+                <label htmlFor="director-pauta-select-periodo" className="block text-xs font-semibold text-neutral-600 mb-1.5">
                   Período
                 </label>
                 <select
@@ -539,7 +526,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                   onChange={(e) =>
                     setSelectedPeriodo(e.target.value as 'I' | 'II' | 'III' | 'FINAL')
                   }
-                  className="w-full bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-semibold text-slate-900 focus:bg-white focus:border-slate-900 outline-none cursor-pointer transition-colors"
+                  className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:bg-white focus:border-neutral-900 outline-none cursor-pointer transition-colors"
                 >
                   <option value="I">Iº Trimestre</option>
                   <option value="II">IIº Trimestre</option>
@@ -550,18 +537,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
 
               {/* Pesquisar Aluno */}
               <div>
-                <label htmlFor="director-pauta-search-aluno" className="block text-xs font-semibold text-slate-600 mb-1.5">
+                <label htmlFor="director-pauta-search-aluno" className="block text-xs font-semibold text-neutral-600 mb-1.5">
                   Pesquisar Aluno
                 </label>
                 <div className="relative">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="director-pauta-search-aluno"
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Nome ou código..."
-                    className="w-full pl-8 pr-7 py-2 bg-slate-50 rounded-lg border border-slate-200 text-xs text-slate-900 outline-none focus:bg-white focus:border-slate-900 transition-colors"
+                    className="w-full pl-8 pr-7 py-2 bg-neutral-50 rounded-lg border border-neutral-200 text-xs text-neutral-900 outline-none focus:bg-white focus:border-neutral-900 transition-colors"
                   />
                   {searchQuery && (
                     <button
@@ -569,7 +556,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       onClick={() => setSearchQuery('')}
                       aria-label="Limpar pesquisa de aluno"
                       title="Limpar pesquisa"
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-0.5 rounded cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-700 p-0.5 rounded cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -584,9 +571,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                 id="btn-gerar-pauta-final-director"
                 type="button"
                 onClick={() => handleGeneratePdf(selectedPeriodo)}
-                className="inline-flex items-center gap-2 bg-[#002133] hover:bg-slate-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-all cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-all cursor-pointer active:scale-95"
               >
-                <FileDown className="w-4 h-4 text-[#f75142]" />
+                <FileDown className="w-4 h-4 text-neutral-300" />
                 <span>
                   Baixar{' '}
                   {selectedPeriodo === 'FINAL'
@@ -600,152 +587,149 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
             </div>
           </div>
 
-          {/* Linha Discreta de Resumo da Turma */}
-          <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-600">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-semibold text-slate-900">
-                {selectedClasse} · {selectedTurma}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{activeDisciplineLabel}</span>
-              <span aria-hidden="true">·</span>
-              <span>{activePeriodLabel}</span>
-              <span aria-hidden="true">·</span>
-              <span>Escala: {currentScale.shortScaleLabel}</span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 tabular-nums">
-              <span>
-                Alunos: <strong className="text-slate-900">{turmaMetrics.total}</strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                Positivas: <strong className="text-emerald-700">{turmaMetrics.aprovados}</strong> ({turmaMetrics.taxaAprovacao}%)
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                Negativas: <strong className="text-rose-600">{turmaMetrics.reprovados}</strong>
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>
-                Média: <strong className="text-slate-900">{turmaMetrics.mediaTurma}</strong>
-              </span>
-            </div>
+          {/* Indicadores numéricos compactos da turma */}
+          <div className="flex flex-wrap items-center justify-end gap-3 text-xs text-neutral-600 tabular-nums">
+            <span>
+              Alunos: <strong className="text-neutral-900">{turmaMetrics.total}</strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Positivas: <strong className="text-neutral-900">{turmaMetrics.aprovados}</strong> ({turmaMetrics.taxaAprovacao}%)
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Negativas: <strong className="text-neutral-700">{turmaMetrics.reprovados}</strong>
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Média: <strong className="text-neutral-900">{turmaMetrics.mediaTurma}</strong>
+            </span>
           </div>
 
-          {/* DOCUMENTO OFICIAL DE PAUTA (RESPEITANDO EXATAMENTE O PERÍODO E A DISCIPLINA ESCOLHIDA) */}
-          <div className="border-2 border-slate-300 rounded-2xl overflow-hidden bg-white shadow-sm">
-            {/* Cabeçalho Oficial da República de Angola */}
-            <div className="p-4 sm:p-5 bg-slate-50 border-b-2 border-slate-300 text-center space-y-1">
-              {/* Insígnia da República de Angola */}
-              <div className="flex justify-center mb-2.5">
-                <img
-                  src={emblemAngolaImg}
-                  alt="Insígnia da República de Angola"
-                  className="w-20 sm:w-24 h-auto max-h-24 object-contain mx-auto"
-                />
-              </div>
-
-              <div className="text-xs sm:text-sm font-black uppercase tracking-widest text-slate-900">
-                REPÚBLICA DE ANGOLA
-              </div>
-              <div className="text-[11px] font-bold uppercase text-slate-700">
-                GOVERNO PROVINCIAL DE MALANJE · ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA
-              </div>
-              <div className="text-[11px] font-bold uppercase text-slate-600">
-                DIRECÇÃO MUNICIPAL DA EDUCAÇÃO · {(consolidated.schoolName || effectiveSchoolName || 'UNIDADE ESCOLAR').toUpperCase()}
-              </div>
-              <div className="pt-2">
-                <span className="inline-block bg-[#002133] text-white text-xs sm:text-sm font-black uppercase tracking-wider px-5 py-1.5 rounded-lg">
-                  {isSingleDisciplineSelected
-                    ? selectedPeriodo === 'FINAL'
-                      ? `PAUTA FINAL DA DISCIPLINA DE ${selectedDisciplinaFilter.toUpperCase()} — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()}) — ANO LECTIVO ${consolidated.anoLectivo}`
-                      : `MINI-PAUTA DO ${selectedPeriodo}º TRIMESTRE — DISCIPLINA: ${selectedDisciplinaFilter.toUpperCase()} — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()})`
-                    : selectedPeriodo === 'FINAL'
-                    ? `PAUTA FINAL GERAL (TODAS AS DISCIPLINAS) — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()}) — ANO LECTIVO ${consolidated.anoLectivo}`
-                    : `PAUTA FINAL DO ${selectedPeriodo}º TRIMESTRE (TODAS AS DISCIPLINAS) — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()})`}
-                </span>
-              </div>
-
-              <div className="pt-3 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-800 border-t border-slate-200 mt-3">
-                <div>
-                  PROFESSOR(ES):{' '}
-                  <span className="text-[#002133]">
+          {/* DOCUMENTO OFICIAL DO MINISTÉRIO DA EDUCAÇÃO (ESCALA MONOCROMÁTICA) */}
+          <div className="border border-neutral-900 rounded-lg overflow-hidden bg-white">
+            {/* Cabeçalho Oficial MED Angola */}
+            <div className="p-4 sm:p-6 bg-white border-b border-neutral-900 space-y-3">
+              <div className="text-center font-serif space-y-0.5">
+                <div className="flex justify-center mb-2">
+                  <img
+                    src={emblemAngolaImg}
+                    alt="Insígnia da República de Angola"
+                    className="w-16 sm:w-20 h-auto max-h-20 object-contain mx-auto"
+                  />
+                </div>
+                <div className="text-xs sm:text-sm font-bold uppercase tracking-widest text-black">
+                  REPÚBLICA DE ANGOLA
+                </div>
+                <div className="text-[11px] font-normal uppercase text-neutral-800">
+                  GOVERNO PROVINCIAL DE MALANJE
+                </div>
+                <div className="text-[11px] font-normal uppercase text-neutral-800">
+                  ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO
+                </div>
+                <div className="text-xs sm:text-sm font-bold uppercase text-black pt-0.5">
+                  {(consolidated.schoolName || effectiveSchoolName || 'UNIDADE ESCOLAR').toUpperCase()}
+                </div>
+                <div className="pt-2">
+                  <span className="inline-block border-y border-black px-6 py-1 text-xs sm:text-sm font-bold uppercase tracking-wider text-black">
                     {isSingleDisciplineSelected
-                      ? consolidated.teachersByDiscipline[selectedDisciplinaFilter] ||
-                        consolidated.responsibleTeacherName ||
-                        'Em branco (Aguardando envio de notas)'
-                      : consolidated.contributingTeachers.length > 0
-                      ? consolidated.contributingTeachers.map((t) => t.teacherName).join('  |  ')
-                      : consolidated.responsibleTeacherName || 'Em branco (Aguardando envio de notas)'}
+                      ? selectedPeriodo === 'FINAL'
+                        ? `PAUTA FINAL — ${selectedDisciplinaFilter.toUpperCase()}`
+                        : `MINI-PAUTA DO ${selectedPeriodo}º TRIMESTRE`
+                      : selectedPeriodo === 'FINAL'
+                      ? 'PAUTA FINAL GERAL'
+                      : `PAUTA TRIMESTRAL — ${selectedPeriodo}º TRIMESTRE`}
                   </span>
                 </div>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-                  <span>
-                    DISCIPLINA(S):{' '}
-                    <strong className="text-[#f75142]">
-                      {isSingleDisciplineSelected ? selectedDisciplinaFilter.toUpperCase() : 'TODAS'}
-                    </strong>
-                  </span>
-                  <span>
-                    PERÍODO:{' '}
-                    <strong className="text-[#002133]">
-                      {selectedPeriodo === 'FINAL' ? 'FINAL ANUAL' : `${selectedPeriodo}º TRIMESTRE`}
-                    </strong>
-                  </span>
-                  <span>ESCALA: {currentScale.shortScaleLabel.toUpperCase()}</span>
-                  <span>CLASSE: {consolidated.classe}</span>
-                  <span>TURMA: {consolidated.turma}</span>
-                  <span>SALA: {consolidated.sala}</span>
-                  <span>TURNO: {(consolidated.turno || 'Manhã').toUpperCase()}</span>
-                  <span>ANO LECTIVO: {consolidated.anoLectivo}</span>
+              </div>
+
+              {/* Quadro Estruturado de Identificação Oficial */}
+              <div className="border border-neutral-900 text-[11px] font-serif text-black">
+                <div className="grid grid-cols-2 sm:grid-cols-5 border-b border-neutral-900 divide-y sm:divide-y-0 sm:divide-x divide-neutral-900">
+                  <div className="px-2.5 py-1.5">
+                    <span className="font-bold uppercase">Classe: </span>
+                    <span>{consolidated.classe}</span>
+                  </div>
+                  <div className="px-2.5 py-1.5">
+                    <span className="font-bold uppercase">Turma: </span>
+                    <span>{consolidated.turma.replace(/^Turma\s+/i, '')}</span>
+                  </div>
+                  <div className="px-2.5 py-1.5">
+                    <span className="font-bold uppercase">Sala: </span>
+                    <span>{consolidated.sala}</span>
+                  </div>
+                  <div className="px-2.5 py-1.5">
+                    <span className="font-bold uppercase">Turno: </span>
+                    <span>{consolidated.turno || 'Manhã'}</span>
+                  </div>
+                  <div className="px-2.5 py-1.5">
+                    <span className="font-bold uppercase">Ano Lectivo: </span>
+                    <span className="font-bold">{consolidated.anoLectivo}</span>
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-neutral-900">
+                  <div className="px-2.5 py-1.5">
+                    <span className="font-bold uppercase">Disciplina(s): </span>
+                    <span>
+                      {isSingleDisciplineSelected ? selectedDisciplinaFilter : 'Todas as Disciplinas'}
+                    </span>
+                  </div>
+                  <div className="px-2.5 py-1.5">
+                    <span className="font-bold uppercase">Escala: </span>
+                    <span>{currentScale.shortScaleLabel}</span>
+                  </div>
+                  <div className="px-2.5 py-1.5">
+                    <span className="font-bold uppercase">
+                      {isSingleDisciplineSelected ? 'Professor(a): ' : 'Docente(s): '}
+                    </span>
+                    <span className="font-semibold">{activeResponsibleTeacher}</span>
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Tabela Oficial Dinâmica */}
+            {/* Tabela Oficial Dinâmica (Escala Monocromática) */}
             <div className="overflow-x-auto">
               {isSingleDisciplineSelected && selectedPeriodo !== 'FINAL' ? (
                 /* ============================================================================
-                   CASO 1: UMA ÚNICA DISCIPLINA (EX: MATEMÁTICA) + UM ÚNICO TRIMESTRE (Iº, IIº ou IIIº)
-                   Só aparece a disciplina escolhida e SÓ aparecem os dados daquele trimestre!
+                   CASO 1: UMA ÚNICA DISCIPLINA + UM ÚNICO TRIMESTRE (Iº, IIº ou IIIº)
                    ============================================================================ */
-                <table className="w-full border-collapse text-xs">
+                <table className="w-full border-collapse text-xs tabular-nums">
                   <thead>
-                    <tr className="bg-[#dce775]/40 text-slate-900 font-black text-[11px] uppercase border-b border-slate-300">
-                      <th rowSpan={2} className="border border-slate-300 px-3 py-2 text-center w-12">
+                    <tr className="bg-neutral-100 text-neutral-900 font-black text-[11px] uppercase border-b border-neutral-300">
+                      <th rowSpan={2} className="border border-neutral-300 px-3 py-2 text-center w-12">
                         Nº
                       </th>
-                      <th rowSpan={2} className="border border-slate-300 px-3 py-2 text-center w-20">
+                      <th rowSpan={2} className="border border-neutral-300 px-3 py-2 text-center w-20">
                         Código
                       </th>
-                      <th rowSpan={2} className="border border-slate-300 px-4 py-2 text-left min-w-[220px]">
+                      <th rowSpan={2} className="border border-neutral-300 px-4 py-2 text-left min-w-[220px]">
                         Nome Completo do Aluno
                       </th>
-                      <th rowSpan={2} className="border border-slate-300 px-2.5 py-2 text-center w-14">
+                      <th rowSpan={2} className="border border-neutral-300 px-2.5 py-2 text-center w-14">
                         Gén.
                       </th>
                       <th
                         colSpan={4}
-                        className="border border-slate-300 px-3 py-2 text-center bg-emerald-100/80 text-slate-950"
+                        className="border border-neutral-300 px-3 py-2 text-center bg-neutral-200/70 text-neutral-950"
                       >
-                        {selectedDisciplinaFilter} — Avaliações Exclusivas do {selectedPeriodo}º Trimestre
+                        {selectedDisciplinaFilter} — Avaliações do {selectedPeriodo}º Trimestre
                       </th>
-                      <th rowSpan={2} className="border border-slate-300 px-4 py-2 text-center w-36 bg-slate-100">
+                      <th rowSpan={2} className="border border-neutral-300 px-4 py-2 text-center w-36 bg-neutral-100">
                         Observação ({selectedPeriodo}º Trim.)
                       </th>
                     </tr>
-                    <tr className="bg-slate-100 text-slate-800 font-black text-[11px] uppercase border-b border-slate-300">
-                      <th className="border border-slate-300 px-3 py-1.5 text-center">
+                    <tr className="bg-neutral-50 text-neutral-800 font-black text-[11px] uppercase border-b border-neutral-300">
+                      <th className="border border-neutral-300 px-3 py-1.5 text-center">
                         MAC ({selectedPeriodo}º Trim.)
                       </th>
-                      <th className="border border-slate-300 px-3 py-1.5 text-center">
+                      <th className="border border-neutral-300 px-3 py-1.5 text-center">
                         NPP ({selectedPeriodo}º Trim.)
                       </th>
-                      <th className="border border-slate-300 px-3 py-1.5 text-center">
+                      <th className="border border-neutral-300 px-3 py-1.5 text-center">
                         NPT ({selectedPeriodo}º Trim.)
                       </th>
-                      <th className="border border-slate-300 px-3 py-1.5 text-center bg-amber-200/70 text-slate-950">
+                      <th className="border border-neutral-300 px-3 py-1.5 text-center bg-neutral-200 text-neutral-950">
                         MT{selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'} (Média {selectedPeriodo}º Trim.)
                       </th>
                     </tr>
@@ -755,33 +739,33 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       Array.from({ length: 10 }, (_, idx) => (
                         <tr
                           key={`blank-single-trim-${idx}`}
-                          className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
+                          className={idx % 2 === 1 ? 'bg-neutral-50/70' : 'bg-white'}
                         >
-                          <td className="border border-slate-300 px-3 py-2 text-center font-semibold text-slate-400">
+                          <td className="border border-neutral-300 px-3 py-2 text-center font-semibold text-neutral-400">
                             {idx + 1}
                           </td>
-                          <td className="border border-slate-300 px-3 py-2 text-center text-slate-300">
+                          <td className="border border-neutral-300 px-3 py-2 text-center text-neutral-300">
                             —
                           </td>
-                          <td className="border border-slate-300 px-4 py-2 text-slate-300 italic">
+                          <td className="border border-neutral-300 px-4 py-2 text-neutral-300 italic">
                             —
                           </td>
-                          <td className="border border-slate-300 px-2.5 py-2 text-center text-slate-300">
+                          <td className="border border-neutral-300 px-2.5 py-2 text-center text-neutral-300">
                             —
                           </td>
-                          <td className="border border-slate-300 px-3 py-2 text-center text-slate-300">
+                          <td className="border border-neutral-300 px-3 py-2 text-center text-neutral-300">
                             —
                           </td>
-                          <td className="border border-slate-300 px-3 py-2 text-center text-slate-300">
+                          <td className="border border-neutral-300 px-3 py-2 text-center text-neutral-300">
                             —
                           </td>
-                          <td className="border border-slate-300 px-3 py-2 text-center text-slate-300">
+                          <td className="border border-neutral-300 px-3 py-2 text-center text-neutral-300">
                             —
                           </td>
-                          <td className="border border-slate-300 px-3 py-2 text-center bg-amber-50/40 text-slate-300">
+                          <td className="border border-neutral-300 px-3 py-2 text-center bg-neutral-100/70 text-neutral-300">
                             —
                           </td>
-                          <td className="border border-slate-300 px-4 py-2 text-center text-slate-300">
+                          <td className="border border-neutral-300 px-4 py-2 text-center text-neutral-300">
                             —
                           </td>
                         </tr>
@@ -793,33 +777,33 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                           return (
                             <tr
                               key={stu.studentId}
-                              className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
+                              className={idx % 2 === 1 ? 'bg-neutral-50/70' : 'bg-white'}
                             >
-                              <td className="border border-slate-300 px-3 py-2 text-center font-bold text-slate-700">
+                              <td className="border border-neutral-300 px-3 py-2 text-center font-bold text-neutral-700">
                                 {stu.numero}
                               </td>
-                              <td className="border border-slate-300 px-3 py-2 text-center font-semibold text-slate-500">
+                              <td className="border border-neutral-300 px-3 py-2 text-center font-semibold text-neutral-500">
                                 {stu.codigo}
                               </td>
-                              <td className="border border-slate-300 px-4 py-2 font-bold text-slate-900">
+                              <td className="border border-neutral-300 px-4 py-2 font-bold text-neutral-900">
                                 {stu.nomeCompleto}
                               </td>
-                              <td className="border border-slate-300 px-2.5 py-2 text-center font-bold text-slate-600">
+                              <td className="border border-neutral-300 px-2.5 py-2 text-center font-bold text-neutral-600">
                                 {stu.genero}
                               </td>
-                              <td className="border border-slate-300 px-3 py-2 text-center text-slate-400">
+                              <td className="border border-neutral-300 px-3 py-2 text-center text-neutral-400">
                                 —
                               </td>
-                              <td className="border border-slate-300 px-3 py-2 text-center text-slate-400">
+                              <td className="border border-neutral-300 px-3 py-2 text-center text-neutral-400">
                                 —
                               </td>
-                              <td className="border border-slate-300 px-3 py-2 text-center text-slate-400">
+                              <td className="border border-neutral-300 px-3 py-2 text-center text-neutral-400">
                                 —
                               </td>
-                              <td className="border border-slate-300 px-3 py-2 text-center bg-amber-50/40 text-slate-400">
+                              <td className="border border-neutral-300 px-3 py-2 text-center bg-neutral-100/70 text-neutral-400">
                                 —
                               </td>
-                              <td className="border border-slate-300 px-4 py-2 text-center text-slate-400">
+                              <td className="border border-neutral-300 px-4 py-2 text-center text-neutral-400">
                                 —
                               </td>
                             </tr>
@@ -835,8 +819,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
 
                         const scoreClass = (val: number) =>
                           !isPassingGradeForClass(val, selectedClasse)
-                            ? 'text-rose-600 font-black'
-                            : 'text-slate-800 font-semibold';
+                            ? 'text-neutral-950 font-black'
+                            : 'text-neutral-800 font-semibold';
                         const fmt = (val: number) =>
                           formatGradeForClass(val, selectedClasse, 'full');
                         const passTrim = isPassingGradeForClass(trimData.mt, selectedClasse);
@@ -844,38 +828,38 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         return (
                           <tr
                             key={stu.studentId}
-                            className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
+                            className={idx % 2 === 1 ? 'bg-neutral-50/70' : 'bg-white'}
                           >
-                            <td className="border border-slate-300 px-3 py-2 text-center font-bold text-slate-700">
+                            <td className="border border-neutral-300 px-3 py-2 text-center font-bold text-neutral-700">
                               {stu.numero}
                             </td>
-                            <td className="border border-slate-300 px-3 py-2 text-center font-semibold text-slate-500">
+                            <td className="border border-neutral-300 px-3 py-2 text-center font-semibold text-neutral-500">
                               {stu.codigo}
                             </td>
-                            <td className="border border-slate-300 px-4 py-2 font-bold text-slate-900">
+                            <td className="border border-neutral-300 px-4 py-2 font-bold text-neutral-900">
                               {stu.nomeCompleto}
                             </td>
-                            <td className="border border-slate-300 px-2.5 py-2 text-center font-bold text-slate-600">
+                            <td className="border border-neutral-300 px-2.5 py-2 text-center font-bold text-neutral-600">
                               {stu.genero}
                             </td>
-                            <td className={`border border-slate-300 px-3 py-2 text-center ${scoreClass(trimData.mac)}`}>
+                            <td className={`border border-neutral-300 px-3 py-2 text-center ${scoreClass(trimData.mac)}`}>
                               {fmt(trimData.mac)}
                             </td>
-                            <td className={`border border-slate-300 px-3 py-2 text-center ${scoreClass(trimData.npp)}`}>
+                            <td className={`border border-neutral-300 px-3 py-2 text-center ${scoreClass(trimData.npp)}`}>
                               {fmt(trimData.npp)}
                             </td>
-                            <td className={`border border-slate-300 px-3 py-2 text-center ${scoreClass(trimData.npt)}`}>
+                            <td className={`border border-neutral-300 px-3 py-2 text-center ${scoreClass(trimData.npt)}`}>
                               {fmt(trimData.npt)}
                             </td>
-                            <td className={`border border-slate-300 px-3 py-2 text-center bg-amber-50/80 font-black ${scoreClass(trimData.mt)}`}>
+                            <td className={`border border-neutral-300 px-3 py-2 text-center bg-neutral-100 font-black ${scoreClass(trimData.mt)}`}>
                               {fmt(trimData.mt)}
                             </td>
-                            <td className="border border-slate-300 px-4 py-2 text-center font-black">
+                            <td className="border border-neutral-300 px-4 py-2 text-center font-bold">
                               <span
-                                className={`inline-block px-2.5 py-0.5 rounded text-[11px] ${
+                                className={`inline-block px-2.5 py-0.5 rounded text-[11px] border ${
                                   passTrim
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : 'bg-rose-50 text-rose-700 border border-rose-200'
+                                    ? 'bg-neutral-900 text-white border-neutral-900'
+                                    : 'bg-neutral-100 text-neutral-700 border-neutral-300'
                                 }`}
                               >
                                 {passTrim ? 'Transita' : 'Não Transita'}
@@ -889,50 +873,49 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                 </table>
               ) : isSingleDisciplineSelected && selectedPeriodo === 'FINAL' ? (
                 /* ============================================================================
-                   CASO 2: UMA ÚNICA DISCIPLINA (EX: MATEMÁTICA) + PAUTA FINAL
-                   Só aparece a disciplina escolhida com os 3 trimestres e a Média Final (MFD)
+                   CASO 2: UMA ÚNICA DISCIPLINA + PAUTA FINAL
                    ============================================================================ */
-                <table className="w-full border-collapse text-xs">
+                <table className="w-full border-collapse text-xs tabular-nums">
                   <thead>
-                    <tr className="bg-[#dce775]/40 text-slate-900 font-black text-[11px] uppercase border-b border-slate-300">
-                      <th rowSpan={2} className="border border-slate-300 px-2.5 py-2 text-center w-10">
+                    <tr className="bg-neutral-100 text-neutral-900 font-black text-[11px] uppercase border-b border-neutral-300">
+                      <th rowSpan={2} className="border border-neutral-300 px-2.5 py-2 text-center w-10">
                         Nº
                       </th>
-                      <th rowSpan={2} className="border border-slate-300 px-3 py-2 text-left min-w-[200px]">
+                      <th rowSpan={2} className="border border-neutral-300 px-3 py-2 text-left min-w-[200px]">
                         Nome Completo
                       </th>
-                      <th rowSpan={2} className="border border-slate-300 px-2 py-2 text-center w-12">
+                      <th rowSpan={2} className="border border-neutral-300 px-2 py-2 text-center w-12">
                         Gén.
                       </th>
-                      <th colSpan={4} className="border border-slate-300 px-2 py-1.5 text-center bg-emerald-100/70">
+                      <th colSpan={4} className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/60">
                         {selectedDisciplinaFilter} • Iº Trimestre
                       </th>
-                      <th colSpan={4} className="border border-slate-300 px-2 py-1.5 text-center bg-amber-100/70">
+                      <th colSpan={4} className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/60">
                         {selectedDisciplinaFilter} • IIº Trimestre
                       </th>
-                      <th colSpan={4} className="border border-slate-300 px-2 py-1.5 text-center bg-sky-100/70">
+                      <th colSpan={4} className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/60">
                         {selectedDisciplinaFilter} • IIIº Trimestre
                       </th>
-                      <th rowSpan={2} className="border border-slate-300 px-2.5 py-2 text-center bg-yellow-200/80">
+                      <th rowSpan={2} className="border border-neutral-300 px-2.5 py-2 text-center bg-neutral-200">
                         MFD ({selectedDisciplinaFilter})
                       </th>
-                      <th rowSpan={2} className="border border-slate-300 px-3 py-2 text-center">
+                      <th rowSpan={2} className="border border-neutral-300 px-3 py-2 text-center bg-neutral-100">
                         Observação Final
                       </th>
                     </tr>
-                    <tr className="bg-slate-100 text-slate-800 font-black text-[10px] uppercase border-b border-slate-300">
-                      <th className="border border-slate-300 px-2 py-1 text-center">MAC</th>
-                      <th className="border border-slate-300 px-2 py-1 text-center">NPP</th>
-                      <th className="border border-slate-300 px-2 py-1 text-center">NPT</th>
-                      <th className="border border-slate-300 px-2 py-1 text-center bg-emerald-200/60">MT1</th>
-                      <th className="border border-slate-300 px-2 py-1 text-center">MAC</th>
-                      <th className="border border-slate-300 px-2 py-1 text-center">NPP</th>
-                      <th className="border border-slate-300 px-2 py-1 text-center">NPT</th>
-                      <th className="border border-slate-300 px-2 py-1 text-center bg-amber-200/60">MT2</th>
-                      <th className="border border-slate-300 px-2 py-1 text-center">MAC</th>
-                      <th className="border border-slate-300 px-2 py-1 text-center">NPP</th>
-                      <th className="border border-slate-300 px-2 py-1 text-center">NPT</th>
-                      <th className="border border-slate-300 px-2 py-1 text-center bg-sky-200/60">MT3</th>
+                    <tr className="bg-neutral-50 text-neutral-800 font-black text-[10px] uppercase border-b border-neutral-300">
+                      <th className="border border-neutral-300 px-2 py-1 text-center">MAC</th>
+                      <th className="border border-neutral-300 px-2 py-1 text-center">NPP</th>
+                      <th className="border border-neutral-300 px-2 py-1 text-center">NPT</th>
+                      <th className="border border-neutral-300 px-2 py-1 text-center bg-neutral-200/80">MT1</th>
+                      <th className="border border-neutral-300 px-2 py-1 text-center">MAC</th>
+                      <th className="border border-neutral-300 px-2 py-1 text-center">NPP</th>
+                      <th className="border border-neutral-300 px-2 py-1 text-center">NPT</th>
+                      <th className="border border-neutral-300 px-2 py-1 text-center bg-neutral-200/80">MT2</th>
+                      <th className="border border-neutral-300 px-2 py-1 text-center">MAC</th>
+                      <th className="border border-neutral-300 px-2 py-1 text-center">NPP</th>
+                      <th className="border border-neutral-300 px-2 py-1 text-center">NPT</th>
+                      <th className="border border-neutral-300 px-2 py-1 text-center bg-neutral-200/80">MT3</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -940,29 +923,29 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       Array.from({ length: 10 }, (_, idx) => (
                         <tr
                           key={`blank-single-final-${idx}`}
-                          className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
+                          className={idx % 2 === 1 ? 'bg-neutral-50/70' : 'bg-white'}
                         >
-                          <td className="border border-slate-300 px-2 py-1.5 text-center font-semibold text-slate-400">
+                          <td className="border border-neutral-300 px-2 py-1.5 text-center font-semibold text-neutral-400">
                             {idx + 1}
                           </td>
-                          <td className="border border-slate-300 px-3 py-1.5 text-slate-300 italic">
+                          <td className="border border-neutral-300 px-3 py-1.5 text-neutral-300 italic">
                             —
                           </td>
-                          <td className="border border-slate-300 px-2 py-1.5 text-center text-slate-300">
+                          <td className="border border-neutral-300 px-2 py-1.5 text-center text-neutral-300">
                             —
                           </td>
                           {Array.from({ length: 12 }, (__, cIdx) => (
                             <td
                               key={cIdx}
-                              className="border border-slate-300 px-2 py-1.5 text-center text-slate-300"
+                              className="border border-neutral-300 px-2 py-1.5 text-center text-neutral-300"
                             >
                               —
                             </td>
                           ))}
-                          <td className="border border-slate-300 px-2.5 py-1.5 text-center bg-yellow-50/40 text-slate-300">
+                          <td className="border border-neutral-300 px-2.5 py-1.5 text-center bg-neutral-100/70 text-neutral-300">
                             —
                           </td>
-                          <td className="border border-slate-300 px-3 py-1.5 text-center text-slate-300">
+                          <td className="border border-neutral-300 px-3 py-1.5 text-center text-neutral-300">
                             —
                           </td>
                         </tr>
@@ -974,29 +957,29 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                           return (
                             <tr
                               key={stu.studentId}
-                              className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
+                              className={idx % 2 === 1 ? 'bg-neutral-50/70' : 'bg-white'}
                             >
-                              <td className="border border-slate-300 px-2 py-1.5 text-center font-bold text-slate-700">
+                              <td className="border border-neutral-300 px-2 py-1.5 text-center font-bold text-neutral-700">
                                 {stu.numero}
                               </td>
-                              <td className="border border-slate-300 px-3 py-1.5 font-bold text-slate-900">
+                              <td className="border border-neutral-300 px-3 py-1.5 font-bold text-neutral-900">
                                 {stu.nomeCompleto}
                               </td>
-                              <td className="border border-slate-300 px-2 py-1.5 text-center font-bold text-slate-600">
+                              <td className="border border-neutral-300 px-2 py-1.5 text-center font-bold text-neutral-600">
                                 {stu.genero}
                               </td>
                               {Array.from({ length: 12 }, (__, cIdx) => (
                                 <td
                                   key={cIdx}
-                                  className="border border-slate-300 px-2 py-1.5 text-center text-slate-400"
+                                  className="border border-neutral-300 px-2 py-1.5 text-center text-neutral-400"
                                 >
                                   —
                                 </td>
                               ))}
-                              <td className="border border-slate-300 px-2.5 py-1.5 text-center bg-yellow-50/40 text-slate-400">
+                              <td className="border border-neutral-300 px-2.5 py-1.5 text-center bg-neutral-100/70 text-neutral-400">
                                 —
                               </td>
-                              <td className="border border-slate-300 px-3 py-1.5 text-center text-slate-400">
+                              <td className="border border-neutral-300 px-3 py-1.5 text-center text-neutral-400">
                                 —
                               </td>
                             </tr>
@@ -1004,8 +987,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         }
                         const scoreClass = (val: number) =>
                           !isPassingGradeForClass(val, selectedClasse)
-                            ? 'text-rose-600 font-black'
-                            : 'text-slate-800 font-semibold';
+                            ? 'text-neutral-950 font-black'
+                            : 'text-neutral-800 font-semibold';
                         const fmt = (val: number) =>
                           formatGradeForClass(val, selectedClasse, 'full');
                         const passDisc = isPassingGradeForClass(d.mfd, selectedClasse);
@@ -1013,61 +996,67 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         return (
                           <tr
                             key={stu.studentId}
-                            className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
+                            className={idx % 2 === 1 ? 'bg-neutral-50/70' : 'bg-white'}
                           >
-                            <td className="border border-slate-300 px-2 py-1.5 text-center font-bold text-slate-700">
+                            <td className="border border-neutral-300 px-2 py-1.5 text-center font-bold text-neutral-700">
                               {stu.numero}
                             </td>
-                            <td className="border border-slate-300 px-3 py-1.5 font-bold text-slate-900">
+                            <td className="border border-neutral-300 px-3 py-1.5 font-bold text-neutral-900">
                               {stu.nomeCompleto}
                             </td>
-                            <td className="border border-slate-300 px-2 py-1.5 text-center font-bold text-slate-600">
+                            <td className="border border-neutral-300 px-2 py-1.5 text-center font-bold text-neutral-600">
                               {stu.genero}
                             </td>
-                            <td className={`border border-slate-300 px-2 py-1.5 text-center ${scoreClass(d.t1.mac)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t1.mac)}`}>
                               {fmt(d.t1.mac)}
                             </td>
-                            <td className={`border border-slate-300 px-2 py-1.5 text-center ${scoreClass(d.t1.npp)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t1.npp)}`}>
                               {fmt(d.t1.npp)}
                             </td>
-                            <td className={`border border-slate-300 px-2 py-1.5 text-center ${scoreClass(d.t1.npt)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t1.npt)}`}>
                               {fmt(d.t1.npt)}
                             </td>
-                            <td className={`border border-slate-300 px-2 py-1.5 text-center bg-emerald-50/60 font-black ${scoreClass(d.t1.mt)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100 font-black ${scoreClass(d.t1.mt)}`}>
                               {fmt(d.t1.mt)}
                             </td>
 
-                            <td className={`border border-slate-300 px-2 py-1.5 text-center ${scoreClass(d.t2.mac)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t2.mac)}`}>
                               {fmt(d.t2.mac)}
                             </td>
-                            <td className={`border border-slate-300 px-2 py-1.5 text-center ${scoreClass(d.t2.npp)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t2.npp)}`}>
                               {fmt(d.t2.npp)}
                             </td>
-                            <td className={`border border-slate-300 px-2 py-1.5 text-center ${scoreClass(d.t2.npt)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t2.npt)}`}>
                               {fmt(d.t2.npt)}
                             </td>
-                            <td className={`border border-slate-300 px-2 py-1.5 text-center bg-amber-50/60 font-black ${scoreClass(d.t2.mt)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100 font-black ${scoreClass(d.t2.mt)}`}>
                               {fmt(d.t2.mt)}
                             </td>
 
-                            <td className={`border border-slate-300 px-2 py-1.5 text-center ${scoreClass(d.t3.mac)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t3.mac)}`}>
                               {fmt(d.t3.mac)}
                             </td>
-                            <td className={`border border-slate-300 px-2 py-1.5 text-center ${scoreClass(d.t3.npp)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t3.npp)}`}>
                               {fmt(d.t3.npp)}
                             </td>
-                            <td className={`border border-slate-300 px-2 py-1.5 text-center ${scoreClass(d.t3.npt)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t3.npt)}`}>
                               {fmt(d.t3.npt)}
                             </td>
-                            <td className={`border border-slate-300 px-2 py-1.5 text-center bg-sky-50/60 font-black ${scoreClass(d.t3.mt)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100 font-black ${scoreClass(d.t3.mt)}`}>
                               {fmt(d.t3.mt)}
                             </td>
 
-                            <td className={`border border-slate-300 px-2.5 py-1.5 text-center bg-yellow-100/70 font-black ${scoreClass(d.mfd)}`}>
+                            <td className={`border border-neutral-300 px-2.5 py-1.5 text-center bg-neutral-200/70 font-black ${scoreClass(d.mfd)}`}>
                               {fmt(d.mfd)}
                             </td>
-                            <td className="border border-slate-300 px-3 py-1.5 text-center font-black">
-                              <span className={passDisc ? 'text-emerald-700' : 'text-rose-600'}>
+                            <td className="border border-neutral-300 px-3 py-1.5 text-center font-bold">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded text-[11px] border ${
+                                  passDisc
+                                    ? 'bg-neutral-900 text-white border-neutral-900'
+                                    : 'bg-neutral-100 text-neutral-700 border-neutral-300'
+                                }`}
+                              >
                                 {passDisc ? 'Transita' : 'Não Transita'}
                               </span>
                             </td>
@@ -1079,51 +1068,43 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                 </table>
               ) : (
                 /* ============================================================================
-                   CASO 3 & 4: TODAS AS DISCIPLINAS
-                   - Se selectedPeriodo === 'I', 'II' ou 'III': Mostra TODAS as disciplinas,
-                     mas APENAS as notas daquele trimestre selecionado (MAC, NPP, NPT, MT1/2/3)!
-                   - Se selectedPeriodo === 'FINAL': Mostra TODAS as disciplinas com MT1, MT2, MT3 e MFD!
+                   CASO 3 & 4: TODAS AS DISCIPLINAS (ESCALA MONOCROMÁTICA)
                    ============================================================================ */
-                <table className="w-full border-collapse text-[11px]">
+                <table className="w-full border-collapse text-[11px] tabular-nums">
                   <thead>
-                    <tr className="bg-slate-100 text-slate-900 font-black uppercase">
-                      <th rowSpan={2} className="border border-slate-300 px-2 py-2 text-center w-9">
+                    <tr className="bg-neutral-100 text-neutral-900 font-black uppercase">
+                      <th rowSpan={2} className="border border-neutral-300 px-2 py-2 text-center w-9">
                         Nº
                       </th>
-                      <th rowSpan={2} className="border border-slate-300 px-2 py-2 text-center w-14">
+                      <th rowSpan={2} className="border border-neutral-300 px-2 py-2 text-center w-14">
                         Código
                       </th>
-                      <th rowSpan={2} className="border border-slate-300 px-3 py-2 text-left min-w-[185px]">
+                      <th rowSpan={2} className="border border-neutral-300 px-3 py-2 text-left min-w-[185px]">
                         Nome Completo do Aluno
                       </th>
-                      <th rowSpan={2} className="border border-slate-300 px-1.5 py-2 text-center w-10">
+                      <th rowSpan={2} className="border border-neutral-300 px-1.5 py-2 text-center w-10">
                         Gén.
                       </th>
-                      {consolidated.disciplinas.map((disc) => {
-                        const isForeignLang = disc.toLowerCase().includes('estrangeira');
-                        return (
-                          <th
-                            key={disc}
-                            colSpan={4}
-                            className={`border border-slate-300 px-2 py-1.5 text-center ${
-                              isForeignLang ? 'bg-yellow-300/80 text-slate-950' : 'bg-slate-200/80'
-                            }`}
-                          >
-                            <div>
-                              {disc}{' '}
-                              <span className="text-[9px] font-black text-[#002133]">
-                                ({selectedPeriodo === 'FINAL' ? 'Anual' : `${selectedPeriodo}º Trim.`})
-                              </span>
-                            </div>
-                            <div className="text-[9px] font-semibold text-slate-600 truncate max-w-[140px] mx-auto">
-                              {consolidated.teachersByDiscipline[disc]}
-                            </div>
-                          </th>
-                        );
-                      })}
+                      {consolidated.disciplinas.map((disc) => (
+                        <th
+                          key={disc}
+                          colSpan={4}
+                          className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/70 text-neutral-950"
+                        >
+                          <div>
+                            {disc}{' '}
+                            <span className="text-[9px] font-black text-neutral-700">
+                              ({selectedPeriodo === 'FINAL' ? 'Anual' : `${selectedPeriodo}º Trim.`})
+                            </span>
+                          </div>
+                          <div className="text-[9px] font-semibold text-neutral-600 truncate max-w-[140px] mx-auto">
+                            {consolidated.teachersByDiscipline[disc]}
+                          </div>
+                        </th>
+                      ))}
                       <th
                         rowSpan={2}
-                        className="border border-slate-300 px-2 py-2 text-center bg-amber-100/80"
+                        className="border border-neutral-300 px-2 py-2 text-center bg-neutral-200"
                       >
                         {selectedPeriodo === 'FINAL'
                           ? isQualScale
@@ -1135,14 +1116,13 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       </th>
                       <th
                         rowSpan={2}
-                        className="border border-slate-300 px-2.5 py-2 text-center bg-slate-100 min-w-[95px]"
+                        className="border border-neutral-300 px-2.5 py-2 text-center bg-neutral-100 min-w-[95px]"
                       >
                         Observação ({selectedPeriodo === 'FINAL' ? 'Final' : `${selectedPeriodo}º Trim.`})
                       </th>
                     </tr>
-                    <tr className="bg-slate-50 text-slate-700 font-black text-[10px] uppercase">
+                    <tr className="bg-neutral-50 text-neutral-700 font-black text-[10px] uppercase">
                       {consolidated.disciplinas.map((disc) => {
-                        const isForeignLang = disc.toLowerCase().includes('estrangeira');
                         const cols =
                           selectedPeriodo === 'FINAL'
                             ? ['MT1', 'MT2', 'MT3', 'MFD']
@@ -1155,12 +1135,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         return cols.map((c, i) => (
                           <th
                             key={`${disc}-${c}`}
-                            className={`border border-slate-300 px-1.5 py-1 text-center ${
-                              isForeignLang
-                                ? 'bg-yellow-200/80'
-                                : i === 3
-                                ? 'bg-amber-100/60 text-slate-950'
-                                : ''
+                            className={`border border-neutral-300 px-1.5 py-1 text-center ${
+                              i === 3 ? 'bg-neutral-200/80 text-neutral-950' : ''
                             }`}
                           >
                             {c}
@@ -1174,36 +1150,36 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       Array.from({ length: 10 }, (_, idx) => (
                         <tr
                           key={`blank-all-disc-${idx}`}
-                          className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
+                          className={idx % 2 === 1 ? 'bg-neutral-50/70' : 'bg-white'}
                         >
-                          <td className="border border-slate-300 px-2 py-1.5 text-center font-semibold text-slate-400">
+                          <td className="border border-neutral-300 px-2 py-1.5 text-center font-semibold text-neutral-400">
                             {idx + 1}
                           </td>
-                          <td className="border border-slate-300 px-2 py-1.5 text-center text-slate-300">
+                          <td className="border border-neutral-300 px-2 py-1.5 text-center text-neutral-300">
                             —
                           </td>
-                          <td className="border border-slate-300 px-3 py-1.5 text-slate-300 italic">
+                          <td className="border border-neutral-300 px-3 py-1.5 text-neutral-300 italic">
                             —
                           </td>
-                          <td className="border border-slate-300 px-1.5 py-1.5 text-center text-slate-300">
+                          <td className="border border-neutral-300 px-1.5 py-1.5 text-center text-neutral-300">
                             —
                           </td>
                           {consolidated.disciplinas.map((disc) =>
                             [0, 1, 2, 3].map((vIdx) => (
                               <td
                                 key={`blank-${idx}-${disc}-${vIdx}`}
-                                className={`border border-slate-300 px-1.5 py-1.5 text-center text-slate-300 ${
-                                  vIdx === 3 ? 'bg-amber-50/30' : ''
+                                className={`border border-neutral-300 px-1.5 py-1.5 text-center text-neutral-300 ${
+                                  vIdx === 3 ? 'bg-neutral-100/70' : ''
                                 }`}
                               >
                                 —
                               </td>
                             ))
                           )}
-                          <td className="border border-slate-300 px-2 py-1.5 text-center bg-amber-50/40 text-slate-300">
+                          <td className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100/70 text-neutral-300">
                             —
                           </td>
-                          <td className="border border-slate-300 px-2.5 py-1.5 text-center text-slate-300">
+                          <td className="border border-neutral-300 px-2.5 py-1.5 text-center text-neutral-300">
                             —
                           </td>
                         </tr>
@@ -1224,34 +1200,29 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         return (
                           <tr
                             key={stu.studentId}
-                            className={idx % 2 === 1 ? 'bg-slate-50/70' : 'bg-white'}
+                            className={idx % 2 === 1 ? 'bg-neutral-50/70' : 'bg-white'}
                           >
-                            <td className="border border-slate-300 px-2 py-1.5 text-center font-bold text-slate-700">
+                            <td className="border border-neutral-300 px-2 py-1.5 text-center font-bold text-neutral-700">
                               {stu.numero}
                             </td>
-                            <td className="border border-slate-300 px-2 py-1.5 text-center font-semibold text-slate-500">
+                            <td className="border border-neutral-300 px-2 py-1.5 text-center font-semibold text-neutral-500">
                               {stu.codigo}
                             </td>
-                            <td className="border border-slate-300 px-3 py-1.5 font-bold text-slate-900 whitespace-nowrap">
+                            <td className="border border-neutral-300 px-3 py-1.5 font-bold text-neutral-900 whitespace-nowrap">
                               {stu.nomeCompleto}
                             </td>
-                            <td className="border border-slate-300 px-1.5 py-1.5 text-center font-bold text-slate-600">
+                            <td className="border border-neutral-300 px-1.5 py-1.5 text-center font-bold text-neutral-600">
                               {stu.genero}
                             </td>
 
                             {consolidated.disciplinas.map((disc) => {
                               const d = stu.byDiscipline[disc];
-                              const isForeignLang = disc.toLowerCase().includes('estrangeira');
                               if (!d) {
                                 return [0, 1, 2, 3].map((vIdx) => (
                                   <td
                                     key={`${stu.studentId}-${disc}-${vIdx}`}
-                                    className={`border border-slate-300 px-1.5 py-1.5 text-center text-slate-400 ${
-                                      isForeignLang
-                                        ? 'bg-yellow-50/50'
-                                        : vIdx === 3
-                                        ? 'bg-amber-50/30'
-                                        : ''
+                                    className={`border border-neutral-300 px-1.5 py-1.5 text-center text-neutral-400 ${
+                                      vIdx === 3 ? 'bg-neutral-100/70' : ''
                                     }`}
                                   >
                                     —
@@ -1281,16 +1252,12 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                                         ? `${numericToQualitativeLabel(v)}`
                                         : `${v.toFixed(1)}`
                                     }
-                                    className={`border border-slate-300 px-1.5 py-1.5 text-center ${
-                                      isForeignLang
-                                        ? 'bg-yellow-100/70'
-                                        : vIdx === 3
-                                        ? 'bg-amber-50/60 font-black'
-                                        : ''
+                                    className={`border border-neutral-300 px-1.5 py-1.5 text-center ${
+                                      vIdx === 3 ? 'bg-neutral-100 font-black' : ''
                                     } ${
                                       !isPositive
-                                        ? 'text-rose-600 font-black'
-                                        : 'text-slate-800 font-medium'
+                                        ? 'text-neutral-950 font-black'
+                                        : 'text-neutral-800 font-medium'
                                     }`}
                                   >
                                     {isQualScale
@@ -1303,21 +1270,17 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                               });
                             })}
 
-                            <td
-                              className={`border border-slate-300 px-2 py-1.5 text-center font-black bg-amber-50 whitespace-nowrap ${
-                                !transita ? 'text-rose-600' : 'text-[#002133]'
-                              }`}
-                            >
+                            <td className="border border-neutral-300 px-2 py-1.5 text-center font-black bg-neutral-200/60 text-neutral-950 whitespace-nowrap">
                               {isQualScale
                                 ? numericToQualitativeLabel(overallVal)
                                 : overallVal.toFixed(1)}
                             </td>
-                            <td className="border border-slate-300 px-2.5 py-1.5 text-center font-black">
+                            <td className="border border-neutral-300 px-2.5 py-1.5 text-center font-bold">
                               <span
-                                className={`inline-block px-2 py-0.5 rounded text-[10px] ${
+                                className={`inline-block px-2 py-0.5 rounded text-[10px] border ${
                                   transita
-                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : 'bg-rose-50 text-rose-700 border border-rose-200'
+                                    ? 'bg-neutral-900 text-white border-neutral-900'
+                                    : 'bg-neutral-100 text-neutral-700 border-neutral-300'
                                 }`}
                               >
                                 {transita ? 'Transita' : 'Não Transita'}
@@ -1332,57 +1295,72 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
               )}
             </div>
 
-            {/* Rodapé Oficial de Assinaturas */}
-            <div className="p-5 bg-slate-50 border-t-2 border-slate-300 grid grid-cols-1 sm:grid-cols-2 gap-6 text-center text-xs">
-              {isSingleDisciplineSelected && selectedPeriodo !== 'FINAL' ? (
-                <>
-                  <div>
-                    <div className="font-black uppercase text-slate-800">
-                      O(A) PROFESSOR(A)
-                    </div>
-                    <div className="text-[11px] text-slate-600 mt-1">
-                      {consolidated.teachersByDiscipline[selectedDisciplinaFilter] ||
-                        consolidated.responsibleTeacherName ||
-                        consolidated.contributingTeachers[0]?.teacherName ||
-                        'Docente da Disciplina'}
-                    </div>
-                    <div className="mt-5 border-b border-slate-400 w-56 mx-auto" />
+            {/* Rodapé Oficial de Assinaturas (Ministério da Educação — Dados Reais do Sistema) */}
+            <div
+              className={`p-5 bg-white border-t border-neutral-900 grid gap-6 text-center font-serif text-xs text-black ${
+                isSingleDisciplineSelected ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'
+              }`}
+            >
+              {isSingleDisciplineSelected && (
+                <div>
+                  <div className="font-bold uppercase text-black">
+                    O(A) PROFESSOR(A)
                   </div>
-
-                  <div>
-                    <div className="font-black uppercase text-slate-800">
-                      O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)
-                    </div>
-                    <div className="text-[11px] text-slate-600 mt-1">
-                      {resolvedSubDirectorName}
-                    </div>
-                    <div className="mt-5 border-b border-slate-400 w-56 mx-auto" />
+                  <div
+                    style={{
+                      width: '215px',
+                      maxWidth: '100%',
+                      borderBottom: '1.5px solid #000000',
+                      margin: '36px auto 6px auto',
+                      height: '2px',
+                    }}
+                  />
+                  <div className="text-[11px] font-bold text-black">
+                    {activeResponsibleTeacher}
                   </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <div className="font-black uppercase text-slate-800">
-                      O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)
-                    </div>
-                    <div className="text-[11px] text-slate-600 mt-1">
-                      {resolvedSubDirectorName}
-                    </div>
-                    <div className="mt-5 border-b border-slate-400 w-56 mx-auto" />
-                  </div>
-
-                  <div>
-                    <div className="font-black uppercase text-slate-800">
-                      O(A) DIRECTOR(A) DA ESCOLA
-                    </div>
-                    <div className="text-[11px] text-emerald-700 font-bold mt-1">
-                      {resolvedDirectorName}{' '}
-                      {isCurrentTurmaHomologated ? '(Homologado Digitalmente)' : ''}
-                    </div>
-                    <div className="mt-5 border-b border-slate-400 w-56 mx-auto" />
-                  </div>
-                </>
+                </div>
               )}
+
+              <div>
+                <div className="font-bold uppercase text-black">
+                  {isSingleDisciplineSelected
+                    ? 'VISTO: O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)'
+                    : 'O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)'}
+                </div>
+                <div
+                  style={{
+                    width: '215px',
+                    maxWidth: '100%',
+                    borderBottom: '1.5px solid #000000',
+                    margin: '36px auto 6px auto',
+                    height: '2px',
+                  }}
+                />
+                <div className="text-[11px] font-bold text-black">
+                  {resolvedSubDirectorName}
+                </div>
+              </div>
+
+              <div>
+                <div className="font-bold uppercase text-black">
+                  {isSingleDisciplineSelected
+                    ? 'VISTO: O(A) DIRECTOR(A) DA ESCOLA'
+                    : 'O(A) DIRECTOR(A) DA ESCOLA'}
+                </div>
+                <div
+                  style={{
+                    width: '215px',
+                    maxWidth: '100%',
+                    borderBottom: '1.5px solid #000000',
+                    margin: '36px auto 6px auto',
+                    height: '2px',
+                  }}
+                />
+                <div className="text-[11px] font-bold text-black">
+                  {resolvedDirectorName}
+                  {isCurrentTurmaHomologated ? ' (Homologado)' : ''}
+                </div>
+              </div>
             </div>
           </div>
         </section>

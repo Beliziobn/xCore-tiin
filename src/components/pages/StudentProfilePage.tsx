@@ -63,11 +63,11 @@ export const QUALITATIVE_RATINGS: {
   score: number;
   badgeClass: string;
 }[] = [
-  { label: 'Muito Bom', sigla: 'MB', score: 5, badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300' },
-  { label: 'Bom', sigla: 'B', score: 4, badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  { label: 'Suficiente', sigla: 'S', score: 3, badgeClass: 'bg-sky-50 text-sky-700 border-sky-200' },
-  { label: 'Mau', sigla: 'M', score: 2, badgeClass: 'bg-amber-50 text-amber-700 border-amber-200' },
-  { label: 'Péssimo', sigla: 'P', score: 1, badgeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
+  { label: 'Muito Bom', sigla: 'MB', score: 5, badgeClass: 'bg-neutral-200 text-neutral-900 border-neutral-400' },
+  { label: 'Bom', sigla: 'B', score: 4, badgeClass: 'bg-neutral-100 text-neutral-900 border-neutral-300' },
+  { label: 'Suficiente', sigla: 'S', score: 3, badgeClass: 'bg-neutral-100 text-neutral-800 border-neutral-300' },
+  { label: 'Mau', sigla: 'M', score: 2, badgeClass: 'bg-neutral-800 text-white border-neutral-800' },
+  { label: 'Péssimo', sigla: 'P', score: 1, badgeClass: 'bg-neutral-900 text-white border-neutral-900' },
 ];
 
 export function getRegimeForClass(classeStr: string = ''): EducationalRegime {
@@ -712,31 +712,31 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6 pb-4 border-b border-[#e1e8ef]">
         <button
           onClick={handleBack}
-          className="inline-flex items-center gap-2 text-xs font-bold text-[#18364a] hover:text-[#ff5148] bg-white hover:bg-slate-50 border border-[#e1e8ef] px-4 py-2 rounded-full transition-all cursor-pointer shadow-2xs group"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#18364a] hover:text-[#002133] bg-white hover:bg-slate-50 border border-[#e1e8ef] px-3.5 py-2 rounded-lg transition-colors cursor-pointer group"
         >
-          <ArrowLeft className="w-3.5 h-3.5 text-[#ff5148] group-hover:-translate-x-0.5 transition-transform" />
+          <ArrowLeft className="w-3.5 h-3.5 text-slate-600 group-hover:-translate-x-0.5 transition-transform" />
           <span>Voltar para Minha Turma</span>
         </button>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
           {hasPrev && onSelectAnotherStudent && (
             <button
               onClick={() => onSelectAnotherStudent(allStudents[currentIndex - 1])}
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#18364a] hover:text-[#ff5148] bg-white border border-[#e1e8ef] px-3 py-1.5 rounded-full transition-all cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#18364a] hover:text-[#002133] bg-white border border-[#e1e8ef] px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               <span>Anterior</span>
             </button>
           )}
 
-          <div className="text-xs font-bold text-[#5c7285] bg-white border border-[#e1e8ef] px-3.5 py-1.5 rounded-full shadow-2xs">
-            Ficha individual <strong className="text-[#06283a]">{displayCurrentNum}</strong> de <strong className="text-[#06283a]">{totalStudents}</strong>
+          <div className="text-xs font-medium text-[#5c7285] px-2 tabular-nums">
+            Ficha <strong className="text-[#06283a]">{displayCurrentNum}</strong> / <strong className="text-[#06283a]">{totalStudents}</strong>
           </div>
 
           {hasNext && onSelectAnotherStudent && (
             <button
               onClick={() => onSelectAnotherStudent(allStudents[currentIndex + 1])}
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#18364a] hover:text-[#ff5148] bg-white border border-[#e1e8ef] px-3 py-1.5 rounded-full transition-all cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#18364a] hover:text-[#002133] bg-white border border-[#e1e8ef] px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
             >
               <span>Próximo</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -771,20 +771,15 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 {currentStudent.name}
               </h2>
 
-              {/* Status Pill & Gênero */}
-              <div className="flex items-center gap-2 flex-wrap mt-2.5">
-                <span className="status-pill">
-                  <span className="w-2 h-2 rounded-full bg-[#087a58] animate-pulse"></span>
-                  <span>Aluno ativo</span>
+              {/* Status & Gênero */}
+              <div className="flex items-center gap-2 flex-wrap mt-2 text-xs text-[#5c7285]">
+                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                  Aluno ativo
                 </span>
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-[#5c7285]">
-                  {currentStudent.genero === 'F' ? 'Feminino' : 'Masculino'}
+                <span>
+                  · {currentStudent.genero === 'F' ? 'Feminino' : 'Masculino'}
+                  {currentStudent.idade ? ` · ${currentStudent.idade} anos` : ''}
                 </span>
-                {currentStudent.idade && (
-                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-[#5c7285]">
-                    {currentStudent.idade} Anos
-                  </span>
-                )}
               </div>
             </div>
 
@@ -822,7 +817,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   Dados da Matrícula Escolar
                 </span>
               </div>
-              <span className="text-[11px] font-bold text-[#5c7285] bg-slate-100 px-3 py-1 rounded-full">
+              <span className="text-xs font-semibold text-[#5c7285]">
                 Ano Letivo 2026
               </span>
             </div>
@@ -941,13 +936,12 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         <div className="metric-card">
           <div className="label">Situação</div>
           <div className="mt-2">
-            <span className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-black uppercase tracking-wider ${
+            <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider border ${
               overallApproved
-                ? 'bg-[#e6faf2] text-[#087a58]'
-                : 'bg-rose-50 text-rose-700'
+                ? 'bg-[#e6faf2] text-[#087a58] border-emerald-200'
+                : 'bg-rose-50 text-rose-700 border-rose-200'
             }`}>
-              <span className={`w-2 h-2 rounded-full ${overallApproved ? 'bg-[#087a58]' : 'bg-rose-600'}`}></span>
-              <span>{overallApproved ? 'Aprovado' : 'Recuperação'}</span>
+              {overallApproved ? 'Aprovado' : 'Recuperação'}
             </span>
           </div>
           <div className="text-xs text-[#7c8fa3] mt-2">
@@ -959,12 +953,12 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       {/* -------------------------------------------------------------
           4. Abas de Navegação
           ------------------------------------------------------------- */}
-      <div className="mt-8 mb-6 flex items-center gap-2 overflow-x-auto pb-2 border-b border-[#e1e8ef]">
+      <div className="mt-8 mb-6 flex items-center gap-2 overflow-x-auto pb-2 border-b border-[#e1e8ef] tabular-nums">
         <button
           onClick={() => setActiveTab('resumo')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'resumo'
-              ? 'bg-[#ff5148] text-white shadow-xs'
+              ? 'bg-[#002133] text-white'
               : 'bg-white text-[#5c7285] hover:text-[#06283a] border border-[#e1e8ef]'
           }`}
         >
@@ -974,9 +968,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
         <button
           onClick={() => setActiveTab('dados-pessoais')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'dados-pessoais'
-              ? 'bg-[#ff5148] text-white shadow-xs'
+              ? 'bg-[#002133] text-white'
               : 'bg-white text-[#5c7285] hover:text-[#06283a] border border-[#e1e8ef]'
           }`}
         >
@@ -986,57 +980,38 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
         <button
           onClick={() => setActiveTab('desempenho')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'desempenho'
-              ? 'bg-[#ff5148] text-white shadow-xs'
+              ? 'bg-[#002133] text-white'
               : 'bg-white text-[#5c7285] hover:text-[#06283a] border border-[#e1e8ef]'
           }`}
         >
           <Award className="w-3.5 h-3.5" />
-          <span>Desempenho</span>
-          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-            activeTab === 'desempenho' ? 'bg-white/20 text-white' : 'bg-slate-100 text-[#5c7285]'
-          }`}>
-            {grades.length}
-          </span>
+          <span>Desempenho ({grades.length})</span>
         </button>
 
         <button
           onClick={() => setActiveTab('documentos')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'documentos'
-              ? 'bg-[#ff5148] text-white shadow-xs'
+              ? 'bg-[#002133] text-white'
               : 'bg-white text-[#5c7285] hover:text-[#06283a] border border-[#e1e8ef]'
           }`}
         >
           <FileCheck className="w-3.5 h-3.5" />
           <span>Documentos</span>
-          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-            currentStudent.temDocumentos
-              ? activeTab === 'documentos' ? 'bg-white/20 text-white' : 'bg-emerald-50 text-emerald-700'
-              : 'bg-rose-50 text-rose-700'
-          }`}>
-            {currentStudent.temDocumentos ? 'OK' : '!'}
-          </span>
         </button>
 
         <button
           onClick={() => setActiveTab('avisos')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+          className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'avisos'
-              ? 'bg-[#ff5148] text-white shadow-xs'
+              ? 'bg-[#002133] text-white'
               : 'bg-white text-[#5c7285] hover:text-[#06283a] border border-[#e1e8ef]'
           }`}
         >
           <Megaphone className="w-3.5 h-3.5" />
-          <span>Avisos</span>
-          {classAnnouncements.length > 0 && (
-            <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
-              activeTab === 'avisos' ? 'bg-white/20 text-white' : 'bg-[#fff1ef] text-[#ff5148]'
-            }`}>
-              {classAnnouncements.length}
-            </span>
-          )}
+          <span>Avisos{classAnnouncements.length > 0 ? ` (${classAnnouncements.length})` : ''}</span>
         </button>
       </div>
 
@@ -1093,24 +1068,24 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           />
 
           {/* Pauta de Notas Unificada */}
-          <div className="bg-white rounded-2xl border border-[#e1e8ef] shadow-xs overflow-hidden">
+          <div className="bg-white rounded-2xl border border-neutral-300 shadow-xs overflow-hidden">
             {/* Barra superior da Pauta */}
-            <div className="px-5 py-3.5 bg-slate-50/70 border-b border-[#e1e8ef] flex flex-wrap items-center justify-between gap-3">
+            <div className="px-5 py-3.5 bg-neutral-50 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-[#ff5148]" />
-                <span className="text-xs font-black uppercase tracking-wider text-[#06283a]">
+                <BookOpen className="w-4 h-4 text-neutral-900" />
+                <span className="text-xs font-black uppercase tracking-wider text-neutral-900">
                   Pauta de Avaliação Curricular
                 </span>
-                <span className="text-[10px] font-bold text-[#5c7285] bg-white border border-[#e1e8ef] px-2 py-0.5 rounded-md">
+                <span className="text-[10px] font-bold text-neutral-700 bg-white border border-neutral-300 px-2 py-0.5 rounded-md">
                   {activeRegime === 'primario_1_6' && '3ª, 4ª, 5ª, 6ª Classe & PRAEER Etapa 1, 2, 3 • Escala 0 a 10 (Aprovação ≥ 5.0)'}
-                  {activeRegime === 'secundario_7_9' && '7ª, 8ª, 9ª Classe & Módulo 1, 2, 3 • Escala 0 a 20 (Aprovação ≥ 10.0)'}
+                  {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe & Módulo 1, 2, 3 • Escala 0 a 20 (Aprovação ≥ 10.0)'}
                   {activeRegime === 'iniciacao' && 'Iniciação, 1ª e 2ª Classe • Muito Bom, Bom, Suficiente, Mau, Péssimo'}
                 </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
                 {/* Seletor de Trimestre (I, II, III) vinculado à Mini-Pauta */}
-                <div className="inline-flex items-center bg-white border border-[#e1e8ef] rounded-lg p-0.5 shadow-2xs">
+                <div className="inline-flex items-center bg-white border border-neutral-300 rounded-lg p-0.5 shadow-2xs">
                   {(['I', 'II', 'III'] as const).map((trim) => (
                     <button
                       key={trim}
@@ -1118,8 +1093,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                       onClick={() => setSelectedTrimestre(trim)}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
                         selectedTrimestre === trim
-                          ? 'bg-[#002133] text-white'
-                          : 'text-[#5c7285] hover:text-[#06283a]'
+                          ? 'bg-neutral-900 text-white'
+                          : 'text-neutral-600 hover:text-neutral-900'
                       }`}
                     >
                       {trim}º Trim.
@@ -1128,18 +1103,18 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 </div>
 
                 {/* Seletor de Regime Avaliativo */}
-                <div className="flex items-center gap-1.5 text-xs bg-white border border-[#e1e8ef] rounded-lg px-2.5 py-1 shadow-2xs">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#7c8fa3]">Escala:</span>
+                <div className="flex items-center gap-1.5 text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1 shadow-2xs">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Escala:</span>
                   <select
                     value={activeRegime}
                     disabled={!canEditAnyGrade}
                     onChange={(e) => handleRegimeChange(e.target.value as EducationalRegime)}
-                    className="text-xs font-bold text-[#06283a] bg-transparent border-none focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 py-0.5 pr-1"
+                    className="text-xs font-bold text-neutral-900 bg-transparent border-none focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 py-0.5 pr-1"
                     title="Alterar regime avaliativo"
                   >
                     <option value="iniciacao">Iniciação, 1ª e 2ª Classe (Muito Bom a Péssimo)</option>
                     <option value="primario_1_6">3ª, 4ª, 5ª, 6ª e PRAEER Etapa 1, 2, 3 (0 a 10)</option>
-                    <option value="secundario_7_9">7ª, 8ª, 9ª e Módulo 1, 2, 3 (0 a 20)</option>
+                    <option value="secundario_7_9">7ª a 13ª Classe e Módulo 1, 2, 3 (0 a 20)</option>
                   </select>
                 </div>
               </div>
@@ -1147,7 +1122,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
             {/* Tabela Unificada com Header Fixo (Sticky) */}
             <div className="overflow-x-auto max-h-[500px]">
-              <table className="grades-table">
+              <table className="grades-table tabular-nums">
                 <thead>
                   <tr>
                     <th className="text-left w-[240px]">Componente Curricular</th>
@@ -1191,15 +1166,15 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                           key={grade.subject}
                           onClick={() => setSelectedSubject(grade.subject)}
                           className={`cursor-pointer transition-colors ${
-                            isSelected ? 'is-selected font-bold' : 'hover:bg-slate-50/70'
+                            isSelected ? 'is-selected font-bold' : 'hover:bg-neutral-50'
                           }`}
                         >
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-2">
-                              <span className="w-5 h-5 rounded flex items-center justify-center text-[10px] font-mono font-bold bg-slate-100 text-[#5c7285]">
+                              <span className="w-5 h-5 rounded flex items-center justify-center text-[10px] font-mono font-bold bg-neutral-100 text-neutral-700">
                                 {idx + 1}
                               </span>
-                              <span className="text-xs text-[#06283a] truncate">{grade.subject}</span>
+                              <span className="text-xs text-neutral-900 truncate">{grade.subject}</span>
                             </div>
                           </td>
                           <td className="py-2.5 px-3 text-center">
@@ -1207,7 +1182,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                               value={qP1}
                               disabled={!canEditSubjectGrade(grade.subject)}
                               onChange={(e) => handleQualitativeGradeChange(idx, 'p1', e.target.value as QualitativeGrade)}
-                              className="text-xs font-bold py-1 px-2 rounded-lg border border-[#e1e8ef] bg-white text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed cursor-pointer"
+                              className="text-xs font-bold py-1 px-2 rounded-lg border border-neutral-300 bg-white text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed cursor-pointer"
                             >
                               {QUALITATIVE_RATINGS.map((item) => (
                                 <option key={item.label} value={item.label}>{item.label}</option>
@@ -1219,7 +1194,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                               value={qP2}
                               disabled={!canEditSubjectGrade(grade.subject)}
                               onChange={(e) => handleQualitativeGradeChange(idx, 'p2', e.target.value as QualitativeGrade)}
-                              className="text-xs font-bold py-1 px-2 rounded-lg border border-[#e1e8ef] bg-white text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed cursor-pointer"
+                              className="text-xs font-bold py-1 px-2 rounded-lg border border-neutral-300 bg-white text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed cursor-pointer"
                             >
                               {QUALITATIVE_RATINGS.map((item) => (
                                 <option key={item.label} value={item.label}>{item.label}</option>
@@ -1231,7 +1206,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                               value={qTrab}
                               disabled={!canEditSubjectGrade(grade.subject)}
                               onChange={(e) => handleQualitativeGradeChange(idx, 'trabalho', e.target.value as QualitativeGrade)}
-                              className="text-xs font-bold py-1 px-2 rounded-lg border border-[#e1e8ef] bg-white text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed cursor-pointer"
+                              className="text-xs font-bold py-1 px-2 rounded-lg border border-neutral-300 bg-white text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed cursor-pointer"
                             >
                               {QUALITATIVE_RATINGS.map((item) => (
                                 <option key={item.label} value={item.label}>{item.label}</option>
@@ -1239,17 +1214,17 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             </select>
                           </td>
                           <td className="py-2.5 px-3 text-center">
-                            <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border ${
-                              ratingConfig?.badgeClass || 'bg-slate-100 text-[#06283a] border-slate-200'
+                            <span className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border ${
+                              ratingConfig?.badgeClass || 'bg-neutral-100 text-neutral-900 border-neutral-300'
                             }`}>
                               {qFinal}
                             </span>
                           </td>
                           <td className="py-2.5 px-3 text-center">
-                            <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                            <span className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border ${
                               isQualApproved
-                                ? 'bg-[#e6faf2] text-[#087a58]'
-                                : 'bg-rose-50 text-rose-700'
+                                ? 'bg-neutral-100 text-neutral-900 border-neutral-300'
+                                : 'bg-neutral-900 text-white border-neutral-900'
                             }`}>
                               {isQualApproved ? 'Aprovado' : 'Apoio'}
                             </span>
@@ -1263,15 +1238,15 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                         key={grade.subject}
                         onClick={() => setSelectedSubject(grade.subject)}
                         className={`cursor-pointer transition-colors ${
-                          isSelected ? 'is-selected font-bold' : 'hover:bg-slate-50/70'
+                          isSelected ? 'is-selected font-bold' : 'hover:bg-neutral-50'
                         }`}
                       >
                         <td className="py-3 px-4">
                           <div className="flex items-center gap-2">
-                            <span className="w-5 h-5 rounded flex items-center justify-center text-[10px] font-mono font-bold bg-slate-100 text-[#5c7285]">
+                            <span className="w-5 h-5 rounded flex items-center justify-center text-[10px] font-mono font-bold bg-neutral-100 text-neutral-700">
                               {idx + 1}
                             </span>
-                            <span className="text-xs text-[#06283a] truncate">{grade.subject}</span>
+                            <span className="text-xs text-neutral-900 truncate">{grade.subject}</span>
                           </div>
                         </td>
                         <td className="py-2.5 px-3 text-center">
@@ -1283,7 +1258,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             value={grade.p1}
                             disabled={!canEditSubjectGrade(grade.subject)}
                             onChange={(e) => handleNumericGradeChange(idx, 'p1', parseFloat(e.target.value))}
-                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-[#e1e8ef] text-xs text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
+                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-neutral-300 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed transition-colors"
                           />
                         </td>
                         <td className="py-2.5 px-3 text-center">
@@ -1295,7 +1270,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             value={grade.p2}
                             disabled={!canEditSubjectGrade(grade.subject)}
                             onChange={(e) => handleNumericGradeChange(idx, 'p2', parseFloat(e.target.value))}
-                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-[#e1e8ef] text-xs text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
+                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-neutral-300 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed transition-colors"
                           />
                         </td>
                         <td className="py-2.5 px-3 text-center">
@@ -1307,19 +1282,19 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             value={grade.trabalho}
                             disabled={!canEditSubjectGrade(grade.subject)}
                             onChange={(e) => handleNumericGradeChange(idx, 'trabalho', parseFloat(e.target.value))}
-                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-[#e1e8ef] text-xs text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] disabled:bg-slate-100 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors"
+                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-neutral-300 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed transition-colors"
                           />
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          <span className="font-bold text-xs text-[#06283a] bg-slate-100 px-2.5 py-1 rounded-md">
+                          <span className="font-bold text-xs text-neutral-900 bg-neutral-100 border border-neutral-200 px-2.5 py-1 rounded-md">
                             {grade.media.toFixed(1).replace('.', ',')} val
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          <span className={`inline-block px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                          <span className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border ${
                             isApproved
-                              ? 'bg-[#e6faf2] text-[#087a58]'
-                              : 'bg-rose-50 text-rose-700'
+                              ? 'bg-neutral-100 text-neutral-900 border-neutral-300'
+                              : 'bg-neutral-900 text-white border-neutral-900'
                           }`}>
                             {isApproved ? 'Aprovado' : 'Recuperação'}
                           </span>
@@ -1332,12 +1307,12 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             </div>
 
             {/* Rodapé da Pauta de Notas com Média Geral e Botão Salvar */}
-            <div className="px-5 py-4 bg-slate-50/70 border-t border-[#e1e8ef] flex flex-wrap items-center justify-between gap-4">
+            <div className="px-5 py-4 bg-neutral-50 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-4 text-xs">
-                <span className="text-[#5c7285]">Total: <strong className="text-[#06283a]">{grades.length}</strong> disciplinas</span>
-                <span className="text-[#5c7285]">
+                <span className="text-neutral-600">Total: <strong className="text-neutral-900">{grades.length}</strong> disciplinas</span>
+                <span className="text-neutral-600">
                   Média Geral:{' '}
-                  <strong className="text-[#ff5148] text-sm">
+                  <strong className="text-neutral-900 text-sm">
                     {activeRegime === 'iniciacao'
                       ? numericToQualitativeLabel(overallAverage, 5)
                       : `${overallAverage.toFixed(1).replace('.', ',')} / ${activeRegime === 'primario_1_6' ? '10' : '20'} val`}
@@ -1347,7 +1322,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
               <div className="flex flex-wrap items-center gap-3">
                 {isSavedRecently && (
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#087a58] animate-in fade-in">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-900 animate-in fade-in">
                     <CheckCircle className="w-4 h-4" />
                     <span>Notas salvas e sincronizadas!</span>
                   </div>
@@ -1356,7 +1331,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   type="button"
                   onClick={handleDownloadBoletim}
                   disabled={isExportingBoletim}
-                  className="px-4 py-2 rounded-full text-xs font-bold flex items-center gap-2 transition-all border border-[#002133] bg-[#002133] hover:bg-[#063852] text-white cursor-pointer active:scale-95 disabled:opacity-60"
+                  className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-900 cursor-pointer active:scale-95 disabled:opacity-60"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>{isExportingBoletim ? 'A gerar PDF...' : 'Boletim de Notas (PDF)'}</span>
@@ -1364,13 +1339,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 {canEditAnyGrade ? (
                   <button
                     onClick={handleSave}
-                    className="px-6 py-2 rounded-full text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs bg-[#ff5148] hover:bg-[#e04436] text-white cursor-pointer active:scale-95"
+                    className="px-6 py-2 rounded-lg text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs bg-neutral-900 hover:bg-neutral-800 text-white cursor-pointer active:scale-95"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>Guardar Notas</span>
                   </button>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-200/80 text-slate-600">
+                  <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-neutral-200/80 text-neutral-700">
                     <Lock className="w-3.5 h-3.5" />
                     <span>Modo Consulta</span>
                   </span>
@@ -1391,8 +1366,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   Ficha Biográfica e Documentação
                 </span>
               </div>
-              <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
-                currentStudent.temDocumentos ? 'bg-[#e6faf2] text-[#087a58]' : 'bg-rose-50 text-rose-700'
+              <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                currentStudent.temDocumentos ? 'bg-[#e6faf2] text-[#087a58] border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'
               }`}>
                 {currentStudent.temDocumentos ? 'Válida' : 'Pendente'}
               </span>
@@ -1565,7 +1540,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               </div>
               <button
                 onClick={handleSave}
-                className="px-5 py-1.5 rounded-full text-xs font-black uppercase tracking-wider bg-[#ff5148] hover:bg-[#e04436] text-white transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#002133] hover:bg-[#0b3d5c] text-white transition-colors cursor-pointer"
               >
                 Atualizar Dados
               </button>
@@ -1659,8 +1634,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   Registro Civil e Arquivo Escolar
                 </h3>
               </div>
-              <span className={`px-3 py-1 rounded-full text-xs font-bold ${
-                currentStudent.temDocumentos ? 'bg-[#e6faf2] text-[#087a58]' : 'bg-rose-50 text-rose-700'
+              <span className={`px-2.5 py-0.5 rounded-md text-xs font-semibold border ${
+                currentStudent.temDocumentos ? 'bg-[#e6faf2] text-[#087a58] border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'
               }`}>
                 {currentStudent.temDocumentos ? 'Documentação Regularizada' : 'Registro Pendente'}
               </span>

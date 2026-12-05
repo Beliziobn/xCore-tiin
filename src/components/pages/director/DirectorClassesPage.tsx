@@ -508,7 +508,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
             />
           </div>
 
-          {/* Actions: Aba de Mini-Pautas & Pauta Final, Baixar Listas PDF & Cadastrar Button */}
+          {/* Actions */}
           <div className="flex flex-wrap items-center gap-2">
             {onNavigateToPautas && (
               <button
@@ -519,10 +519,10 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                     currentClass?.turmas?.[0] || 'Turma A'
                   )
                 }
-                className="bg-[#002133] hover:bg-[#00314d] text-white font-black text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition-all duration-200 cursor-pointer flex items-center justify-center gap-2 shadow-xs active:scale-95"
+                className="bg-[#002133] hover:bg-[#00314d] text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
                 title="Abrir aba de Mini-Pautas dos Professores (Iº, IIº, IIIº Trimestre) e Pauta Final por Turma"
               >
-                <Award className="w-4 h-4 text-[#f75142]" />
+                <Award className="w-4 h-4" />
                 <span>Mini-Pautas & Pauta Final</span>
               </button>
             )}
@@ -534,17 +534,17 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                 setPdfModalTurma('Turma A');
                 setIsPdfModalOpen(true);
               }}
-              className="bg-slate-100 hover:bg-slate-200 text-slate-800 font-black text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition-all duration-200 cursor-pointer border border-slate-200 flex items-center justify-center gap-2 shadow-2xs hover:shadow-xs active:scale-95"
+              className="bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer border border-slate-200 flex items-center justify-center gap-2"
               title="Baixar lista de alunos de qualquer turma em PDF organizada de A a Z"
             >
-              <FileDown className="w-4 h-4 text-[#f75142]" />
+              <FileDown className="w-4 h-4 text-slate-600" />
               <span>Baixar Listas em PDF (A-Z)</span>
             </button>
 
             <button
               id="btn-cadastrar-classe"
               onClick={() => setIsModalOpen(true)}
-              className="bg-[#f75142] hover:bg-[#e04436] text-white font-black text-xs uppercase tracking-wider px-6 py-2.5 rounded-xl transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-95 flex items-center justify-center gap-2"
+              className="bg-[#f75142] hover:bg-[#e04436] text-white font-semibold text-xs px-5 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
             >
               <Plus className="w-4 h-4" />
               <span>Cadastrar</span>
@@ -552,19 +552,19 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
           </div>
         </div>
 
-        {/* Classes Selector Chips */}
-        <div className="mb-6 flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 shrink-0">
-            Níveis de Ensino:
+        {/* Classes Selector */}
+        <div className="mb-6 flex items-center gap-1.5 overflow-x-auto pb-2 scrollbar-none">
+          <span className="text-xs font-medium text-slate-500 shrink-0 mr-1">
+            Classes:
           </span>
           {filteredClasses.map((c) => (
             <button
               key={c.id}
               onClick={() => setSelectedClassId(c.id)}
-              className={`text-xs px-4 py-1.5 rounded-full font-bold transition-all whitespace-nowrap cursor-pointer ${
+              className={`text-xs px-3.5 py-1.5 rounded-lg font-semibold transition-colors whitespace-nowrap cursor-pointer border ${
                 currentClass?.id === c.id
-                  ? 'bg-[#f75142] text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  ? 'bg-[#002133] text-white border-[#002133]'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
             >
               {c.name}
@@ -641,77 +641,41 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
             <>
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                 <div>
-                  <span className="text-[10px] uppercase font-black tracking-[0.2em] text-[#f75142]">
-                    Gestão da Classe • Sigre
-                  </span>
-                  <h3 className="text-xl font-black text-slate-900 mt-0.5">
-                    {currentClass.name} • Organização Pedagógica
+                  <h3 className="text-lg font-bold text-slate-900">
+                    {currentClass.name}
                   </h3>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs bg-purple-50 text-purple-700 border border-purple-200 px-3 py-1 rounded-full font-bold">
-                    Ensino Regular
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-5 text-xs text-slate-600">
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Turmas Atendidas</span>
-                  <p className="font-semibold text-slate-800">
-                    {currentClass.turmas?.length > 0 ? currentClass.turmas.join(', ') : 'Nenhuma turma'} ({currentClass.period || 'Manhã e Tarde'}).
-                  </p>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Docência & Coordenação</span>
-                  <p className="font-semibold text-slate-800">
-                    Supervisionado pela Direção da Escola e Coordenação de Turno.
-                  </p>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Escala e Avaliação</span>
-                  <p className="font-semibold text-slate-800">
-                    {getGradingScaleForClass(currentClass.name).badgeLabel}
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {currentClass.turmas?.length > 0 ? currentClass.turmas.join(', ') : 'Nenhuma turma'} · {currentClass.period || 'Manhã e Tarde'} · {getGradingScaleForClass(currentClass.name).badgeLabel}
                   </p>
                 </div>
               </div>
 
-              {/* Grelha Oficial de Disciplinas da Classe */}
-              <div className="mt-6 pt-5 border-t border-slate-100">
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                    Disciplinas Curriculares de {currentClass.name} ({getDisciplinasForClass(currentClass.name).length} disciplinas)
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-2">
+              {/* Disciplinas da Classe */}
+              <div className="mt-5">
+                <span className="text-xs font-semibold text-slate-500 block mb-2.5">
+                  Disciplinas Curriculares ({getDisciplinasForClass(currentClass.name).length})
+                </span>
+                <div className="flex flex-wrap gap-1.5">
                   {getDisciplinasForClass(currentClass.name).map((disc) => (
                     <span
                       key={disc}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800"
+                      className="px-2.5 py-1 rounded-md bg-slate-50 border border-slate-200 text-xs font-medium text-slate-800"
                     >
-                      <BookOpen className="w-3.5 h-3.5 text-[#f75142]" />
-                      <span>{disc}</span>
+                      {disc}
                     </span>
                   ))}
                 </div>
               </div>
 
-              {/* Turmas Capacity & 45-Student Limit Enforcement Section */}
-              <div className="mt-8 pt-6 border-t border-slate-100">
+              {/* Quadro de Vagas e Docentes por Turma */}
+              <div className="mt-7 pt-5 border-t border-slate-100">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
-                  <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-[#f75142]">
-                      Lotação das Turmas • Teto Legal de 45 Alunos
-                    </span>
-                    <h4 className="text-base font-black text-slate-900 mt-0.5">
-                      Quadro de Vagas por Turma ({currentClass.name})
-                    </h4>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] font-bold bg-slate-100 text-slate-700 px-3 py-1 rounded-full border border-slate-200">
-                      Capacidade Máxima: <strong>45 Alunos / Turma</strong>
-                    </span>
-                  </div>
+                  <h4 className="text-base font-bold text-slate-900">
+                    Turmas ({currentClass.name})
+                  </h4>
+                  <span className="text-xs text-slate-500 tabular-nums">
+                    Lotação máxima: {MAX_TURMA_CAPACITY} alunos/turma
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -728,65 +692,40 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                     return (
                       <div
                         key={turmaItem.name}
-                        className={`p-4 rounded-xl border transition-all ${
-                          isFull
-                            ? 'bg-rose-50/70 border-rose-200 shadow-2xs'
-                            : 'bg-slate-50 border-slate-200'
-                        }`}
+                        className="p-4 rounded-xl border border-slate-200 bg-white space-y-3"
                       >
-                        <div className="flex items-center justify-between gap-2 mb-2">
+                        <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
-                            <span className="font-black text-sm text-slate-900">
+                            <span className="font-bold text-sm text-slate-900">
                               {turmaItem.name}
                             </span>
-                            <span className="text-[10px] font-bold text-slate-500">
-                              • {turmaItem.shift || currentClass.period} ({turmaItem.room || currentClass.room})
+                            <span className="text-xs text-slate-500">
+                              · {turmaItem.shift || currentClass.period} · {turmaItem.room || currentClass.room}
                             </span>
                           </div>
-                          {isFull ? (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-rose-600 text-white">
-                              <Ban className="w-3 h-3" />
-                              <span>Inelegível (Lotada)</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-300">
-                              <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                              <span>{remaining} {remaining === 1 ? 'Vaga Aberta' : 'Vagas Abertas'}</span>
-                            </span>
-                          )}
+                          <span className={`text-xs font-semibold tabular-nums ${isFull ? 'text-rose-700' : 'text-slate-600'}`}>
+                            {isFull ? 'Lotada' : `${remaining} vagas`}
+                          </span>
                         </div>
 
-                        {/* Progress Bar */}
-                        <div className="space-y-1.5">
-                          <div className="flex justify-between text-xs font-semibold">
-                            <span className="text-slate-600">Ocupação Atual:</span>
-                            <span className={isFull ? 'font-black text-rose-700' : 'font-bold text-slate-800'}>
-                              {turmaItem.studentCount} / {MAX_TURMA_CAPACITY} alunos
+                        <div className="space-y-1">
+                          <div className="flex justify-between text-xs">
+                            <span className="text-slate-500">Ocupação</span>
+                            <span className="font-semibold text-slate-900 tabular-nums">
+                              {turmaItem.studentCount} / {MAX_TURMA_CAPACITY}
                             </span>
                           </div>
-                          <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                          <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all ${
-                                isFull ? 'bg-rose-600' : 'bg-emerald-600'
+                                isFull ? 'bg-rose-600' : 'bg-[#002133]'
                               }`}
                               style={{ width: `${Math.min(100, ((turmaItem.studentCount ?? 0) / MAX_TURMA_CAPACITY) * 100)}%` }}
                             />
                           </div>
                         </div>
 
-                        <p className="text-[11px] text-slate-500 mt-2.5 leading-relaxed">
-                          {isFull ? (
-                            <span className="text-slate-800 font-semibold">
-                              Atingiu o teto de 45 alunos. O sistema bloqueia automaticamente novas matrículas nesta turma.
-                            </span>
-                          ) : (
-                            <span className="text-slate-600 font-medium">
-                              Elegível para receber até {remaining} novo(s) estudante(s) via módulo de matrículas.
-                            </span>
-                          )}
-                        </p>
-
-                        {/* Distribuição e Redefinição do Professor Responsável da Turma */}
+                        {/* Professor Responsável da Turma */}
                         {(() => {
                           const targetClsNorm = normalizeClasseName(currentClass.name);
                           const targetTurmaNorm = normalizeTurmaName(turmaItem.name);
@@ -816,15 +755,10 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                           ) as 'Manhã' | 'Tarde';
 
                           return (
-                            <div className="mt-3 pt-3 border-t border-slate-200/80 space-y-1.5">
-                              <div className="flex items-center justify-between text-xs">
-                                <span className="font-bold text-slate-600">
-                                  Professor desta turma:
-                                </span>
-                                <span className={`font-bold ${responsibleTeacher ? 'text-emerald-700' : 'text-amber-700'}`}>
-                                  {responsibleTeacher ? responsibleTeacher.name : 'Sem professor ainda'}
-                                </span>
-                              </div>
+                            <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
+                              <label className="block text-xs font-medium text-slate-600">
+                                Professor responsável
+                              </label>
                               <select
                                 value={responsibleTeacher?.id || ''}
                                 onChange={(e) =>
@@ -836,9 +770,9 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                                     newTeacherId: e.target.value,
                                   })
                                 }
-                                className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-900 focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/20 outline-none cursor-pointer"
+                                className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:border-slate-400 outline-none cursor-pointer"
                               >
-                                <option value="">-- Deixar sem professor --</option>
+                                <option value="">Sem professor atribuído</option>
                                 {[...schoolTeachers]
                                   .filter((t) => !isSubdirectorOrNonTeachingRole(t))
                                   .sort((a, b) => {
@@ -851,8 +785,8 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                                     const tAsg = getEffectiveTeacherAssignments(t);
                                     const statusLabel =
                                       tAsg.length === 0
-                                        ? 'Disponível — sem turma'
-                                        : `Já tem: ${tAsg.map((a) => `${a.gradeClass} ${a.turma}`).join(', ')}`;
+                                        ? 'Disponível'
+                                        : `${tAsg.map((a) => `${a.gradeClass} ${a.turma}`).join(', ')}`;
                                     return (
                                       <option key={t.id} value={t.id}>
                                         {t.name} ({statusLabel})
@@ -860,49 +794,40 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                                     );
                                   })}
                               </select>
-                              <p className="text-[11px] text-slate-500">
-                                Basta escolher o nome na lista — grava automaticamente.
-                              </p>
                             </div>
                           );
                         })()}
 
-                        {/* Button: Baixar Lista em PDF (A-Z) & Gerar Pauta da Turma */}
-                        <div className="mt-3 pt-3 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
-                          <span className="text-[10px] font-bold text-slate-400">
-                            Pautas & Listas da Turma
-                          </span>
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {onNavigateToPautas && (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  onNavigateToPautas(
-                                    currentClass.name || '4ª Classe',
-                                    turmaItem.name
-                                  )
-                                }
-                                className="inline-flex items-center gap-1.5 bg-[#f75142] hover:bg-[#d93f31] text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all shadow-2xs hover:shadow active:scale-95 cursor-pointer"
-                                title="Ver Mini-Pautas dos Professores e Gerar Mini-Pauta (Iº, IIº, IIIº Trim.) ou Pauta Final desta Turma"
-                              >
-                                <Award className="w-3.5 h-3.5 text-white" />
-                                <span>Mini-Pautas & Pauta Final</span>
-                              </button>
-                            )}
+                        <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-end gap-1.5">
+                          {onNavigateToPautas && (
                             <button
-                              id={`btn-baixar-lista-turma-${turmaItem.name.replace(/\s+/g, '-').toLowerCase()}`}
-                              onClick={() => {
-                                setPdfModalClass(currentClass.name || 'Classe');
-                                setPdfModalTurma(turmaItem.name);
-                                setIsPdfModalOpen(true);
-                              }}
-                              className="inline-flex items-center gap-1.5 bg-[#002133] hover:bg-[#00314d] text-white text-[11px] font-bold px-3 py-1.5 rounded-lg transition-all shadow-2xs hover:shadow active:scale-95 cursor-pointer"
-                              title="Baixar lista completa de alunos da turma em PDF organizada de A a Z"
+                              type="button"
+                              onClick={() =>
+                                onNavigateToPautas(
+                                  currentClass.name || '4ª Classe',
+                                  turmaItem.name
+                                )
+                              }
+                              className="inline-flex items-center gap-1.5 bg-[#002133] hover:bg-[#00314d] text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                              title="Ver Mini-Pautas dos Professores e Gerar Pauta desta Turma"
                             >
-                              <FileDown className="w-3.5 h-3.5 text-[#f75142]" />
-                              <span>Lista A-Z</span>
+                              <Award className="w-3.5 h-3.5" />
+                              <span>Mini-Pautas & Pauta Final</span>
                             </button>
-                          </div>
+                          )}
+                          <button
+                            id={`btn-baixar-lista-turma-${turmaItem.name.replace(/\s+/g, '-').toLowerCase()}`}
+                            onClick={() => {
+                              setPdfModalClass(currentClass.name || 'Classe');
+                              setPdfModalTurma(turmaItem.name);
+                              setIsPdfModalOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                            title="Baixar lista completa de alunos da turma em PDF organizada de A a Z"
+                          >
+                            <FileDown className="w-3.5 h-3.5 text-slate-600" />
+                            <span>Lista A-Z</span>
+                          </button>
                         </div>
                       </div>
                     );

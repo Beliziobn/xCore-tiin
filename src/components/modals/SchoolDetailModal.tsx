@@ -74,11 +74,11 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
   const getNatureBadgeColor = (nature: string) => {
     switch (nature) {
       case 'Pública':
-        return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+        return 'bg-white text-slate-900 border-slate-300';
       case 'Público-Privada':
-        return 'bg-blue-100 text-blue-800 border-blue-200';
+        return 'bg-slate-100 text-slate-900 border-slate-300';
       case 'Privada':
-        return 'bg-purple-100 text-purple-800 border-purple-200';
+        return 'bg-slate-200 text-slate-900 border-slate-300';
       default:
         return 'bg-slate-100 text-slate-800 border-slate-200';
     }
@@ -88,38 +88,38 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-2 sm:p-4 overflow-y-auto print:p-0 print:bg-white">
       <div
         id="school-detail-modal"
-        className="bg-white rounded-3xl shadow-2xl border border-slate-200/90 w-full max-w-5xl overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200 print:shadow-none print:border-none print:max-h-none"
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-5xl overflow-hidden my-auto max-h-[92vh] flex flex-col animate-in fade-in zoom-in-95 duration-200 print:shadow-none print:border-none print:max-h-none"
       >
         {/* Header */}
-        <div className="px-6 py-5 bg-gradient-to-r from-slate-900 via-slate-800 to-slate-900 text-white flex items-center justify-between border-b border-slate-800 shrink-0">
+        <div className="px-6 py-5 bg-[#002133] text-white flex items-center justify-between border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-3.5">
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <span className={`text-[10px] font-black tracking-wider uppercase px-2 py-0.5 rounded-md border ${getNatureBadgeColor(data.natureza)}`}>
+                <span className={`text-[10px] font-bold tracking-wider uppercase px-2 py-0.5 rounded-md border ${getNatureBadgeColor(data.natureza)}`}>
                   {data.natureza}
                 </span>
                 {data.codigoSIGE && (
                   <button
                     onClick={handleCopySIGE}
-                    className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-300 bg-slate-800/80 hover:bg-slate-700 px-2 py-0.5 rounded-md border border-slate-700 cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-200 bg-white/10 hover:bg-white/20 px-2 py-0.5 rounded-md border border-white/15 cursor-pointer transition-colors"
                     title="Copiar código SIGE"
                   >
                     <span>{data.codigoSIGE}</span>
-                    {copiedSIGE ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3 text-slate-400" />}
+                    {copiedSIGE ? <Check className="w-3 h-3 text-white" /> : <Copy className="w-3 h-3 text-slate-300" />}
                   </button>
                 )}
                 {data.situacao.regimeComplexoEscolar && (
-                  <span className="text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2 py-0.5 rounded-md">
+                  <span className="text-[10px] font-bold bg-white/15 text-white border border-white/20 px-2 py-0.5 rounded-md">
                     Complexo Escolar
                   </span>
                 )}
                 {data.oferta.ensinoEspecial.activo && (
-                  <span className="text-[10px] font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30 px-2 py-0.5 rounded-md">
+                  <span className="text-[10px] font-bold bg-[#f75142]/20 text-white border border-[#f75142]/40 px-2 py-0.5 rounded-md">
                     Ensino Especial
                   </span>
                 )}
               </div>
-              <h2 className="text-lg sm:text-xl font-black tracking-tight text-white mt-1">
+              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white mt-1">
                 {data.nomeOficial}
               </h2>
             </div>
@@ -221,14 +221,14 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                   </span>
                 </div>
 
-                <div className="bg-emerald-50/60 rounded-2xl p-4 border border-emerald-200/80">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-800 block mb-1">
+                <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/80">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block mb-1">
                     Desempenho Geral
                   </span>
-                  <span className="text-2xl font-black text-emerald-950 block">
+                  <span className="text-2xl font-black text-slate-900 block">
                     {school.performanceRate}%
                   </span>
-                  <span className="text-[11px] text-emerald-700 font-medium block mt-0.5">
+                  <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
                     Assiduidade: {school.attendanceRate}%
                   </span>
                 </div>
@@ -347,7 +347,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                         data.oferta.preEscolar.activo
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-[#002133] text-white'
                           : 'bg-slate-100 text-slate-500'
                       }`}
                     >
@@ -373,7 +373,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                         data.oferta.primario.activo
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-[#002133] text-white'
                           : 'bg-slate-100 text-slate-500'
                       }`}
                     >
@@ -396,7 +396,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                         data.oferta.secundario.activo
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-[#002133] text-white'
                           : 'bg-slate-100 text-slate-500'
                       }`}
                     >
@@ -488,7 +488,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
               {/* Serviços e Acessibilidade */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                 <div className="p-4 bg-white border border-slate-200 rounded-2xl flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                     <BookOpen className="w-5 h-5" />
                   </div>
                   <div>
@@ -500,7 +500,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                 </div>
 
                 <div className="p-4 bg-white border border-slate-200 rounded-2xl flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                     <Coffee className="w-5 h-5" />
                   </div>
                   <div>
@@ -512,7 +512,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                 </div>
 
                 <div className="p-4 bg-white border border-slate-200 rounded-2xl flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-cyan-50 text-cyan-600 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                     <Droplets className="w-5 h-5" />
                   </div>
                   <div>
@@ -524,7 +524,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                 </div>
 
                 <div className="p-4 bg-white border border-slate-200 rounded-2xl flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
                     <Zap className="w-5 h-5" />
                   </div>
                   <div>
@@ -537,13 +537,13 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
               </div>
 
               {/* Acessibilidade Card */}
-              <div className="p-4 bg-emerald-50/50 border border-emerald-200 rounded-2xl flex items-start gap-3">
-                <Accessibility className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-start gap-3">
+                <Accessibility className="w-5 h-5 text-slate-700 shrink-0 mt-0.5" />
                 <div>
-                  <h5 className="text-xs font-bold text-emerald-950">
+                  <h5 className="text-xs font-bold text-slate-900">
                     Acessibilidade para Alunos com Deficiência / Mobilidade Reduzida
                   </h5>
-                  <p className="text-xs text-emerald-800 mt-0.5">
+                  <p className="text-xs text-slate-600 mt-0.5">
                     {data.infraestrutura.acessibilidadeDeficiencia
                       ? data.infraestrutura.detalhesAcessibilidade || 'Possui rampas e vias de acesso adaptadas.'
                       : 'Infraestrutura ainda não adaptada com acessibilidade integral.'}
@@ -559,32 +559,32 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
               {(() => {
                 const q = getSchoolTeacherQuotaStatus(school);
                 return (
-                  <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 space-y-3">
+                  <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
                     <div className="flex items-center justify-between gap-2 flex-wrap">
                       <div>
-                        <h5 className="text-xs font-black uppercase tracking-wider text-amber-950">
+                        <h5 className="text-xs font-bold uppercase tracking-wider text-slate-900">
                           Reconciliação de Pessoal Docente — Instrumento Complementar 2026/2027
                         </h5>
-                        <p className="text-[11px] text-amber-800 mt-0.5">
+                        <p className="text-[11px] text-slate-600 mt-0.5">
                           Os docentes declarados ficam como pendentes até que cada professor seja cadastrado no sistema.
                         </p>
                       </div>
-                      <span className="text-xs font-black px-2.5 py-1 rounded-full bg-amber-200/80 text-amber-950">
+                      <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-white border border-slate-300 text-slate-900">
                         {q.pendingCount} Pendentes de Cadastro
                       </span>
                     </div>
                     <div className="grid grid-cols-3 gap-2.5 text-center">
-                      <div className="bg-white rounded-xl p-2.5 border border-amber-200">
+                      <div className="bg-white rounded-xl p-2.5 border border-slate-200">
                         <span className="block text-[10px] font-bold uppercase text-slate-500">Quota Declarada</span>
                         <span className="text-lg font-black text-slate-900">{q.declaredTotal}</span>
                       </div>
-                      <div className="bg-emerald-50 rounded-xl p-2.5 border border-emerald-200">
-                        <span className="block text-[10px] font-bold uppercase text-emerald-700">Cadastrados (Na Planilha)</span>
-                        <span className="text-lg font-black text-emerald-800">{q.registeredCount}</span>
+                      <div className="bg-white rounded-xl p-2.5 border border-slate-200">
+                        <span className="block text-[10px] font-bold uppercase text-slate-600">Cadastrados (Na Planilha)</span>
+                        <span className="text-lg font-black text-slate-900">{q.registeredCount}</span>
                       </div>
-                      <div className="bg-amber-100 rounded-xl p-2.5 border border-amber-300">
-                        <span className="block text-[10px] font-bold uppercase text-amber-900">Saldo Pendente</span>
-                        <span className="text-lg font-black text-amber-950">{q.pendingCount}</span>
+                      <div className="bg-white rounded-xl p-2.5 border border-slate-300">
+                        <span className="block text-[10px] font-bold uppercase text-slate-700">Saldo Pendente</span>
+                        <span className="text-lg font-black text-slate-900">{q.pendingCount}</span>
                       </div>
                     </div>
                   </div>
@@ -620,22 +620,22 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                   Formação Pedagógica do Corpo Docente
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="p-4 bg-emerald-50/60 border border-emerald-200 rounded-xl">
-                    <span className="text-xs font-bold text-emerald-900 block">Com Formação Pedagógica</span>
-                    <span className="text-3xl font-black text-emerald-950 block mt-1">
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                    <span className="text-xs font-bold text-slate-900 block">Com Formação Pedagógica</span>
+                    <span className="text-3xl font-black text-slate-900 block mt-1">
                       {data.pessoal.docentesComFormacaoPedagogica}
                     </span>
-                    <span className="text-[11px] text-emerald-700 mt-0.5 block">
+                    <span className="text-[11px] text-slate-600 mt-0.5 block">
                       Magistério, IMNE ou Licenciatura em Ciências da Educação
                     </span>
                   </div>
 
-                  <div className="p-4 bg-amber-50/60 border border-amber-200 rounded-xl">
-                    <span className="text-xs font-bold text-amber-900 block">Sem Formação Pedagógica</span>
-                    <span className="text-3xl font-black text-amber-950 block mt-1">
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                    <span className="text-xs font-bold text-slate-900 block">Sem Formação Pedagógica</span>
+                    <span className="text-3xl font-black text-slate-900 block mt-1">
                       {data.pessoal.docentesSemFormacaoPedagogica}
                     </span>
-                    <span className="text-[11px] text-amber-700 mt-0.5 block">
+                    <span className="text-[11px] text-slate-600 mt-0.5 block">
                       Requerem capacitação pedagógica contínua e módulos de iniciação
                     </span>
                   </div>
@@ -688,7 +688,7 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
               {/* Validação Legal */}
               <div className="p-5 bg-white border border-slate-200 rounded-2xl space-y-3">
                 <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                  <ShieldCheck className="w-4 h-4 text-slate-700" />
                   <span>Validação Jurídica & Homologação</span>
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

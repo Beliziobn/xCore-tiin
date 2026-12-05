@@ -20,10 +20,9 @@ interface GenderDonutChartProps {
   onSelectGender?: (gender: 'Feminino' | 'Masculino') => void;
 }
 
-// Cores vivas e futuristas inspiradas nas capturas (Violeta + Neon Cyan)
 const GENDER_COLORS = {
-  female: '#8b5cf6', // Violeta vibrante
-  male: '#06b6d4',   // Cyan / Turquesa elétrico
+  female: '#002133',
+  male: '#64748b',
 };
 
 export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
@@ -79,7 +78,7 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
         title={title}
         badgeText={badgeText}
         subtitle={subtitle}
-        icon={<Users className="w-4 h-4 text-violet-500" />}
+        icon={<Users className="w-4 h-4 text-[#002133]" />}
         highlightMetric={{
           value: calculatedTotal.toLocaleString(),
           status: `${femalePercent}% F • ${malePercent}% M`,
@@ -191,7 +190,7 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
               : calculatedTotal.toLocaleString()}
           </span>
           <span className="text-[11px] font-bold text-slate-500 flex items-center gap-1 mt-0.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#002133]" />
             {selectedGender ? 'Clique p/ Ver Lista' : 'Ativos no Ano'}
           </span>
         </div>
@@ -206,10 +205,10 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
               key={item.name}
               className={`p-3 rounded-2xl border transition-all duration-200 cursor-pointer ${
                 isSelected
-                  ? 'bg-slate-100/80 border-violet-400 shadow-xs ring-1 ring-violet-300 translate-y-[-1px]'
+                  ? 'bg-slate-100 border-[#002133] shadow-xs ring-1 ring-[#002133]/30 translate-y-[-1px]'
                   : hoveredIndex === idx
                   ? 'bg-slate-50 border-slate-300 shadow-xs'
-                  : 'bg-slate-50/60 border-slate-100 hover:border-slate-200'
+                  : 'bg-slate-50/60 border-slate-200 hover:border-slate-300'
               }`}
               onClick={() => handleGenderClick(item.name as any)}
               onMouseEnter={() => setHoveredIndex(idx)}
@@ -218,7 +217,7 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
               <div className="flex items-center justify-between mb-1.5">
                 <div className="flex items-center gap-1.5">
                   <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0 ring-2 ring-slate-200/80"
+                    className="w-2.5 h-2.5 rounded-sm shrink-0"
                     style={{ backgroundColor: item.color }}
                   />
                   <span className="text-xs font-bold text-slate-800">
@@ -232,16 +231,16 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
 
               <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1.5 font-medium">
                 <span>{item.value.toLocaleString()} inscritos</span>
-                <span className="text-[10px] text-violet-600 font-bold hover:underline">Ver alunos</span>
+                <span className="text-[10px] text-[#002133] font-bold hover:underline">Ver alunos</span>
               </div>
 
               {/* Smooth Track Bar */}
-              <div className="w-full bg-slate-200/80 h-1.5 rounded-full overflow-hidden">
+              <div className="w-full bg-slate-200 h-1.5 rounded-sm overflow-hidden">
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: `${item.percent}%` }}
                   transition={{ duration: 0.8, delay: 0.2 }}
-                  className="h-full rounded-full"
+                  className="h-full rounded-sm"
                   style={{ backgroundColor: item.color }}
                 />
               </div>

@@ -66,14 +66,14 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
   }
 
   const demandLabels = {
-    notas: { label: 'Lançamento de Notas', color: 'bg-blue-50 text-blue-700 border-blue-200' },
-    matriculas: { label: 'Matrículas & Vagas', color: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-    geral: { label: 'Circular Institucional', color: 'bg-purple-50 text-purple-700 border-purple-200' },
+    notas: { label: 'Lançamento de Notas', color: 'bg-slate-100 text-slate-800 border-slate-200' },
+    matriculas: { label: 'Matrículas & Vagas', color: 'bg-slate-100 text-slate-800 border-slate-200' },
+    geral: { label: 'Circular Institucional', color: 'bg-slate-100 text-slate-800 border-slate-200' },
   };
 
   const priorityLabels = {
     urgente: { label: 'Urgente', color: 'bg-rose-50 text-rose-700 border-rose-200' },
-    alta: { label: 'Alta Prioridade', color: 'bg-amber-50 text-amber-700 border-amber-200' },
+    alta: { label: 'Alta Prioridade', color: 'bg-slate-900 text-white border-slate-900' },
     normal: { label: 'Informativo', color: 'bg-slate-100 text-slate-700 border-slate-200' },
   };
 
@@ -90,14 +90,14 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
         onClick={(e) => e.stopPropagation()}
       >
         {/* Institutional Header Strip */}
-        <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
+        <div className="bg-[#002133] text-white px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-white border border-white/10">
-              <Building2 className="w-5 h-5 text-amber-400" />
+              <Building2 className="w-5 h-5 text-white" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-widest text-amber-400">
+                <span className="text-[10px] font-black uppercase tracking-widest text-slate-300">
                   {announcement.badgeText || 'Circular Oficial • MED'}
                 </span>
               </div>
@@ -110,7 +110,7 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 hover:text-white transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 hover:text-white transition-colors cursor-pointer"
             aria-label="Fechar edital"
           >
             <X className="w-4 h-4" />
@@ -138,7 +138,7 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
                     <Lock className="w-3 h-3" /> Prazo Encerrado
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-600 text-white shadow-xs">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-[#002133] text-white shadow-xs">
                     <Clock className="w-3 h-3" /> {timeRemainingText}
                   </span>
                 )}
@@ -162,7 +162,7 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
                   <Lock className="w-3 h-3" /> Prazo Encerrado
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-[#002133] border border-slate-200">
                   <Clock className="w-3 h-3" /> {timeRemainingText}
                 </span>
               )}

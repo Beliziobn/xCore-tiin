@@ -172,14 +172,14 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
       className="min-h-[85vh] bg-[#f8fafc] text-slate-800 py-12 px-4 sm:px-6 lg:px-8 flex flex-col justify-between"
     >
       <div className="max-w-3xl mx-auto w-full">
-        {/* Animated Success Badge */}
+        {/* Institutional Badge */}
         <div className="text-center space-y-4">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-emerald-50 text-emerald-600 border border-emerald-200 shadow-sm mx-auto mb-2 animate-bounce-short">
-            <CheckCircle2 className="w-10 h-10 text-emerald-600 stroke-[2.2]" />
+          <div className="inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-slate-100 text-[#002133] border border-slate-300 shadow-sm mx-auto mb-2 animate-bounce-short">
+            <CheckCircle2 className="w-10 h-10 text-[#002133] stroke-[2.2]" />
           </div>
 
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold tracking-wide">
-            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-slate-100 text-[#002133] border border-slate-300 text-xs font-bold tracking-wide">
+            <Sparkles className="w-3.5 h-3.5 text-[#f75142]" />
             <span>{content.badge}</span>
           </div>
 
@@ -195,7 +195,7 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
         {/* Official Voucher / Protocol Card */}
         <div className="mt-8 bg-white rounded-3xl border border-slate-200 shadow-lg p-6 sm:p-8 relative overflow-hidden">
           {/* Top highlight bar */}
-          <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-emerald-500 via-[#002133] to-[#f75142]" />
+          <div className="absolute top-0 left-0 right-0 h-1.5 bg-[#002133]" />
 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
             <div>
@@ -273,7 +273,7 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
           {/* Next Steps Road */}
           <div className="pt-6">
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#002133] mb-4 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              <ShieldCheck className="w-4 h-4 text-[#002133]" />
               <span>Próximas Etapas no Fluxo Pedagógico</span>
             </h3>
 
@@ -281,9 +281,9 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
               {content.steps.map((item, index) => (
                 <div
                   key={index}
-                  className="bg-slate-50 rounded-2xl p-4 border border-slate-100 relative"
+                  className="bg-slate-50 rounded-2xl p-4 border border-slate-200 relative"
                 >
-                  <span className="text-xs font-black text-emerald-600 font-mono mb-1 block">
+                  <span className="text-xs font-black text-[#002133] font-mono mb-1 block">
                     Etapa {item.step}
                   </span>
                   <h4 className="text-xs font-bold text-slate-900 mb-1">{item.title}</h4>
@@ -323,24 +323,24 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
               type="button"
               id="thank-you-btn-meetings"
               onClick={onNavigateMeetings}
-              className="px-6 py-3 rounded-2xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-xs sm:text-sm font-bold shadow-xs transition-all flex items-center gap-2 cursor-pointer active:scale-95"
+              className="px-6 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[#002133] text-xs sm:text-sm font-bold shadow-xs transition-all flex items-center gap-2 cursor-pointer active:scale-95"
             >
-              <Video className="w-4 h-4 text-blue-600" />
+              <Video className="w-4 h-4 text-[#002133]" />
               <span>Salas de Reunião Sigre</span>
             </button>
           )}
         </div>
 
         {/* Support notification banner */}
-        <div className="mt-10 p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="mt-10 p-4 rounded-2xl bg-slate-100 border border-slate-300 text-slate-900 text-xs flex flex-col sm:flex-row items-center justify-between gap-3">
           <div>
             <strong>Precisa de alterar alguma informação deste envio?</strong>
-            <p className="text-[11px] text-amber-800 mt-0.5">
+            <p className="text-[11px] text-slate-600 mt-0.5">
               Contacte a equipa pelo e-mail <code>suporte@ucore.ao</code> mencionando o protocolo{' '}
-              <span className="font-bold">{protocol}</span>.
+              <span className="font-bold text-[#002133]">{protocol}</span>.
             </p>
           </div>
-          <span className="text-[10px] font-bold px-2.5 py-1 rounded-md bg-amber-200 text-amber-900 shrink-0">
+          <span className="text-[10px] font-bold px-2.5 py-1 rounded-md bg-[#002133] text-white shrink-0">
             Atendimento 24/7
           </span>
         </div>

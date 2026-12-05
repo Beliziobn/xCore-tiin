@@ -436,31 +436,20 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
         
         {/* Indicador de Ambiente */}
         <div className="w-full flex items-center justify-center mb-5 px-1 stagger-1">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/90 backdrop-blur-sm border border-slate-200/80 shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
-            <span className="text-[11px] font-semibold tracking-wide uppercase text-slate-600">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-white border border-slate-200 shadow-xs">
+            <span className="w-2 h-2 rounded-full bg-[#f75142] animate-pulse" />
+            <span className="text-[11px] font-semibold tracking-wide uppercase text-slate-700">
               Ambiente de Homologação Sigre
             </span>
           </div>
         </div>
 
-        {/* Top Hero & Animated Clock (Passo A: elemento central com halo e micro-pulso) */}
+        {/* Top Hero & Animated Clock */}
         <div className="text-center flex flex-col items-center w-full mb-8 stagger-1">
-          {/* Animated Clock Icon with breathing glow */}
+          {/* Animated Clock Icon */}
           <div className="relative mb-5 flex items-center justify-center">
-            {/* Halo / Glow pulsante (opacidade 0.15 → 0.40 → 0.15) */}
             <div 
-              aria-hidden="true"
-              className="absolute -inset-5 sm:-inset-7 rounded-full bg-amber-400/25 blur-xl anim-halo-pulse pointer-events-none" 
-            />
-            <div 
-              aria-hidden="true"
-              className="absolute -inset-2 rounded-full bg-amber-300/30 anim-halo-pulse pointer-events-none" 
-            />
-
-            {/* Custom Designed Animated SVG Clock com Micro-pulso (1 → 1.04 → 1) */}
-            <div 
-              className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-b from-amber-50/95 via-white to-amber-100/75 border-2 border-amber-300/80 shadow-[0_12px_30px_rgba(245,158,11,0.20)] flex items-center justify-center anim-clock-micropulse transition-transform"
+              className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white border-2 border-slate-300 shadow-sm flex items-center justify-center anim-clock-micropulse transition-transform"
             >
               <svg 
                 viewBox="0 0 100 100" 
@@ -468,7 +457,6 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                 role="img"
                 aria-label="Relógio indicativo de análise contínua"
               >
-                {/* Dial marks sutis */}
                 {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map((deg) => (
                   <line
                     key={deg}
@@ -476,59 +464,55 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                     y1="8"
                     x2="50"
                     y2={deg % 90 === 0 ? '14' : '11'}
-                    stroke={deg % 90 === 0 ? '#b45309' : '#d97706'}
+                    stroke={deg % 90 === 0 ? '#002133' : '#64748b'}
                     strokeWidth={deg % 90 === 0 ? '2.5' : '1.5'}
                     strokeLinecap="round"
                     transform={`rotate(${deg}, 50, 50)`}
                   />
                 ))}
 
-                {/* Hour Hand: rotação muito lenta e suave */}
                 <line
                   x1="50"
                   y1="50"
                   x2="50"
                   y2="28"
-                  stroke="#92400e"
+                  stroke="#002133"
                   strokeWidth="3.2"
                   strokeLinecap="round"
                   className="anim-clock-hour"
                 />
 
-                {/* Minute Hand: rotação suave de 60s */}
                 <line
                   x1="50"
                   y1="50"
                   x2="50"
                   y2="19"
-                  stroke="#b45309"
+                  stroke="#334155"
                   strokeWidth="2.4"
                   strokeLinecap="round"
                   className="anim-clock-minute"
                 />
 
-                {/* Second Hand: movimento contínuo (10s linear; acelera para 1.2s ao verificar estado) */}
                 <line
                   x1="50"
                   y1="54"
                   x2="50"
                   y2="14"
-                  stroke="#ea580c"
+                  stroke="#f75142"
                   strokeWidth="1.6"
                   strokeLinecap="round"
                   className={`anim-clock-second ${isClockAccelerated ? 'fast' : ''}`}
                 />
 
-                {/* Center Pin duplo sofisticado */}
-                <circle cx="50" cy="50" r="3.8" fill="#92400e" />
+                <circle cx="50" cy="50" r="3.8" fill="#002133" />
                 <circle cx="50" cy="50" r="1.5" fill="#ffffff" />
               </svg>
             </div>
           </div>
 
-          {/* Badge suave: Aguardando Homologação (Stagger 2) */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-amber-50/90 text-amber-800 border border-amber-200/80 text-xs font-semibold shadow-2xs mb-3.5 stagger-2">
-            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+          {/* Badge: Aguardando Homologação */}
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-md bg-slate-100 text-[#002133] border border-slate-300 text-xs font-semibold shadow-2xs mb-3.5 stagger-2">
+            <span className="w-2 h-2 rounded-full bg-[#f75142] animate-pulse" />
             <span>Aguardando Homologação</span>
           </div>
 
@@ -541,59 +525,57 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
           </p>
         </div>
 
-        {/* Stepper / Progresso com Princípio B: Linha animada, Checkmark desenhado e Estado Em Análise (Stagger 3) */}
+        {/* Stepper / Progresso */}
         <div className="w-full max-w-md mx-auto my-6 sm:my-8 py-2 stagger-3">
           <div className="flex items-center justify-between relative">
-            {/* Linha conectora 1 (Passo 1 → 2): Preenche-se suavemente até ao passo 2 e respira levemente */}
-            <div className="absolute top-5 left-[15%] right-[50%] -translate-y-1/2 h-1 bg-emerald-100 z-0 overflow-hidden rounded-full">
-              <div className="h-full bg-gradient-to-r from-emerald-500 to-amber-500 anim-connector-fill anim-connector-breathe w-full" />
+            {/* Linha conectora 1 (Passo 1 → 2) */}
+            <div className="absolute top-5 left-[15%] right-[50%] -translate-y-1/2 h-1 bg-slate-200 z-0 overflow-hidden rounded-sm">
+              <div className="h-full bg-[#002133] anim-connector-fill w-full" />
             </div>
 
-            {/* Linha conectora 2 (Passo 2 → 3): Estática / Baixa opacidade para criar contraste */}
-            <div className="absolute top-5 left-[50%] right-[15%] -translate-y-1/2 h-1 bg-slate-200/70 z-0 rounded-full" />
+            {/* Linha conectora 2 (Passo 2 → 3) */}
+            <div className="absolute top-5 left-[50%] right-[15%] -translate-y-1/2 h-1 bg-slate-200 z-0 rounded-sm" />
 
-            {/* Passo 1: Cadastro (Concluído com checkmark animado e bounce suave) */}
+            {/* Passo 1: Cadastro */}
             <div className="flex flex-col items-center relative z-10 w-24">
-              <div className="w-10 h-10 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-xs anim-check-bounce">
+              <div className="w-10 h-10 rounded-full bg-[#002133] text-white flex items-center justify-center shadow-xs anim-check-bounce">
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
                   <polyline points="20 6 9 17 4 12" className="anim-check-draw" />
                 </svg>
               </div>
               <span className="text-xs font-bold text-slate-900 mt-2">1. Cadastro</span>
-              <span className="text-[11px] text-emerald-600 font-semibold">(concluído)</span>
+              <span className="text-[11px] text-[#002133] font-semibold">(concluído)</span>
             </div>
 
-            {/* Passo 2: Validação (Ativo / Em Análise - Borda com rotação contínua e brilho sutil) */}
+            {/* Passo 2: Validação */}
             <div className="flex flex-col items-center relative z-10 w-24">
               <div className="relative flex items-center justify-center">
-                {/* Borda SVG com stroke tracejado giratório */}
                 <svg className="absolute -inset-1 w-12 h-12 anim-step-ring" viewBox="0 0 48 48">
                   <circle
                     cx="24"
                     cy="24"
                     r="21"
                     fill="none"
-                    stroke="#f59e0b"
+                    stroke="#002133"
                     strokeWidth="2"
                     strokeDasharray="6 4"
                     strokeLinecap="round"
                   />
                 </svg>
 
-                {/* Ponto central ativo */}
-                <div className="w-10 h-10 rounded-full bg-amber-500 text-white flex items-center justify-center shadow-md ring-4 ring-amber-100/90 relative z-10">
+                <div className="w-10 h-10 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-md ring-4 ring-slate-200 relative z-10">
                   <RefreshCw className="w-4 h-4 animate-spin text-white" />
                 </div>
               </div>
 
               <span className="text-xs font-bold text-slate-900 mt-2">2. Validação</span>
-              <span className="text-[11px] text-amber-700 font-bold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+              <span className="text-[11px] text-[#002133] font-bold flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#f75142] animate-pulse" />
                 <span>(em análise)</span>
               </span>
             </div>
 
-            {/* Passo 3: Acesso (Pendente - opacidade mais baixa, sem animação para contraste visual) */}
+            {/* Passo 3: Acesso */}
             <div className="flex flex-col items-center relative z-10 w-24 opacity-60">
               <div className="w-10 h-10 rounded-full bg-white text-slate-400 border-2 border-slate-200 flex items-center justify-center font-bold text-xs shadow-2xs">
                 3
@@ -604,11 +586,11 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
           </div>
         </div>
 
-        {/* Card de Alerta / Aviso com tremor sutil inicial no ícone (Stagger 4) */}
-        <div className="w-full border-l-4 border-l-amber-500 bg-amber-50/40 rounded-r-2xl p-4 sm:p-5 my-4 space-y-1.5 stagger-4">
+        {/* Card de Alerta / Aviso */}
+        <div className="w-full border-l-4 border-l-[#002133] bg-slate-50 border border-slate-200 rounded-r-2xl p-4 sm:p-5 my-4 space-y-1.5 stagger-4">
           <div className="flex items-center gap-2">
             <div className="anim-alert-nudge">
-              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-[#f75142] shrink-0" />
             </div>
             <h2 className="text-sm font-bold text-slate-900">
               {isAdminScopeMember
@@ -619,9 +601,9 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
             </h2>
           </div>
           <div className="pl-6 space-y-1">
-            <p className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+            <p className="text-xs font-bold text-[#002133] flex items-center gap-1.5">
               <span>Mesa de Despacho Responsável:</span>
-              <span className="font-mono bg-amber-100/90 text-amber-950 px-2 py-0.5 rounded-md border border-amber-200">
+              <span className="font-mono bg-white text-[#002133] px-2 py-0.5 rounded-md border border-slate-300">
                 {approverRole}
               </span>
             </p>
@@ -679,7 +661,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               <span className="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">
                 Responsável pela Homologação
               </span>
-              <span className="font-bold text-emerald-800 mt-1 text-sm block">
+              <span className="font-bold text-[#002133] mt-1 text-sm block">
                 {`Administrador Central (DME) — ${OFFICIAL_DME_ADMIN_EMAIL}`}
               </span>
             </div>
@@ -704,17 +686,16 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
           </div>
 
           {currentUser.isPreRegistered && (
-            <div className="flex items-center gap-2 text-xs font-semibold text-emerald-800 bg-emerald-50/70 p-3 rounded-xl border border-emerald-200/60">
-              <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#002133] bg-slate-100 p-3 rounded-xl border border-slate-300">
+              <Sparkles className="w-4 h-4 text-[#f75142] shrink-0" />
               <span>Identificado nos registros pré-cadastrados da escola. Homologação acelerada habilitada.</span>
             </div>
           )}
         </div>
 
-        {/* Botões de Ação com Micro-interações de Feedback (D & E) */}
+        {/* Botões de Ação */}
         <div className="w-full pt-4 space-y-3 stagger-5">
           <div className="flex flex-col sm:flex-row items-center gap-3.5">
-            {/* Botão principal com elevação no hover e spinner sutil no clique */}
             <button
               id="btn-verificar-estado"
               type="button"
@@ -724,7 +705,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
             >
               {checking ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin text-amber-400" />
+                  <Loader2 className="w-4 h-4 animate-spin text-white" />
                   <span>A verificar...</span>
                 </>
               ) : (
@@ -737,8 +718,8 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
           </div>
 
           {/* Sincronização ativa */}
-          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-400 pt-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500 pt-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#002133] animate-pulse" />
             <span>Sincronização ativa • Última consulta {lastCheckedTime}</span>
           </div>
         </div>

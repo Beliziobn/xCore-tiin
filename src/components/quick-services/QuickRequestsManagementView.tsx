@@ -1129,7 +1129,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           <ArrowRightLeft className="w-4 h-4" />
           <span>Vagas Solicitadas — Destino ({destinationVacancyRequests.length})</span>
           {pendingIncomingVacancyCount > 0 && (
-            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-400 text-slate-950 tabular-nums">
+            <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-[#f75142] text-white tabular-nums">
               {pendingIncomingVacancyCount}
             </span>
           )}
@@ -1455,42 +1455,42 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                       <h3 className="text-base font-semibold text-[#002133]">{req.title}</h3>
 
                       {req.status === 'PENDENTE' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold badge--warning whitespace-nowrap">
+                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-300 whitespace-nowrap">
                           Pendente
                         </span>
                       )}
                       {req.status === 'EM_ANALISE' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold badge--neutral whitespace-nowrap">
+                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
                           Em Análise
                         </span>
                       )}
                       {req.status === 'AGUARDANDO_VAGA_DESTINO' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap">
+                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-[#002133] border border-slate-300 whitespace-nowrap">
                           Aguardando Vaga na Escola Destino
                         </span>
                       )}
                       {req.status === 'VAGA_CONFIRMADA' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-900 border border-emerald-300 whitespace-nowrap">
+                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#002133] text-white border border-[#002133] whitespace-nowrap">
                           Vaga Confirmada ({details.reservedTurma || 'Turma Reservada'})
                         </span>
                       )}
                       {req.status === 'SEM_VAGA_DESTINO' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-900 border border-red-300 whitespace-nowrap">
+                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-red-100 text-red-900 border border-red-300 whitespace-nowrap">
                           Sem Vaga na Escola Destino
                         </span>
                       )}
                       {req.status === 'CONCLUIDO' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold badge--success whitespace-nowrap">
+                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#002133] text-white border border-[#002133] whitespace-nowrap">
                           Concluído / Emitido
                         </span>
                       )}
                       {req.status === 'REJEITADO' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold badge--danger whitespace-nowrap">
+                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-red-100 text-red-900 border border-red-300 whitespace-nowrap">
                           Indeferido / Rejeitado
                         </span>
                       )}
                       {req.status === 'CANCELADO' && (
-                        <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-900 border border-red-300 whitespace-nowrap">
+                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-red-100 text-red-900 border border-red-300 whitespace-nowrap">
                           Cancelado pelo Requerente
                         </span>
                       )}
@@ -1510,7 +1510,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         </span>
                       )}
                       {destSchoolName && req.serviceType === 'GUIA_TRANSFERENCIA' && (
-                        <span className="font-semibold text-indigo-950">
+                        <span className="font-semibold text-[#002133]">
                           • Destino: {destSchoolName}
                         </span>
                       )}
@@ -1535,13 +1535,13 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   <div
                     className={`rounded-[10px] p-3.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       enrollmentCheck.isEnrolled
-                        ? 'bg-emerald-50/70 border-emerald-200 text-emerald-950'
+                        ? 'bg-slate-50 border-slate-300 text-[#002133]'
                         : 'bg-red-50/80 border-red-200 text-red-950'
                     }`}
                   >
                     <div className="flex items-start gap-2.5">
                       {enrollmentCheck.isEnrolled ? (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                        <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
                       ) : (
                         <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                       )}
@@ -1608,10 +1608,10 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   <div
                     className={`rounded-[10px] p-3.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       req.status === 'VAGA_CONFIRMADA' || details.reservedTurma
-                        ? 'bg-emerald-50/80 border-emerald-200 text-emerald-950'
+                        ? 'bg-slate-50 border-[#002133]/40 text-[#002133]'
                         : req.status === 'SEM_VAGA_DESTINO'
                         ? 'bg-red-50/80 border-red-200 text-red-950'
-                        : 'bg-amber-50/80 border-amber-200 text-amber-950'
+                        : 'bg-slate-50 border-slate-300 text-slate-900'
                     }`}
                   >
                     <div className="space-y-1">
@@ -1643,7 +1643,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         <button
                           type="button"
                           onClick={() => handleOpenNotifyModal(req, 'TRANSFERENCIA_ACEITE')}
-                          className="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-lg cursor-pointer"
+                          className="px-3 py-1.5 bg-[#002133] hover:bg-[#00314a] text-white font-bold text-xs rounded-lg cursor-pointer"
                         >
                           Enviar Aceitação ao Encarregado
                         </button>
@@ -1801,7 +1801,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                             href={`https://wa.me/${fullPhone}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-emerald-700 hover:text-emerald-800 font-semibold hover:underline"
+                            className="inline-flex items-center gap-1.5 text-[#002133] hover:text-slate-900 font-semibold hover:underline"
                           >
                             <Phone className="w-3.5 h-3.5" />
                             <span>WhatsApp: {req.requesterPhone}</span>
@@ -1831,7 +1831,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                               <button
                                 type="button"
                                 onClick={() => handleRequestVacancyFromDestination(req, enrollmentCheck)}
-                                className="px-3 py-2 bg-indigo-950 hover:bg-indigo-900 text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-3 py-2 bg-[#002133] hover:bg-slate-800 text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 <ArrowRightLeft className="w-3.5 h-3.5" />
                                 <span>Solicitar Vaga</span>
@@ -1845,7 +1845,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                               <button
                                 type="button"
                                 onClick={() => handleOpenVacancyValidationModal(req)}
-                                className="px-3 py-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-3 py-2 bg-[#f75142] hover:bg-[#e04436] text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 <Users className="w-3.5 h-3.5" />
                                 <span>Validar Vagas</span>
@@ -1935,7 +1935,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-2xl w-full border border-slate-200 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-slate-100 pb-4">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-950 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-full">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#002133] bg-slate-100 border border-slate-300 px-2.5 py-0.5 rounded-md">
                   Consulta Inter-Escolar de Vaga • {vacancyModalRequest.protocol}
                 </span>
                 <h3 className="text-lg font-black text-[#002133] mt-1.5">
@@ -1991,7 +1991,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         item.isFull
                           ? 'bg-red-50/50 border-red-200 opacity-70 cursor-not-allowed'
                           : isSelected
-                          ? 'bg-emerald-50/70 border-2 border-emerald-700 shadow-xs cursor-pointer'
+                          ? 'bg-slate-100 border-2 border-[#002133] shadow-xs cursor-pointer'
                           : 'bg-slate-50 border-slate-200 hover:border-slate-300 cursor-pointer'
                       }`}
                     >
@@ -2000,9 +2000,9 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                           {item.turma} ({item.turno})
                         </span>
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
                             !item.isFull
-                              ? 'bg-emerald-100 text-emerald-900'
+                              ? 'bg-[#002133] text-white'
                               : 'bg-red-100 text-red-900'
                           }`}
                         >
@@ -2019,14 +2019,14 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         </span>
                       </div>
 
-                      <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                      <div className="w-full h-2 bg-slate-200 rounded-sm overflow-hidden">
                         <div
-                          className={`h-full rounded-full ${
+                          className={`h-full rounded-sm ${
                             item.isFull
                               ? 'bg-red-600'
                               : occupancyPercent > 85
-                              ? 'bg-amber-500'
-                              : 'bg-emerald-600'
+                              ? 'bg-[#f75142]'
+                              : 'bg-[#002133]'
                           }`}
                           style={{ width: `${occupancyPercent}%` }}
                         />
@@ -2076,7 +2076,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     isSubmittingVacancyResponse ||
                     !destinationTurmaVacancies.some((t) => !t.isFull)
                   }
-                  className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                  className="px-5 py-2.5 bg-[#002133] hover:bg-[#00314a] text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isSubmittingVacancyResponse ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -2147,7 +2147,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full border border-slate-200 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <span className="font-mono text-xs font-black bg-slate-900 text-amber-400 px-2 py-0.5 rounded">
+                <span className="font-mono text-xs font-black bg-slate-900 text-white px-2 py-0.5 rounded">
                   {notifyModalRequest.protocol}
                 </span>
                 <h3 className="text-lg font-black text-[#002133] mt-1">
@@ -2176,18 +2176,18 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 <button
                   type="button"
                   onClick={() => handleOpenNotifyModal(notifyModalRequest, 'LEVANTAMENTO')}
-                  className="p-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-950 border border-emerald-200 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
+                  className="p-2.5 bg-slate-50 hover:bg-slate-100 text-[#002133] border border-slate-300 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
                 >
-                  <Building2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <Building2 className="w-4 h-4 text-[#002133] shrink-0" />
                   <span>Levantamento na Secretaria</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleOpenNotifyModal(notifyModalRequest, 'TRANSFERENCIA_ACEITE')}
-                  className="p-2.5 bg-blue-50 hover:bg-blue-100 text-blue-950 border border-blue-200 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
+                  className="p-2.5 bg-slate-50 hover:bg-slate-100 text-[#002133] border border-slate-300 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-blue-700 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0" />
                   <span>Transferência Aceite (Vaga Confirmada)</span>
                 </button>
 
@@ -2203,9 +2203,9 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 <button
                   type="button"
                   onClick={() => handleOpenNotifyModal(notifyModalRequest, 'COMPARECER')}
-                  className="p-2.5 bg-amber-50 hover:bg-amber-100 text-amber-950 border border-amber-200 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
+                  className="p-2.5 bg-slate-50 hover:bg-slate-100 text-slate-900 border border-slate-300 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
                 >
-                  <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+                  <AlertCircle className="w-4 h-4 text-[#f75142] shrink-0" />
                   <span>Indeferir / Solicitar Comparência</span>
                 </button>
               </div>
@@ -2219,7 +2219,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
               <select
                 value={targetStatus}
                 onChange={(e) => setTargetStatus(e.target.value as QuickServiceStatus)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:bg-white focus:border-indigo-600 outline-none"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
               >
                 <option value="CONCLUIDO">Concluído (Deferido / Documento emitido)</option>
                 <option value="AGUARDANDO_VAGA_DESTINO">Aguardando Vaga na Escola de Destino</option>
@@ -2241,7 +2241,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 value={notificationMessage}
                 onChange={(e) => setNotificationMessage(e.target.value)}
                 placeholder="Escreva a resposta formal ao encarregado de educação..."
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-indigo-600 outline-none resize-none leading-relaxed"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none resize-none leading-relaxed"
                 required
               />
             </div>
@@ -2262,7 +2262,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     type="button"
                     onClick={() => handleSaveDispatchAndNotify(true)}
                     disabled={isDispatching || !notificationMessage.trim()}
-                    className="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+                    className="px-4 py-2.5 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Gravar & Abrir WhatsApp</span>
@@ -2294,7 +2294,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full border border-slate-200 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#002133] bg-slate-100 border border-slate-300 px-2.5 py-0.5 rounded-md">
                   Serviços Rápidos • Comprovação de Matrícula Obrigatória
                 </span>
                 <h3 className="text-lg font-black text-[#002133] mt-1.5">
@@ -2364,7 +2364,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   <select
                     defaultValue=""
                     onChange={(e) => handleSelectEnrolledStudentInModal(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-emerald-50/60 border border-emerald-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
                   >
                     <option value="">-- Escolha um aluno matriculado na escola ({schoolEnrolledStudents.length}) --</option>
                     {schoolEnrolledStudents.map((st) => (
@@ -2396,12 +2396,12 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   <div
                     className={`sm:col-span-2 p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
                       directEnrollmentCheck.isEnrolled
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                        ? 'bg-slate-50 border-slate-300 text-[#002133]'
                         : 'bg-red-50 border-red-200 text-red-950'
                     }`}
                   >
                     {directEnrollmentCheck.isEnrolled ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
                     ) : (
                       <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                     )}

@@ -65,7 +65,7 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                 <h2 className="text-base sm:text-lg font-black tracking-tight truncate max-w-md">
                   {teacher.nomeCompleto}
                 </h2>
-                <span className="text-[10px] bg-emerald-500 text-white px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                <span className="text-[10px] bg-white/15 border border-white/20 text-white px-2 py-0.5 rounded-md font-bold uppercase tracking-wider">
                   Homologado
                 </span>
               </div>
@@ -153,8 +153,8 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                   <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">
                     Faixa Etária & Idade
                   </span>
-                  <div className="text-xs font-black text-emerald-800 flex items-center gap-1.5">
-                    <Calendar className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="text-xs font-black text-slate-900 flex items-center gap-1.5">
+                    <Calendar className="w-4 h-4 text-[#002133] shrink-0" />
                     <span>Faixa: {teacher.faixaEtaria}</span>
                   </div>
                 </div>
@@ -294,7 +294,7 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                 <div className="p-4 grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
                   <div>
                     <span className="text-slate-400 block text-[11px]">Tem Formação Pedagógica</span>
-                    <span className={`font-bold ${teacher.temFormacaoPedagogica ? 'text-emerald-700' : 'text-slate-600'}`}>
+                    <span className={`font-bold ${teacher.temFormacaoPedagogica ? 'text-slate-900' : 'text-slate-600'}`}>
                       {teacher.temFormacaoPedagogica ? 'Sim' : 'Não'}
                     </span>
                   </div>
@@ -361,9 +361,9 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                   <div className="sm:col-span-2">
                     <span className="text-slate-400 block text-[11px]">Validação Oficial de Habilitações</span>
                     <span className={`font-bold inline-flex items-center gap-1 ${
-                      teacher.possuiValidacaoHabilitacoes ? 'text-emerald-700' : 'text-amber-700'
+                      teacher.possuiValidacaoHabilitacoes ? 'text-slate-900' : 'text-slate-600'
                     }`}>
-                      <ShieldCheck className="w-3.5 h-3.5" />
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#002133]" />
                       {teacher.possuiValidacaoHabilitacoes ? 'Sim, validado e reconhecido' : 'Pendente de homologação formal'}
                     </span>
                   </div>

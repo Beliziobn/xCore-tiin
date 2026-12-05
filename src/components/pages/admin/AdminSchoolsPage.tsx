@@ -408,8 +408,8 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                   Filtros activos:
                 </span>
                 {advancedFilters.search.trim() !== '' && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200">
-                    Busca: "{advancedFilters.search}"
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200">
+                    Busca: &quot;{advancedFilters.search}&quot;
                     <button
                       onClick={() => setAdvancedFilters((prev) => ({ ...prev, search: '' }))}
                       className="hover:text-red-600 cursor-pointer"
@@ -421,7 +421,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                 {filterResult.activeChips.map((chip) => (
                   <span
                     key={chip.key}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#fef2f1] text-[#f75142] border border-[#fee4e2]"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200"
                   >
                     <span>{chip.displayValue}</span>
                     <button
@@ -434,11 +434,11 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                   </span>
                 ))}
                 {selectedSchoolId && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-200">
                     <span>Escola Selecionada</span>
                     <button
                       onClick={() => setSelectedSchoolId(null)}
-                      className="hover:text-amber-900 cursor-pointer"
+                      className="hover:text-red-700 cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -503,11 +503,11 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
             {/* Right Column: Informações da Rede Central e Seleção */}
             <div className="lg:col-span-5 flex flex-col justify-between space-y-5 lg:pl-6 lg:border-l lg:border-slate-100">
               <div>
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#fef2f1] border border-[#fee4e2] text-xs font-bold text-[#f75142] mb-2.5">
-                  <MapPin className="w-3.5 h-3.5" />
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 mb-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#f75142]" />
                   <span>{selectedMunicipality === 'Todas as Escolas' ? 'Toda a Rede Central' : `Zona de ${selectedMunicipality}`}</span>
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-tight">
+                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight leading-tight">
                   {displayValues.name}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
@@ -691,25 +691,15 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
         {/* 3. Censo Documental: Superfície Plana com Barra de Progresso Sólida (Masakula v2.0) */}
         <div id="admin-documentation-census" className="reveal-up bg-white rounded-2xl border border-[#e8e8ea] p-5 sm:p-6 mb-8">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-[#e8e8ea]">
-            <div>
-              <div className="flex items-center gap-2">
-                <h4 className="text-sm sm:text-base font-bold text-[#002133] tracking-tight">
-                  Censo Documental & Regularização
-                </h4>
-                <span className="text-[11px] font-medium badge--neutral px-2 py-0.5 rounded-md">
-                  Registo Civil
-                </span>
-              </div>
-              <p className="text-xs text-[#52606d] mt-0.5">
-                Auditoria de Certidões, Assentos e Bilhetes de Identidade dos estudantes
-              </p>
-            </div>
+            <h4 className="text-sm sm:text-base font-bold text-[#002133] tracking-tight">
+              Censo Documental & Regularização
+            </h4>
 
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-medium text-[#52606d] numeric">
+            <div className="flex items-center gap-3 tabular-nums">
+              <span className="text-xs font-medium text-[#52606d]">
                 Total: <strong className="text-[#002133]">{docsStats.total.toLocaleString('pt-AO')} alunos</strong>
               </span>
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-full badge--success numeric">
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
                 {docsStats.rate}% Regularizados
               </span>
             </div>

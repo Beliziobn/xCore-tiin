@@ -312,14 +312,9 @@ export async function exportStudentBoletimNotasToPDF(
 
     cx = marginX;
     cells.forEach((val, cIdx) => {
-      pdf.setFont('helvetica', cIdx === 0 || cIdx === 4 ? 'bold' : 'normal');
+      pdf.setFont('helvetica', cIdx === 0 || cIdx === 4 || (cIdx === 5 && hasValue && !isPass) ? 'bold' : 'normal');
       pdf.setFontSize(8.5);
-      if (cIdx === 5 && hasValue) {
-        if (isPass) pdf.setTextColor(16, 149, 106);
-        else pdf.setTextColor(225, 29, 72);
-      } else {
-        pdf.setTextColor(15, 23, 42);
-      }
+      pdf.setTextColor(20, 20, 20);
       const align = cIdx === 0 ? 'left' : 'center';
       const tx = cIdx === 0 ? cx + 3 : cx + colWidths[cIdx] / 2;
       const truncated = cIdx === 0 && val.length > 36 ? `${val.slice(0, 34)}...` : val;
@@ -353,24 +348,26 @@ export async function exportStudentBoletimNotasToPDF(
   pdf.text(`Resultado: ${overallStatus}`, marginX + contentW - 5, y + 8, { align: 'right' });
 
   // Assinaturas
-  const sigY = Math.max(y + 28, 250);
-  pdf.setDrawColor(100, 116, 139);
-  pdf.line(marginX + 6, sigY, marginX + 76, sigY);
-  pdf.line(marginX + contentW - 76, sigY, marginX + contentW - 6, sigY);
-
+  const roleY = Math.max(y + 18, 244);
+  const sigY = roleY + 13;
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8);
-  pdf.setTextColor(71, 85, 105);
-  pdf.text('O(A) Professor(a) Titular', marginX + 41, sigY + 4.5, { align: 'center' });
-  pdf.text('O(A) Director(a) da Escola', marginX + contentW - 41, sigY + 4.5, { align: 'center' });
+  pdf.setFontSize(8.5);
+  pdf.setTextColor(0, 0, 0);
+  pdf.text('O(A) Professor(a) Titular', marginX + 41, roleY, { align: 'center' });
+  pdf.text('O(A) Director(a) da Escola', marginX + contentW - 41, roleY, { align: 'center' });
+
+  pdf.setDrawColor(0, 0, 0);
+  pdf.setLineWidth(0.45);
+  pdf.line(marginX + 4, sigY, marginX + 78, sigY);
+  pdf.line(marginX + contentW - 78, sigY, marginX + contentW - 4, sigY);
 
   pdf.setFont('helvetica', 'normal');
-  pdf.setFontSize(7.5);
+  pdf.setFontSize(8);
   if (options.teacherName) {
-    pdf.text(options.teacherName, marginX + 41, sigY + 9, { align: 'center' });
+    pdf.text(options.teacherName, marginX + 41, sigY + 4.8, { align: 'center' });
   }
   if (options.directorName) {
-    pdf.text(options.directorName, marginX + contentW - 41, sigY + 9, { align: 'center' });
+    pdf.text(options.directorName, marginX + contentW - 41, sigY + 4.8, { align: 'center' });
   }
 
   const emittedAt = new Date().toLocaleDateString('pt-PT');

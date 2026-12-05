@@ -166,9 +166,9 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
         className="w-full max-w-4xl bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
       >
         {/* Header */}
-        <div className="p-6 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
+        <div className="p-6 bg-[#002133] text-white flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center border border-indigo-500/30">
+            <div className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center border border-white/15">
               <Archive className="w-5 h-5" />
             </div>
             <div>
@@ -176,11 +176,11 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                 <h2 className="text-base sm:text-lg font-bold tracking-tight text-white">
                   Cofre de Backups & Integridade de Dados
                 </h2>
-                <span className="text-[10px] font-mono uppercase bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold">
+                <span className="text-[10px] font-mono uppercase bg-white/15 text-white border border-white/20 px-2 py-0.5 rounded-md font-bold">
                   Persistência Rígida
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-300 mt-0.5">
                 Backups automáticos diários e restauração de 1 clique restrita ao Administrador Máximo Belízio.
               </p>
             </div>
@@ -189,7 +189,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -198,7 +198,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
         {/* Action Bar */}
         <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-slate-600 font-medium">
-            <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            <ShieldCheck className="w-4 h-4 text-slate-700" />
             <span>
               {isSuperAdmin
                 ? 'Sessão do Super Admin Belízio autenticada para restauração total.'
@@ -211,7 +211,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
               type="button"
               onClick={handleCreateSnapshot}
               disabled={isCreating}
-              className="px-4 py-2 rounded-xl bg-[#f75142] hover:bg-[#e04436] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#f75142] hover:bg-[#e04436] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
             >
               {isCreating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
               <span>Criar Backup Agora</span>
@@ -234,14 +234,14 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
           <div
             className={`p-4 border-b text-xs flex items-center gap-2 font-semibold ${
               feedback.type === 'success'
-                ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
-                : 'bg-red-50 text-red-900 border-red-200'
+                ? 'bg-slate-50 text-slate-900 border-slate-200'
+                : 'bg-rose-50 text-rose-900 border-rose-200'
             }`}
           >
             {feedback.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-slate-800 shrink-0" />
             ) : (
-              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
             )}
             <span>{feedback.message}</span>
           </div>
@@ -251,22 +251,22 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
         <div className="p-6 overflow-y-auto space-y-4 flex-1">
           {/* Restore Confirmation Drawer */}
           {selectedBackupForRestore && (
-            <div className="p-5 bg-amber-50 border-2 border-amber-400 rounded-2xl space-y-3.5 animate-in slide-in-from-top-2">
+            <div className="p-5 bg-slate-50 border-2 border-[#002133] rounded-2xl space-y-3.5 animate-in slide-in-from-top-2">
               <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-2 text-amber-900 font-bold text-sm">
-                  <Lock className="w-4 h-4 text-amber-600" />
+                <div className="flex items-center gap-2 text-slate-900 font-bold text-sm">
+                  <Lock className="w-4 h-4 text-slate-700" />
                   <span>Confirmação de Restauração em 1 Clique</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setSelectedBackupForRestore(null)}
-                  className="text-amber-800 hover:text-amber-950 text-xs font-bold"
+                  className="text-slate-600 hover:text-slate-950 text-xs font-bold cursor-pointer"
                 >
                   Cancelar
                 </button>
               </div>
 
-              <p className="text-xs text-amber-950 leading-relaxed">
+              <p className="text-xs text-slate-700 leading-relaxed">
                 Você selecionou o ponto de restauro de{' '}
                 <strong>{selectedBackupForRestore.isoDate}</strong> ({selectedBackupForRestore.label}).
                 Esta ação recuperará todos os dados cadastrados (
@@ -276,7 +276,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
               </p>
 
               <div className="pt-1 space-y-2">
-                <label className="block text-[11px] font-bold text-amber-950 uppercase tracking-wider">
+                <label className="block text-[11px] font-bold text-slate-800 uppercase tracking-wider">
                   Digite o código mestre para confirmar: <span className="text-[#f75142]">SIGRE-BELIZIO-2026</span>
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
@@ -285,13 +285,13 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                     value={confirmationInput}
                     onChange={(e) => setConfirmationInput(e.target.value)}
                     placeholder="Digite SIGRE-BELIZIO-2026"
-                    className="flex-1 min-w-[240px] h-10 px-3 rounded-xl border border-amber-300 bg-white text-xs font-mono font-bold text-slate-900 outline-none focus:border-amber-600"
+                    className="flex-1 min-w-[240px] h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold text-slate-900 outline-none focus:border-[#002133]"
                   />
                   <button
                     type="button"
                     onClick={handleConfirmRestore}
                     disabled={isRestoring || confirmationInput.trim() !== MASTER_CONFIRMATION_CODE}
-                    className="h-10 px-5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
+                    className="h-10 px-5 rounded-xl bg-[#f75142] hover:bg-[#e04436] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors"
                   >
                     {isRestoring ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
                     <span>Confirmar e Restaurar Agora</span>
@@ -341,11 +341,11 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                             {b.isoDate}
                           </span>
                           <span
-                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
                               isPreWipe
-                                ? 'bg-amber-100 text-amber-900 border border-amber-200'
+                                ? 'bg-[#002133] text-white border border-[#002133]'
                                 : isAuto
-                                ? 'bg-indigo-50 text-indigo-700 border border-indigo-200'
+                                ? 'bg-slate-200 text-slate-800 border border-slate-300'
                                 : 'bg-slate-100 text-slate-800 border border-slate-200'
                             }`}
                           >
@@ -390,9 +390,9 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                             setConfirmationInput('');
                             setFeedback(null);
                           }}
-                          className="px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+                          className="px-3.5 py-2 rounded-xl bg-[#002133] hover:bg-[#00314d] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
-                          <RotateCcw className="w-3.5 h-3.5 text-emerald-700" />
+                          <RotateCcw className="w-3.5 h-3.5 text-white" />
                           <span>Restaurar Este Ponto</span>
                         </button>
                       </div>

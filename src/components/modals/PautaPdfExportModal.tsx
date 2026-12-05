@@ -24,7 +24,7 @@ import {
   isPassingGradeForClass,
 } from '../../utils/miniPautaStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
-import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from '../../utils/authApprovalStorage';
+import { resolveSchoolLeadership } from '../../utils/authApprovalStorage';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from '../../utils/schoolMatcher';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 
@@ -124,11 +124,43 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
 
   useEffect(() => {
     const onUpdated = () => setMiniPautasTick((v) => v + 1);
+    let bc: BroadcastChannel | null = null;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('sigre_realtime_channel');
+        bc.onmessage = (ev) => {
+          const msgType = ev?.data?.type;
+          if (
+            msgType === 'MINI_PAUTAS_UPDATED' ||
+            msgType === 'TEACHER_ASSIGNMENTS_UPDATED' ||
+            msgType === 'CARGO_UPDATED' ||
+            msgType === 'SCHOOLS_UPDATED'
+          ) {
+            onUpdated();
+          }
+        };
+      } catch {}
+    }
     window.addEventListener('sigre-minipautas-updated', onUpdated);
+    window.addEventListener('ucore-teachers-updated', onUpdated);
+    window.addEventListener('ucore-schools-updated', onUpdated);
+    window.addEventListener('sigre-user-cargo-updated', onUpdated);
+    window.addEventListener('ucore-auth-changed', onUpdated);
     window.addEventListener('sigre-data-synced', onUpdated);
+    window.addEventListener('storage', onUpdated);
     return () => {
       window.removeEventListener('sigre-minipautas-updated', onUpdated);
+      window.removeEventListener('ucore-teachers-updated', onUpdated);
+      window.removeEventListener('ucore-schools-updated', onUpdated);
+      window.removeEventListener('sigre-user-cargo-updated', onUpdated);
+      window.removeEventListener('ucore-auth-changed', onUpdated);
       window.removeEventListener('sigre-data-synced', onUpdated);
+      window.removeEventListener('storage', onUpdated);
+      if (bc) {
+        try {
+          bc.close();
+        } catch {}
+      }
     };
   }, []);
 
@@ -334,24 +366,35 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   const resolvedAnoLectivo = safeMetadata.anoLectivo || consolidatedForModal.anoLectivo || '2026/2027';
 
   const resolvedProfessorName = useMemo(() => {
-    const cleanProp = (safeMetadata.professorTitular || '').trim();
-    const isFake =
-      !cleanProp ||
-      cleanProp.toLowerCase().includes('santar goes') ||
-      cleanProp.toLowerCase().includes('fert horlan');
-    if (!isFake) return cleanProp;
-    if (!isAllDisciplines && consolidatedForModal.teachersByDiscipline[selectedDisciplineFilter]) {
-      return consolidatedForModal.teachersByDiscipline[selectedDisciplineFilter];
-    }
-    return (
+    const liveDisciplineTeacher =
+      !isAllDisciplines && consolidatedForModal.teachersByDiscipline[selectedDisciplineFilter]
+        ? consolidatedForModal.teachersByDiscipline[selectedDisciplineFilter].trim()
+        : '';
+    if (liveDisciplineTeacher) return liveDisciplineTeacher;
+
+    const liveTurmaTeacher = (
       consolidatedForModal.responsibleTeacherName ||
       consolidatedForModal.contributingTeachers[0]?.teacherName ||
       ''
-    );
+    ).trim();
+    if (liveTurmaTeacher) return liveTurmaTeacher;
+
+    const cleanProp = (safeMetadata.professorTitular || '').trim();
+    const low = cleanProp.toLowerCase();
+    const isFake =
+      !cleanProp ||
+      low.includes('santar goes') ||
+      low.includes('fert horlan') ||
+      low.includes('professor(a) titular');
+    return !isFake ? cleanProp : '';
   }, [safeMetadata.professorTitular, isAllDisciplines, consolidatedForModal, selectedDisciplineFilter]);
 
-  const resolvedDirectorName = resolveSchoolDirectorName(null, resolvedSchoolName);
-  const resolvedSubDirectorName = resolveSchoolSubdirectorPedagogicoName(null, resolvedSchoolName);
+  const schoolLeadership = useMemo(() => {
+    return resolveSchoolLeadership(null, resolvedSchoolName);
+  }, [resolvedSchoolName, miniPautasTick]);
+
+  const resolvedDirectorName = schoolLeadership.directorName;
+  const resolvedSubDirectorName = schoolLeadership.subdirectorPedagogicoName;
 
   const handleDownload = async () => {
     setIsExporting(true);
@@ -419,33 +462,23 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
       aria-labelledby="pauta-modal-title"
       className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-200 print:p-0 print:bg-white print:static"
     >
-      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 print:max-h-none print:rounded-none print:border-0 print:shadow-none print:overflow-visible">
+      <div className="bg-white rounded-3xl shadow-2xl border border-neutral-200 w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 print:max-h-none print:rounded-none print:border-0 print:shadow-none print:overflow-visible">
         {/* Header Bar */}
-        <div className="no-print print:hidden bg-[#002133] text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-slate-800 shrink-0">
+        <div className="no-print print:hidden bg-neutral-900 text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-neutral-800 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#f75142] flex items-center justify-center text-white font-bold shadow-md shadow-[#f75142]/20">
-              <Award className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-lg bg-neutral-800 border border-neutral-700 flex items-center justify-center text-white font-bold">
+              <Award className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 id="pauta-modal-title" className="text-base sm:text-lg font-black tracking-tight text-white">
-                  Gerar Mini-Pauta / Pauta Final (PDF)
-                </h3>
-                <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full">
-                  Filtro por Trimestre e Disciplina
-                </span>
-              </div>
-              <p className="text-xs text-slate-300">
-                Escolha o período (Iº, IIº, IIIº Trimestre ou Pauta Final) e a disciplina específica ou todas as disciplinas
-              </p>
-            </div>
+            <h3 id="pauta-modal-title" className="text-base sm:text-lg font-bold tracking-tight text-white">
+              {isFinal ? 'Pauta Final (PDF)' : isAllDisciplines ? `Pauta do ${selectedPeriodo}º Trimestre (PDF)` : `Mini-Pauta do ${selectedPeriodo}º Trimestre (PDF)`}
+            </h3>
           </div>
 
           <button
             id="btn-close-pauta-modal"
             type="button"
             onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
             title="Fechar janela"
             aria-label="Fechar janela"
           >
@@ -454,10 +487,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
         </div>
 
         {/* Modal Toolbar: Configuração Independente de Período, Disciplina e Classe */}
-        <div className="no-print print:hidden p-4 sm:p-5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="no-print print:hidden p-4 sm:p-5 bg-neutral-50 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2.5">
             {/* 1. Seletor de Período (Iº, IIº, IIIº Trimestre ou Pauta Final) */}
-            <div className="flex items-center bg-white border border-slate-200 rounded-xl p-1 shadow-2xs">
+            <div className="flex items-center bg-white border border-neutral-200 rounded-xl p-1 shadow-2xs">
               {(
                 [
                   { id: 'I', label: 'Iº Trimestre' },
@@ -471,8 +504,8 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                   onClick={() => setSelectedPeriodo(p.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                     selectedPeriodo === p.id
-                      ? 'bg-[#002133] text-white shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-neutral-900 text-white shadow-xs'
+                      : 'text-neutral-600 hover:text-neutral-900'
                   }`}
                 >
                   {p.label}
@@ -481,13 +514,13 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
             </div>
 
             {/* 2. Seletor de Disciplina (Independente: mantém a disciplina ao trocar de trimestre!) */}
-            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 shadow-2xs">
-              <BookOpen className="w-3.5 h-3.5 text-[#f75142]" />
-              <span className="text-xs font-bold text-slate-500">Disciplina:</span>
+            <div className="flex items-center gap-1.5 bg-white border border-neutral-200 rounded-xl px-3 py-1.5 shadow-2xs">
+              <BookOpen className="w-3.5 h-3.5 text-neutral-700" />
+              <span className="text-xs font-bold text-neutral-500">Disciplina:</span>
               <select
                 value={selectedDisciplineFilter}
                 onChange={(e) => setSelectedDisciplineFilter(e.target.value)}
-                className="text-xs font-bold text-slate-900 bg-transparent outline-none cursor-pointer"
+                className="text-xs font-bold text-neutral-900 bg-transparent outline-none cursor-pointer"
               >
                 {allowAllDisciplinesOption && (
                   <option value="TODAS">Todas as Disciplinas ({classDisciplinas.length})</option>
@@ -501,9 +534,9 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
             </div>
 
             {/* 3. Seletor de Classe e Escala */}
-            <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 shadow-2xs">
-              <GraduationCap className="w-3.5 h-3.5 text-[#f75142]" />
-              <span className="text-xs font-bold text-slate-500">Classe:</span>
+            <div className="flex items-center gap-1.5 bg-white border border-neutral-200 rounded-xl px-3 py-1.5 shadow-2xs">
+              <GraduationCap className="w-3.5 h-3.5 text-neutral-700" />
+              <span className="text-xs font-bold text-neutral-500">Classe:</span>
               <select
                 value={selectedClasse}
                 onChange={(e) => {
@@ -527,7 +560,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                     }
                   }
                 }}
-                className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
+                className="text-xs font-bold text-neutral-800 bg-transparent outline-none cursor-pointer"
               >
                 {scopedClasses && scopedClasses.length > 0 ? (
                   scopedClasses.map((c) => (
@@ -568,12 +601,12 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
             </div>
 
             {scopedTurmasForClass && scopedTurmasForClass.length > 0 && (
-              <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 shadow-2xs">
-                <span className="text-xs font-bold text-slate-500">Turma:</span>
+              <div className="flex items-center gap-1.5 bg-white border border-neutral-200 rounded-xl px-3 py-1.5 shadow-2xs">
+                <span className="text-xs font-bold text-neutral-500">Turma:</span>
                 <select
                   value={selectedTurma}
                   onChange={(e) => setSelectedTurma(e.target.value)}
-                  className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
+                  className="text-xs font-bold text-neutral-800 bg-transparent outline-none cursor-pointer"
                 >
                   {scopedTurmasForClass.map((t) => (
                     <option key={t} value={t}>
@@ -589,10 +622,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
           <div className="flex items-center gap-2.5 w-full sm:w-auto">
             <button
               onClick={handlePrint}
-              className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-slate-700 bg-white hover:bg-slate-100 border border-slate-200 px-3.5 py-2 rounded-xl transition-all shadow-2xs cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 text-xs font-bold text-neutral-700 bg-white hover:bg-neutral-100 border border-neutral-200 px-3.5 py-2 rounded-xl transition-all shadow-2xs cursor-pointer"
               title="Imprimir visualização da pauta"
             >
-              <Printer className="w-4 h-4 text-slate-500" />
+              <Printer className="w-4 h-4 text-neutral-500" />
               <span>Imprimir</span>
             </button>
 
@@ -600,12 +633,12 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
               id="btn-baixar-pauta-pdf-action"
               onClick={handleDownload}
               disabled={isExporting}
-              className={`inline-flex items-center justify-center gap-2 text-xs font-bold text-white px-5 py-2 rounded-xl transition-all shadow-md cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-2 text-xs font-bold text-white px-5 py-2 rounded-xl transition-all shadow-sm cursor-pointer ${
                 isExporting
-                  ? 'bg-slate-400 cursor-not-allowed'
+                  ? 'bg-neutral-400 cursor-not-allowed'
                   : exportSuccess
-                  ? 'bg-emerald-600 hover:bg-emerald-700'
-                  : 'bg-[#f75142] hover:bg-[#d93f31] active:scale-95'
+                  ? 'bg-neutral-800 hover:bg-neutral-700'
+                  : 'bg-neutral-900 hover:bg-neutral-800 active:scale-95'
               }`}
             >
               {isExporting ? (
@@ -636,109 +669,104 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
           </div>
         </div>
 
-        {/* Notificação de Status */}
+        {/* Notificação de Status (Escala Monocromática) */}
         {exportMessage && (
-          <div
-            className={`no-print print:hidden px-5 py-2.5 text-xs font-bold flex items-center gap-2 border-b shrink-0 ${
-              exportSuccess
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-amber-50 text-amber-800 border-amber-200'
-            }`}
-          >
+          <div className="no-print print:hidden px-5 py-2.5 text-xs font-bold flex items-center gap-2 border-b bg-neutral-100 text-neutral-900 border-neutral-300 shrink-0">
             {exportSuccess ? (
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-neutral-800 shrink-0" />
             ) : (
-              <Loader2 className="w-4 h-4 text-amber-600 animate-spin shrink-0" />
+              <Loader2 className="w-4 h-4 text-neutral-700 animate-spin shrink-0" />
             )}
             <span>{exportMessage}</span>
           </div>
         )}
 
-        {/* Modal Body: Documento Escolar Único (Folha de Mini-Pauta / Pauta) */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-200/80 print:p-0 print:bg-white print:overflow-visible">
+        {/* Modal Body: Documento Escolar Único (Folha de Mini-Pauta / Pauta em Escala Monocromática) */}
+        <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-neutral-200/80 print:p-0 print:bg-white print:overflow-visible">
           <div
             id="pauta-pdf-export-sheet"
-            className="bg-white w-full max-w-4xl mx-auto shadow-md border border-slate-300 p-4 sm:p-8 text-black overflow-hidden box-border print:max-w-none print:border-0 print:shadow-none print:p-0 print:overflow-visible"
+            className="bg-white w-full max-w-4xl mx-auto shadow-md border border-neutral-300 p-4 sm:p-8 text-black overflow-hidden box-border print:max-w-none print:border-0 print:shadow-none print:p-0 print:overflow-visible"
           >
-            {/* Cabeçalho Institucional Oficial — Quêssua / Malanje */}
-            <div className="text-center font-serif space-y-0.5 mb-4">
-              {/* Insígnia da República de Angola */}
-              <div className="flex justify-center mb-2.5">
+            {/* Cabeçalho Institucional Oficial MED — Quêssua / Malanje */}
+            <div className="text-center font-serif space-y-0.5 mb-3">
+              <div className="flex justify-center mb-2">
                 <img
                   src={emblemAngolaImg}
                   alt="Insígnia da República de Angola"
-                  className="w-16 sm:w-20 md:w-24 h-auto max-h-24 object-contain mx-auto"
+                  className="w-16 sm:w-20 h-auto max-h-20 object-contain mx-auto"
                 />
               </div>
-              <p className="text-xs sm:text-sm font-bold uppercase tracking-wide text-black">
+              <p className="text-xs sm:text-sm font-bold uppercase tracking-widest text-black">
                 REPÚBLICA DE ANGOLA
               </p>
-              <p className="text-xs sm:text-sm font-normal uppercase tracking-wide text-black">
+              <p className="text-[11px] sm:text-xs font-normal uppercase tracking-wide text-black">
                 GOVERNO PROVINCIAL DE MALANJE
               </p>
-              <p className="text-xs sm:text-sm font-normal uppercase tracking-wide text-black">
+              <p className="text-[11px] sm:text-xs font-normal uppercase tracking-wide text-black">
                 ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO
               </p>
               <p className="text-xs sm:text-sm font-bold uppercase tracking-wide text-black pt-0.5">
                 {resolvedSchoolName.toUpperCase()}
               </p>
-              <p className="text-xs sm:text-sm font-bold uppercase tracking-wide text-black">
-                {isFinal
-                  ? `PAUTA FINAL — ESCALA ${classScale.shortScaleLabel.toUpperCase()}`
-                  : isAllDisciplines
-                  ? `PAUTA FINAL DO ${selectedPeriodo}º TRIMESTRE — ESCALA ${classScale.shortScaleLabel.toUpperCase()}`
-                  : `MINI-PAUTA DO ${selectedPeriodo}º TRIMESTRE — ESCALA ${classScale.shortScaleLabel.toUpperCase()}`}
-              </p>
-            </div>
-
-            {/* Linha de Identificação Acima da Grelha */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs font-serif font-bold uppercase text-black mb-1.5 border-t border-slate-200 pt-2">
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 max-w-full">
-                <div>
-                  <span>DISCIPLINA: </span>
-                  <span className="font-normal">
-                    {isAllDisciplines ? 'TODAS AS DISCIPLINAS' : selectedDisciplineFilter.toUpperCase()}
-                  </span>
-                </div>
-                {resolvedProfessorName && (
-                  <div>
-                    <span>PROFESSOR(A): </span>
-                    <span className="font-normal">{resolvedProfessorName}</span>
-                  </div>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-                <div>
-                  <span>CLASSE: </span>
-                  <span className="font-normal">{selectedClasse.toUpperCase()}</span>
-                </div>
-                <div>
-                  <span>TURMA: </span>
-                  <span className="font-normal">
-                    {(selectedTurma || safeMetadata.turma || 'A').replace(/^Turma\s+/i, '').toUpperCase()}
-                  </span>
-                </div>
-                <div>
-                  <span>SALA: </span>
-                  <span className="font-normal">{resolvedSala.toUpperCase()}</span>
-                </div>
-                <div>
-                  <span>TURNO: </span>
-                  <span className="font-normal">{resolvedTurno.toUpperCase()}</span>
-                </div>
-                <div>
-                  <span>ANO LECTIVO: </span>
-                  <span className="text-red-700 font-bold">{resolvedAnoLectivo}</span>
-                </div>
+              <div className="pt-1.5">
+                <span className="inline-block border-y border-black px-5 py-1 text-xs sm:text-sm font-bold uppercase tracking-wider text-black">
+                  {isFinal
+                    ? isAllDisciplines
+                      ? 'PAUTA FINAL GERAL'
+                      : `PAUTA FINAL — ${selectedDisciplineFilter.toUpperCase()}`
+                    : isAllDisciplines
+                    ? `PAUTA TRIMESTRAL — ${selectedPeriodo}º TRIMESTRE`
+                    : `MINI-PAUTA DO ${selectedPeriodo}º TRIMESTRE`}
+                </span>
               </div>
             </div>
 
-            {/* Tabela Escolar Tradicional Contida na Div */}
+            {/* Quadro Estruturado de Identificação Oficial MED */}
+            <div className="border border-black font-serif text-[10px] sm:text-[11px] text-black mb-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 border-b border-black divide-y sm:divide-y-0 sm:divide-x divide-black">
+                <div className="px-2 py-1">
+                  <span className="font-bold uppercase">Classe: </span>
+                  <span>{selectedClasse}</span>
+                </div>
+                <div className="px-2 py-1">
+                  <span className="font-bold uppercase">Turma: </span>
+                  <span>{(selectedTurma || safeMetadata.turma || 'A').replace(/^Turma\s+/i, '')}</span>
+                </div>
+                <div className="px-2 py-1">
+                  <span className="font-bold uppercase">Sala: </span>
+                  <span>{resolvedSala}</span>
+                </div>
+                <div className="px-2 py-1">
+                  <span className="font-bold uppercase">Turno: </span>
+                  <span>{resolvedTurno}</span>
+                </div>
+                <div className="px-2 py-1">
+                  <span className="font-bold uppercase">Ano Lectivo: </span>
+                  <span className="font-bold">{resolvedAnoLectivo}</span>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-black">
+                <div className="px-2 py-1">
+                  <span className="font-bold uppercase">Disciplina(s): </span>
+                  <span>{isAllDisciplines ? 'Todas as Disciplinas' : selectedDisciplineFilter}</span>
+                </div>
+                <div className="px-2 py-1">
+                  <span className="font-bold uppercase">Escala: </span>
+                  <span>{classScale.shortScaleLabel}</span>
+                </div>
+                <div className="px-2 py-1">
+                  <span className="font-bold uppercase">Professor(a): </span>
+                  <span>{resolvedProfessorName || 'Sem docente atribuído'}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Tabela Escolar Tradicional em Escala Monocromática */}
             <div className="w-full overflow-x-auto">
-              <table className="w-full table-fixed border-collapse border border-black text-[10px] sm:text-[11px] font-serif text-black">
+              <table className="w-full table-fixed border-collapse border border-black text-[10px] sm:text-[11px] font-serif text-black tabular-nums">
                 <thead>
                   {isAllDisciplines ? (
-                    <tr className="bg-[#d9ead3] text-black font-bold uppercase text-[9px] sm:text-[10px]">
+                    <tr className="bg-neutral-100 text-black font-bold uppercase text-[9px] sm:text-[10px]">
                       <th className="border border-black py-1 px-1 text-center w-[5%] bg-white">Nº</th>
                       <th className="border border-black py-1 px-1.5 text-left w-[25%] bg-white truncate">
                         NOME COMPLETO
@@ -752,10 +780,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                           {subj.length > 8 ? subj.slice(0, 6) + '.' : subj}
                         </th>
                       ))}
-                      <th className="border border-black py-1 px-1 text-center bg-[#c6e0b4] w-[8%]">
+                      <th className="border border-black py-1 px-1 text-center bg-neutral-200 w-[8%]">
                         {isFinal ? 'MFD' : `MT${selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'}`}
                       </th>
-                      <th className="border border-black py-1 px-1 text-center bg-[#c6e0b4] w-[12%] truncate">
+                      <th className="border border-black py-1 px-1 text-center bg-neutral-200 w-[12%] truncate">
                         OBSERVAÇÃO
                       </th>
                     </tr>
@@ -776,7 +804,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                         </th>
                         <th
                           colSpan={4}
-                          className="border border-black py-1 px-1 text-center w-[36%] bg-[#d9ead3]"
+                          className="border border-black py-1 px-1 text-center w-[36%] bg-neutral-100"
                         >
                           {selectedPeriodo === 'I'
                             ? '1º TRIMESTRE'
@@ -786,16 +814,16 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                         </th>
                         <th
                           rowSpan={2}
-                          className="border border-black py-1 px-1 text-center w-[16%] bg-[#c6e0b4] align-middle truncate"
+                          className="border border-black py-1 px-1 text-center w-[16%] bg-neutral-200 align-middle truncate"
                         >
                           OBSERVAÇÃO
                         </th>
                       </tr>
                       <tr className="font-bold uppercase text-[10px]">
-                        <th className="border border-black py-1 px-1 text-center bg-[#d9ead3]">MAC</th>
-                        <th className="border border-black py-1 px-1 text-center bg-[#d9ead3]">NPP</th>
-                        <th className="border border-black py-1 px-1 text-center bg-[#d9ead3]">NPT</th>
-                        <th className="border border-black py-1 px-1 text-center bg-[#c6e0b4]">
+                        <th className="border border-black py-1 px-1 text-center bg-neutral-100">MAC</th>
+                        <th className="border border-black py-1 px-1 text-center bg-neutral-100">NPP</th>
+                        <th className="border border-black py-1 px-1 text-center bg-neutral-100">NPT</th>
+                        <th className="border border-black py-1 px-1 text-center bg-neutral-200">
                           MT{selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'}
                         </th>
                       </tr>
@@ -815,41 +843,41 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                         >
                           NOME COMPLETO
                         </th>
-                        <th colSpan={4} className="border border-black py-1 px-0.5 text-center w-[19%] bg-[#d9ead3]">
+                        <th colSpan={4} className="border border-black py-1 px-0.5 text-center w-[19%] bg-neutral-100">
                           1º TRIMESTRE
                         </th>
-                        <th colSpan={4} className="border border-black py-1 px-0.5 text-center w-[19%] bg-[#d9ead3]">
+                        <th colSpan={4} className="border border-black py-1 px-0.5 text-center w-[19%] bg-neutral-100">
                           2º TRIMESTRE
                         </th>
-                        <th colSpan={4} className="border border-black py-1 px-0.5 text-center w-[19%] bg-[#d9ead3]">
+                        <th colSpan={4} className="border border-black py-1 px-0.5 text-center w-[19%] bg-neutral-100">
                           3º TRIMESTRE
                         </th>
                         <th
                           rowSpan={2}
-                          className="border border-black py-1 px-0.5 text-center w-[5%] bg-[#c6e0b4] align-middle"
+                          className="border border-black py-1 px-0.5 text-center w-[5%] bg-neutral-200 align-middle"
                         >
                           MFD
                         </th>
                         <th
                           rowSpan={2}
-                          className="border border-black py-1 px-1 text-center w-[10%] bg-[#c6e0b4] align-middle truncate"
+                          className="border border-black py-1 px-1 text-center w-[10%] bg-neutral-200 align-middle truncate"
                         >
                           OBSERVAÇÃO
                         </th>
                       </tr>
                       <tr className="font-bold uppercase text-[8px] sm:text-[9px]">
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-[#d9ead3]">MAC</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-[#d9ead3]">NPP</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-[#d9ead3]">NPT</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-[#c6e0b4]">MT1</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-[#d9ead3]">MAC</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-[#d9ead3]">NPP</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-[#d9ead3]">NPT</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-[#c6e0b4]">MT2</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-[#d9ead3]">MAC</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-[#d9ead3]">NPP</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-[#d9ead3]">NPT</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-[#c6e0b4]">MT3</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">MAC</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">NPP</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">NPT</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-200">MT1</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">MAC</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">NPP</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">NPT</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-200">MT2</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">MAC</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">NPP</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">NPT</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-200">MT3</th>
                       </tr>
                     </>
                   )}
@@ -867,33 +895,33 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                               {classDisciplinas.map((subj) => (
                                 <td key={subj} className="border border-black px-0.5 text-center"></td>
                               ))}
-                              <td className="border border-black px-0.5 text-center bg-[#c6e0b4]/70"></td>
-                              <td className="border border-black px-1 text-center bg-[#c6e0b4]/70"></td>
+                              <td className="border border-black px-0.5 text-center bg-neutral-100/80"></td>
+                              <td className="border border-black px-1 text-center bg-neutral-100/80"></td>
                             </>
                           ) : !isFinal ? (
                             <>
                               <td className="border border-black px-1 text-center"></td>
                               <td className="border border-black px-1 text-center"></td>
                               <td className="border border-black px-1 text-center"></td>
-                              <td className="border border-black px-1 text-center bg-[#c6e0b4]/70"></td>
-                              <td className="border border-black px-1 text-center bg-[#c6e0b4]/70"></td>
+                              <td className="border border-black px-1 text-center bg-neutral-100/80"></td>
+                              <td className="border border-black px-1 text-center bg-neutral-100/80"></td>
                             </>
                           ) : (
                             <>
                               <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center"></td>
-                              <td className="border border-black px-0.5 text-center bg-[#c6e0b4]/70"></td>
+                              <td className="border border-black px-0.5 text-center bg-neutral-100/80"></td>
                               <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center"></td>
-                              <td className="border border-black px-0.5 text-center bg-[#c6e0b4]/70"></td>
+                              <td className="border border-black px-0.5 text-center bg-neutral-100/80"></td>
                               <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center"></td>
-                              <td className="border border-black px-0.5 text-center bg-[#c6e0b4]/70"></td>
-                              <td className="border border-black px-0.5 text-center bg-[#c6e0b4]/70"></td>
-                              <td className="border border-black px-1 text-center bg-[#c6e0b4]/70"></td>
+                              <td className="border border-black px-0.5 text-center bg-neutral-100/80"></td>
+                              <td className="border border-black px-0.5 text-center bg-neutral-100/80"></td>
+                              <td className="border border-black px-1 text-center bg-neutral-100/80"></td>
                             </>
                           )}
                         </tr>
@@ -927,10 +955,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                               {val === null ? '' : formatGradeForClass(val, selectedClasse, 'compact')}
                             </td>
                           ))}
-                          <td className="border border-black px-0.5 text-center font-bold bg-[#c6e0b4]/70 truncate">
+                          <td className="border border-black px-0.5 text-center font-bold bg-neutral-100/80 truncate">
                             {mediaPeriodo === null ? '' : formatGradeForClass(mediaPeriodo, selectedClasse, 'compact')}
                           </td>
-                          <td className="border border-black px-1 text-center bg-[#c6e0b4]/70 truncate">
+                          <td className="border border-black px-1 text-center bg-neutral-100/80 truncate">
                             {mediaPeriodo === null
                               ? ''
                               : isFinal
@@ -971,10 +999,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                           <td className="border border-black px-1 text-center">
                             {tri ? formatGradeForClass(tri.npt, selectedClasse, 'compact') : ''}
                           </td>
-                          <td className="border border-black px-1 text-center font-bold bg-[#c6e0b4]/70">
+                          <td className="border border-black px-1 text-center font-bold bg-neutral-100/80">
                             {tri ? formatGradeForClass(tri.mt, selectedClasse, 'compact') : ''}
                           </td>
-                          <td className="border border-black px-1 text-center bg-[#c6e0b4]/70 truncate">
+                          <td className="border border-black px-1 text-center bg-neutral-100/80 truncate">
                             {tri ? (pass ? 'Positiva' : 'Negativa') : ''}
                           </td>
                         </tr>
@@ -997,7 +1025,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                         <td className="border border-black px-0.5 text-center">
                           {m ? formatGradeForClass(m.t1.npt, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center font-bold bg-[#c6e0b4]/70">
+                        <td className="border border-black px-0.5 text-center font-bold bg-neutral-100/80">
                           {m ? formatGradeForClass(m.t1.mt, selectedClasse, 'compact') : ''}
                         </td>
                         <td className="border border-black px-0.5 text-center">
@@ -1009,7 +1037,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                         <td className="border border-black px-0.5 text-center">
                           {m ? formatGradeForClass(m.t2.npt, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center font-bold bg-[#c6e0b4]/70">
+                        <td className="border border-black px-0.5 text-center font-bold bg-neutral-100/80">
                           {m ? formatGradeForClass(m.t2.mt, selectedClasse, 'compact') : ''}
                         </td>
                         <td className="border border-black px-0.5 text-center">
@@ -1021,13 +1049,13 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                         <td className="border border-black px-0.5 text-center">
                           {m ? formatGradeForClass(m.t3.npt, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center font-bold bg-[#c6e0b4]/70">
+                        <td className="border border-black px-0.5 text-center font-bold bg-neutral-100/80">
                           {m ? formatGradeForClass(m.t3.mt, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center font-bold bg-[#c6e0b4]/70">
+                        <td className="border border-black px-0.5 text-center font-bold bg-neutral-100/80">
                           {m ? formatGradeForClass(m.mfd, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-1 text-center bg-[#c6e0b4]/70 truncate">
+                        <td className="border border-black px-1 text-center bg-neutral-100/80 truncate">
                           {m ? (pass ? 'Transita' : 'Não Transita') : ''}
                         </td>
                       </tr>
@@ -1037,35 +1065,63 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
               </table>
             </div>
 
-            {/* Rodapé Oficial de Assinaturas */}
-            <div className="pt-8 pb-2 grid grid-cols-1 sm:grid-cols-2 gap-8 text-center font-serif text-xs text-black">
-              {!isAllDisciplines && !isFinal ? (
-                <>
-                  <div>
-                    <p className="font-bold mb-6">O(A) Professor(a)</p>
-                    <div className="w-60 max-w-full mx-auto border-b border-black mb-1"></div>
-                    <p className="font-bold">{resolvedProfessorName}</p>
-                  </div>
-                  <div>
-                    <p className="font-bold mb-6">O(A) Director(a) da Escola</p>
-                    <div className="w-60 max-w-full mx-auto border-b border-black mb-1"></div>
-                    <p className="font-bold">{resolvedDirectorName}</p>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <p className="font-bold mb-6">O(A) Subdirector(a) Pedagógico(a)</p>
-                    <div className="w-60 max-w-full mx-auto border-b border-black mb-1"></div>
-                    <p className="font-bold">{resolvedSubDirectorName}</p>
-                  </div>
-                  <div>
-                    <p className="font-bold mb-6">O(A) Director(a) da Escola</p>
-                    <div className="w-60 max-w-full mx-auto border-b border-black mb-1"></div>
-                    <p className="font-bold">{resolvedDirectorName}</p>
-                  </div>
-                </>
+            {/* Rodapé Oficial de Assinaturas (Ministério da Educação — Dados Reais do Sistema) */}
+            <div
+              className={`pt-7 pb-2 grid gap-6 text-center font-serif text-xs text-black ${
+                !isAllDisciplines ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'
+              }`}
+            >
+              {!isAllDisciplines && (
+                <div>
+                  <p className="font-bold uppercase" style={{ marginBottom: '36px' }}>O(A) Professor(a)</p>
+                  <div
+                    style={{
+                      width: '215px',
+                      maxWidth: '100%',
+                      borderBottom: '1.5px solid #000000',
+                      margin: '0 auto 6px auto',
+                      height: '2px',
+                    }}
+                  />
+                  <p className="font-bold text-[11px]">
+                    {resolvedProfessorName || 'Sem docente atribuído'}
+                  </p>
+                </div>
               )}
+              <div>
+                <p className="font-bold uppercase" style={{ marginBottom: '36px' }}>
+                  {!isAllDisciplines
+                    ? 'Visto: O(A) Subdirector(a) Pedagógico(a)'
+                    : 'O(A) Subdirector(a) Pedagógico(a)'}
+                </p>
+                <div
+                  style={{
+                    width: '215px',
+                    maxWidth: '100%',
+                    borderBottom: '1.5px solid #000000',
+                    margin: '0 auto 6px auto',
+                    height: '2px',
+                  }}
+                />
+                <p className="font-bold text-[11px]">{resolvedSubDirectorName}</p>
+              </div>
+              <div>
+                <p className="font-bold uppercase" style={{ marginBottom: '36px' }}>
+                  {!isAllDisciplines
+                    ? 'Visto: O(A) Director(a) da Escola'
+                    : 'O(A) Director(a) da Escola'}
+                </p>
+                <div
+                  style={{
+                    width: '215px',
+                    maxWidth: '100%',
+                    borderBottom: '1.5px solid #000000',
+                    margin: '0 auto 6px auto',
+                    height: '2px',
+                  }}
+                />
+                <p className="font-bold text-[11px]">{resolvedDirectorName}</p>
+              </div>
             </div>
           </div>
         </div>

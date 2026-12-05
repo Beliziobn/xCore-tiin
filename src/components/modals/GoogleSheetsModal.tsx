@@ -303,7 +303,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
           {/* ================= 1. HEADER LEVE E CONTEXTUAL ================= */}
           <div className="px-6 py-4.5 bg-white border-b border-slate-200 flex items-center justify-between shrink-0">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200/70 shadow-2xs">
+              <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center shrink-0 border border-slate-200 shadow-2xs">
                 <FileSpreadsheet className="w-5 h-5" />
               </div>
               <div>
@@ -311,7 +311,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                   <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
                     Google Planilhas (Google Sheets)
                   </h2>
-                  <span className="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-md font-semibold tracking-wider uppercase">
+                  <span className="text-[10px] bg-slate-100 text-slate-700 border border-slate-200 px-2 py-0.5 rounded-md font-semibold tracking-wider uppercase">
                     Nuvem Google
                   </span>
                 </div>
@@ -336,7 +336,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
             <div className="flex items-center gap-2">
               <span className="font-semibold text-slate-600 text-[11px] uppercase tracking-wider">Conta Google:</span>
               {isConnected && googleUser ? (
-                <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-emerald-200/90 rounded-lg text-emerald-900 font-medium shadow-2xs">
+                <div className="flex items-center gap-1.5 px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-slate-900 font-medium shadow-2xs">
                   {googleUser.photoURL ? (
                     <img
                       src={googleUser.photoURL}
@@ -345,10 +345,10 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                       referrerPolicy="no-referrer"
                     />
                   ) : (
-                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                    <span className="w-2 h-2 rounded-full bg-[#002133]" />
                   )}
                   <span className="text-xs font-semibold">{googleUser.displayName || googleUser.email}</span>
-                  <span className="text-[10px] text-emerald-600 font-bold bg-emerald-50 px-1.5 py-0.2 rounded">Ativa</span>
+                  <span className="text-[10px] text-[#002133] font-bold bg-slate-100 px-1.5 py-0.5 rounded-md">Ativa</span>
                 </div>
               ) : (
                 <span className="text-slate-500 text-xs italic">Não conectada</span>
@@ -383,11 +383,11 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
               onClick={() => setActiveTab('export')}
               className={`py-2.5 px-3.5 font-bold transition-all flex items-center gap-2 cursor-pointer border-b-2 whitespace-nowrap ${
                 activeTab === 'export'
-                  ? 'border-emerald-600 text-emerald-900 bg-emerald-50/40 rounded-t-lg'
+                  ? 'border-[#002133] text-slate-900 bg-slate-50 rounded-t-lg'
                   : 'border-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-t-lg'
               }`}
             >
-              <Sparkles className="w-4 h-4 text-emerald-600" />
+              <Sparkles className="w-4 h-4 text-[#002133]" />
               <span>Criar & Exportar</span>
             </button>
 
@@ -396,11 +396,11 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
               onClick={() => setActiveTab('sync')}
               className={`py-2.5 px-3.5 font-bold transition-all flex items-center gap-2 cursor-pointer border-b-2 whitespace-nowrap ${
                 activeTab === 'sync'
-                  ? 'border-emerald-600 text-emerald-900 bg-emerald-50/40 rounded-t-lg'
+                  ? 'border-[#002133] text-slate-900 bg-slate-50 rounded-t-lg'
                   : 'border-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-t-lg'
               }`}
             >
-              <RefreshCw className="w-4 h-4 text-sky-600" />
+              <RefreshCw className="w-4 h-4 text-[#002133]" />
               <span>Sincronizar Existente</span>
             </button>
 
@@ -409,11 +409,11 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
               onClick={() => setActiveTab('preview')}
               className={`py-2.5 px-3.5 font-bold transition-all flex items-center gap-2 cursor-pointer border-b-2 whitespace-nowrap ${
                 activeTab === 'preview'
-                  ? 'border-emerald-600 text-emerald-900 bg-emerald-50/40 rounded-t-lg'
+                  ? 'border-[#002133] text-slate-900 bg-slate-50 rounded-t-lg'
                   : 'border-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-t-lg'
               }`}
             >
-              <Eye className="w-4 h-4 text-amber-600" />
+              <Eye className="w-4 h-4 text-[#002133]" />
               <span>Visualizar Planilha</span>
             </button>
 
@@ -422,11 +422,11 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
               onClick={() => setActiveTab('history')}
               className={`py-2.5 px-3.5 font-bold transition-all flex items-center gap-2 cursor-pointer border-b-2 whitespace-nowrap ${
                 activeTab === 'history'
-                  ? 'border-emerald-600 text-emerald-900 bg-emerald-50/40 rounded-t-lg'
+                  ? 'border-[#002133] text-slate-900 bg-slate-50 rounded-t-lg'
                   : 'border-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-t-lg'
               }`}
             >
-              <History className="w-4 h-4 text-purple-600" />
+              <History className="w-4 h-4 text-[#002133]" />
               <span>Histórico {syncHistory.length > 0 && `(${syncHistory.length})`}</span>
             </button>
           </div>
@@ -464,9 +464,9 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                 )}
 
                 {exportResult ? (
-                  <div className="p-6 rounded-2xl bg-white border border-emerald-200 shadow-xs space-y-4 animate-in fade-in">
-                    <div className="flex items-start gap-3 text-emerald-900">
-                      <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0 border border-emerald-200">
+                  <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-4 animate-in fade-in">
+                    <div className="flex items-start gap-3 text-slate-900">
+                      <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center shrink-0 border border-slate-200">
                         <CheckCircle2 className="w-5 h-5" />
                       </div>
                       <div>
@@ -484,7 +484,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         href={exportResult.spreadsheetUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-2 transition-all cursor-pointer no-underline"
+                        className="h-10 px-4 bg-[#002133] hover:bg-[#00314d] text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-2 transition-all cursor-pointer no-underline"
                       >
                         <ExternalLink className="w-4 h-4" />
                         <span>Abrir no Google Planilhas</span>
@@ -494,7 +494,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         onClick={() => handleCopyLink(exportResult.spreadsheetUrl)}
                         className="h-10 px-4 bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-xs font-semibold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
                       >
-                        {copiedLink ? <Check className="w-4 h-4 text-emerald-600" /> : <Copy className="w-4 h-4" />}
+                        {copiedLink ? <Check className="w-4 h-4 text-[#002133]" /> : <Copy className="w-4 h-4" />}
                         <span>{copiedLink ? 'Link copiado!' : 'Copiar Link'}</span>
                       </button>
                       <button
@@ -518,7 +518,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         value={spreadsheetTitle}
                         onChange={(e) => setSpreadsheetTitle(e.target.value)}
                         placeholder="Ex: SIGE 2026/2027 - Estatística Oficial de Quêssua"
-                        className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:border-emerald-600 focus:ring-2 focus:ring-emerald-500/10 outline-none transition-all shadow-2xs font-medium"
+                        className="w-full h-11 px-3.5 rounded-xl border border-slate-200 text-sm focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all shadow-2xs font-medium"
                       />
                     </div>
 
@@ -542,28 +542,28 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                           }}
                           className={`p-4 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
                             exportScope === 'sige_official'
-                              ? 'border-[#0b3d5c] bg-[#0b3d5c]/5 text-[#0b3d5c] shadow-xs'
+                              ? 'border-[#002133] bg-slate-50 text-slate-900 shadow-xs'
                               : 'border-slate-200 bg-white hover:border-slate-300 text-slate-700'
                           }`}
                         >
                           <div className="space-y-2">
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-2">
-                                <ShieldCheck className="w-4 h-4 text-[#0b3d5c]" />
+                                <ShieldCheck className="w-4 h-4 text-[#002133]" />
                                 <span className="text-sm font-bold text-slate-900">Instrumento Oficial SIGE</span>
                               </div>
-                              <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                              <span className="px-2 py-0.5 rounded-md bg-slate-200 text-slate-800 text-[10px] font-bold">
                                 Oficial GEPE
                               </span>
                             </div>
                             <p className="text-[11px] text-slate-600 leading-relaxed">
                               <strong>8 Abas Estatísticas:</strong> Capa, 1-Alunos, 2-Docentes, 3-Infra, 4-Aproveitamento, 5-Repetentes, 6-NEE e 7-Não Docentes.
                             </p>
-                            <div className="p-2 bg-emerald-50/80 rounded-lg border border-emerald-200/70 text-[10px] text-emerald-800 font-medium">
+                            <div className="p-2 bg-slate-100 rounded-lg border border-slate-200 text-[10px] text-slate-700 font-medium">
                               ✓ <strong>Zero Dados Nominais:</strong> Agregações por nível, classe, idade e gênero.
                             </div>
                           </div>
-                          <span className="text-[10px] font-bold text-[#0b3d5c] mt-2.5">
+                          <span className="text-[10px] font-bold text-[#002133] mt-2.5">
                             ● Recomendado para o Ministério da Educação
                           </span>
                         </div>
@@ -612,12 +612,12 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                           }}
                           className={`px-3 py-2 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-all ${
                             exportScope === 'students'
-                              ? 'border-emerald-600 bg-emerald-50/50 font-bold text-emerald-900'
+                              ? 'border-[#002133] bg-slate-100 font-bold text-slate-900'
                               : 'border-slate-200 bg-white hover:border-slate-300 text-slate-600'
                           }`}
                         >
                           <span className="flex items-center gap-1.5">
-                            <GraduationCap className="w-3.5 h-3.5 text-blue-600" />
+                            <GraduationCap className="w-3.5 h-3.5 text-[#002133]" />
                             Apenas Pauta de Alunos (Nominal)
                           </span>
                           <span className="text-[10px] text-slate-500 font-semibold">{totalStudents}</span>
@@ -630,12 +630,12 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                           }}
                           className={`px-3 py-2 rounded-xl border text-xs cursor-pointer flex items-center justify-between transition-all ${
                             exportScope === 'teachers'
-                              ? 'border-emerald-600 bg-emerald-50/50 font-bold text-emerald-900'
+                              ? 'border-[#002133] bg-slate-100 font-bold text-slate-900'
                               : 'border-slate-200 bg-white hover:border-slate-300 text-slate-600'
                           }`}
                         >
                           <span className="flex items-center gap-1.5">
-                            <Users className="w-3.5 h-3.5 text-amber-600" />
+                            <Users className="w-3.5 h-3.5 text-[#002133]" />
                             Apenas Quadro Docente (Nominal)
                           </span>
                           <span className="text-[10px] text-slate-500 font-semibold">{totalTeachers}</span>
@@ -649,7 +649,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         type="button"
                         onClick={handleExecuteExport}
                         disabled={isExporting}
-                        className="h-11 px-6 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2.5 disabled:opacity-50"
+                        className="h-11 px-6 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2.5 disabled:opacity-50"
                       >
                         {isExporting ? (
                           <>
@@ -672,19 +672,19 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
             {/* TAB 2: SINCRONIZAR EXISTENTE */}
             {activeTab === 'sync' && (
               <div className="space-y-5">
-                <div className="p-4 bg-sky-50/80 border border-sky-200 rounded-xl text-xs text-sky-900 space-y-1">
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 space-y-1">
                   <div className="font-bold flex items-center gap-1.5">
-                    <RefreshCw className="w-4 h-4 text-sky-600" />
+                    <RefreshCw className="w-4 h-4 text-[#002133]" />
                     Sincronização com Planilha Google Existente
                   </div>
-                  <p className="text-sky-800 text-[11px] leading-relaxed">
+                  <p className="text-slate-600 text-[11px] leading-relaxed">
                     Atualize os dados de uma planilha previamente gerada no Google Drive. Uma janela de confirmação explícita será apresentada antes de atualizar as linhas.
                   </p>
                 </div>
 
                 {syncSuccessMsg && (
-                  <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 text-xs flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <div className="p-3.5 bg-slate-100 border border-slate-300 rounded-xl text-slate-900 text-xs flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0" />
                     <span>{syncSuccessMsg}</span>
                   </div>
                 )}
@@ -699,13 +699,13 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                       value={targetSpreadsheetId}
                       onChange={(e) => setTargetSpreadsheetId(e.target.value)}
                       placeholder="Ex: https://docs.google.com/spreadsheets/d/1BxiMVs... ou o ID"
-                      className="flex-1 h-11 px-3.5 rounded-xl border border-slate-200 text-xs focus:border-sky-600 focus:ring-2 focus:ring-sky-500/10 outline-none transition-all shadow-2xs font-mono"
+                      className="flex-1 h-11 px-3.5 rounded-xl border border-slate-200 text-xs focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all shadow-2xs font-mono"
                     />
                     <button
                       type="button"
                       onClick={handleInitiateSync}
                       disabled={isSyncing || !targetSpreadsheetId.trim()}
-                      className="h-11 px-5 bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-2 disabled:opacity-50 shrink-0"
+                      className="h-11 px-5 bg-[#002133] hover:bg-[#00314d] text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-2 disabled:opacity-50 shrink-0"
                     >
                       <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
                       <span>{isSyncing ? 'A sincronizar...' : 'Sincronizar'}</span>
@@ -734,7 +734,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                             <button
                               type="button"
                               onClick={() => setTargetSpreadsheetId(item.id)}
-                              className="px-2.5 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-50 rounded-lg border border-sky-200 cursor-pointer"
+                              className="px-2.5 py-1 text-[11px] font-semibold text-slate-800 hover:bg-slate-100 rounded-lg border border-slate-300 cursor-pointer"
                             >
                               Selecionar
                             </button>
@@ -801,7 +801,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         href={`https://docs.google.com/spreadsheets/d/${previewMetadata.id}/edit`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 no-underline"
+                        className="text-xs font-bold text-[#002133] hover:text-slate-900 flex items-center gap-1 no-underline"
                       >
                         <ExternalLink className="w-3.5 h-3.5" />
                         <span>Abrir no Google Sheets</span>
@@ -889,7 +889,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                       >
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-2">
-                            <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <FileSpreadsheet className="w-4 h-4 text-[#002133] shrink-0" />
                             <h5 className="text-xs sm:text-sm font-bold text-slate-900 truncate">{item.title}</h5>
                           </div>
                           <p className="text-[11px] text-slate-400">
@@ -897,7 +897,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                           </p>
                           <div className="flex flex-wrap gap-1 pt-0.5">
                             {item.sheets.map((s, idx) => (
-                              <span key={idx} className="text-[10px] px-1.5 py-0.2 bg-slate-100 text-slate-600 rounded font-medium">
+                              <span key={idx} className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-600 rounded font-medium">
                                 {s}
                               </span>
                             ))}
@@ -920,7 +920,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                             href={item.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3.5 py-1.5 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg shadow-2xs transition-colors flex items-center gap-1.5 no-underline"
+                            className="px-3.5 py-1.5 text-xs font-bold text-white bg-[#002133] hover:bg-[#00314d] rounded-lg shadow-2xs transition-colors flex items-center gap-1.5 no-underline"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                             <span>Abrir</span>
@@ -937,7 +937,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
           {/* ================= 5. FOOTER FIXO E LIMPO ================= */}
           <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 shrink-0">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0" />
               <span>
                 Total de Registos Disponíveis na Rede: <strong className="text-slate-900">{totalRecords}</strong>
               </span>

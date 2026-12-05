@@ -578,9 +578,9 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
           {justAddedNotice && (
             <div
               role="status"
-              className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-2.5 text-xs sm:text-sm"
+              className="p-3.5 rounded-xl bg-slate-100 border border-slate-300 text-slate-900 flex items-start gap-2.5 text-xs sm:text-sm"
             >
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-5 h-5 text-[#002133] shrink-0 mt-0.5" />
               <span className="font-medium leading-relaxed">{justAddedNotice}</span>
             </div>
           )}
@@ -612,7 +612,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                     </div>
 
                     {assignedTurmas.length === 0 ? (
-                      <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 text-amber-950 text-xs sm:text-sm">
+                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm">
                         Este professor ainda não tem nenhuma turma. Siga os <strong>3 passos abaixo</strong> e clique em <strong>Guardar</strong>.
                       </div>
                     ) : (
@@ -780,7 +780,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                                   ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
                                   : isSelected
                                     ? 'bg-[#f75142] text-white border-[#f75142] shadow-xs cursor-pointer'
-                                    : 'bg-white text-slate-900 border-slate-200 hover:border-emerald-500 hover:bg-emerald-50/40 cursor-pointer'
+                                    : 'bg-white text-slate-900 border-slate-200 hover:border-[#002133] hover:bg-slate-50 cursor-pointer'
                               }`}
                             >
                               <div className="min-w-0">
@@ -791,7 +791,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                                       ? 'text-white/90'
                                       : isUnavailable
                                         ? 'text-slate-500'
-                                        : 'text-emerald-700 font-medium'
+                                        : 'text-slate-600 font-medium'
                                   }`}
                                 >
                                   {alreadyMine
@@ -806,7 +806,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                               ) : isUnavailable ? (
                                 <Ban className="w-4 h-4 text-slate-400 shrink-0" />
                               ) : (
-                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                                <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0" />
                               )}
                             </button>
                           );
@@ -900,7 +900,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                             {selectedGrade} · {selectedTurma} · {selectedRoom} · Turno da {selectedShift}
                           </p>
                         ) : (
-                          <p className="text-xs font-semibold text-amber-800">
+                          <p className="text-xs font-semibold text-slate-700">
                             Todas as turmas de {selectedGrade} já estão atribuídas. Escolha outra classe no Passo 1.
                           </p>
                         )}

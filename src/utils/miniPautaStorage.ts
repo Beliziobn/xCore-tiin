@@ -58,21 +58,25 @@ export const QUALITATIVE_SCALE_OPTIONS: {
 ];
 
 /**
- * Grelha oficial de disciplinas por Classe / Etapa / Módulo:
- * - 1ª, 2ª, 3ª, 4ª Classe:
+ * Grelha oficial de disciplinas do Sistema de Educação e Ensino de Angola (MED / INIDE):
+ * - Classe de Iniciação (Educação Pré-Escolar):
+ *   Comunicação Linguística, Representação Matemática, Meio Físico e Social, Expressão Manual e Plástica, Expressão Musical, Expressão Motora
+ * - 1ª, 2ª, 3ª e 4ª Classe (Ensino Primário — 1.º e 2.º Ciclos de Aprendizagem):
  *   Língua Portuguesa, Matemática, Estudo do Meio, Educação Manual e Plástica, Educação Musical, Educação Física
- * - 5ª e 6ª Classe:
- *   Língua Portuguesa, Matemática, Ciências da Natureza, Educação Manual e Plástica, Educação Musical, Educação Física, História, Geografia, Educação Moral e Cívica
- * - 7ª, 8ª, 9ª Classe:
- *   Língua Portuguesa, Matemática, Educação Visual e Plástica (EVP), Educação Física, História, Geografia, Educação Moral e Cívica, Língua Estrangeira (Inglês), Biologia, Física, Química, Educação Laboral
- * - PRAEER 1ª Etapa e 2ª Etapa:
- *   Língua Portuguesa, Matemática, Estudo do Meio, Educação Manual e Plástica, Educação Musical, Educação Física
- * - PRAEER 3ª Etapa:
+ * - 5ª e 6ª Classe (Ensino Primário — 3.º Ciclo de Aprendizagem):
  *   Língua Portuguesa, Matemática, Ciências da Natureza, História, Geografia, Educação Moral e Cívica, Educação Manual e Plástica, Educação Musical, Educação Física
- * - Módulo 1 e Módulo 2:
- *   Língua Portuguesa, Matemática, Estudo do Meio
- * - Módulo 3:
- *   Língua Portuguesa, Matemática, Estudo do Meio, Ciências da Natureza, História e Geografia
+ * - 7ª, 8ª e 9ª Classe (I.º Ciclo do Ensino Secundário Geral):
+ *   Língua Portuguesa, Língua Estrangeira (Inglês), Matemática, Biologia, Física, Química, História, Geografia, Educação Moral e Cívica, Educação Visual e Plástica (EVP), Educação Laboral, Educação Física
+ * - 10ª, 11ª, 12ª e 13ª Classe (II.º Ciclo do Ensino Secundário):
+ *   Língua Portuguesa, Língua Estrangeira (Inglês), Matemática, Física, Química, Biologia, Informática, Filosofia, Educação Física
+ * - PRAEER 1ª Etapa e 2ª Etapa (Recuperação do Atraso Escolar — 1ª a 4ª Classe):
+ *   Língua Portuguesa, Matemática, Estudo do Meio, Educação Manual e Plástica, Educação Musical, Educação Física
+ * - PRAEER 3ª Etapa (Recuperação do Atraso Escolar — 5ª e 6ª Classe):
+ *   Língua Portuguesa, Matemática, Ciências da Natureza, História, Geografia, Educação Moral e Cívica, Educação Manual e Plástica, Educação Musical, Educação Física
+ * - Módulo 1 e Módulo 2 (Educação de Jovens e Adultos — EJA / PAA):
+ *   Língua Portuguesa, Matemática, Estudo do Meio, Educação Moral e Cívica
+ * - Módulo 3 (Educação de Jovens e Adultos — EJA / PAA):
+ *   Língua Portuguesa, Matemática, Ciências da Natureza, História, Geografia, Educação Moral e Cívica
  */
 export function getDisciplinasForClass(classe: string = ''): string[] {
   const norm = classe
@@ -81,15 +85,33 @@ export function getDisciplinasForClass(classe: string = ''): string[] {
     .replace(/[\u0300-\u036f]/g, '')
     .trim();
 
-  // Módulo 1, 2, 3
+  // Classe de Iniciação / Pré-Escolar (INIDE / MED Angola)
+  if (
+    norm.includes('iniciacao') ||
+    norm.includes('pre-escolar') ||
+    norm.includes('pre escolar') ||
+    norm === 'pre'
+  ) {
+    return [
+      'Comunicação Linguística',
+      'Representação Matemática',
+      'Meio Físico e Social',
+      'Expressão Manual e Plástica',
+      'Expressão Musical',
+      'Expressão Motora',
+    ];
+  }
+
+  // Módulo 1, 2, 3 (Subsistema de Educação de Adultos — EJA / PAA)
   if (norm.includes('modulo')) {
     if (norm.includes('3')) {
       return [
         'Língua Portuguesa',
         'Matemática',
-        'Estudo do Meio',
         'Ciências da Natureza',
-        'História e Geografia',
+        'História',
+        'Geografia',
+        'Educação Moral e Cívica',
       ];
     }
     // Módulo 1 e Módulo 2
@@ -97,6 +119,7 @@ export function getDisciplinasForClass(classe: string = ''): string[] {
       'Língua Portuguesa',
       'Matemática',
       'Estudo do Meio',
+      'Educação Moral e Cívica',
     ];
   }
 
@@ -126,7 +149,7 @@ export function getDisciplinasForClass(classe: string = ''): string[] {
     ];
   }
 
-  // 10ª, 11ª, 12ª, 13ª Classe (II Ciclo do Ensino Secundário)
+  // 10ª, 11ª, 12ª, 13ª Classe (II.º Ciclo do Ensino Secundário)
   if (
     norm.startsWith('10') ||
     norm.startsWith('11') ||
@@ -138,51 +161,51 @@ export function getDisciplinasForClass(classe: string = ''): string[] {
   ) {
     return [
       'Língua Portuguesa',
-      'Matemática',
       'Língua Estrangeira (Inglês)',
+      'Matemática',
       'Física',
       'Química',
       'Biologia',
-      'Informática / TIC',
+      'Informática',
       'Filosofia',
       'Educação Física',
     ];
   }
 
-  // 7ª, 8ª, 9ª Classe (I Ciclo do Ensino Secundário)
+  // 7ª, 8ª, 9ª Classe (I.º Ciclo do Ensino Secundário Geral)
   if (norm.startsWith('7') || norm.startsWith('8') || norm.startsWith('9')) {
     return [
       'Língua Portuguesa',
-      'Matemática',
-      'Educação Visual e Plástica (EVP)',
-      'Educação Física',
-      'História',
-      'Geografia',
-      'Educação Moral e Cívica',
       'Língua Estrangeira (Inglês)',
+      'Matemática',
       'Biologia',
       'Física',
       'Química',
+      'História',
+      'Geografia',
+      'Educação Moral e Cívica',
+      'Educação Visual e Plástica (EVP)',
       'Educação Laboral',
+      'Educação Física',
     ];
   }
 
-  // 5ª e 6ª Classe
+  // 5ª e 6ª Classe (Ensino Primário — 3.º Ciclo de Aprendizagem)
   if (norm.startsWith('5') || norm.startsWith('6')) {
     return [
       'Língua Portuguesa',
       'Matemática',
       'Ciências da Natureza',
-      'Educação Manual e Plástica',
-      'Educação Musical',
-      'Educação Física',
       'História',
       'Geografia',
       'Educação Moral e Cívica',
+      'Educação Manual e Plástica',
+      'Educação Musical',
+      'Educação Física',
     ];
   }
 
-  // Iniciação e 1ª, 2ª, 3ª, 4ª Classe
+  // 1ª, 2ª, 3ª, 4ª Classe (Ensino Primário — 1.º e 2.º Ciclos de Aprendizagem)
   return [
     'Língua Portuguesa',
     'Matemática',
@@ -664,56 +687,85 @@ export function getTurmaRosterAndTeacherInfo(
     }
   }
 
+  let activeSchoolTeachers: ReturnType<typeof getStoredTeachers> = [];
+  const isTeacherStillActiveInRegistry = (teacherId?: string, teacherName?: string): boolean => {
+    const cleanId = String(teacherId || '').trim();
+    const cleanName = normalizeStudentMatchKey(teacherName || '');
+    if (!cleanId && !cleanName) return true;
+    const allStored = getStoredTeachers();
+    const found = allStored.find((t) =>
+      isSameCanonicalTeacher(t, { id: cleanId || undefined, name: teacherName })
+    );
+    if (!found) return true;
+    if (String((found as any).status || '').trim().toLowerCase() === 'inativo') return false;
+    if (isSubdirectorOrNonTeachingRole(found)) return false;
+    return true;
+  };
+
   try {
-    const teachers = getStoredTeachers().filter((t) => {
-      if (!t || isBannedSchoolOrEntity(t) || isSubdirectorOrNonTeachingRole(t)) return false;
-      const tSchool =
-        t.nomeEscola || (t as any).schoolName || (t as any).escola || (t as any).escolaNome || '';
-      const tSchoolId = t.escolaId || (t as any).schoolId || '';
-      if (canonicalSchoolId && tSchoolId && canonicalSchoolId.toLowerCase() === String(tSchoolId).toLowerCase()) {
-        return true;
-      }
-      if (canonicalSchoolName && !isPlaceholderSchoolName(canonicalSchoolName) && tSchool && !isPlaceholderSchoolName(tSchool)) {
-        return areSameCanonicalSchool(
-          { id: tSchoolId || undefined, name: tSchool },
-          { id: canonicalSchoolId || undefined, name: canonicalSchoolName }
-        );
-      }
-      return !canonicalSchoolName || isPlaceholderSchoolName(canonicalSchoolName);
-    });
-
-    const matchedById =
-      responsibleTeacherId && responsibleTeacherId !== 'prof-titular'
-        ? teachers.find((t) => t.id === responsibleTeacherId)
-        : undefined;
-
-    const matchedTeacher =
-      matchedById ||
-      teachers.find((t) => {
-        if (Array.isArray(t.assignedTurmas) && t.assignedTurmas.length > 0) {
-          return t.assignedTurmas.some(
-            (a) =>
-              normalizeClasseName(a.gradeClass) === normClasse &&
-              normalizeTurmaName(a.turma) === normTurma
+    activeSchoolTeachers = getStoredTeachers()
+      .filter((t) => {
+        if (!t || isBannedSchoolOrEntity(t) || isSubdirectorOrNonTeachingRole(t)) return false;
+        if (String((t as any).status || '').trim().toLowerCase() === 'inativo') return false;
+        const tSchool =
+          t.nomeEscola || (t as any).schoolName || (t as any).escola || (t as any).escolaNome || '';
+        const tSchoolId = t.escolaId || (t as any).schoolId || '';
+        if (canonicalSchoolId && tSchoolId && canonicalSchoolId.toLowerCase() === String(tSchoolId).toLowerCase()) {
+          return true;
+        }
+        if (canonicalSchoolName && !isPlaceholderSchoolName(canonicalSchoolName) && tSchool && !isPlaceholderSchoolName(tSchool)) {
+          return areSameCanonicalSchool(
+            { id: tSchoolId || undefined, name: tSchool },
+            { id: canonicalSchoolId || undefined, name: canonicalSchoolName }
           );
         }
-        const primaryClasse = normalizeClasseName(
-          t.primaryGradeClass || (t as any).classe || t.niveisLecciona?.[0]?.nome || ''
-        );
-        const primaryTurma = normalizeTurmaName(t.primaryTurma || (t as any).turma || '');
-        if (primaryClasse === normClasse && primaryTurma === normTurma) return true;
-        const rawClassesList = (t as any).classesLeccionadas || (t as any).classes || [];
-        const tClasses = Array.isArray(rawClassesList)
-          ? rawClassesList.map((c: string) => normalizeClasseName(c))
-          : [];
-        return tClasses.includes(normClasse) && primaryTurma === normTurma;
+        return !canonicalSchoolName || isPlaceholderSchoolName(canonicalSchoolName);
+      })
+      .sort((a, b) => {
+        const tsA = Number((a as any)._assignmentsUpdatedAt || (a as any)._updatedAt || 0);
+        const tsB = Number((b as any)._assignmentsUpdatedAt || (b as any)._updatedAt || 0);
+        return tsB - tsA;
       });
+
+    const matchesTurmaDirect = (t: ReturnType<typeof getStoredTeachers>[number]): boolean => {
+      if (Array.isArray(t.assignedTurmas) && t.assignedTurmas.length > 0) {
+        return t.assignedTurmas.some(
+          (a) =>
+            normalizeClasseName(a.gradeClass) === normClasse &&
+            normalizeTurmaName(a.turma) === normTurma
+        );
+      }
+      if ((t as any)._clearAssignments) return false;
+      const primaryClasse = normalizeClasseName(
+        t.primaryGradeClass || (t as any).classe || t.niveisLecciona?.[0]?.nome || ''
+      );
+      const primaryTurma = normalizeTurmaName(t.primaryTurma || (t as any).turma || '');
+      if (primaryClasse === normClasse && primaryTurma === normTurma) return true;
+      const rawClassesList = (t as any).classesLeccionadas || (t as any).classes || [];
+      const tClasses = Array.isArray(rawClassesList)
+        ? rawClassesList.map((c: string) => normalizeClasseName(c))
+        : [];
+      return tClasses.includes(normClasse) && primaryTurma === normTurma;
+    };
+
+    const liveAssignedTeachers = activeSchoolTeachers.filter(matchesTurmaDirect);
+    const matchedTeacher =
+      liveAssignedTeachers.find((t) =>
+        t.assignedTurmas?.some(
+          (a) =>
+            normalizeClasseName(a.gradeClass) === normClasse &&
+            normalizeTurmaName(a.turma) === normTurma &&
+            a.isClassRegent
+        )
+      ) ||
+      liveAssignedTeachers[0] ||
+      (responsibleTeacherId && responsibleTeacherId !== 'prof-titular'
+        ? activeSchoolTeachers.find((t) => t.id === responsibleTeacherId)
+        : undefined);
 
     if (matchedTeacher) {
       responsibleTeacherId = matchedTeacher.id || responsibleTeacherId;
-      if (!responsibleTeacherName) {
-        responsibleTeacherName = matchedTeacher.nomeCompleto || (matchedTeacher as any).name || '';
-      }
+      responsibleTeacherName = matchedTeacher.nomeCompleto || (matchedTeacher as any).name || responsibleTeacherName;
       const matchedAsg = matchedTeacher.assignedTurmas?.find(
         (a) =>
           normalizeClasseName(a.gradeClass) === normClasse &&
@@ -723,6 +775,12 @@ export function getTurmaRosterAndTeacherInfo(
       if (fallbackRoom && maxSalaCount <= 0) {
         primarySala = normalizeSalaLabel(fallbackRoom);
       }
+    } else if (
+      responsibleTeacherName &&
+      !isTeacherStillActiveInRegistry(responsibleTeacherId, responsibleTeacherName)
+    ) {
+      responsibleTeacherName = '';
+      responsibleTeacherId = 'prof-titular';
     }
   } catch {
     // ignore
@@ -744,7 +802,11 @@ export function getTurmaRosterAndTeacherInfo(
   });
 
   if (existingPautas.length > 0) {
-    if (!responsibleTeacherName && existingPautas[0].teacherName) {
+    if (
+      !responsibleTeacherName &&
+      existingPautas[0].teacherName &&
+      isTeacherStillActiveInRegistry(existingPautas[0].teacherId, existingPautas[0].teacherName)
+    ) {
       responsibleTeacherName = existingPautas[0].teacherName;
       responsibleTeacherId = existingPautas[0].teacherId || responsibleTeacherId;
     }
@@ -783,7 +845,7 @@ export function getTurmaRosterAndTeacherInfo(
     availableSalas: availableSalas.length > 0 ? availableSalas : ['Sala 01'],
     turno: primaryTurno,
     responsibleTeacherId,
-    responsibleTeacherName: responsibleTeacherName || 'Professor(a) Titular da Turma',
+    responsibleTeacherName: responsibleTeacherName || '',
     students: filteredStudents,
   };
 }
@@ -1350,6 +1412,83 @@ export function consolidateTurmaPauta(
     }
   });
 
+  // Resolver em tempo real os professores actualmente atribuídos a esta Escola, Classe e Turma
+  // para que reatribuições ou actualizações de cadastro reflictam imediatamente mesmo em pautas já gravadas.
+  try {
+    const liveTeachers = getStoredTeachers()
+      .filter((t) => {
+        if (!t || isBannedSchoolOrEntity(t) || isSubdirectorOrNonTeachingRole(t)) return false;
+        if (String((t as any).status || '').trim().toLowerCase() === 'inativo') return false;
+        if (hasRealSchoolFilter) {
+          const tSchool =
+            t.nomeEscola || (t as any).schoolName || (t as any).escola || (t as any).escolaNome || '';
+          const tSchoolId = t.escolaId || (t as any).schoolId || '';
+          if (targetSchoolId && tSchoolId && targetSchoolId.toLowerCase() === String(tSchoolId).toLowerCase()) {
+            return true;
+          }
+          if (tSchool && !isPlaceholderSchoolName(tSchool)) {
+            return areSameCanonicalSchool(
+              { id: tSchoolId || undefined, name: tSchool },
+              { id: targetSchoolId || undefined, name: targetSchool }
+            );
+          }
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const tsA = Number((a as any)._assignmentsUpdatedAt || (a as any)._updatedAt || 0);
+        const tsB = Number((b as any)._assignmentsUpdatedAt || (b as any)._updatedAt || 0);
+        return tsB - tsA;
+      });
+
+    liveTeachers.forEach((t) => {
+      const tFullName = (t.nomeCompleto || (t as any).name || '').trim();
+      if (!tFullName) return;
+      const matchingAsgs = (Array.isArray(t.assignedTurmas) ? t.assignedTurmas : []).filter(
+        (a) =>
+          normalizeClasseName(a.gradeClass) === normClasse &&
+          normalizeTurmaName(a.turma) === normTurma
+      );
+
+      let coveredDiscs: string[] = [];
+      if (matchingAsgs.length > 0) {
+        matchingAsgs.forEach((asg) => {
+          const assigned = getAssignedDisciplinasForTeacherTurma(
+            asg.subject,
+            t.disciplinas,
+            normClasse
+          );
+          assigned.forEach((d) => {
+            if (!coveredDiscs.includes(d)) coveredDiscs.push(d);
+          });
+        });
+      } else if (!(t as any)._clearAssignments) {
+        const primaryClasse = normalizeClasseName(t.primaryGradeClass || (t as any).classe || '');
+        const primaryTurma = normalizeTurmaName(t.primaryTurma || (t as any).turma || '');
+        if (primaryClasse === normClasse && primaryTurma === normTurma) {
+          coveredDiscs = getAssignedDisciplinasForTeacherTurma(
+            t.disciplinas,
+            t.disciplinas,
+            normClasse
+          );
+        }
+      }
+
+      coveredDiscs.forEach((disc) => {
+        const matchedOfficial =
+          disciplinas.find((od) => normalizeDisciplineToken(od) === normalizeDisciplineToken(disc)) ||
+          disc;
+        teachersByDiscipline[matchedOfficial] = tFullName;
+        if (!disciplinas.includes(matchedOfficial)) {
+          disciplinas.push(matchedOfficial);
+        }
+      });
+    });
+  } catch {
+    // ignore
+  }
+
   // Se houver professor titular vinculado à turma mas ainda sem mini-pauta submetida para alguma disciplina,
   // preencher teachersByDiscipline com o professor titular como referência
   if (rosterInfo.responsibleTeacherName) {
@@ -1644,47 +1783,63 @@ export async function exportConsolidatedPautaToPDF(options: {
 
   let docTitle = '';
   if (isSingleDiscipline) {
-    if (resolvedPeriodo === 'FINAL') {
-      docTitle = `PAUTA FINAL DE ${targetDisciplina.toUpperCase()} — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()}) · ${consolidated.sala.toUpperCase()} — ANO LECTIVO ${consolidated.anoLectivo}`;
-    } else {
-      docTitle = `MINI-PAUTA DO ${resolvedPeriodo}º TRIMESTRE — ${targetDisciplina.toUpperCase()} (${consolidated.classe.toUpperCase()} · ${consolidated.turma.toUpperCase()} · ${consolidated.sala.toUpperCase()})`;
-    }
+    docTitle =
+      resolvedPeriodo === 'FINAL'
+        ? `PAUTA FINAL — ${targetDisciplina.toUpperCase()}`
+        : `MINI-PAUTA DO ${resolvedPeriodo}º TRIMESTRE`;
   } else {
-    if (resolvedPeriodo === 'FINAL') {
-      docTitle = `PAUTA FINAL GERAL (TODAS AS DISCIPLINAS) — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()}) — ANO LECTIVO ${consolidated.anoLectivo}`;
-    } else {
-      docTitle = `PAUTA FINAL DO ${resolvedPeriodo}º TRIMESTRE (TODAS AS DISCIPLINAS) — ${consolidated.classe.toUpperCase()} (${consolidated.turma.toUpperCase()}) — ANO LECTIVO ${consolidated.anoLectivo}`;
-    }
+    docTitle =
+      resolvedPeriodo === 'FINAL'
+        ? 'PAUTA FINAL GERAL'
+        : `PAUTA TRIMESTRAL — ${resolvedPeriodo}º TRIMESTRE`;
   }
 
-  pdf.setFillColor(0, 33, 51);
+  pdf.setFillColor(24, 24, 27);
   pdf.rect(marginX, headerY + 14, contentWidth, 6, 'F');
   pdf.setTextColor(255, 255, 255);
-  pdf.setFontSize(7.9);
+  pdf.setFontSize(8.2);
   pdf.text(docTitle, pageWidth / 2, headerY + 18.1, { align: 'center' });
 
-  // Complete Metadata bar (Professor, Disciplina, Período, Escala, Classe, Turma, Sala, Turno, Ano Lectivo)
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(6.9);
   const profLabel = isSingleDiscipline
     ? consolidated.teachersByDiscipline[targetDisciplina] ||
       consolidated.responsibleTeacherName ||
       consolidated.contributingTeachers[0]?.teacherName ||
-      'Em branco (Aguardando lançamento)'
+      'Sem docente atribuído'
     : consolidated.contributingTeachers.length > 0
-    ? consolidated.contributingTeachers.map((t) => t.teacherName).join(', ')
-    : consolidated.responsibleTeacherName || 'Em branco (Aguardando lançamento)';
-  const periodoLabel =
-    resolvedPeriodo === 'FINAL' ? 'FINAL ANUAL' : `${resolvedPeriodo}º TRIMESTRE`;
-  const discHeaderInfo = isSingleDiscipline ? `DISCIPLINA: ${targetDisciplina.toUpperCase()}` : 'DISCIPLINAS: TODAS';
+    ? consolidated.contributingTeachers.map((t) => t.teacherName).join(' · ')
+    : consolidated.responsibleTeacherName || 'Sem docente atribuído';
 
-  pdf.text(
-    `PROFESSOR(ES): ${profLabel.slice(0, 38)}  |  ${discHeaderInfo}  |  PERÍODO: ${periodoLabel}  |  ESCALA: ${consolidated.gradingScale.shortScaleLabel.toUpperCase()}  |  ${consolidated.classe.toUpperCase()} · ${consolidated.turma.toUpperCase()} · ${consolidated.sala.toUpperCase()} · TURNO: ${(consolidated.turno || 'Manhã').toUpperCase()} · ANO LECTIVO: ${consolidated.anoLectivo}`,
-    marginX,
-    headerY + 24.1
-  );
+  // Quadro Estruturado MED Angola (2 linhas x células delimitadas)
+  const metaBoxY = headerY + 21;
+  const metaRowH = 5.4;
+  pdf.setDrawColor(24, 24, 27);
+  pdf.setLineWidth(0.25);
+  pdf.rect(marginX, metaBoxY, contentWidth, metaRowH * 2, 'D');
+  pdf.line(marginX, metaBoxY + metaRowH, marginX + contentWidth, metaBoxY + metaRowH);
 
-  let y = headerY + 27;
+  const col5W = contentWidth / 5;
+  for (let i = 1; i < 5; i++) {
+    pdf.line(marginX + col5W * i, metaBoxY, marginX + col5W * i, metaBoxY + metaRowH);
+  }
+  const col3W = contentWidth / 3;
+  for (let i = 1; i < 3; i++) {
+    pdf.line(marginX + col3W * i, metaBoxY + metaRowH, marginX + col3W * i, metaBoxY + metaRowH * 2);
+  }
+
+  pdf.setTextColor(15, 23, 42);
+  pdf.setFontSize(7.1);
+  pdf.text(`CLASSE: ${consolidated.classe}`, marginX + 2, metaBoxY + 3.7);
+  pdf.text(`TURMA: ${consolidated.turma.replace(/^Turma\s+/i, '')}`, marginX + col5W + 2, metaBoxY + 3.7);
+  pdf.text(`SALA: ${consolidated.sala}`, marginX + col5W * 2 + 2, metaBoxY + 3.7);
+  pdf.text(`TURNO: ${consolidated.turno || 'Manhã'}`, marginX + col5W * 3 + 2, metaBoxY + 3.7);
+  pdf.text(`ANO LECTIVO: ${consolidated.anoLectivo}`, marginX + col5W * 4 + 2, metaBoxY + 3.7);
+
+  const discDisplay = isSingleDiscipline ? targetDisciplina : 'Todas as Disciplinas';
+  pdf.text(`DISCIPLINA(S): ${discDisplay.slice(0, 34)}`, marginX + 2, metaBoxY + metaRowH + 3.7);
+  pdf.text(`ESCALA: ${consolidated.gradingScale.shortScaleLabel}`, marginX + col3W + 2, metaBoxY + metaRowH + 3.7);
+  pdf.text(`PROFESSOR(A): ${profLabel.slice(0, 38)}`, marginX + col3W * 2 + 2, metaBoxY + metaRowH + 3.7);
+
+  let y = metaBoxY + metaRowH * 2 + 2.5;
   const rowH = 6.2;
 
   if (isSingleDiscipline && resolvedPeriodo !== 'FINAL') {
@@ -1704,7 +1859,7 @@ export async function exportConsolidatedPautaToPDF(options: {
       { label: `OBSERVAÇÃO (${resolvedPeriodo}º TRIM.)`, w: 30 },
     ];
     let x = marginX;
-    pdf.setFillColor(220, 237, 200);
+    pdf.setFillColor(235, 235, 235);
     pdf.rect(marginX, y, contentWidth, rowH, 'F');
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(6.8);
@@ -1722,7 +1877,7 @@ export async function exportConsolidatedPautaToPDF(options: {
         let cx = marginX;
         cols.forEach((c, idx) => {
           pdf.rect(cx, y, c.w, rowH, 'S');
-          pdf.setTextColor(148, 163, 184);
+          pdf.setTextColor(140, 140, 140);
           pdf.text(idx === 0 ? String(i + 1) : '—', cx + c.w / 2, y + 4.2, { align: 'center' });
           cx += c.w;
         });
@@ -1737,7 +1892,7 @@ export async function exportConsolidatedPautaToPDF(options: {
           blankVals.forEach((v, idx) => {
             const w = cols[idx].w;
             pdf.rect(cx, y, w, rowH, 'S');
-            pdf.setTextColor(100, 116, 139);
+            pdf.setTextColor(100, 100, 100);
             pdf.text(v, idx === 2 ? cx + 2 : cx + w / 2, y + 4.2, { align: idx === 2 ? 'left' : 'center' });
             cx += w;
           });
@@ -1761,19 +1916,14 @@ export async function exportConsolidatedPautaToPDF(options: {
         let cx = marginX;
         vals.forEach((v, idx) => {
           const w = cols[idx].w;
-          pdf.rect(cx, y, w, rowH, 'S');
-          if (idx >= 4 && idx <= 7) {
-            const scoreVal = rawScores[idx - 4];
-            if (!isPassingGradeForClass(scoreVal, consolidated.classe)) {
-              pdf.setTextColor(220, 38, 38);
-            } else {
-              pdf.setTextColor(15, 23, 42);
-            }
-          } else if (idx === 8) {
-            pdf.setTextColor(passedTrim ? 5 : 220, passedTrim ? 150 : 38, passedTrim ? 105 : 38);
+          if (idx === 7 || idx === 8) {
+            pdf.setFillColor(245, 245, 245);
+            pdf.rect(cx, y, w, rowH, 'FD');
           } else {
-            pdf.setTextColor(15, 23, 42);
+            pdf.rect(cx, y, w, rowH, 'S');
           }
+          pdf.setFont('helvetica', idx >= 7 ? 'bold' : 'normal');
+          pdf.setTextColor(15, 23, 42);
           pdf.text(v, idx === 2 ? cx + 2 : cx + w / 2, y + 4.2, {
             align: idx === 2 ? 'left' : 'center',
           });
@@ -1805,7 +1955,7 @@ export async function exportConsolidatedPautaToPDF(options: {
       { label: 'OBSERVAÇÃO', w: 32 },
     ];
     let x = marginX;
-    pdf.setFillColor(220, 237, 200);
+    pdf.setFillColor(235, 235, 235);
     pdf.rect(marginX, y, contentWidth, rowH, 'F');
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(6.5);
@@ -1822,7 +1972,7 @@ export async function exportConsolidatedPautaToPDF(options: {
         let cx = marginX;
         cols.forEach((c, idx) => {
           pdf.rect(cx, y, c.w, rowH, 'S');
-          pdf.setTextColor(148, 163, 184);
+          pdf.setTextColor(140, 140, 140);
           pdf.text(idx === 0 ? String(i + 1) : '—', cx + c.w / 2, y + 4, { align: 'center' });
           cx += c.w;
         });
@@ -1835,7 +1985,7 @@ export async function exportConsolidatedPautaToPDF(options: {
         if (!d) {
           cols.forEach((c, idx) => {
             pdf.rect(cx, y, c.w, rowH, 'S');
-            pdf.setTextColor(100, 116, 139);
+            pdf.setTextColor(100, 100, 100);
             const txt = idx === 0 ? String(stu.numero) : idx === 1 ? stu.nomeCompleto : '—';
             pdf.text(txt, idx === 1 ? cx + 2 : cx + c.w / 2, y + 4, { align: idx === 1 ? 'left' : 'center' });
             cx += c.w;
@@ -1866,17 +2016,15 @@ export async function exportConsolidatedPautaToPDF(options: {
         ];
         vals.forEach((v, idx) => {
           const w = cols[idx].w;
-          pdf.rect(cx, y, w, rowH, 'S');
-          if (idx >= 2 && idx <= 14) {
-            const scoreVal = rawScores[idx - 2];
-            if (!isPassingGradeForClass(scoreVal, consolidated.classe)) {
-              pdf.setTextColor(220, 38, 38);
-            } else {
-              pdf.setTextColor(15, 23, 42);
-            }
+          const isSummaryCol = idx === 5 || idx === 9 || idx === 13 || idx === 14 || idx === 15;
+          if (isSummaryCol) {
+            pdf.setFillColor(245, 245, 245);
+            pdf.rect(cx, y, w, rowH, 'FD');
           } else {
-            pdf.setTextColor(15, 23, 42);
+            pdf.rect(cx, y, w, rowH, 'S');
           }
+          pdf.setFont('helvetica', isSummaryCol ? 'bold' : 'normal');
+          pdf.setTextColor(15, 23, 42);
           pdf.text(v, idx === 1 ? cx + 2 : cx + w / 2, y + 4, {
             align: idx === 1 ? 'left' : 'center',
           });
@@ -1899,6 +2047,12 @@ export async function exportConsolidatedPautaToPDF(options: {
 
     const shortSubjectTitle = (s: string) => {
       const map: Record<string, string> = {
+        'Comunicação Linguística': 'COM. LING.',
+        'Representação Matemática': 'REP. MAT.',
+        'Meio Físico e Social': 'M. FÍS/SOC',
+        'Expressão Manual e Plástica': 'EXP. M.P.',
+        'Expressão Musical': 'EXP. MUS.',
+        'Expressão Motora': 'EXP. MOT.',
         'Língua Portuguesa': 'L. PORT.',
         'Matemática': 'MAT.',
         'Estudo do Meio': 'EST. MEIO',
@@ -1915,7 +2069,9 @@ export async function exportConsolidatedPautaToPDF(options: {
         'Física': 'FÍS.',
         'Química': 'QUÍM.',
         'Educação Laboral': 'ED. LAB.',
-        'História e Geografia': 'HIST/GEO',
+        'Informática': 'INFORM.',
+        'Informática / TIC': 'INFORM.',
+        'Filosofia': 'FILOS.',
       };
       return map[s] || s.slice(0, isManySubjects ? 8 : 14).toUpperCase();
     };
@@ -1926,7 +2082,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     const wGen = isManySubjects ? 7 : 10;
 
     let x = marginX;
-    pdf.setFillColor(241, 245, 249);
+    pdf.setFillColor(235, 235, 235);
     pdf.rect(marginX, y, contentWidth, rowH * 2, 'F');
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(isManySubjects ? 4.8 : 6);
@@ -1953,10 +2109,6 @@ export async function exportConsolidatedPautaToPDF(options: {
         : ['MAC', 'NPP', 'NPT', `MT${resolvedPeriodo === 'I' ? '1' : resolvedPeriodo === 'II' ? '2' : '3'}`];
 
     subjects.forEach((subj) => {
-      if (subj.toLowerCase().includes('estrangeira')) {
-        pdf.setFillColor(254, 240, 138);
-        pdf.rect(x, y, subW, rowH * 2, 'F');
-      }
       pdf.rect(x, y, subW, rowH, 'S');
       pdf.text(shortSubjectTitle(subj), x + subW / 2, y + 4, { align: 'center' });
       const cellW = subW / 4;
@@ -1980,7 +2132,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     if (consolidated.students.length === 0) {
       for (let i = 0; i < 8; i++) {
         let cx = marginX;
-        pdf.setTextColor(148, 163, 184);
+        pdf.setTextColor(140, 140, 140);
         pdf.rect(cx, y, wNum, rowH, 'S');
         pdf.text(String(i + 1), cx + wNum / 2, y + 4, { align: 'center' });
         cx += wNum;
@@ -2040,7 +2192,7 @@ export async function exportConsolidatedPautaToPDF(options: {
           if (!d) {
             for (let nIdx = 0; nIdx < 4; nIdx++) {
               pdf.rect(cx + nIdx * cellW, y, cellW, rowH, 'S');
-              pdf.setTextColor(148, 163, 184);
+              pdf.setTextColor(140, 140, 140);
               pdf.text('—', cx + nIdx * cellW + cellW / 2, y + 4, { align: 'center' });
             }
             cx += subW;
@@ -2053,14 +2205,15 @@ export async function exportConsolidatedPautaToPDF(options: {
               : [tObj.mac, tObj.npp, tObj.npt, tObj.mt];
 
           nums.forEach((n, nIdx) => {
-            if (subj.toLowerCase().includes('estrangeira')) {
-              pdf.setFillColor(254, 249, 195);
+            if (nIdx === 3) {
+              pdf.setFillColor(245, 245, 245);
               pdf.rect(cx + nIdx * cellW, y, cellW, rowH, 'FD');
+              pdf.setFont('helvetica', 'bold');
             } else {
               pdf.rect(cx + nIdx * cellW, y, cellW, rowH, 'S');
+              pdf.setFont('helvetica', 'normal');
             }
-            if (!isPassingGradeForClass(n, consolidated.classe)) pdf.setTextColor(220, 38, 38);
-            else pdf.setTextColor(15, 23, 42);
+            pdf.setTextColor(15, 23, 42);
             pdf.text(formatPdfCell(n, true), cx + nIdx * cellW + cellW / 2, y + 4, {
               align: 'center',
             });
@@ -2078,17 +2231,20 @@ export async function exportConsolidatedPautaToPDF(options: {
             : stu.mediaTrimestral.t3.mt;
         const periodPassed = isPassingGradeForClass(periodAvg, consolidated.classe);
 
-        pdf.rect(cx, y, fixedMediaW, rowH, 'S');
-        if (!periodPassed) pdf.setTextColor(220, 38, 38);
-        else pdf.setTextColor(15, 23, 42);
+        pdf.setFillColor(242, 242, 242);
+        pdf.rect(cx, y, fixedMediaW, rowH, 'FD');
+        pdf.setFont('helvetica', 'bold');
+        pdf.setTextColor(15, 23, 42);
         pdf.text(formatPdfCell(periodAvg, true), cx + fixedMediaW / 2, y + 4, { align: 'center' });
         cx += fixedMediaW;
 
-        pdf.setTextColor(periodPassed ? 5 : 220, periodPassed ? 150 : 38, periodPassed ? 105 : 38);
-        pdf.rect(cx, y, fixedRight, rowH, 'S');
+        pdf.setFillColor(242, 242, 242);
+        pdf.rect(cx, y, fixedRight, rowH, 'FD');
+        pdf.setTextColor(15, 23, 42);
         pdf.text(periodPassed ? 'Transita' : 'Não Transita', cx + fixedRight / 2, y + 4, {
           align: 'center',
         });
+        pdf.setFont('helvetica', 'normal');
         y += rowH;
       });
     }
@@ -2105,63 +2261,54 @@ export async function exportConsolidatedPautaToPDF(options: {
     );
   }
 
-  if (y + 24 > pageHeight - 6) {
+  if (y + 28 > pageHeight - 6) {
     pdf.addPage();
     y = 14;
   }
 
-  const sigY = Math.min(192, y + 11);
-  const leftSigX = pageWidth * 0.28;
-  const rightSigX = pageWidth * 0.72;
-  const isMiniPautaDisciplina = isSingleDiscipline && resolvedPeriodo !== 'FINAL';
+  const sigY = Math.min(185, y + 11);
+  const resolvedSchoolDirector = resolveSchoolDirectorName(null, consolidated.schoolName);
+  const resolvedSubDirector = resolveSchoolSubdirectorPedagogicoName(null, consolidated.schoolName);
 
-  const cleanDirectorProp = (directorName || '').trim();
-  const isDirectorPlaceholder =
-    !cleanDirectorProp ||
-    cleanDirectorProp === 'O Director da Escola' ||
-    cleanDirectorProp === 'Director Escolar' ||
-    cleanDirectorProp === 'Direção Geral da Escola' ||
-    cleanDirectorProp.toLowerCase().includes('fert horlan');
-  const resolvedSchoolDirector = isDirectorPlaceholder
-    ? resolveSchoolDirectorName(null, consolidated.schoolName)
-    : cleanDirectorProp;
-
-  const cleanSubDirectorProp = (subDirectorName || '').trim();
-  const isSubPlaceholder =
-    !cleanSubDirectorProp ||
-    cleanSubDirectorProp === 'O Sub-Director Pedagógico(a)' ||
-    cleanSubDirectorProp === 'Sub-Direcção Pedagógica' ||
-    cleanSubDirectorProp === 'Subdirecção Pedagógica' ||
-    cleanSubDirectorProp.toLowerCase().includes('fert horlan');
-  const resolvedSubDirector = isSubPlaceholder
-    ? resolveSchoolSubdirectorPedagogicoName(null, consolidated.schoolName)
-    : cleanSubDirectorProp;
-
-  pdf.setTextColor(15, 23, 42);
+  pdf.setTextColor(0, 0, 0);
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(8);
+  pdf.setFontSize(7.8);
 
-  if (isMiniPautaDisciplina) {
-    pdf.text('O(A) PROFESSOR(A)', leftSigX, sigY, { align: 'center' });
-    pdf.text('O(A) DIRECTOR(A) DA ESCOLA', rightSigX, sigY, { align: 'center' });
+  if (isSingleDiscipline) {
+    const col1X = pageWidth * 0.19;
+    const col2X = pageWidth * 0.50;
+    const col3X = pageWidth * 0.81;
+
+    pdf.text('O(A) PROFESSOR(A)', col1X, sigY, { align: 'center' });
+    pdf.text('VISTO: O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)', col2X, sigY, { align: 'center' });
+    pdf.text('VISTO: O(A) DIRECTOR(A) DA ESCOLA', col3X, sigY, { align: 'center' });
+
+    pdf.setDrawColor(0, 0, 0);
+    pdf.setLineWidth(0.45);
+    pdf.line(col1X - 32, sigY + 12, col1X + 32, sigY + 12);
+    pdf.line(col2X - 32, sigY + 12, col2X + 32, sigY + 12);
+    pdf.line(col3X - 32, sigY + 12, col3X + 32, sigY + 12);
+
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(profLabel.slice(0, 36), col1X, sigY + 16.5, { align: 'center' });
+    pdf.text(resolvedSubDirector.slice(0, 36), col2X, sigY + 16.5, { align: 'center' });
+    pdf.text(resolvedSchoolDirector.slice(0, 36), col3X, sigY + 16.5, { align: 'center' });
   } else {
+    const leftSigX = pageWidth * 0.28;
+    const rightSigX = pageWidth * 0.72;
+
     pdf.text('O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)', leftSigX, sigY, { align: 'center' });
     pdf.text('O(A) DIRECTOR(A) DA ESCOLA', rightSigX, sigY, { align: 'center' });
-  }
 
-  pdf.setFont('helvetica', 'normal');
-  pdf.text('________________________________________', leftSigX, sigY + 8, { align: 'center' });
-  pdf.text('________________________________________', rightSigX, sigY + 8, { align: 'center' });
+    pdf.setDrawColor(0, 0, 0);
+    pdf.setLineWidth(0.45);
+    pdf.line(leftSigX - 38, sigY + 12, leftSigX + 38, sigY + 12);
+    pdf.line(rightSigX - 38, sigY + 12, rightSigX + 38, sigY + 12);
 
-  pdf.setFont('helvetica', 'bold');
-  if (isMiniPautaDisciplina) {
-    if (profLabel && !profLabel.includes('Em branco')) {
-      pdf.text(profLabel.slice(0, 42), leftSigX, sigY + 12.5, { align: 'center' });
-    }
-  } else if (resolvedSubDirector) {
-    pdf.text(resolvedSubDirector.slice(0, 42), leftSigX, sigY + 12.5, { align: 'center' });
+    pdf.setFont('helvetica', 'bold');
+    pdf.text(resolvedSubDirector.slice(0, 42), leftSigX, sigY + 16.5, { align: 'center' });
+    pdf.text(resolvedSchoolDirector.slice(0, 42), rightSigX, sigY + 16.5, { align: 'center' });
   }
-  pdf.text(resolvedSchoolDirector, rightSigX, sigY + 12.5, { align: 'center' });
 
   const discSlug = isSingleDiscipline ? targetDisciplina : 'todas_disciplinas';
   const perSlug =
@@ -2214,23 +2361,30 @@ export function getAssignedDisciplinasForTeacherTurma(
   if (tokens.length === 0) return official;
 
   const aliases: Record<string, string[]> = {
+    'comunicacao linguistica': ['comunicacao linguistica', 'literatura infantil', 'linguagem'],
+    'representacao matematica': ['representacao matematica', 'matematica iniciacao'],
+    'meio fisico e social': ['meio fisico e social', 'meio fisico', 'meio social'],
+    'expressao manual e plastica': ['expressao manual e plastica', 'expressao plastica'],
+    'expressao musical': ['expressao musical'],
+    'expressao motora': ['expressao motora', 'psicomotricidade'],
     'lingua portuguesa': ['portugues', 'lingua portuguesa', 'lp'],
     'matematica': ['matematica', 'mat'],
     'estudo do meio': ['estudo do meio', 'meio'],
     'educacao manual e plastica': ['educacao manual', 'emp', 'manual e plastica'],
     'educacao musical': ['musica', 'educacao musical'],
     'educacao fisica': ['educacao fisica', 'ed fisica', 'ef'],
-    'ciencias da natureza': ['ciencias', 'ciencias da natureza', 'cn'],
+    'ciencias da natureza': ['ciencias', 'ciencias da natureza', 'ciencias naturais', 'cn'],
     'historia': ['historia', 'hist'],
     'geografia': ['geografia', 'geo'],
     'educacao moral e civica': ['moral', 'civica', 'emc', 'educacao moral'],
     'educacao visual e plastica (evp)': ['evp', 'visual e plastica', 'educacao visual'],
-    'lingua estrangeira (ingles)': ['ingles', 'lingua estrangeira', 'english'],
+    'lingua estrangeira (ingles)': ['ingles', 'lingua estrangeira', 'lingua inglesa', 'english'],
     'biologia': ['biologia', 'bio'],
     'fisica': ['fisica', 'fis'],
     'quimica': ['quimica', 'quim'],
     'educacao laboral': ['laboral', 'educacao laboral'],
-    'historia e geografia': ['historia', 'geografia', 'historia e geografia'],
+    'informatica': ['informatica', 'tic', 'informatica tic'],
+    'filosofia': ['filosofia', 'fil'],
   };
 
   const matched = official.filter((disc) => {

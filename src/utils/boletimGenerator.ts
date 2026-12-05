@@ -16,7 +16,7 @@ export interface CurricularSubject {
 }
 
 /**
- * Retorna os componentes curriculares oficiais de acordo com o nível / classe em Angola
+ * Retorna os componentes curriculares oficiais reconhecidos pelo Sistema de Educação de Angola (MED / INIDE)
  */
 export function getCurricularSubjects(classe: string = ''): CurricularSubject[] {
   const norm = classe
@@ -25,18 +25,64 @@ export function getCurricularSubjects(classe: string = ''): CurricularSubject[] 
     .replace(/[\u0300-\u036f]/g, '')
     .trim();
 
-  // Pré-Escolar / Iniciação
+  // Classe de Iniciação (Educação Pré-Escolar — INIDE / MED Angola)
   if (norm.includes('pre') || norm.includes('iniciacao') || norm.includes('creche') || norm.includes('jardim')) {
     return [
-      { nome: 'Linguagem e Comunicação Oral', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Desenvolvimento do Raciocínio Lógico', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Descoberta do Meio Físico e Social', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Expressão Artística e Plástica', cargaHoraria: '4 Tempos/Sem', tipo: 'Actividade' },
-      { nome: 'Expressão Motora e Psicomotricidade', cargaHoraria: '4 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Comunicação Linguística', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Representação Matemática', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Meio Físico e Social', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Expressão Manual e Plástica', cargaHoraria: '3 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Expressão Musical', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Expressão Motora', cargaHoraria: '3 Tempos/Sem', tipo: 'Actividade' },
     ];
   }
 
-  // II Ciclo / Ensino Secundário Geral / Técnico (10ª, 11ª, 12ª, 13ª Classe) — verificar ANTES de 1ª-4ª!
+  // Módulos 1, 2 e 3 (Educação de Jovens e Adultos — EJA / PAA MED Angola)
+  if (norm.includes('modulo')) {
+    if (norm.includes('3')) {
+      return [
+        { nome: 'Língua Portuguesa', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'Matemática', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'Ciências da Natureza', cargaHoraria: '3 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'História', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'Geografia', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'Educação Moral e Cívica', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+      ];
+    }
+    return [
+      { nome: 'Língua Portuguesa', cargaHoraria: '8 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Matemática', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Estudo do Meio', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Educação Moral e Cívica', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+    ];
+  }
+
+  // PRAEER Etapa 1, 2 e 3 (Recuperação do Atraso Escolar — MED Angola)
+  if (norm.includes('praeer') || norm.includes('praaer') || norm.includes('etapa')) {
+    if (norm.includes('3')) {
+      return [
+        { nome: 'Língua Portuguesa', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'Matemática', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'Ciências da Natureza', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'História', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'Geografia', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+        { nome: 'Educação Moral e Cívica', cargaHoraria: '1 Tempo/Sem', tipo: 'Geral' },
+        { nome: 'Educação Manual e Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+        { nome: 'Educação Musical', cargaHoraria: '1 Tempo/Sem', tipo: 'Actividade' },
+        { nome: 'Educação Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      ];
+    }
+    return [
+      { nome: 'Língua Portuguesa', cargaHoraria: '9 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Matemática', cargaHoraria: '7 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Estudo do Meio', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Educação Manual e Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Educação Musical', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Educação Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+    ];
+  }
+
+  // II.º Ciclo do Ensino Secundário (10ª, 11ª, 12ª, 13ª Classe) — verificar ANTES de 1ª-4ª!
   if (
     /(^|\s)(10|11|12|13)(ª|a|\b)/.test(norm) ||
     norm.includes('ii ciclo') ||
@@ -45,72 +91,57 @@ export function getCurricularSubjects(classe: string = ''): CurricularSubject[] 
   ) {
     return [
       { nome: 'Língua Portuguesa', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Língua Inglesa', cargaHoraria: '3 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Língua Estrangeira (Inglês)', cargaHoraria: '3 Tempos/Sem', tipo: 'Geral' },
       { nome: 'Matemática', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
       { nome: 'Física', cargaHoraria: '4 Tempos/Sem', tipo: 'Específica' },
       { nome: 'Química', cargaHoraria: '4 Tempos/Sem', tipo: 'Específica' },
       { nome: 'Biologia', cargaHoraria: '4 Tempos/Sem', tipo: 'Específica' },
-      { nome: 'Informática / TIC', cargaHoraria: '3 Tempos/Sem', tipo: 'Específica' },
+      { nome: 'Informática', cargaHoraria: '3 Tempos/Sem', tipo: 'Específica' },
       { nome: 'Filosofia', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
       { nome: 'Educação Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
     ];
   }
 
-  // 7ª à 9ª Classe (I Ciclo do Ensino Secundário)
+  // 7ª à 9ª Classe (I.º Ciclo do Ensino Secundário Geral — MED Angola)
   if (/(^|\s)(7|8|9)(ª|a|\b)/.test(norm)) {
     return [
-      { nome: 'Língua Portuguesa', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Matemática', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Língua Inglesa', cargaHoraria: '3 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Língua Francesa', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Língua Portuguesa', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Língua Estrangeira (Inglês)', cargaHoraria: '3 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Matemática', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Biologia', cargaHoraria: '3 Tempos/Sem', tipo: 'Específica' },
       { nome: 'Física', cargaHoraria: '3 Tempos/Sem', tipo: 'Específica' },
       { nome: 'Química', cargaHoraria: '3 Tempos/Sem', tipo: 'Específica' },
-      { nome: 'Biologia', cargaHoraria: '3 Tempos/Sem', tipo: 'Específica' },
       { nome: 'História', cargaHoraria: '3 Tempos/Sem', tipo: 'Geral' },
       { nome: 'Geografia', cargaHoraria: '3 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Educação Visual e Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
       { nome: 'Educação Moral e Cívica', cargaHoraria: '1 Tempo/Sem', tipo: 'Geral' },
+      { nome: 'Educação Visual e Plástica (EVP)', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Educação Laboral', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
       { nome: 'Educação Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
     ];
   }
 
-  // 5ª e 6ª Classe (Ensino Primário Pluridocência)
+  // 5ª e 6ª Classe (Ensino Primário — 3.º Ciclo de Aprendizagem MED Angola)
   if (/(^|\s)(5|6)(ª|a|\b)/.test(norm)) {
     return [
       { nome: 'Língua Portuguesa', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Matemática', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Matemática', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
       { nome: 'Ciências da Natureza', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'História e Geografia de Angola', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Educação Visual e Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
-      { nome: 'Educação Musical', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'História', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+      { nome: 'Geografia', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
       { nome: 'Educação Moral e Cívica', cargaHoraria: '1 Tempo/Sem', tipo: 'Geral' },
+      { nome: 'Educação Manual e Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+      { nome: 'Educação Musical', cargaHoraria: '1 Tempo/Sem', tipo: 'Actividade' },
       { nome: 'Educação Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
     ];
   }
 
-  // 1ª à 4ª Classe (Ensino Primário Regular)
-  if (/(^|\s)(1|2|3|4)(ª|a|\b)/.test(norm)) {
-    return [
-      { nome: 'Língua Portuguesa', cargaHoraria: '8 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Matemática', cargaHoraria: '6 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Estudo do Meio', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
-      { nome: 'Expressão Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
-      { nome: 'Expressão Musical', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
-      { nome: 'Expressão Motora / Ed. Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
-      { nome: 'Educação Moral e Cívica', cargaHoraria: '1 Tempo/Sem', tipo: 'Geral' },
-    ];
-  }
-
-  // Fallback Ensino Secundário II Ciclo
+  // 1ª à 4ª Classe (Ensino Primário — 1.º e 2.º Ciclos de Aprendizagem MED Angola)
   return [
-    { nome: 'Língua Portuguesa', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
-    { nome: 'Língua Inglesa', cargaHoraria: '3 Tempos/Sem', tipo: 'Geral' },
-    { nome: 'Matemática', cargaHoraria: '5 Tempos/Sem', tipo: 'Geral' },
-    { nome: 'Física', cargaHoraria: '4 Tempos/Sem', tipo: 'Específica' },
-    { nome: 'Química', cargaHoraria: '4 Tempos/Sem', tipo: 'Específica' },
-    { nome: 'Biologia', cargaHoraria: '4 Tempos/Sem', tipo: 'Específica' },
-    { nome: 'Informática / TIC', cargaHoraria: '3 Tempos/Sem', tipo: 'Específica' },
-    { nome: 'Filosofia', cargaHoraria: '2 Tempos/Sem', tipo: 'Geral' },
+    { nome: 'Língua Portuguesa', cargaHoraria: '9 Tempos/Sem', tipo: 'Geral' },
+    { nome: 'Matemática', cargaHoraria: '7 Tempos/Sem', tipo: 'Geral' },
+    { nome: 'Estudo do Meio', cargaHoraria: '4 Tempos/Sem', tipo: 'Geral' },
+    { nome: 'Educação Manual e Plástica', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
+    { nome: 'Educação Musical', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
     { nome: 'Educação Física', cargaHoraria: '2 Tempos/Sem', tipo: 'Actividade' },
   ];
 }

@@ -390,20 +390,20 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
     const n = natureza.toLowerCase();
     if (n.includes('pública') || n.includes('publica')) {
       return (
-        <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-blue-100 text-blue-800">
+        <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-[#002133] border border-slate-200">
           Pública
         </span>
       );
     }
     if (n.includes('privada')) {
       return (
-        <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-pink-100 text-pink-800">
+        <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-800 text-white">
           Privada
         </span>
       );
     }
     return (
-      <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800">
+      <span className="inline-block px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
         {natureza}
       </span>
     );
@@ -419,7 +419,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
         onClick={e => e.stopPropagation()}
       >
         {/* ── TOP BAR INSTITUCIONAL SIGE ── */}
-        <header className="no-print print:hidden bg-gradient-to-r from-[#0b3d5c] via-[#0b3d5c] to-[#0e7490] text-white px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 flex-wrap shrink-0 shadow-md">
+        <header className="no-print print:hidden bg-[#002133] text-white px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 flex-wrap shrink-0 shadow-md border-b border-slate-800">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-white p-1 flex items-center justify-center shrink-0">
               <img
@@ -434,24 +434,24 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
             <div>
               <h1 className="text-base sm:text-lg font-semibold tracking-tight leading-tight flex items-center gap-2 flex-wrap">
                 <span>Instrumento Complementar 2026/2027</span>
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-white/15 border border-white/25 text-cyan-100">
+                <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-white/15 border border-white/25 text-slate-200">
                   {isSchoolDirector ? `Nível Micro · ${resolvedSchoolName}` : 'Nível Macro · Consolidado Municipal'}
                 </span>
               </h1>
-              <p className="text-xs text-cyan-100 font-normal opacity-90">
+              <p className="text-xs text-slate-300 font-normal">
                 Ficheiro Oficial: <strong className="text-white">{officialExcelFileName}</strong>
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/15 border border-white/25 text-white">
+            <span className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-white/15 border border-white/25 text-white">
               Ano lectivo {report.meta.anoLectivo}
             </span>
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/15 border border-white/25 text-white">
+            <span className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-white/15 border border-white/25 text-white">
               Emissão {report.meta.dataEmissao}
             </span>
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-500/25 border border-emerald-400/40 text-emerald-200">
+            <span className="px-2.5 py-1 rounded-md text-[11px] font-medium bg-white/15 border border-white/25 text-white">
               ✓ Fonte Única da Verdade
             </span>
 
@@ -459,10 +459,10 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
             <button
               onClick={handleExportExcel}
               disabled={isExportingExcel}
-              className="px-3 py-1.5 bg-white text-[#0b3d5c] hover:bg-slate-100 font-bold text-xs rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 bg-white text-[#002133] hover:bg-slate-100 font-bold text-xs rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               title={`Baixar ${officialExcelFileName}`}
             >
-              <ArrowDownToLine className="w-3.5 h-3.5 text-[#0b3d5c]" />
+              <ArrowDownToLine className="w-3.5 h-3.5 text-[#002133]" />
               <span>{isExportingExcel ? 'A gerar Excel...' : 'Exportar Dados Excel (.xlsx)'}</span>
             </button>
 
@@ -472,7 +472,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   onClose();
                   onOpenGoogleSheets();
                 }}
-                className="px-3 py-1.5 bg-[#0891b2] hover:bg-[#0e7490] text-white font-bold text-xs rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-xs rounded-lg shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
                 title="Abrir no Google Planilhas"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -511,8 +511,8 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 onClick={() => setActiveTab(tab.id as TabType)}
                 className={`py-3 px-4 text-xs font-semibold border-b-[3px] transition-all cursor-pointer whitespace-nowrap ${
                   activeTab === tab.id
-                    ? 'border-[#0891b2] text-[#0b3d5c] bg-[#f0f9ff]'
-                    : 'border-transparent text-slate-500 hover:text-[#0b3d5c] hover:bg-slate-50'
+                    ? 'border-[#002133] text-[#002133] bg-slate-100'
+                    : 'border-transparent text-slate-500 hover:text-[#002133] hover:bg-slate-50'
                 }`}
               >
                 {tab.label}
@@ -550,7 +550,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   className="w-12 h-12 object-contain shrink-0"
                 />
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#0b3d5c]">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#002133]">
                     República de Angola · {report.meta.ministerio}
                   </p>
                   <p className="text-sm font-bold text-slate-900">
@@ -589,9 +589,9 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
 
               {/* Cards de Resumo Estatístico */}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5">
-                <div className="bg-gradient-to-br from-[#f0fdfa] to-[#ecfeff] border border-cyan-200 rounded-xl p-4 shadow-2xs">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-800">Unidades escolares</span>
-                  <div className="text-2xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalEscolas}</div>
+                <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Unidades escolares</span>
+                  <div className="text-2xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalEscolas}</div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     {isSchoolDirector ? `Unidade: ${resolvedSchoolName}` : 'Escolas activas na rede'}
                   </p>
@@ -599,7 +599,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
 
                 <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Salas de aula</span>
-                  <div className="text-2xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalSalas}</div>
+                  <div className="text-2xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalSalas}</div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     {report.infraestruturas.reduce((acc, i) => acc + i.salasDefinitivas, 0)} definitivas ·{' '}
                     {report.infraestruturas.reduce((acc, i) => acc + i.salasProvisorias, 0)} provisórias
@@ -608,7 +608,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
 
                 <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Turmas activas</span>
-                  <div className="text-2xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalTurmas}</div>
+                  <div className="text-2xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalTurmas}</div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
                     Manhã {report.infraestruturas.reduce((acc, i) => acc + i.turmasManha, 0)} · Tarde{' '}
                     {report.infraestruturas.reduce((acc, i) => acc + i.turmasTarde, 0)} · Noite{' '}
@@ -618,35 +618,35 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
 
                 <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Alunos Cadastrados (MF)</span>
-                  <div className="text-2xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalAlunosMatriculados.mf}</div>
+                  <div className="text-2xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalAlunosMatriculados.mf}</div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Fem: {report.totaisGerais.totalAlunosMatriculados.f} · Declarados: {report.totaisGerais.totalAlunosDeclarados ?? report.totaisGerais.totalAlunosMatriculados.mf} · <strong className="text-amber-700">Pendentes: {report.totaisGerais.totalAlunosPendentes ?? 0}</strong>
+                    Fem: {report.totaisGerais.totalAlunosMatriculados.f} · Declarados: {report.totaisGerais.totalAlunosDeclarados ?? report.totaisGerais.totalAlunosMatriculados.mf} · <strong className="text-slate-800">Pendentes: {report.totaisGerais.totalAlunosPendentes ?? 0}</strong>
                   </p>
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Repetentes (MF)</span>
-                  <div className="text-2xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalAlunosRepetentes.mf}</div>
+                  <div className="text-2xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalAlunosRepetentes.mf}</div>
                   <p className="text-[11px] text-slate-500 mt-0.5">Feminino: {report.totaisGerais.totalAlunosRepetentes.f}</p>
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Alunos com NEE (MF)</span>
-                  <div className="text-2xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalAlunosNEE.mf}</div>
+                  <div className="text-2xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalAlunosNEE.mf}</div>
                   <p className="text-[11px] text-slate-500 mt-0.5">Feminino: {report.totaisGerais.totalAlunosNEE.f}</p>
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Docentes Cadastrados (MF)</span>
-                  <div className="text-2xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalDocentes.mf}</div>
+                  <div className="text-2xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalDocentes.mf}</div>
                   <p className="text-[11px] text-slate-500 mt-0.5">
-                    Fem: {report.totaisGerais.totalDocentes.f} · Declarados: {report.totaisGerais.totalDocentesDeclarados ?? report.totaisGerais.totalDocentes.mf} · <strong className="text-amber-700">Pendentes: {report.totaisGerais.totalDocentesPendentes ?? 0}</strong>
+                    Fem: {report.totaisGerais.totalDocentes.f} · Declarados: {report.totaisGerais.totalDocentesDeclarados ?? report.totaisGerais.totalDocentes.mf} · <strong className="text-slate-800">Pendentes: {report.totaisGerais.totalDocentesPendentes ?? 0}</strong>
                   </p>
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-2xs">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">Pessoal Não Docente (MF)</span>
-                  <div className="text-2xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalNaoDocentes.mf}</div>
+                  <div className="text-2xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalNaoDocentes.mf}</div>
                   <p className="text-[11px] text-slate-500 mt-0.5">Feminino: {report.totaisGerais.totalNaoDocentes.f}</p>
                 </div>
               </div>
@@ -664,20 +664,20 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                     placeholder="Pesquisar escola, categoria, classe..."
                     value={searchQuery}
                     onChange={e => setSearchQuery(e.target.value)}
-                    className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg w-52 sm:w-64 focus:outline-hidden focus:border-[#0891b2] focus:bg-white transition-all text-slate-800"
+                    className="pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg w-52 sm:w-64 focus:outline-hidden focus:border-[#002133] focus:bg-white transition-all text-slate-800"
                   />
                 </div>
 
                 {/* Filtro por Escola Cadastrada no Sistema (Isolado para Diretor de Escola) */}
                 {isSchoolDirector ? (
-                  <div className="px-3 py-1.5 text-xs bg-cyan-50 border border-cyan-300 font-bold rounded-lg text-[#0b3d5c] flex items-center gap-1.5">
+                  <div className="px-3 py-1.5 text-xs bg-slate-100 border border-slate-300 font-bold rounded-lg text-[#002133] flex items-center gap-1.5">
                     <span>Unidade Isolada: {resolvedSchoolName}</span>
                   </div>
                 ) : (
                   <select
                     value={selectedEscola}
                     onChange={e => setSelectedEscola(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs bg-cyan-50/70 border border-cyan-300 font-semibold rounded-lg text-[#0b3d5c] cursor-pointer focus:outline-hidden focus:border-[#0891b2]"
+                    className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 font-semibold rounded-lg text-[#002133] cursor-pointer focus:outline-hidden focus:border-[#002133]"
                   >
                     <option value="">Todas as Escolas Cadastradas ({availableSchoolNames.length})</option>
                     {availableSchoolNames.map(scName => (
@@ -691,7 +691,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 <select
                   value={selectedNatureza}
                   onChange={e => setSelectedNatureza(e.target.value)}
-                  className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-700 cursor-pointer focus:outline-hidden focus:border-[#0891b2]"
+                  className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-700 cursor-pointer focus:outline-hidden focus:border-[#002133]"
                 >
                   <option value="">Todas as naturezas</option>
                   <option value="Pública">Pública</option>
@@ -702,7 +702,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   <select
                     value={selectedNivel}
                     onChange={e => setSelectedNivel(e.target.value)}
-                    className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-700 cursor-pointer focus:outline-hidden focus:border-[#0891b2]"
+                    className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-300 rounded-lg text-slate-700 cursor-pointer focus:outline-hidden focus:border-[#002133]"
                   >
                     <option value="">Todas as categorias / subsistemas</option>
                     <option value="Pré-Escolar">Educação Pré-Escolar / Iniciação</option>
@@ -735,32 +735,32 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
           {activeTab === 'alunos' && (
             <div className="space-y-4">
               {/* Resumo de Reconciliação de Quotas de Alunos por Escola */}
-              <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xs">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xs">
                 <div className="space-y-1">
-                  <div className="text-xs font-bold text-amber-950 uppercase tracking-wider flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-amber-600"></span>
+                  <div className="text-xs font-bold text-[#002133] uppercase tracking-wider flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-[#002133]"></span>
                     Reconciliação de Alunos por Escola: Declarados vs. Cadastrados na Planilha vs. Pendentes
                   </div>
-                  <p className="text-[11px] text-amber-900 leading-relaxed">
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
                     Os alunos informados no cadastro da escola (ex: 567 alunos) não entram directo na planilha: permanecem como <strong>Pendentes</strong> e vão sendo subtraídos à medida que cada aluno é cadastrado (ex: cadastrou 546, ficam pendentes 21).
                   </p>
                 </div>
                 <div className="flex items-center gap-2.5 shrink-0">
-                  <div className="bg-white border border-amber-200 rounded-lg px-3.5 py-2 text-center">
+                  <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2 text-center">
                     <span className="block text-[10px] font-bold uppercase text-slate-500">Quota Declarada</span>
                     <span className="text-base font-black text-slate-900">
                       {report.totaisGerais.totalAlunosDeclarados ?? report.totaisGerais.totalAlunosMatriculados.mf}
                     </span>
                   </div>
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-2 text-center">
-                    <span className="block text-[10px] font-bold uppercase text-emerald-700">Na Planilha (MF)</span>
-                    <span className="text-base font-black text-emerald-800">
+                  <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2 text-center">
+                    <span className="block text-[10px] font-bold uppercase text-slate-500">Na Planilha (MF)</span>
+                    <span className="text-base font-black text-[#002133]">
                       {report.totaisGerais.totalAlunosMatriculados.mf}
                     </span>
                   </div>
-                  <div className="bg-amber-100 border border-amber-300 rounded-lg px-3.5 py-2 text-center">
-                    <span className="block text-[10px] font-bold uppercase text-amber-900">Pendentes</span>
-                    <span className="text-base font-black text-amber-950">
+                  <div className="bg-slate-900 border border-slate-900 rounded-lg px-3.5 py-2 text-center">
+                    <span className="block text-[10px] font-bold uppercase text-slate-300">Pendentes</span>
+                    <span className="text-base font-black text-white">
                       {report.totaisGerais.totalAlunosPendentes ?? 0}
                     </span>
                   </div>
@@ -770,7 +770,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2 bg-slate-50">
                   <div>
-                    <h2 className="text-xs font-bold text-[#0b3d5c] uppercase tracking-wider">
+                    <h2 className="text-xs font-bold text-[#002133] uppercase tracking-wider">
                       1 — Alunos Matriculados Cadastrados por Escola, Categoria, Idades e Quota Pendente
                     </h2>
                     <p className="text-[11px] text-slate-500">
@@ -778,8 +778,8 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-blue-50 text-blue-800 border border-blue-200">
-                      <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-[#002133] border border-slate-200">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#002133]"></span>
                       Por Escola &amp; Categoria
                     </span>
                     <span className="text-[11px] text-slate-500 font-medium">
@@ -820,7 +820,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                           </th>
                         ))}
                       </tr>
-                      <tr className="bg-[#0e486c] text-[10px] text-sky-100">
+                      <tr className="bg-[#002133] text-[10px] text-slate-200">
                         <th className="p-1.5 text-right font-medium min-w-[48px]">MF</th>
                         <th className="p-1.5 text-right font-medium min-w-[48px] border-r border-[#082a40]">F</th>
                         {ALUNOS_IDADE_COLUNAS.map(col => (
@@ -849,9 +849,9 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                           return (
                             <tr
                               key={idx}
-                              className={idx % 2 === 0 ? 'bg-white hover:bg-sky-50/70' : 'bg-slate-50/60 hover:bg-sky-50/70'}
+                              className={idx % 2 === 0 ? 'bg-white hover:bg-slate-100/70' : 'bg-slate-50/60 hover:bg-slate-100/70'}
                             >
-                              <td className="p-2.5 font-bold text-[#0b3d5c] border-r border-slate-100 sticky left-0 bg-inherit z-10">
+                              <td className="p-2.5 font-bold text-[#002133] border-r border-slate-100 sticky left-0 bg-inherit z-10">
                                 {row.escola || 'Rede Municipal'}
                               </td>
                               <td className="p-2.5 font-medium text-slate-800 border-r border-slate-100">
@@ -869,15 +869,15 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                                     Decl: <strong>{decl}</strong>
                                   </span>
                                   <span className="text-slate-300">|</span>
-                                  <span className="text-emerald-700" title="Total Cadastrados na Escola">
+                                  <span className="text-slate-800" title="Total Cadastrados na Escola">
                                     Cad: <strong>{cad}</strong>
                                   </span>
                                   <span className="text-slate-300">|</span>
                                   <span
                                     className={
                                       pend > 0
-                                        ? 'px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300'
-                                        : 'px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                        ? 'px-1.5 py-0.5 rounded bg-slate-900 text-white'
+                                        : 'px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200'
                                     }
                                     title="Alunos Pendentes de Cadastro na Escola"
                                   >
@@ -885,10 +885,10 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                                   </span>
                                 </div>
                               </td>
-                              <td className="p-2 text-right tabular-nums font-bold text-[#0b3d5c] bg-sky-50/40">
+                              <td className="p-2 text-right tabular-nums font-bold text-[#002133] bg-slate-50">
                                 {row.total.mf}
                               </td>
-                              <td className="p-2 text-right tabular-nums font-semibold text-slate-700 border-r border-slate-200 bg-sky-50/40">
+                              <td className="p-2 text-right tabular-nums font-semibold text-slate-700 border-r border-slate-200 bg-slate-50">
                                 {row.total.f}
                               </td>
                               {ALUNOS_IDADE_COLUNAS.map(col => {
@@ -953,32 +953,32 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
           {activeTab === 'docentes' && (
             <div className="space-y-4">
               {/* Resumo de Reconciliação de Quotas Docentes por Escola */}
-              <div className="bg-amber-50/80 border border-amber-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xs">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-2xs">
                 <div className="space-y-1">
-                  <div className="text-xs font-bold text-amber-950 uppercase tracking-wider flex items-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-amber-600"></span>
+                  <div className="text-xs font-bold text-[#002133] uppercase tracking-wider flex items-center gap-2">
+                    <span className="w-2 h-2 rounded-full bg-[#002133]"></span>
                     Reconciliação de Pessoal Docente: Declarados vs. Cadastrados na Planilha vs. Pendentes
                   </div>
-                  <p className="text-[11px] text-amber-900 leading-relaxed">
+                  <p className="text-[11px] text-slate-600 leading-relaxed">
                     Os docentes informados pelo diretor no cadastro da escola permanecem como <strong>Pendentes</strong> até serem nominalmente cadastrados. À medida que cada docente é cadastrado (ex: 32 → 31 → 30...), o número de pendentes diminui e o docente entra automaticamente nos dados desta planilha.
                   </p>
                 </div>
                 <div className="flex items-center gap-2.5 shrink-0">
-                  <div className="bg-white border border-amber-200 rounded-lg px-3.5 py-2 text-center">
+                  <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2 text-center">
                     <span className="block text-[10px] font-bold uppercase text-slate-500">Quota Declarada</span>
                     <span className="text-base font-black text-slate-900">
                       {report.totaisGerais.totalDocentesDeclarados ?? report.totaisGerais.totalDocentes.mf}
                     </span>
                   </div>
-                  <div className="bg-emerald-50 border border-emerald-200 rounded-lg px-3.5 py-2 text-center">
-                    <span className="block text-[10px] font-bold uppercase text-emerald-700">Na Planilha (MF)</span>
-                    <span className="text-base font-black text-emerald-800">
+                  <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2 text-center">
+                    <span className="block text-[10px] font-bold uppercase text-slate-500">Na Planilha (MF)</span>
+                    <span className="text-base font-black text-[#002133]">
                       {report.totaisGerais.totalDocentes.mf}
                     </span>
                   </div>
-                  <div className="bg-amber-100 border border-amber-300 rounded-lg px-3.5 py-2 text-center">
-                    <span className="block text-[10px] font-bold uppercase text-amber-900">Pendentes</span>
-                    <span className="text-base font-black text-amber-950">
+                  <div className="bg-slate-900 border border-slate-900 rounded-lg px-3.5 py-2 text-center">
+                    <span className="block text-[10px] font-bold uppercase text-slate-300">Pendentes</span>
+                    <span className="text-base font-black text-white">
                       {report.totaisGerais.totalDocentesPendentes ?? 0}
                     </span>
                   </div>
@@ -987,7 +987,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
 
               <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-center bg-slate-50">
-                  <h2 className="text-xs font-bold text-[#0b3d5c] uppercase tracking-wider">
+                  <h2 className="text-xs font-bold text-[#002133] uppercase tracking-wider">
                     2 — Pessoal Docente Cadastrado por Escola e Estado de Quota Pendente
                   </h2>
                   <span className="text-[11px] text-slate-500 font-medium">
@@ -996,7 +996,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 </div>
                 <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
                   <table className="w-full text-xs text-left border-collapse">
-                    <thead className="sticky top-0 bg-[#0b3d5c] text-white uppercase text-[11px] font-semibold tracking-wider z-10">
+                    <thead className="sticky top-0 bg-[#002133] text-white uppercase text-[11px] font-semibold tracking-wider z-10">
                       <tr>
                         <th className="p-2.5">Escola Cadastrada</th>
                         <th className="p-2.5">Nível Leccionado</th>
@@ -1006,7 +1006,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                         <th className="p-2.5 text-right">Cadastrados MF</th>
                         <th className="p-2.5 text-right">Cadastrados F</th>
                         <th className="p-2.5 text-right">% Feminina</th>
-                        <th className="p-2.5 text-center bg-[#082f49]">Quota da Escola (Decl. / Cad. / Pend.)</th>
+                        <th className="p-2.5 text-center bg-slate-900">Quota da Escola (Decl. / Cad. / Pend.)</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -1015,13 +1015,13 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                         const cad = row.cadastradosEscola ?? row.total.mf;
                         const pend = row.pendentesEscola ?? Math.max(0, decl - cad);
                         return (
-                          <tr key={idx} className={idx % 2 === 0 ? 'bg-white hover:bg-[#e0f2fe]' : 'bg-slate-50/70 hover:bg-[#e0f2fe]'}>
-                            <td className="p-2.5 font-bold text-[#0b3d5c]">{row.escola || 'Rede Municipal'}</td>
+                          <tr key={idx} className={idx % 2 === 0 ? 'bg-white hover:bg-slate-100/70' : 'bg-slate-50/70 hover:bg-slate-100/70'}>
+                            <td className="p-2.5 font-bold text-[#002133]">{row.escola || 'Rede Municipal'}</td>
                             <td className="p-2.5 font-medium text-slate-800">{row.nivelEnsino}</td>
                             <td className="p-2.5"><NatureBadge natureza={row.natureza} /></td>
                             <td className="p-2.5 text-slate-700">{row.grauAcademico}</td>
                             <td className="p-2.5 text-slate-600">{row.formacaoPedagogica}</td>
-                            <td className="p-2.5 text-right tabular-nums font-bold text-[#0b3d5c]">{row.total.mf}</td>
+                            <td className="p-2.5 text-right tabular-nums font-bold text-[#002133]">{row.total.mf}</td>
                             <td className="p-2.5 text-right tabular-nums font-semibold text-slate-700">{row.total.f}</td>
                             <td className="p-2.5 text-right tabular-nums text-slate-600">
                               {row.total.mf > 0 ? ((row.total.f / row.total.mf) * 100).toFixed(1) + '%' : '0.0%'}
@@ -1032,15 +1032,15 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                                   Decl: <strong>{decl}</strong>
                                 </span>
                                 <span className="text-slate-300">|</span>
-                                <span className="text-emerald-700" title="Efectivamente Cadastrados na Planilha">
+                                <span className="text-slate-800" title="Efectivamente Cadastrados na Planilha">
                                   Cad: <strong>{cad}</strong>
                                 </span>
                                 <span className="text-slate-300">|</span>
                                 <span
                                   className={
                                     pend > 0
-                                      ? 'px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300'
-                                      : 'px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                      ? 'px-1.5 py-0.5 rounded bg-slate-900 text-white'
+                                      : 'px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200'
                                   }
                                   title="Docentes Pendentes de Cadastro"
                                 >
@@ -1087,7 +1087,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredInfra.map((row, idx) => (
-                      <tr key={idx} className={idx % 2 === 0 ? 'bg-white hover:bg-[#e0f2fe]' : 'bg-slate-50/70 hover:bg-[#e0f2fe]'}>
+                      <tr key={idx} className={idx % 2 === 0 ? 'bg-white hover:bg-slate-100/70' : 'bg-slate-50/70 hover:bg-slate-100/70'}>
                         <td className="p-2.5 font-bold text-[#0b3d5c]">{row.escola || 'Rede Municipal'}</td>
                         <td className="p-2.5"><NatureBadge natureza={row.natureza} /></td>
                         <td className="p-2.5 text-right tabular-nums font-bold text-[#0b3d5c]">{row.escolasCount}</td>
@@ -1118,13 +1118,13 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                     Regra Ministerial: Matriculados = Aprovados + Reprovados + Desistidos (Resíduo Zero)
                   </p>
                 </div>
-                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">
+                <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-slate-100 text-[#002133] border border-slate-200">
                   Validação Ativa
                 </span>
               </div>
               <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
                 <table className="w-full text-xs text-left border-collapse">
-                  <thead className="sticky top-0 bg-[#0b3d5c] text-white uppercase text-[11px] font-semibold tracking-wider z-10">
+                  <thead className="sticky top-0 bg-[#002133] text-white uppercase text-[11px] font-semibold tracking-wider z-10">
                     <tr>
                       <th className="p-2.5">Escola Cadastrada</th>
                       <th className="p-2.5">Categoria / Subsistema</th>
@@ -1145,26 +1145,26 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                     {filteredAproveitamento.map((row, idx) => {
                       const isOk = row.validacao === 'Correcto';
                       return (
-                        <tr key={idx} className={idx % 2 === 0 ? 'bg-white hover:bg-[#e0f2fe]' : 'bg-slate-50/70 hover:bg-[#e0f2fe]'}>
-                          <td className="p-2.5 font-bold text-[#0b3d5c]">{row.escola || 'Rede Municipal'}</td>
+                        <tr key={idx} className={idx % 2 === 0 ? 'bg-white hover:bg-slate-100/70' : 'bg-slate-50/70 hover:bg-slate-100/70'}>
+                          <td className="p-2.5 font-bold text-[#002133]">{row.escola || 'Rede Municipal'}</td>
                           <td className="p-2.5 font-medium text-slate-800">{row.ciclo}</td>
                           <td className="p-2.5 font-semibold text-slate-700">{row.classe}</td>
                           <td className="p-2.5"><NatureBadge natureza={row.natureza} /></td>
-                          <td className="p-2.5 text-right tabular-nums font-bold text-[#0b3d5c]">{row.matriculados.mf}</td>
+                          <td className="p-2.5 text-right tabular-nums font-bold text-[#002133]">{row.matriculados.mf}</td>
                           <td className="p-2.5 text-right tabular-nums font-semibold text-slate-700">{row.matriculados.f}</td>
-                          <td className="p-2.5 text-right tabular-nums text-emerald-700 font-semibold">{row.aprovados.mf}</td>
-                          <td className="p-2.5 text-right tabular-nums text-emerald-700">{row.aprovados.f}</td>
-                          <td className="p-2.5 text-right tabular-nums text-amber-700 font-semibold">{row.reprovados.mf}</td>
-                          <td className="p-2.5 text-right tabular-nums text-amber-700">{row.reprovados.f}</td>
-                          <td className="p-2.5 text-right tabular-nums text-red-600 font-semibold">{row.desistidos.mf}</td>
-                          <td className="p-2.5 text-right tabular-nums text-red-600">{row.desistidos.f}</td>
+                          <td className="p-2.5 text-right tabular-nums text-slate-800 font-semibold">{row.aprovados.mf}</td>
+                          <td className="p-2.5 text-right tabular-nums text-slate-700">{row.aprovados.f}</td>
+                          <td className="p-2.5 text-right tabular-nums text-slate-700 font-semibold">{row.reprovados.mf}</td>
+                          <td className="p-2.5 text-right tabular-nums text-slate-600">{row.reprovados.f}</td>
+                          <td className="p-2.5 text-right tabular-nums text-rose-700 font-semibold">{row.desistidos.mf}</td>
+                          <td className="p-2.5 text-right tabular-nums text-rose-700">{row.desistidos.f}</td>
                           <td className="p-2.5 text-center">
                             {isOk ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900 text-white">
                                 ● Correcto
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-100 text-red-800">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-rose-100 text-rose-800">
                                 ● Inconsistente
                               </span>
                             )}
@@ -1183,7 +1183,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
             <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
               <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap justify-between items-center gap-2 bg-slate-50">
                 <div>
-                  <h2 className="text-xs font-bold text-[#0b3d5c] uppercase tracking-wider">
+                  <h2 className="text-xs font-bold text-[#002133] uppercase tracking-wider">
                     5 — Alunos Repetentes por Escola, Categoria e Idades
                   </h2>
                   <p className="text-[11px] text-slate-500">
@@ -1191,8 +1191,8 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-600"></span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-200">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#002133]"></span>
                     Idades oficiais 6 a 16+ anos
                   </span>
                   <span className="text-[11px] text-slate-500 font-medium">
@@ -1230,7 +1230,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                         </th>
                       ))}
                     </tr>
-                    <tr className="bg-[#0e486c] text-[10px] text-sky-100">
+                    <tr className="bg-[#002133] text-[10px] text-slate-200">
                       <th className="p-1.5 text-right font-medium min-w-[48px]">MF</th>
                       <th className="p-1.5 text-right font-medium min-w-[48px] border-r border-[#082a40]">F</th>
                       {REPETENTES_IDADE_COLUNAS.map(col => (
@@ -1255,9 +1255,9 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                       filteredRepetentes.map((row, idx) => (
                         <tr
                           key={idx}
-                          className={idx % 2 === 0 ? 'bg-white hover:bg-sky-50/70' : 'bg-slate-50/60 hover:bg-sky-50/70'}
+                          className={idx % 2 === 0 ? 'bg-white hover:bg-slate-100/70' : 'bg-slate-50/60 hover:bg-slate-100/70'}
                         >
-                          <td className="p-2.5 font-bold text-[#0b3d5c] border-r border-slate-100 sticky left-0 bg-inherit z-10">
+                          <td className="p-2.5 font-bold text-[#002133] border-r border-slate-100 sticky left-0 bg-inherit z-10">
                             {row.escola || 'Rede Municipal'}
                           </td>
                           <td className="p-2.5 font-medium text-slate-800 border-r border-slate-100">
@@ -1269,10 +1269,10 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                           <td className="p-2.5 font-semibold text-slate-700 border-r border-slate-100">
                             {row.classe}
                           </td>
-                          <td className="p-2 text-right tabular-nums font-bold text-[#0b3d5c] bg-amber-50/40">
+                          <td className="p-2 text-right tabular-nums font-bold text-[#002133] bg-slate-50">
                             {row.total.mf}
                           </td>
-                          <td className="p-2 text-right tabular-nums font-semibold text-slate-700 border-r border-slate-200 bg-amber-50/40">
+                          <td className="p-2 text-right tabular-nums font-semibold text-slate-700 border-r border-slate-200 bg-slate-50">
                             {row.total.f}
                           </td>
                           {REPETENTES_IDADE_COLUNAS.map(col => {
@@ -1366,7 +1366,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                         ? '3. Deficiência Motora'
                         : '4. Outras Deficiências';
                       return (
-                        <tr key={idx} className={idx % 2 === 0 ? 'bg-white hover:bg-[#e0f2fe]' : 'bg-slate-50/70 hover:bg-[#e0f2fe]'}>
+                        <tr key={idx} className={idx % 2 === 0 ? 'bg-white hover:bg-slate-100/70' : 'bg-slate-50/70 hover:bg-slate-100/70'}>
                           <td className="p-2.5 font-bold text-[#0b3d5c]">{row.escola || 'Rede Municipal'}</td>
                           <td className="p-2.5 font-bold text-[#0b3d5c]">{catTutela}</td>
                           <td className="p-2.5 font-medium text-slate-800">{row.tipoDeficiencia}</td>
@@ -1411,7 +1411,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredNaoDocentes.map((row, idx) => (
-                      <tr key={idx} className={idx % 2 === 0 ? 'bg-white hover:bg-[#e0f2fe]' : 'bg-slate-50/70 hover:bg-[#e0f2fe]'}>
+                      <tr key={idx} className={idx % 2 === 0 ? 'bg-white hover:bg-slate-100/70' : 'bg-slate-50/70 hover:bg-slate-100/70'}>
                         <td className="p-2.5 font-bold text-[#0b3d5c]">{row.escola || 'Rede Municipal'}</td>
                         <td className="p-2.5 font-medium text-slate-800">{row.categoria}</td>
                         <td className="p-2.5"><NatureBadge natureza={row.natureza} /></td>
@@ -1431,43 +1431,43 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
             <div className="space-y-5 animate-in fade-in duration-200">
               {/* Cards do Consolidado */}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                <div className="bg-gradient-to-br from-[#f0fdfa] to-[#ecfeff] border border-cyan-200 rounded-xl p-3.5 shadow-2xs">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-800">Alunos (Na Planilha)</span>
-                  <div className="text-xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalAlunosMatriculados.mf}</div>
+                <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Alunos (Na Planilha)</span>
+                  <div className="text-xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalAlunosMatriculados.mf}</div>
                   <p className="text-[10px] text-slate-500 mt-0.5">
-                    Decl: {report.totaisGerais.totalAlunosDeclarados ?? report.totaisGerais.totalAlunosMatriculados.mf} · <strong className="text-amber-700">Pend: {report.totaisGerais.totalAlunosPendentes ?? 0}</strong>
+                    Decl: {report.totaisGerais.totalAlunosDeclarados ?? report.totaisGerais.totalAlunosMatriculados.mf} · <strong className="text-slate-800">Pend: {report.totaisGerais.totalAlunosPendentes ?? 0}</strong>
                   </p>
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total Repetentes</span>
-                  <div className="text-xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalAlunosRepetentes.mf}</div>
+                  <div className="text-xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalAlunosRepetentes.mf}</div>
                   <p className="text-[10px] text-slate-500 mt-0.5">MF · F: {report.totaisGerais.totalAlunosRepetentes.f}</p>
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Total NEE</span>
-                  <div className="text-xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalAlunosNEE.mf}</div>
+                  <div className="text-xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalAlunosNEE.mf}</div>
                   <p className="text-[10px] text-slate-500 mt-0.5">MF · F: {report.totaisGerais.totalAlunosNEE.f}</p>
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Docentes (Na Planilha)</span>
-                  <div className="text-xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalDocentes.mf}</div>
+                  <div className="text-xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalDocentes.mf}</div>
                   <p className="text-[10px] text-slate-500 mt-0.5">
-                    Decl: {report.totaisGerais.totalDocentesDeclarados ?? report.totaisGerais.totalDocentes.mf} · <strong className="text-amber-700">Pend: {report.totaisGerais.totalDocentesPendentes ?? 0}</strong>
+                    Decl: {report.totaisGerais.totalDocentesDeclarados ?? report.totaisGerais.totalDocentes.mf} · <strong className="text-slate-800">Pend: {report.totaisGerais.totalDocentesPendentes ?? 0}</strong>
                   </p>
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Não Docentes</span>
-                  <div className="text-xl font-bold text-[#0b3d5c] mt-1">{report.totaisGerais.totalNaoDocentes.mf}</div>
+                  <div className="text-xl font-bold text-[#002133] mt-1">{report.totaisGerais.totalNaoDocentes.mf}</div>
                   <p className="text-[10px] text-slate-500 mt-0.5">MF · F: {report.totaisGerais.totalNaoDocentes.f}</p>
                 </div>
 
                 <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Escolas / Salas</span>
-                  <div className="text-xl font-bold text-[#0b3d5c] mt-1">
+                  <div className="text-xl font-bold text-[#002133] mt-1">
                     {report.totaisGerais.totalEscolas} / {report.totaisGerais.totalSalas}
                   </div>
                   <p className="text-[10px] text-slate-500 mt-0.5">Unidades · Salas</p>
@@ -1477,28 +1477,28 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               {/* Quadro Consolidado por Escola Cadastrada e Categoria */}
               {filteredEscolasConsolidadas.length > 0 && (
                 <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-center bg-cyan-50/60">
+                  <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-center bg-slate-50">
                     <div>
-                      <h2 className="text-xs font-bold text-[#0b3d5c] uppercase tracking-wider">
+                      <h2 className="text-xs font-bold text-[#002133] uppercase tracking-wider">
                         Dados Consolidados por Escola Cadastrada e Categoria (2026/2027)
                       </h2>
                       <p className="text-[11px] text-slate-500">
                         Totalização oficial dos alunos pertencentes a cada escola cadastrada no sistema de acordo com a sua categoria
                       </p>
                     </div>
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#0b3d5c] text-white">
+                    <span className="px-2.5 py-0.5 rounded-md text-[11px] font-bold bg-[#002133] text-white">
                       {filteredEscolasConsolidadas.length} {filteredEscolasConsolidadas.length === 1 ? 'Escola' : 'Escolas'}
                     </span>
                   </div>
                   <div className="overflow-x-auto max-h-[360px] overflow-y-auto">
                     <table className="w-full text-xs text-left border-collapse">
-                      <thead className="sticky top-0 bg-[#0b3d5c] text-white uppercase text-[11px] font-semibold tracking-wider z-10">
+                      <thead className="sticky top-0 bg-[#002133] text-white uppercase text-[11px] font-semibold tracking-wider z-10">
                         <tr>
                           <th className="p-2.5">Escola Cadastrada no Sistema</th>
                           <th className="p-2.5">Categoria Oficial</th>
                           <th className="p-2.5">Natureza</th>
-                          <th className="p-2.5 text-center bg-[#082f49]">Alunos (Decl. / Cad. / Pend.)</th>
-                          <th className="p-2.5 text-center bg-[#082f49]">Docentes (Decl. / Cad. / Pend.)</th>
+                          <th className="p-2.5 text-center bg-slate-900">Alunos (Decl. / Cad. / Pend.)</th>
+                          <th className="p-2.5 text-center bg-slate-900">Docentes (Decl. / Cad. / Pend.)</th>
                           <th className="p-2.5 text-right">Matriculados MF</th>
                           <th className="p-2.5 text-right">Matriculados F</th>
                           <th className="p-2.5 text-right">Aprovados MF</th>
@@ -1515,17 +1515,17 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                           const docCad = ec.docentesCadastrados ?? 0;
                           const docPend = ec.docentesPendentes ?? Math.max(0, docDecl - docCad);
                           return (
-                            <tr key={idx} className={idx % 2 === 0 ? 'bg-white hover:bg-[#e0f2fe]' : 'bg-slate-50/70 hover:bg-[#e0f2fe]'}>
-                              <td className="p-2.5 font-bold text-[#0b3d5c]">{ec.escola}</td>
+                            <tr key={idx} className={idx % 2 === 0 ? 'bg-white hover:bg-slate-100/70' : 'bg-slate-50/70 hover:bg-slate-100/70'}>
+                              <td className="p-2.5 font-bold text-[#002133]">{ec.escola}</td>
                               <td className="p-2.5 font-semibold text-slate-800">{ec.categoria}</td>
                               <td className="p-2.5"><NatureBadge natureza={ec.natureza} /></td>
                               <td className="p-2 text-center">
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-bold bg-slate-50 border-slate-200 whitespace-nowrap">
                                   <span>Decl: {alDecl}</span>
                                   <span className="text-slate-300">|</span>
-                                  <span className="text-emerald-700">Cad: {alCad}</span>
+                                  <span className="text-slate-800">Cad: {alCad}</span>
                                   <span className="text-slate-300">|</span>
-                                  <span className={alPend > 0 ? 'text-amber-900 bg-amber-100 px-1 rounded' : 'text-emerald-800'}>
+                                  <span className={alPend > 0 ? 'text-white bg-slate-900 px-1 rounded' : 'text-slate-700'}>
                                     Pend: {alPend}
                                   </span>
                                 </span>
@@ -1534,18 +1534,18 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-bold bg-slate-50 border-slate-200 whitespace-nowrap">
                                   <span>Decl: {docDecl}</span>
                                   <span className="text-slate-300">|</span>
-                                  <span className="text-emerald-700">Cad: {docCad}</span>
+                                  <span className="text-slate-800">Cad: {docCad}</span>
                                   <span className="text-slate-300">|</span>
-                                  <span className={docPend > 0 ? 'text-amber-900 bg-amber-100 px-1 rounded' : 'text-emerald-800'}>
+                                  <span className={docPend > 0 ? 'text-white bg-slate-900 px-1 rounded' : 'text-slate-700'}>
                                     Pend: {docPend}
                                   </span>
                                 </span>
                               </td>
-                              <td className="p-2.5 text-right tabular-nums font-bold text-[#0b3d5c]">{ec.matriculados.mf}</td>
+                              <td className="p-2.5 text-right tabular-nums font-bold text-[#002133]">{ec.matriculados.mf}</td>
                               <td className="p-2.5 text-right tabular-nums font-semibold text-slate-700">{ec.matriculados.f}</td>
-                              <td className="p-2.5 text-right tabular-nums text-emerald-700 font-semibold">{ec.aprovados.mf}</td>
-                              <td className="p-2.5 text-right tabular-nums text-amber-700 font-semibold">{ec.reprovados.mf}</td>
-                              <td className="p-2.5 text-right tabular-nums text-red-600 font-semibold">{ec.desistidos.mf}</td>
+                              <td className="p-2.5 text-right tabular-nums text-slate-800 font-semibold">{ec.aprovados.mf}</td>
+                              <td className="p-2.5 text-right tabular-nums text-slate-700 font-semibold">{ec.reprovados.mf}</td>
+                              <td className="p-2.5 text-right tabular-nums text-rose-700 font-semibold">{ec.desistidos.mf}</td>
                             </tr>
                           );
                         })}
@@ -1558,7 +1558,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               {/* Tabela de Consolidação por Nível */}
               <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-center bg-slate-50">
-                  <h2 className="text-xs font-bold text-[#0b3d5c] uppercase tracking-wider">
+                  <h2 className="text-xs font-bold text-[#002133] uppercase tracking-wider">
                     Folha 9 — Quadro Resumo Consolidado Municipal
                   </h2>
                   <span className="text-[11px] text-slate-500 font-medium">
@@ -1567,7 +1567,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 </div>
                 <div className="overflow-x-auto max-h-[480px] overflow-y-auto">
                   <table className="w-full text-xs text-left border-collapse">
-                    <thead className="sticky top-0 bg-[#0b3d5c] text-white uppercase text-[11px] font-semibold tracking-wider z-10">
+                    <thead className="sticky top-0 bg-[#002133] text-white uppercase text-[11px] font-semibold tracking-wider z-10">
                       <tr>
                         <th className="p-2.5">Subsistema / Nível de Ensino</th>
                         <th className="p-2.5">Detalhe / Abrangência</th>
@@ -1589,25 +1589,25 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                             key={idx}
                             className={`${
                               isTotalGeral
-                                ? 'bg-cyan-50 font-bold border-t-2 border-[#0b3d5c]'
+                                ? 'bg-slate-100 font-bold border-t-2 border-[#002133]'
                                 : idx % 2 === 0
-                                ? 'bg-white hover:bg-[#e0f2fe]'
-                                : 'bg-slate-50/70 hover:bg-[#e0f2fe]'
+                                ? 'bg-white hover:bg-slate-100/70'
+                                : 'bg-slate-50/70 hover:bg-slate-100/70'
                             }`}
                           >
                             <td className="p-2.5 font-bold text-slate-900">{row['SUBSISTEMA / NÍVEL DE ENSINO']}</td>
                             <td className="p-2.5 text-slate-700">{row['DETALHE / ABRANGÊNCIA']}</td>
                             <td className="p-2.5"><NatureBadge natureza={row['NATUREZA']} /></td>
-                            <td className="p-2.5 text-right tabular-nums font-bold text-[#0b3d5c]">
+                            <td className="p-2.5 text-right tabular-nums font-bold text-[#002133]">
                               {row['ALUNOS MATRICULADOS (MF)']}
                             </td>
                             <td className="p-2.5 text-right tabular-nums font-semibold text-slate-700">
                               {row['ALUNOS MATRICULADOS (F)']}
                             </td>
                             <td className="p-2.5 text-right tabular-nums text-slate-600">{row['% FEMININA']}</td>
-                            <td className="p-2.5 text-right tabular-nums text-emerald-700 font-semibold">{row['APROVADOS (MF)']}</td>
-                            <td className="p-2.5 text-right tabular-nums text-amber-700 font-semibold">{row['REPROVADOS (MF)']}</td>
-                            <td className="p-2.5 text-right tabular-nums text-red-600 font-semibold">{row['DESISTIDOS (MF)']}</td>
+                            <td className="p-2.5 text-right tabular-nums text-slate-800 font-semibold">{row['APROVADOS (MF)']}</td>
+                            <td className="p-2.5 text-right tabular-nums text-slate-700 font-semibold">{row['REPROVADOS (MF)']}</td>
+                            <td className="p-2.5 text-right tabular-nums text-rose-700 font-semibold">{row['DESISTIDOS (MF)']}</td>
                             <td className="p-2.5 text-slate-600 text-[11px]">{row['STATUS / OBSERVAÇÃO']}</td>
                           </tr>
                         );
@@ -1630,7 +1630,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               <div className="bg-white border border-slate-200 rounded-xl shadow-2xs overflow-hidden">
                 <div className="px-4 py-3 border-b border-slate-200 flex justify-between items-center bg-slate-50">
                   <div>
-                    <h2 className="text-xs font-bold text-[#0b3d5c] uppercase tracking-wider">
+                    <h2 className="text-xs font-bold text-[#002133] uppercase tracking-wider">
                       8 — Pedidos de Vagas Docentes Aprovados (Parecer Favorável da Direção Municipal)
                     </h2>
                     <p className="text-[11px] text-slate-500">
@@ -1643,10 +1643,10 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                 </div>
                 <div className="overflow-x-auto max-h-[520px] overflow-y-auto">
                   <table className="w-full text-xs text-left border-collapse">
-                    <thead className="sticky top-0 bg-[#0b3d5c] text-white uppercase text-[10px] font-semibold tracking-wider z-10">
+                    <thead className="sticky top-0 bg-[#002133] text-white uppercase text-[10px] font-semibold tracking-wider z-10">
                       <tr>
                         {Object.keys(vagasAprovadasRows[0] || {}).map((col) => (
-                          <th key={col} className="p-2.5 border-r border-[#082a40] last:border-r-0">
+                          <th key={col} className="p-2.5 border-r border-slate-800 last:border-r-0">
                             {col}
                           </th>
                         ))}
@@ -1661,16 +1661,16 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                         .map((row, idx) => (
                           <tr
                             key={idx}
-                            className={idx % 2 === 0 ? 'bg-white hover:bg-sky-50/70' : 'bg-slate-50/60 hover:bg-sky-50/70'}
+                            className={idx % 2 === 0 ? 'bg-white hover:bg-slate-100/70' : 'bg-slate-50/60 hover:bg-slate-100/70'}
                           >
                             {Object.entries(row).map(([k, val]) => (
                               <td
                                 key={k}
                                 className={`p-2.5 border-r border-slate-100 last:border-r-0 ${
                                   k === 'ESCOLA / UNIDADE'
-                                    ? 'font-bold text-[#0b3d5c]'
+                                    ? 'font-bold text-[#002133]'
                                     : k === 'PARECER DIREÇÃO MUNICIPAL'
-                                    ? 'font-bold text-emerald-700'
+                                    ? 'font-bold text-[#002133]'
                                     : 'text-slate-700'
                                 }`}
                               >

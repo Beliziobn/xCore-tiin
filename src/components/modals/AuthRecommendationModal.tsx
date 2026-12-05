@@ -43,7 +43,7 @@ export const AuthRecommendationModal: React.FC<AuthRecommendationModalProps> = (
               <Lock className="w-6 h-6 text-[#f75142]" />
             </div>
             <div>
-              <span className="inline-block bg-amber-50 text-amber-700 border border-amber-200/80 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-full">
+              <span className="inline-block bg-slate-100 text-[#002133] border border-slate-200 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md">
                 Sessão Necessária
               </span>
               <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5">
