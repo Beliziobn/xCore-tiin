@@ -214,27 +214,64 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
           />
 
           {/* Chart 2: Desempenho dos alunos (Semestres) */}
-          <PerformanceBarChart
-            data={[
-              { period: '2022.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-              { period: '2023.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-              { period: '2024.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-              { period: '2025.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-              { period: '2026.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-            ]}
-            title="Desempenho Acadêmico"
-            badgeText="Desempenho dos alunos"
-            subtitle="Taxa de aprovação e reprovação por período letivo"
-            targetRate={80}
-            onOpenDrillDown={(period) => {
-              openFilter({
-                type: 'performance',
-                value: 'aprovados',
-                title: `Desempenho Acadêmico • ${period}`,
-                subtitle: `Alunos da turma avaliados com notas de aproveitamento curricular`,
-              });
-            }}
-          />
+          {(() => {
+            const evaluated = effectiveStudents.filter(
+              (s) => Array.isArray(s.grades) && s.grades.some((g) => (g.media || 0) > 0)
+            );
+            const totalAvaliados = evaluated.length;
+            let passCount = 0;
+            let distCount = 0;
+            let recCount = 0;
+            evaluated.forEach((s) => {
+              const valid = (s.grades || []).filter((g) => (g.media || 0) > 0);
+              const avg = valid.length > 0 ? valid.reduce((a, g) => a + g.media, 0) / valid.length : 0;
+              const is20Scale = /7|8|9|10|11|12|13|m[óo]dulo/i.test(s.classe || '');
+              const minPass = is20Scale ? 10 : 5;
+              const honorCut = is20Scale ? 16 : 8;
+              if (avg >= minPass) {
+                passCount++;
+                if (avg >= honorCut) distCount++;
+              } else {
+                recCount++;
+              }
+            });
+            const aprovRate = totalAvaliados > 0 ? Math.round((passCount / totalAvaliados) * 100) : 0;
+            const reprovRate = totalAvaliados > 0 ? 100 - aprovRate : 0;
+            const distRate = totalAvaliados > 0 ? Math.round((distCount / totalAvaliados) * 100) : 0;
+            const regRate = Math.max(0, aprovRate - distRate);
+            const recRate = reprovRate;
+            return (
+              <PerformanceBarChart
+                data={[
+                  { period: '2022.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
+                  { period: '2023.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
+                  { period: '2024.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
+                  { period: '2025.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
+                  {
+                    period: '2026.1',
+                    aprovacao: aprovRate,
+                    reprovacao: reprovRate,
+                    distincao: distRate,
+                    regular: regRate,
+                    recuperacao: recRate,
+                    totalAvaliados,
+                  },
+                ]}
+                title="Desempenho Acadêmico"
+                badgeText="Desempenho dos alunos"
+                subtitle="Taxa de aprovação e reprovação por período letivo"
+                targetRate={80}
+                onOpenDrillDown={(period) => {
+                  openFilter({
+                    type: 'performance',
+                    value: 'aprovados',
+                    title: `Desempenho Acadêmico • ${period}`,
+                    subtitle: `Alunos da turma avaliados com notas de aproveitamento curricular`,
+                  });
+                }}
+              />
+            );
+          })()}
 
           {/* Chart 3: Presença (EAD vs Presencial) */}
           <AttendanceAreaChart
@@ -243,7 +280,14 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
               { year: '2023', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: '0 alunos frequentes' },
               { year: '2024', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: '0 alunos frequentes' },
               { year: '2025', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: '0 alunos frequentes' },
-              { year: '2026', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: '0 alunos frequentes' },
+              {
+                year: '2026',
+                presencial: effectiveStudents.length > 0 ? classStats.avgPresenca : 0,
+                ead: 0,
+                totalPresentes: effectiveStudents.filter((s) => (s.presencaPercent ?? 100) >= 75).length,
+                totalFaltas: effectiveStudents.filter((s) => (s.presencaPercent ?? 100) < 75).length,
+                detalhe: `${effectiveStudents.length} ${effectiveStudents.length === 1 ? 'aluno matriculado' : 'alunos matriculados'}`,
+              },
             ]}
             title="Frequência & Presença"
             badgeText="Presença"

@@ -427,7 +427,7 @@ export function doesStudentBelongToSchool(
       nomeEscola?: string;
     } | null;
   },
-  school: AdminSchool,
+  school: { id?: string; name?: string; codigoSIGE?: string; registrationData?: { nomeOficial?: string; codigoSIGE?: string } },
   allSchools?: AdminSchool[]
 ): boolean {
   if (!student || !school) return false;

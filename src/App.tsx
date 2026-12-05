@@ -56,6 +56,7 @@ import {
   saveDirectorToFirestore,
   saveUserToFirestore,
   isBannedSchoolOrEntity,
+  isEntityTombstoned,
 } from './utils/firestoreSync';
 import { saveStudent, setActiveDirectorSchoolId, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
 import {
@@ -104,8 +105,9 @@ import { CloudFooter } from './components/CloudFooter';
 import { CookieConsentBanner } from './components/cookies/CookieConsentBanner';
 import { FloatingChatButton } from './components/chat/FloatingChatButton';
 
+import { CyanCardsSection } from './components/CyanCardsSection';
+
 // Below-the-fold Home sections lazy-loaded (already wrapped in Suspense)
-const CyanCardsSection = lazyWithChunkRetry(() => import('./components/CyanCardsSection').then((m) => ({ default: m.CyanCardsSection })));
 const SchoolTeamSection = lazyWithChunkRetry(() => import('./components/ui/school-team-section'));
 
 // Role Pages code-split on demand (keeps initial bundle ultra-fast by deferring Recharts, jsPDF, ExcelJS, html2canvas & 20k+ lines of role UI)
@@ -394,7 +396,7 @@ export default function App() {
               condicaoMatricula: s.condicaoMatricula,
               foto: s.foto,
               anexoDocumentoNome: s.anexoDocumentoNome,
-              performanceScore: 8.5,
+              performanceScore: 0,
               schoolName: s.escola || 'Escola Oficial',
               schoolId: s.schoolId,
               schoolType: s.naturezaEscola || 'Pública',
@@ -1375,6 +1377,15 @@ export default function App() {
 
     const detailedList = getStoredStudents();
     const allMiniPautas = getStoredMiniPautas();
+    const directorStudentsList: any[] = (() => {
+      try {
+        const raw = localStorage.getItem('ucore_director_students');
+        const parsed = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    })();
     const mergedMap = new Map<string, StudentProfile>();
 
     const buildRealStudentGrades = (
@@ -1452,17 +1463,27 @@ export default function App() {
     };
 
     teacherStudents.forEach((ts) => {
+      if (isBannedSchoolOrEntity({ id: ts.id, name: ts.name }) || isEntityTombstoned('students', ts.id)) {
+        return;
+      }
       const matchingDetailed = detailedList.find(
         (d) =>
           d.id === ts.id ||
-          (d.nomeCompleto || d.name || '').trim().toLowerCase() === (ts.name || '').trim().toLowerCase()
+          normalizeStudentMatchKey(d.nomeCompleto || d.name || '') === normalizeStudentMatchKey(ts.name || '')
       );
-      if (matchingDetailed && doesStudentBelongToSchool(matchingDetailed, targetSchool, adminSchools)) {
-        const stuClasse = matchingDetailed.classeEtapaModulo || matchingDetailed.classe || ts.classe || '4ª Classe';
+      if (
+        matchingDetailed &&
+        !isBannedSchoolOrEntity({ id: matchingDetailed.id, name: matchingDetailed.nomeCompleto || matchingDetailed.name, schoolName: matchingDetailed.escola }) &&
+        !isEntityTombstoned('students', matchingDetailed.id) &&
+        doesStudentBelongToSchool(matchingDetailed, targetSchool, adminSchools)
+      ) {
+        const stuName = matchingDetailed.nomeCompleto || matchingDetailed.name || ts.name;
+        const stuClasse = matchingDetailed.classeEtapaModulo || matchingDetailed.classe || ts.classe || '';
         const stuTurma = matchingDetailed.turma || ts.turma || 'Turma A';
+        const stuSala = matchingDetailed.sala || ts.sala || 'Sala 01';
         const synced = buildRealStudentGrades(
           ts.id,
-          ts.name,
+          stuName,
           stuClasse,
           stuTurma,
           targetSchool.name || '',
@@ -1470,8 +1491,10 @@ export default function App() {
         );
         mergedMap.set(ts.id, {
           ...ts,
+          name: stuName,
           classe: stuClasse,
           turma: stuTurma,
+          sala: stuSala,
           disciplinas: synced.disciplinas,
           grades: synced.grades,
         });
@@ -1479,18 +1502,25 @@ export default function App() {
     });
 
     detailedList.forEach((d) => {
+      if (!d) return;
+      const stuName = d.nomeCompleto || d.name || '';
+      if (!stuName) return;
+      const sId = d.id || `std-${stuName}`;
+      if (
+        isBannedSchoolOrEntity({ id: sId, name: stuName, schoolName: d.escola }) ||
+        isEntityTombstoned('students', sId)
+      ) {
+        return;
+      }
       if (!doesStudentBelongToSchool(d, targetSchool, adminSchools)) return;
-      const sId = d.id || `std-${d.nomeCompleto || d.name}`;
+      const normStuName = normalizeStudentMatchKey(stuName);
       const alreadyByName = Array.from(mergedMap.values()).some(
-        (existing) =>
-          existing.id === sId ||
-          (existing.name || '').trim().toLowerCase() === (d.nomeCompleto || d.name || '').trim().toLowerCase()
+        (existing) => existing.id === sId || normalizeStudentMatchKey(existing.name || '') === normStuName
       );
       if (!alreadyByName) {
         const hasDocs = d.possuiDocumento ?? (d.tipoDocumento !== 'sem Documento');
-        const stuClasse = d.classeEtapaModulo || d.classe || '4ª Classe';
+        const stuClasse = d.classeEtapaModulo || d.classe || '';
         const stuTurma = d.turma || 'Turma A';
-        const stuName = d.nomeCompleto || d.name || '';
         const synced = buildRealStudentGrades(sId, stuName, stuClasse, stuTurma, targetSchool.name || '');
         mergedMap.set(sId, {
           id: sId,
@@ -1525,23 +1555,81 @@ export default function App() {
       }
     });
 
+    // Ingest ucore_director_students belonging to targetSchool
+    directorStudentsList.forEach((ds) => {
+      if (!ds) return;
+      const d = ds.registrationData;
+      const stuName = ds.name || d?.nomeCompleto || d?.name || '';
+      if (!stuName) return;
+      const sId = ds.id || `std-${stuName}`;
+      if (
+        isBannedSchoolOrEntity({ id: sId, name: stuName, schoolName: ds.escola || ds.schoolName || d?.escola }) ||
+        isEntityTombstoned('students', sId)
+      ) {
+        return;
+      }
+      if (!doesStudentBelongToSchool(ds, targetSchool, adminSchools)) return;
+      const normStuName = normalizeStudentMatchKey(stuName);
+      const alreadyByName = Array.from(mergedMap.values()).some(
+        (existing) => existing.id === sId || normalizeStudentMatchKey(existing.name || '') === normStuName
+      );
+      if (!alreadyByName) {
+        const stuClasse = ds.gradeClass || d?.classeEtapaModulo || d?.classe || '';
+        const stuTurma = ds.turma || d?.turma || 'Turma A';
+        const synced = buildRealStudentGrades(sId, stuName, stuClasse, stuTurma, targetSchool.name || '');
+        mergedMap.set(sId, {
+          id: sId,
+          name: stuName,
+          numeroChamada: mergedMap.size + 1,
+          sala: ds.room || d?.sala || 'Sala 01',
+          turma: stuTurma,
+          periodo: d?.periodo || d?.turno || 'Manhã',
+          classe: stuClasse,
+          genero: (ds.gender === 'M' || d?.genero === 'M') ? 'M' : 'F',
+          idade: ds.idade ?? d?.idade ?? 10,
+          dataNascimento: ds.dataNascimento || d?.dataNascimento,
+          condicaoMatricula: ds.condicaoMatricula || d?.condicaoMatricula,
+          foto: ds.foto || d?.foto,
+          tipoDocumento: (ds.documentType || d?.tipoDocumento) as any,
+          numeroDocumento: ds.numeroDocumento || d?.numeroDocumento,
+          anexoDocumentoNome: ds.anexoDocumentoNome || d?.anexoDocumentoNome,
+          temDocumentos: Boolean(ds.hasDocuments),
+          encarregado: ds.guardianName || d?.encarregado,
+          telefone: d?.telefone,
+          endereco: ds.location || d?.endereco,
+          presencaPercent: ds.presenceRate ?? 100,
+          faltas: 0,
+          disciplinas: synced.disciplinas,
+          grades: synced.grades,
+        });
+      }
+    });
+
     // Ensure 100% parity with adminStudents belonging to targetSchool
     adminStudents.forEach((ast) => {
-      if (!ast || !doesStudentBelongToSchool(ast, targetSchool, adminSchools)) return;
-      const sId = ast.id || `std-${ast.name}`;
+      if (!ast) return;
+      const stuName = ast.name || ast.registrationData?.nomeCompleto || '';
+      if (!stuName) return;
+      const sId = ast.id || `std-${stuName}`;
+      if (
+        isBannedSchoolOrEntity({ id: sId, name: stuName, schoolName: ast.schoolName || ast.registrationData?.escola }) ||
+        isEntityTombstoned('students', sId)
+      ) {
+        return;
+      }
+      if (!doesStudentBelongToSchool(ast, targetSchool, adminSchools)) return;
+      const normStuName = normalizeStudentMatchKey(stuName);
       const alreadyByName = Array.from(mergedMap.values()).some(
-        (existing) =>
-          existing.id === sId ||
-          (existing.name || '').trim().toLowerCase() === (ast.name || '').trim().toLowerCase()
+        (existing) => existing.id === sId || normalizeStudentMatchKey(existing.name || '') === normStuName
       );
       if (!alreadyByName) {
         const d = ast.registrationData;
-        const stuClasse = ast.gradeClass || d?.classeEtapaModulo || '4ª Classe';
+        const stuClasse = ast.gradeClass || d?.classeEtapaModulo || d?.classe || '';
         const stuTurma = ast.turma || d?.turma || 'Turma A';
-        const synced = buildRealStudentGrades(sId, ast.name, stuClasse, stuTurma, targetSchool.name || '');
+        const synced = buildRealStudentGrades(sId, stuName, stuClasse, stuTurma, targetSchool.name || '');
         mergedMap.set(sId, {
           id: sId,
-          name: ast.name,
+          name: stuName,
           numeroChamada: mergedMap.size + 1,
           sala: ast.room || d?.sala || 'Sala 01',
           turma: stuTurma,

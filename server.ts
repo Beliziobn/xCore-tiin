@@ -3671,17 +3671,32 @@ async function startServer() {
                 .trim()
                 .toLowerCase()
                 .replace(/\s+/g, " ");
+            const normTok = (v?: string) =>
+              String(v || "")
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/\bn\s*\.?\s*[ºªo°]\b/gi, "n")
+                .replace(/[ºª°]/g, "")
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-+|-+$/g, "");
             const cls = normS(p.classe || p.className || "");
             const twoD = cls.match(/\b(1[0-3])\b/);
             const oneD = cls.match(/\b([1-9])\b/);
-            const normCls = twoD ? `${twoD[1]}a classe` : oneD ? `${oneD[1]}a classe` : cls;
+            const normCls = twoD
+              ? `${twoD[1]}-classe`
+              : oneD
+              ? `${oneD[1]}-classe`
+              : cls.includes("iniciacao") || cls.includes("pre-escolar")
+              ? "iniciacao"
+              : normTok(cls);
             const rawT = normS(p.turma || "").replace(/^turma\s+/, "");
             const tMap: Record<string, string> = { "1": "a", "2": "b", "3": "c", "4": "d", "5": "e", "6": "f" };
-            const normT = `turma ${tMap[rawT] || rawT || "a"}`;
-            const normDisc = normS(p.disciplina || p.subject || "");
+            const normT = `turma-${tMap[rawT] || normTok(rawT) || "a"}`;
+            const normDisc = normTok(p.disciplina || p.subject || "");
             const sch = isPlaceholderSchoolValue(p.schoolName)
               ? ""
-              : normS(p.schoolName).replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+              : normTok(p.schoolName);
             if (normCls && normDisc) return `${sch}::${normCls}::${normT}::${normDisc}`;
             return String(p.id || "").trim().toLowerCase();
           }

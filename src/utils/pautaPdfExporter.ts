@@ -11,6 +11,7 @@ import {
 } from './miniPautaStorage';
 import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from './authApprovalStorage';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
+import { normalizeClasseName, normalizeTurmaName } from './turmaStudentsService';
 
 async function getJsPDFConstructor(): Promise<any> {
   const mod: any = await import('jspdf');
@@ -232,8 +233,62 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
     return m.mfd;
   };
 
-  // Pre-calculate statistics strictly for the chosen period and discipline filter
-  const totalStudents = students.length;
+  // Strictly scope student list to (rawClasse, rawTurma) and reconcile with consolidated turma roster
+  const targetNormClasse = normalizeClasseName(rawClasse);
+  const targetNormTurma = normalizeTurmaName(rawTurma);
+  const scopedPropStudents = students.filter(
+    (s) =>
+      normalizeClasseName(s.classe || rawClasse) === targetNormClasse &&
+      normalizeTurmaName(s.turma || rawTurma) === targetNormTurma
+  );
+
+  const exportStudentList: StudentProfile[] = (() => {
+    if (consolidatedPauta.students.length === 0) {
+      return [...scopedPropStudents].sort((a, b) =>
+        (a.name || '').localeCompare(b.name || '', 'pt', { sensitivity: 'base' })
+      );
+    }
+    const propById = new Map<string, StudentProfile>();
+    const propByName = new Map<string, StudentProfile>();
+    scopedPropStudents.forEach((ps) => {
+      if (ps.id) propById.set(ps.id, ps);
+      const nk = normalizeStudentMatchKey(ps.name);
+      if (nk) propByName.set(nk, ps);
+    });
+    return consolidatedPauta.students.map((cs, idx) => {
+      const matched =
+        (cs.studentId && propById.get(cs.studentId)) ||
+        propByName.get(normalizeStudentMatchKey(cs.nomeCompleto));
+      if (matched) {
+        return {
+          ...matched,
+          numeroChamada: cs.numero || idx + 1,
+          classe: rawClasse,
+          turma: rawTurma,
+          sala: cs.sala || matched.sala || defaultMeta.sala,
+        };
+      }
+      return {
+        id: cs.studentId || `std-export-${idx + 1}`,
+        name: cs.nomeCompleto,
+        numeroChamada: cs.numero || idx + 1,
+        sala: cs.sala || defaultMeta.sala,
+        turma: rawTurma,
+        periodo: defaultMeta.turno,
+        classe: rawClasse,
+        genero: cs.genero || 'M',
+        idade: 10,
+        temDocumentos: true,
+        presencaPercent: 100,
+        faltas: 0,
+        disciplinas: classDisciplinas,
+        grades: [],
+      } as StudentProfile;
+    });
+  })();
+
+  // Pre-calculate statistics strictly for the chosen period, turma, and discipline filter
+  const totalStudents = exportStudentList.length;
   let evaluatedCount = 0;
   let aprovadosCount = 0;
   let honraCount = 0;
@@ -241,7 +296,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
   let reprovadosCount = 0;
   let somaMedias = 0;
 
-  const sortedStudents = [...students].sort((a, b) => (a.numeroChamada || 0) - (b.numeroChamada || 0));
+  const sortedStudents = [...exportStudentList].sort((a, b) => (a.numeroChamada || 0) - (b.numeroChamada || 0));
 
   sortedStudents.forEach((st) => {
     let studentMedia: number | null = null;

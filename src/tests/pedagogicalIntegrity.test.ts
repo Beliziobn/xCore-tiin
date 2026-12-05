@@ -15,7 +15,10 @@ import {
   clampScoreForClass,
   numericToQualitativeLabel,
   qualitativeLabelToNumeric,
+  consolidateTurmaPauta,
 } from '../utils/miniPautaStorage';
+import { getStudentsForTurma, normalizeClasseName, normalizeTurmaName } from '../utils/turmaStudentsService';
+import { addEntityTombstone } from '../utils/firestoreSync';
 import { getCurricularSubjects } from '../utils/boletimGenerator';
 import { computeDocumentVerificationDigest } from '../components/boletim/BoletimOfficialAssets';
 import { encodePasswordVerifier, verifyPassword } from '../utils/passwordService';
@@ -459,6 +462,220 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
       assert.equal(isTeacherOwnerOfMiniPautaRecord(sampleRecord, 'prof-445566', 'Prof. Mateus João'), true);
       assert.equal(isTeacherOwnerOfMiniPautaRecord(sampleRecord, '445566', 'Outro Nome'), true);
       assert.equal(isTeacherOwnerOfMiniPautaRecord(sampleRecord, 'usr_999999', 'Outro Professor'), false);
+    });
+
+    test('normalizeClasseName distingue Iniciação/Pré-Escolar e classes de 1 vs 2 dígitos', () => {
+      assert.equal(normalizeClasseName('Pré-Escolar'), 'Iniciação');
+      assert.equal(normalizeClasseName('Pre-Escolar'), 'Iniciação');
+      assert.equal(normalizeClasseName('1.ª Classe'), '1ª Classe');
+      assert.equal(normalizeClasseName('10.ª Classe'), '10ª Classe');
+      assert.equal(normalizeClasseName('11ª Classe'), '11ª Classe');
+      assert.equal(normalizeClasseName('12ª Classe'), '12ª Classe');
+      assert.equal(normalizeClasseName('13ª Classe'), '13ª Classe');
+      assert.equal(normalizeTurmaName('Turma B'), 'Turma B');
+    });
+
+    test('getStudentsForTurma retorna zero alunos fictícios quando vazio e isola estritamente escola/classe/turma/tombstones', () => {
+      const prevWindow = (globalThis as any).window;
+      const prevStorage = (globalThis as any).localStorage;
+      const store = new Map<string, string>();
+      (globalThis as any).localStorage = {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      };
+      (globalThis as any).window = {
+        dispatchEvent: () => true,
+      };
+
+      try {
+        // Sem alunos cadastrados, nunca devolve alunos demo estáticos
+        const emptyResult = getStudentsForTurma({
+          gradeClass: '5ª Classe',
+          turma: 'Turma B',
+          schoolName: 'Escola Primária n.º 55 do Quêssua',
+          schoolId: 'sch-55',
+        });
+        assert.equal(emptyResult.students.length, 0);
+
+        store.set(
+          'ucore_admin_schools',
+          JSON.stringify([
+            { id: 'sch-55', name: 'Escola Primária n.º 55 do Quêssua', municipality: 'Malanje', province: 'Malanje' },
+            { id: 'sch-99', name: 'Colégio 99 do Quêssua', municipality: 'Malanje', province: 'Malanje' },
+          ])
+        );
+
+        store.set(
+          'ucore_registered_students_v2',
+          JSON.stringify([
+            {
+              id: 'std-ok-1',
+              nomeCompleto: 'Beatriz Domingos',
+              genero: 'F',
+              classeEtapaModulo: '5ª Classe',
+              turma: 'Turma B',
+              sala: 'Sala 04',
+              escola: 'Escola Primária n.º 55 do Quêssua',
+              schoolId: 'sch-55',
+            },
+            {
+              id: 'std-tomb-1',
+              nomeCompleto: 'Carlos Tombado',
+              genero: 'M',
+              classeEtapaModulo: '5ª Classe',
+              turma: 'Turma B',
+              sala: 'Sala 04',
+              escola: 'Escola Primária n.º 55 do Quêssua',
+              schoolId: 'sch-55',
+            },
+            {
+              id: 'std-other-turma',
+              nomeCompleto: 'Daniela Outra Turma',
+              genero: 'F',
+              classeEtapaModulo: '5ª Classe',
+              turma: 'Turma A',
+              sala: 'Sala 01',
+              escola: 'Escola Primária n.º 55 do Quêssua',
+              schoolId: 'sch-55',
+            },
+            {
+              id: 'std-other-classe',
+              nomeCompleto: 'Eduardo Quarta Classe',
+              genero: 'M',
+              classeEtapaModulo: '4ª Classe',
+              turma: 'Turma B',
+              sala: 'Sala 02',
+              escola: 'Escola Primária n.º 55 do Quêssua',
+              schoolId: 'sch-55',
+            },
+            {
+              id: 'std-other-school',
+              nomeCompleto: 'Fátima Outra Escola',
+              genero: 'F',
+              classeEtapaModulo: '5ª Classe',
+              turma: 'Turma B',
+              sala: 'Sala 04',
+              escola: 'Colégio 99 do Quêssua',
+              schoolId: 'sch-99',
+            },
+          ])
+        );
+
+        addEntityTombstone('students', 'std-tomb-1', true);
+
+        const scoped = getStudentsForTurma({
+          gradeClass: '5ª Classe',
+          turma: 'Turma B',
+          schoolName: 'Escola Primária n.º 55 do Quêssua',
+          schoolId: 'sch-55',
+        });
+        assert.deepEqual(
+          scoped.students.map((s) => s.id),
+          ['std-ok-1']
+        );
+      } finally {
+        (globalThis as any).window = prevWindow;
+        (globalThis as any).localStorage = prevStorage;
+      }
+    });
+
+    test('consolidateTurmaPauta inclui apenas alunos matriculados na turma e rejeita alunos fantasma/transferidos', () => {
+      const prevWindow = (globalThis as any).window;
+      const prevStorage = (globalThis as any).localStorage;
+      const store = new Map<string, string>();
+      (globalThis as any).localStorage = {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          store.set(k, String(v));
+        },
+        removeItem: (k: string) => {
+          store.delete(k);
+        },
+      };
+      (globalThis as any).window = {
+        dispatchEvent: () => true,
+      };
+
+      try {
+        store.set(
+          'ucore_admin_schools',
+          JSON.stringify([{ id: 'sch-55', name: 'Escola Primária n.º 55 do Quêssua', municipality: 'Malanje', province: 'Malanje' }])
+        );
+        store.set(
+          'ucore_registered_students_v2',
+          JSON.stringify([
+            {
+              id: 'std-real-1',
+              nomeCompleto: 'Helena Mateus',
+              genero: 'F',
+              classeEtapaModulo: '5ª Classe',
+              turma: 'Turma B',
+              sala: 'Sala 04',
+              escola: 'Escola Primária n.º 55 do Quêssua',
+              schoolId: 'sch-55',
+            },
+          ])
+        );
+
+        saveTeacherMiniPauta(
+          {
+            id: 'mp-test-ghost',
+            teacherId: 'usr_101',
+            teacherName: 'Prof. Pedro',
+            schoolName: 'Escola Primária n.º 55 do Quêssua',
+            classe: '5ª Classe',
+            turma: 'Turma B',
+            sala: 'Sala 04',
+            turno: 'Manhã',
+            anoLectivo: '2026',
+            regimeClasse: 'monodocente',
+            disciplina: 'Língua Portuguesa',
+            trimestresSubmetidos: ['I'],
+            status: 'submetida',
+            updatedAt: '',
+            rows: [
+              {
+                studentId: 'std-real-1',
+                numero: 1,
+                codigo: 'AL-100',
+                nomeCompleto: 'Helena Mateus',
+                genero: 'F',
+                t1: { mac: 8, npp: 8, npt: 9, mt: 8.3 },
+                t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                mfd: 8.3,
+                observacao: 'Transita',
+              },
+              {
+                studentId: 'std-ghost-transferred',
+                numero: 2,
+                codigo: 'AL-999',
+                nomeCompleto: 'Aluno Fantasma Transferido',
+                genero: 'M',
+                t1: { mac: 9, npp: 9, npt: 9, mt: 9 },
+                t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                mfd: 9,
+                observacao: 'Transita',
+              },
+            ],
+          },
+          { activeTrimestre: 'I' }
+        );
+
+        const pauta = consolidateTurmaPauta('5ª Classe', 'Turma B', 'Escola Primária n.º 55 do Quêssua', undefined, 'sch-55');
+        assert.equal(pauta.students.length, 1);
+        assert.equal(pauta.students[0].studentId, 'std-real-1');
+        assert.equal(pauta.students[0].byDiscipline['Língua Portuguesa']?.t1.mt, 8.3);
+      } finally {
+        (globalThis as any).window = prevWindow;
+        (globalThis as any).localStorage = prevStorage;
+      }
     });
   });
 });

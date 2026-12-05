@@ -2985,17 +2985,37 @@ export async function saveMiniPautaToFirestore(record: Record<string, any>): Pro
       String(v || '')
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
+        .replace(/\bn\s*\.?\s*[ºªo°]\b/gi, 'n')
+        .replace(/[ºª°]/g, '')
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '');
-    const key = `${normToken(record.schoolName || 'escola-geral')}_${normToken(record.classe)}_${normToken(record.turma)}_${normToken(record.disciplina)}`;
+    const rawSchool = String(record.schoolName || '').trim();
+    const schoolSlug =
+      rawSchool && !isPlaceholderSchoolName(rawSchool)
+        ? normToken(rawSchool)
+        : 'escola-geral';
+    const classeToken = normToken(record.classe || record.className || '4a-classe');
+    const turmaRaw = normToken(record.turma || 'turma-a');
+    const turmaToken = turmaRaw.startsWith('turma-') ? turmaRaw : `turma-${turmaRaw}`;
+    const discToken = normToken(record.disciplina || record.subject || 'disciplina');
+    const key = `mp-${schoolSlug}-${classeToken}-${turmaToken}-${discToken}`;
     const docId = sanitizeDocId(record.id || key);
     if (!docId) return;
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const validUpdatedAt =
+      typeof record.updatedAt === 'string' && !Number.isNaN(Date.parse(record.updatedAt))
+        ? record.updatedAt
+        : nowIso;
     const ref = doc(db, GRADES_COL, docId);
     await setDoc(
       ref,
-      cleanObject({ ...record, id: record.id || docId, _updatedAt: record._updatedAt || nowTs, updatedAt: nowIso }),
+      cleanObject({
+        ...record,
+        id: record.id || docId,
+        _updatedAt: Number(record._updatedAt) || nowTs,
+        updatedAt: validUpdatedAt,
+      }),
       { merge: true }
     );
   } catch (error) {
@@ -3977,7 +3997,10 @@ export function resetRealtimeSyncScopeCache(): void {
   }
   globalRealtimeUnsubscribe = null;
   activeRealtimeScopeKey = null;
+  hasHydratedMiniPautasFromCloud = false;
 }
+
+let hasHydratedMiniPautasFromCloud = false;
 
 export function initViewScopedRealtimeSync(
   scope?: RealtimeSyncScope,
@@ -4493,6 +4516,16 @@ export function initViewScopedRealtimeSync(
                   }
                 }
               } catch {}
+              try {
+                if (typeof BroadcastChannel !== 'undefined') {
+                  const bc = new BroadcastChannel('sigre_realtime_channel');
+                  bc.postMessage({
+                    type: 'TEACHER_ASSIGNMENTS_UPDATED',
+                    timestamp: Date.now(),
+                  });
+                  bc.close();
+                }
+              } catch {}
               window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
               window.dispatchEvent(new CustomEvent('sigre-data-synced'));
             }
@@ -4976,78 +5009,115 @@ export function initViewScopedRealtimeSync(
     );
   }
 
-  // 6. REAL-TIME MINI-PAUTAS / GRADES (Bounded limit 30)
+  // 6. REAL-TIME MINI-PAUTAS / GRADES (Bounded limit 30 + guarded one-time backfill)
   if (enabledCols.has('grades')) {
-    unsubs.push(
-      subscribeToMiniPautas((cloudPautas) => {
-        try {
-          const localPautas = safeReadJsonArray<any>('sigre_teacher_mini_pautas_v5_blank');
-          const map = new Map<string, any>();
-          const getKey = (r: any) => {
-            const cls = norm(r?.classe || r?.className || '');
-            const twoD = cls.match(/\b(1[0-3])\b/);
-            const oneD = cls.match(/\b([1-9])\b/);
-            const normCls = twoD ? `${twoD[1]}a classe` : oneD ? `${oneD[1]}a classe` : cls;
-            const rawT = norm(r?.turma || '').replace(/^turma\s+/, '');
-            const tMap: Record<string, string> = { '1': 'a', '2': 'b', '3': 'c', '4': 'd', '5': 'e', '6': 'f' };
-            const normT = `turma ${tMap[rawT] || rawT || 'a'}`;
-            const normDisc = norm(r?.disciplina || r?.subject || '');
-            const sch = norm(r?.schoolName || '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-            if (normCls && normDisc) return `${sch}::${normCls}::${normT}::${normDisc}`;
-            return String(r?.id || '').trim().toLowerCase();
-          };
-          const parseRecordTs = (item: any): number => {
-            const num = Number(item?._updatedAt || 0);
-            if (Number.isFinite(num) && num > 0) return num;
-            const raw = String(item?.updatedAt || '').trim();
-            if (!raw) return 0;
-            const parsed = Date.parse(raw);
-            if (Number.isFinite(parsed) && parsed > 0) return parsed;
-            const m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-            if (m) {
-              const dt = new Date(
-                parseInt(m[3], 10),
-                parseInt(m[2], 10) - 1,
-                parseInt(m[1], 10),
-                m[4] ? parseInt(m[4], 10) : 0,
-                m[5] ? parseInt(m[5], 10) : 0,
-                m[6] ? parseInt(m[6], 10) : 0
-              ).getTime();
-              if (Number.isFinite(dt) && dt > 0) return dt;
-            }
-            return 0;
-          };
-          localPautas.forEach((lp) => {
-            if (!lp || isBannedSchoolOrEntity(lp)) return;
-            const k = getKey(lp);
-            if (!k) return;
-            const existing = map.get(k);
-            if (!existing || parseRecordTs(lp) >= parseRecordTs(existing)) {
-              map.set(k, lp);
-            }
-          });
-          cloudPautas.forEach((cp) => {
-            if (!cp || isBannedSchoolOrEntity(cp)) return;
-            const k = getKey(cp);
-            if (!k) return;
-            const existing = map.get(k);
-            if (!existing) {
-              map.set(k, cp);
-            } else {
-              const localTs = parseRecordTs(existing);
-              const cloudTs = parseRecordTs(cp);
-              map.set(k, cloudTs >= localTs ? { ...existing, ...cp } : { ...cp, ...existing });
-            }
-          });
-          if (safeWriteJsonIfChanged('sigre_teacher_mini_pautas_v5_blank', Array.from(map.values()))) {
-            window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
-            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+    const mergeAndPersistMiniPautas = (cloudPautas: any[]) => {
+      try {
+        const localPautas = safeReadJsonArray<any>('sigre_teacher_mini_pautas_v5_blank');
+        const map = new Map<string, any>();
+        const normTok = (v?: string) =>
+          String(v || '')
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/\bn\s*\.?\s*[ºªo°]\b/gi, 'n')
+            .replace(/[ºª°]/g, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '');
+        const getKey = (r: any) => {
+          const rawCls = norm(r?.classe || r?.className || '');
+          const twoD = rawCls.match(/\b(1[0-3])\b/);
+          const oneD = rawCls.match(/\b([1-9])\b/);
+          const normCls = twoD
+            ? `${twoD[1]}-classe`
+            : oneD
+            ? `${oneD[1]}-classe`
+            : rawCls.includes('iniciacao') || rawCls.includes('pre-escolar')
+            ? 'iniciacao'
+            : normTok(rawCls);
+          const rawT = norm(r?.turma || '').replace(/^turma\s+/, '');
+          const tMap: Record<string, string> = { '1': 'a', '2': 'b', '3': 'c', '4': 'd', '5': 'e', '6': 'f' };
+          const normT = `turma-${tMap[rawT] || normTok(rawT) || 'a'}`;
+          const normDisc = normTok(r?.disciplina || r?.subject || '');
+          const rawSch = String(r?.schoolName || '').trim();
+          const sch = rawSch && !isPlaceholderSchoolName(rawSch) ? normTok(rawSch) : '';
+          if (normCls && normDisc) return `${sch}::${normCls}::${normT}::${normDisc}`;
+          return String(r?.id || '').trim().toLowerCase();
+        };
+        const parseRecordTs = (item: any): number => {
+          const num = Number(item?._updatedAt || 0);
+          if (Number.isFinite(num) && num > 0) return num;
+          const raw = String(item?.updatedAt || '').trim();
+          if (!raw) return 0;
+          const parsed = Date.parse(raw);
+          if (Number.isFinite(parsed) && parsed > 0) return parsed;
+          const m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[,\s]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+          if (m) {
+            const dt = new Date(
+              parseInt(m[3], 10),
+              parseInt(m[2], 10) - 1,
+              parseInt(m[1], 10),
+              m[4] ? parseInt(m[4], 10) : 0,
+              m[5] ? parseInt(m[5], 10) : 0,
+              m[6] ? parseInt(m[6], 10) : 0
+            ).getTime();
+            if (Number.isFinite(dt) && dt > 0) return dt;
           }
-        } catch (e) {
-          console.warn('[UnifiedSync] Erro ao unificar mini-pautas:', e);
+          return 0;
+        };
+        localPautas.forEach((lp) => {
+          if (!lp || isBannedSchoolOrEntity(lp)) return;
+          const k = getKey(lp);
+          if (!k) return;
+          const existing = map.get(k);
+          if (!existing || parseRecordTs(lp) >= parseRecordTs(existing)) {
+            map.set(k, lp);
+          }
+        });
+        cloudPautas.forEach((cp) => {
+          if (!cp || isBannedSchoolOrEntity(cp)) return;
+          const k = getKey(cp);
+          if (!k) return;
+          const existing = map.get(k);
+          if (!existing) {
+            map.set(k, cp);
+          } else {
+            const localTs = parseRecordTs(existing);
+            const cloudTs = parseRecordTs(cp);
+            map.set(k, cloudTs >= localTs ? { ...existing, ...cp } : { ...cp, ...existing });
+          }
+        });
+        if (safeWriteJsonIfChanged('sigre_teacher_mini_pautas_v5_blank', Array.from(map.values()))) {
+          try {
+            if (typeof BroadcastChannel !== 'undefined') {
+              const bc = new BroadcastChannel('sigre_realtime_channel');
+              bc.postMessage({
+                type: 'MINI_PAUTAS_UPDATED',
+                timestamp: Date.now(),
+              });
+              bc.close();
+            }
+          } catch {}
+          window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
+          window.dispatchEvent(new CustomEvent('sigre-data-synced'));
         }
-      })
-    );
+      } catch (e) {
+        console.warn('[UnifiedSync] Erro ao unificar mini-pautas:', e);
+      }
+    };
+
+    unsubs.push(subscribeToMiniPautas(mergeAndPersistMiniPautas));
+
+    if (!hasHydratedMiniPautasFromCloud) {
+      hasHydratedMiniPautasFromCloud = true;
+      fetchMiniPautasFromFirestore(200)
+        .then((allPautas) => {
+          if (Array.isArray(allPautas) && allPautas.length > 0) {
+            mergeAndPersistMiniPautas(allPautas);
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   // 7. REAL-TIME ATTENDANCE (Bounded limit 30)

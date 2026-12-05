@@ -1,4 +1,8 @@
-import { saveMiniPautaToFirestore } from './firestoreSync';
+import {
+  saveMiniPautaToFirestore,
+  isBannedSchoolOrEntity,
+  isEntityTombstoned,
+} from './firestoreSync';
 import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 import {
   getStudentsForTurma,
@@ -526,12 +530,32 @@ export function getTurmaRosterAndTeacherInfo(
   schoolName: string,
   classe: string,
   turma: string,
-  salaFilter?: string
+  salaFilter?: string,
+  schoolId?: string
 ): TurmaRosterAndTeacherInfo {
   const normClasse = normalizeClasseName(classe || '4ª Classe');
   const normTurma = normalizeTurmaName(turma || 'Turma A');
+
+  let canonicalSchoolName = (schoolName || '').trim();
+  let canonicalSchoolId = (schoolId || '').trim();
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      const rawSchools = localStorage.getItem('ucore_admin_schools');
+      const parsedSchools = rawSchools ? JSON.parse(rawSchools) : [];
+      if (Array.isArray(parsedSchools) && parsedSchools.length > 0) {
+        const matched = resolveCanonicalSchool(parsedSchools, {
+          schoolId: canonicalSchoolId || undefined,
+          schoolName: !isPlaceholderSchoolName(canonicalSchoolName) ? canonicalSchoolName : undefined,
+        });
+        if (matched?.name) canonicalSchoolName = matched.name;
+        if (matched?.id) canonicalSchoolId = matched.id;
+      }
+    } catch {}
+  }
+
   const rawResult = getStudentsForTurma({
-    schoolName,
+    schoolId: canonicalSchoolId || undefined,
+    schoolName: canonicalSchoolName,
     gradeClass: normClasse,
     turma: normTurma,
   });
@@ -585,16 +609,19 @@ export function getTurmaRosterAndTeacherInfo(
         const parsedClasses = JSON.parse(rawClasses);
         if (Array.isArray(parsedClasses)) {
           const matchedClass = parsedClasses.find((c: any) => {
-            if (!c) return false;
+            if (!c || isBannedSchoolOrEntity(c)) return false;
             const cClasse = normalizeClasseName(c.name || c.gradeLevel || c.classe || '');
             if (cClasse !== normClasse) return false;
             if (
-              schoolName &&
-              !isPlaceholderSchoolName(schoolName) &&
+              canonicalSchoolName &&
+              !isPlaceholderSchoolName(canonicalSchoolName) &&
               c.schoolName &&
               !isPlaceholderSchoolName(c.schoolName)
             ) {
-              return areSameCanonicalSchool({ name: c.schoolName }, { name: schoolName });
+              return areSameCanonicalSchool(
+                { id: c.schoolId, name: c.schoolName },
+                { id: canonicalSchoolId || undefined, name: canonicalSchoolName }
+              );
             }
             return true;
           });
@@ -638,13 +665,20 @@ export function getTurmaRosterAndTeacherInfo(
 
   try {
     const teachers = getStoredTeachers().filter((t) => {
-      if (isSubdirectorOrNonTeachingRole(t)) return false;
+      if (!t || isBannedSchoolOrEntity(t) || isSubdirectorOrNonTeachingRole(t)) return false;
       const tSchool =
         t.nomeEscola || (t as any).schoolName || (t as any).escola || (t as any).escolaNome || '';
-      if (schoolName && !isPlaceholderSchoolName(schoolName) && tSchool && !isPlaceholderSchoolName(tSchool)) {
-        return areSameCanonicalSchool({ name: tSchool }, { name: schoolName });
+      const tSchoolId = t.escolaId || (t as any).schoolId || '';
+      if (canonicalSchoolId && tSchoolId && canonicalSchoolId.toLowerCase() === String(tSchoolId).toLowerCase()) {
+        return true;
       }
-      return true;
+      if (canonicalSchoolName && !isPlaceholderSchoolName(canonicalSchoolName) && tSchool && !isPlaceholderSchoolName(tSchool)) {
+        return areSameCanonicalSchool(
+          { id: tSchoolId || undefined, name: tSchool },
+          { id: canonicalSchoolId || undefined, name: canonicalSchoolName }
+        );
+      }
+      return !canonicalSchoolName || isPlaceholderSchoolName(canonicalSchoolName);
     });
 
     const matchedById =
@@ -695,11 +729,15 @@ export function getTurmaRosterAndTeacherInfo(
 
   // Verificar se já existe mini-pauta gravada para esta turma
   const existingPautas = getStoredMiniPautas().filter((r) => {
+    if (!r || isBannedSchoolOrEntity(r)) return false;
     const cMatch = normalizeClasseName(r.classe) === normClasse;
     const tMatch = normalizeTurmaName(r.turma) === normTurma;
     if (!cMatch || !tMatch) return false;
-    if (schoolName && !isPlaceholderSchoolName(schoolName) && r.schoolName && !isPlaceholderSchoolName(r.schoolName)) {
-      return areSameCanonicalSchool({ name: r.schoolName }, { name: schoolName });
+    if (canonicalSchoolName && !isPlaceholderSchoolName(canonicalSchoolName) && r.schoolName && !isPlaceholderSchoolName(r.schoolName)) {
+      return areSameCanonicalSchool(
+        { id: (r as any).schoolId, name: r.schoolName },
+        { id: canonicalSchoolId || undefined, name: canonicalSchoolName }
+      );
     }
     return true;
   });
@@ -1216,7 +1254,8 @@ export function consolidateTurmaPauta(
   classe: string,
   turma: string,
   schoolNameFallback = '',
-  salaFilter?: string
+  salaFilter?: string,
+  schoolIdFallback?: string
 ): ConsolidatedTurmaPauta {
   const normClasse = normalizeClasseName(classe || '4ª Classe');
   const normTurma = normalizeTurmaName(turma || 'Turma A');
@@ -1224,17 +1263,43 @@ export function consolidateTurmaPauta(
   const gradingScale = getGradingScaleForClass(normClasse);
   const officialDisciplinas = getDisciplinasForClass(normClasse);
 
-  const targetSchool = (schoolNameFallback || '').trim();
-  const hasRealSchoolFilter = Boolean(targetSchool && !isPlaceholderSchoolName(targetSchool));
+  let targetSchool = (schoolNameFallback || '').trim();
+  let targetSchoolId = (schoolIdFallback || '').trim();
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      const rawSchools = localStorage.getItem('ucore_admin_schools');
+      const parsedSchools = rawSchools ? JSON.parse(rawSchools) : [];
+      if (Array.isArray(parsedSchools) && parsedSchools.length > 0) {
+        const matched = resolveCanonicalSchool(parsedSchools, {
+          schoolId: targetSchoolId || undefined,
+          schoolName: !isPlaceholderSchoolName(targetSchool) ? targetSchool : undefined,
+        });
+        if (matched?.name) targetSchool = matched.name;
+        if (matched?.id) targetSchoolId = matched.id;
+      }
+    } catch {}
+  }
+
+  const hasRealSchoolFilter = Boolean(
+    targetSchoolId || (targetSchool && !isPlaceholderSchoolName(targetSchool))
+  );
 
   const matching = all.filter((r) => {
+    if (!r || isBannedSchoolOrEntity(r)) return false;
     const classMatches = normalizeClasseName(r.classe) === normClasse;
     const turmaMatches = normalizeTurmaName(r.turma) === normTurma;
     if (!classMatches || !turmaMatches) return false;
     if (!hasRealSchoolFilter) return true;
     const recSchool = (r.schoolName || '').trim();
+    const recSchoolId = ((r as any).schoolId || '').trim();
+    if (targetSchoolId && recSchoolId && targetSchoolId.toLowerCase() === recSchoolId.toLowerCase()) {
+      return true;
+    }
     if (!recSchool || isPlaceholderSchoolName(recSchool)) return false;
-    return areSameCanonicalSchool({ name: recSchool }, { name: targetSchool });
+    return areSameCanonicalSchool(
+      { id: recSchoolId || undefined, name: recSchool },
+      { id: targetSchoolId || undefined, name: targetSchool }
+    );
   });
 
   const finalRecords: TeacherMiniPautaRecord[] = matching;
@@ -1244,7 +1309,8 @@ export function consolidateTurmaPauta(
     targetSchool,
     normClasse,
     normTurma,
-    salaFilter
+    salaFilter,
+    targetSchoolId || undefined
   );
 
   const first = finalRecords[0];
@@ -1327,9 +1393,16 @@ export function consolidateTurmaPauta(
       ? normalizeSalaLabel(salaFilter)
       : '';
 
-  // 2. Anexar todas as notas lançadas nas Mini-Pautas para cada aluno e disciplina
+  // 2. Anexar todas as notas lançadas nas Mini-Pautas exclusivamente para os alunos matriculados nesta turma
   finalRecords.forEach((rec) => {
     rec.rows.forEach((row) => {
+      if (!row || isBannedSchoolOrEntity(row)) return;
+      if (
+        (row.studentId && isEntityTombstoned('students', row.studentId)) ||
+        isEntityTombstoned('students', row.nomeCompleto)
+      ) {
+        return;
+      }
       const keyById = row.studentId ? studentIdToKey.get(row.studentId) : undefined;
       const keyByName = normalizeStudentMatchKey(row.nomeCompleto);
       const key = keyById || keyByName;
@@ -1337,7 +1410,10 @@ export function consolidateTurmaPauta(
 
       let stu = studentMap.get(key);
       if (!stu) {
-        // Se houver filtro de sala específico e já existirem alunos matriculados noutras salas, respeitar o filtro
+        // Nunca injetar alunos fantasma/transferidos/de outra turma quando há lista oficial ou filtro de escola ativo
+        if (rosterInfo.students.length > 0 || hasRealSchoolFilter) {
+          return;
+        }
         const rowSala = normalizeSalaLabel(row.sala || rec.sala || rosterInfo.sala);
         if (cleanSalaFilter && rosterInfo.availableSalas.length > 1 && rowSala !== cleanSalaFilter) {
           return;

@@ -445,7 +445,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
               hasDocuments: documentosConferidosPresencialmente,
               documentType: savedApprovedStudent.tipoDocumento,
               numeroDocumento: savedApprovedStudent.numeroDocumento,
-              performanceScore: 8.5,
+              performanceScore: 0,
               schoolName: savedApprovedStudent.escola || targetSchoolName,
               schoolId: savedApprovedStudent.schoolId || targetSchoolId,
               registrationData: savedApprovedStudent,

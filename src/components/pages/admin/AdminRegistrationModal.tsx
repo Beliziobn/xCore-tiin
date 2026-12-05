@@ -122,7 +122,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
             condicaoMatricula: regData.condicaoMatricula,
             foto: regData.foto,
             anexoDocumentoNome: regData.anexoDocumentoNome,
-            performanceScore: 8.5,
+            performanceScore: 0,
             schoolName: regData.escola || schools?.[0]?.name || sSchool || availableSchools[0] || '',
             schoolId: regData.schoolId,
             schoolType: regData.naturezaEscola || 'Pública',

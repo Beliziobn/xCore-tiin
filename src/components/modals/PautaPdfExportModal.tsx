@@ -12,15 +12,18 @@ import {
   GraduationCap,
 } from 'lucide-react';
 import { StudentProfile } from '../../data/teacherData';
+import type { TeacherTurmaAssignment } from '../../types';
 import { exportPautaToPDF, PautaMetadata } from '../../utils/pautaPdfExporter';
 import {
   consolidateTurmaPauta,
   normalizeStudentMatchKey,
   getGradingScaleForClass,
   getDisciplinasForClass,
+  getAssignedDisciplinasForTeacherTurma,
   formatGradeForClass,
   isPassingGradeForClass,
 } from '../../utils/miniPautaStorage';
+import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from '../../utils/authApprovalStorage';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from '../../utils/schoolMatcher';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
@@ -30,6 +33,8 @@ export interface PautaPdfExportModalProps {
   onClose: () => void;
   students: StudentProfile[];
   metadata?: PautaMetadata;
+  teacherAssignedTurmas?: TeacherTurmaAssignment[];
+  selectedDisciplineInitial?: string;
 }
 
 export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
@@ -37,11 +42,17 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   onClose,
   students,
   metadata,
+  teacherAssignedTurmas,
+  selectedDisciplineInitial,
 }) => {
   const safeMetadata: PautaMetadata = metadata || {};
+  const hasTeacherScope = Boolean(teacherAssignedTurmas && teacherAssignedTurmas.length > 0);
   const [selectedClasse, setSelectedClasse] = useState<string>(safeMetadata.classe || '4ª Classe');
+  const [selectedTurma, setSelectedTurma] = useState<string>(safeMetadata.turma || 'Turma A');
   const [selectedPeriodo, setSelectedPeriodo] = useState<'I' | 'II' | 'III' | 'FINAL'>('I');
-  const [selectedDisciplineFilter, setSelectedDisciplineFilter] = useState<string>('Matemática');
+  const [selectedDisciplineFilter, setSelectedDisciplineFilter] = useState<string>(
+    selectedDisciplineInitial || 'Matemática'
+  );
   const [miniPautasTick, setMiniPautasTick] = useState(0);
   const [isExporting, setIsExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
@@ -50,17 +61,66 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   const isAllDisciplines = selectedDisciplineFilter === 'TODAS';
   const isFinal = selectedPeriodo === 'FINAL';
   const classScale = useMemo(() => getGradingScaleForClass(selectedClasse), [selectedClasse]);
-  const classDisciplinas = useMemo(() => getDisciplinasForClass(selectedClasse), [selectedClasse]);
+  const fullClassDisciplinas = useMemo(() => getDisciplinasForClass(selectedClasse), [selectedClasse]);
+
+  const scopedClasses = useMemo(() => {
+    if (!hasTeacherScope || !teacherAssignedTurmas) return null;
+    return Array.from(new Set(teacherAssignedTurmas.map((a) => normalizeClasseName(a.gradeClass))));
+  }, [hasTeacherScope, teacherAssignedTurmas]);
+
+  const scopedTurmasForClass = useMemo(() => {
+    if (!hasTeacherScope || !teacherAssignedTurmas) return null;
+    const normC = normalizeClasseName(selectedClasse);
+    return Array.from(
+      new Set(
+        teacherAssignedTurmas
+          .filter((a) => normalizeClasseName(a.gradeClass) === normC)
+          .map((a) => normalizeTurmaName(a.turma))
+      )
+    );
+  }, [hasTeacherScope, teacherAssignedTurmas, selectedClasse]);
+
+  const classDisciplinas = useMemo(() => {
+    if (!hasTeacherScope || !teacherAssignedTurmas) return fullClassDisciplinas;
+    const normC = normalizeClasseName(selectedClasse);
+    const normT = normalizeTurmaName(selectedTurma);
+    const matches = teacherAssignedTurmas.filter(
+      (a) => normalizeClasseName(a.gradeClass) === normC && normalizeTurmaName(a.turma) === normT
+    );
+    if (matches.length === 0) return fullClassDisciplinas;
+    const merged = matches.flatMap((m) =>
+      getAssignedDisciplinasForTeacherTurma(m.subject, undefined, selectedClasse)
+    );
+    return merged.length > 0 ? Array.from(new Set(merged)) : fullClassDisciplinas;
+  }, [hasTeacherScope, teacherAssignedTurmas, selectedClasse, selectedTurma, fullClassDisciplinas]);
+
+  const allowAllDisciplinesOption = !hasTeacherScope || classDisciplinas.length >= fullClassDisciplinas.length;
 
   useEffect(() => {
-    if (isOpen && safeMetadata.classe) {
+    if (!isOpen) return;
+    if (safeMetadata.classe) {
       setSelectedClasse(safeMetadata.classe);
-      const nextDiscs = getDisciplinasForClass(safeMetadata.classe);
-      if (selectedDisciplineFilter !== 'TODAS' && nextDiscs.length > 0 && !nextDiscs.includes(selectedDisciplineFilter)) {
-        setSelectedDisciplineFilter(nextDiscs[0]);
-      }
     }
-  }, [isOpen, safeMetadata.classe]);
+    if (safeMetadata.turma) {
+      setSelectedTurma(safeMetadata.turma);
+    }
+    if (selectedDisciplineInitial) {
+      setSelectedDisciplineFilter(selectedDisciplineInitial);
+    }
+  }, [isOpen, safeMetadata.classe, safeMetadata.turma, selectedDisciplineInitial]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (
+      selectedDisciplineFilter !== 'TODAS' &&
+      classDisciplinas.length > 0 &&
+      !classDisciplinas.includes(selectedDisciplineFilter)
+    ) {
+      setSelectedDisciplineFilter(classDisciplinas[0]);
+    } else if (selectedDisciplineFilter === 'TODAS' && !allowAllDisciplinesOption && classDisciplinas.length > 0) {
+      setSelectedDisciplineFilter(classDisciplinas[0]);
+    }
+  }, [isOpen, classDisciplinas, selectedDisciplineFilter, allowAllDisciplinesOption]);
 
   useEffect(() => {
     const onUpdated = () => setMiniPautasTick((v) => v + 1);
@@ -73,14 +133,64 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
   }, []);
 
   const consolidatedForModal = useMemo(() => {
-    const turma = safeMetadata.turma || students[0]?.turma || 'Turma A';
+    const turma = selectedTurma || safeMetadata.turma || 'Turma A';
     const escola =
       safeMetadata.escola ||
       students[0]?.escola ||
       (students[0] as any)?.schoolName ||
       '';
     return consolidateTurmaPauta(selectedClasse, turma, escola, safeMetadata.sala);
-  }, [selectedClasse, safeMetadata.turma, safeMetadata.escola, safeMetadata.sala, students, isOpen, miniPautasTick]);
+  }, [selectedClasse, selectedTurma, safeMetadata.turma, safeMetadata.escola, safeMetadata.sala, students, isOpen, miniPautasTick]);
+
+  const modalScopedStudents = useMemo(() => {
+    const targetC = normalizeClasseName(selectedClasse);
+    const targetT = normalizeTurmaName(selectedTurma || safeMetadata.turma || 'Turma A');
+    const filteredProps = students.filter(
+      (s) =>
+        normalizeClasseName(s.classe || selectedClasse) === targetC &&
+        normalizeTurmaName(s.turma || targetT) === targetT
+    );
+    if (consolidatedForModal.students.length === 0) {
+      return filteredProps;
+    }
+    const propById = new Map<string, StudentProfile>();
+    const propByName = new Map<string, StudentProfile>();
+    filteredProps.forEach((ps) => {
+      if (ps.id) propById.set(ps.id, ps);
+      const nk = normalizeStudentMatchKey(ps.name);
+      if (nk) propByName.set(nk, ps);
+    });
+    return consolidatedForModal.students.map((cs, idx) => {
+      const matched =
+        (cs.studentId && propById.get(cs.studentId)) ||
+        propByName.get(normalizeStudentMatchKey(cs.nomeCompleto));
+      if (matched) {
+        return {
+          ...matched,
+          numeroChamada: cs.numero || idx + 1,
+          classe: selectedClasse,
+          turma: selectedTurma,
+          sala: cs.sala || matched.sala || consolidatedForModal.sala,
+        };
+      }
+      return {
+        id: cs.studentId || `std-modal-${idx + 1}`,
+        name: cs.nomeCompleto,
+        numeroChamada: cs.numero || idx + 1,
+        sala: cs.sala || consolidatedForModal.sala,
+        turma: selectedTurma,
+        periodo: consolidatedForModal.turno,
+        classe: selectedClasse,
+        genero: cs.genero || 'M',
+        idade: 10,
+        temDocumentos: true,
+        presencaPercent: 100,
+        faltas: 0,
+        disciplinas: fullClassDisciplinas,
+        grades: [],
+      } as StudentProfile;
+    });
+  }, [students, selectedClasse, selectedTurma, safeMetadata.turma, consolidatedForModal, fullClassDisciplinas]);
 
   const normGradeForSelectedClass = (raw: number): number => {
     if (classScale.maxNumeric === 10 && raw > 10) return Number((raw / 2).toFixed(1));
@@ -139,9 +249,9 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
     return m.mfd;
   };
 
-  // Statistics strictly for the chosen period and discipline filter
+  // Statistics strictly for the chosen period, turma, and discipline filter
   const stats = useMemo(() => {
-    const total = students.length;
+    const total = modalScopedStudents.length;
     let evaluatedCount = 0;
     let aprovados = 0;
     let honra = 0;
@@ -152,7 +262,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
     const honraCut = classScale.maxNumeric === 10 ? 8 : 16;
     const riscoCut = classScale.maxNumeric === 10 ? 5.4 : 10.5;
 
-    students.forEach((st) => {
+    modalScopedStudents.forEach((st) => {
       let m: number | null = null;
       if (!isAllDisciplines) {
         m = getActivePeriodScore(st, selectedDisciplineFilter);
@@ -187,7 +297,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
       evaluatedCount > 0 ? Math.round((aprovados / evaluatedCount) * 100) : 0;
 
     return { total, aprovados, honra, risco, reprovados, mediaTurma, taxaAprovacao, minPass, honraCut };
-  }, [students, isAllDisciplines, selectedDisciplineFilter, selectedPeriodo, selectedClasse, classScale, classDisciplinas]);
+  }, [modalScopedStudents, isAllDisciplines, selectedDisciplineFilter, selectedPeriodo, selectedClasse, classScale, classDisciplinas]);
 
   const periodoFullTitle =
     selectedPeriodo === 'FINAL'
@@ -250,10 +360,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
 
     try {
       await exportPautaToPDF({
-        students,
+        students: modalScopedStudents,
         metadata: {
           escola: resolvedSchoolName,
-          turma: safeMetadata.turma || 'Turma A',
+          turma: selectedTurma || safeMetadata.turma || 'Turma A',
           classe: selectedClasse,
           turno: resolvedTurno,
           sala: resolvedSala,
@@ -379,7 +489,9 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                 onChange={(e) => setSelectedDisciplineFilter(e.target.value)}
                 className="text-xs font-bold text-slate-900 bg-transparent outline-none cursor-pointer"
               >
-                <option value="TODAS">Todas as Disciplinas ({classDisciplinas.length})</option>
+                {allowAllDisciplinesOption && (
+                  <option value="TODAS">Todas as Disciplinas ({classDisciplinas.length})</option>
+                )}
                 {classDisciplinas.map((d) => (
                   <option key={d} value={d}>
                     Apenas {d}
@@ -397,37 +509,80 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                 onChange={(e) => {
                   const nextC = e.target.value;
                   setSelectedClasse(nextC);
-                  const nextDiscs = getDisciplinasForClass(nextC);
-                  if (selectedDisciplineFilter !== 'TODAS' && !nextDiscs.includes(selectedDisciplineFilter)) {
-                    setSelectedDisciplineFilter(nextDiscs[0] || 'Língua Portuguesa');
+                  if (hasTeacherScope && teacherAssignedTurmas) {
+                    const turmasForNext = Array.from(
+                      new Set(
+                        teacherAssignedTurmas
+                          .filter((a) => normalizeClasseName(a.gradeClass) === normalizeClasseName(nextC))
+                          .map((a) => normalizeTurmaName(a.turma))
+                      )
+                    );
+                    if (turmasForNext.length > 0 && !turmasForNext.includes(normalizeTurmaName(selectedTurma))) {
+                      setSelectedTurma(turmasForNext[0]);
+                    }
+                  } else {
+                    const nextDiscs = getDisciplinasForClass(nextC);
+                    if (selectedDisciplineFilter !== 'TODAS' && !nextDiscs.includes(selectedDisciplineFilter)) {
+                      setSelectedDisciplineFilter(nextDiscs[0] || 'Língua Portuguesa');
+                    }
                   }
                 }}
                 className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
               >
-                <optgroup label="Qualitativa (Muito Bom a Péssimo)">
-                  <option value="Iniciação">Iniciação</option>
-                  <option value="1ª Classe">1ª Classe</option>
-                  <option value="2ª Classe">2ª Classe</option>
-                </optgroup>
-                <optgroup label="Escala 0 até 10">
-                  <option value="3ª Classe">3ª Classe</option>
-                  <option value="4ª Classe">4ª Classe</option>
-                  <option value="5ª Classe">5ª Classe</option>
-                  <option value="6ª Classe">6ª Classe</option>
-                  <option value="PRAEER - Etapa 1">PRAEER - Etapa 1</option>
-                  <option value="PRAEER - Etapa 2">PRAEER - Etapa 2</option>
-                  <option value="PRAEER - Etapa 3">PRAEER - Etapa 3</option>
-                </optgroup>
-                <optgroup label="Escala 0 até 20">
-                  <option value="7ª Classe">7ª Classe</option>
-                  <option value="8ª Classe">8ª Classe</option>
-                  <option value="9ª Classe">9ª Classe</option>
-                  <option value="Módulo 1">Módulo 1</option>
-                  <option value="Módulo 2">Módulo 2</option>
-                  <option value="Módulo 3">Módulo 3</option>
-                </optgroup>
+                {scopedClasses && scopedClasses.length > 0 ? (
+                  scopedClasses.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <optgroup label="Qualitativa (Muito Bom a Péssimo)">
+                      <option value="Iniciação">Iniciação</option>
+                      <option value="1ª Classe">1ª Classe</option>
+                      <option value="2ª Classe">2ª Classe</option>
+                    </optgroup>
+                    <optgroup label="Escala 0 até 10">
+                      <option value="3ª Classe">3ª Classe</option>
+                      <option value="4ª Classe">4ª Classe</option>
+                      <option value="5ª Classe">5ª Classe</option>
+                      <option value="6ª Classe">6ª Classe</option>
+                      <option value="PRAEER - Etapa 1">PRAEER - Etapa 1</option>
+                      <option value="PRAEER - Etapa 2">PRAEER - Etapa 2</option>
+                      <option value="PRAEER - Etapa 3">PRAEER - Etapa 3</option>
+                    </optgroup>
+                    <optgroup label="Escala 0 até 20">
+                      <option value="7ª Classe">7ª Classe</option>
+                      <option value="8ª Classe">8ª Classe</option>
+                      <option value="9ª Classe">9ª Classe</option>
+                      <option value="10ª Classe">10ª Classe</option>
+                      <option value="11ª Classe">11ª Classe</option>
+                      <option value="12ª Classe">12ª Classe</option>
+                      <option value="Módulo 1">Módulo 1</option>
+                      <option value="Módulo 2">Módulo 2</option>
+                      <option value="Módulo 3">Módulo 3</option>
+                    </optgroup>
+                  </>
+                )}
               </select>
             </div>
+
+            {scopedTurmasForClass && scopedTurmasForClass.length > 0 && (
+              <div className="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-3 py-1.5 shadow-2xs">
+                <span className="text-xs font-bold text-slate-500">Turma:</span>
+                <select
+                  value={selectedTurma}
+                  onChange={(e) => setSelectedTurma(e.target.value)}
+                  className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
+                >
+                  {scopedTurmasForClass.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Botões de Ação de Download e Impressão */}
@@ -557,7 +712,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                 <div>
                   <span>TURMA: </span>
                   <span className="font-normal">
-                    {(safeMetadata.turma || 'A').replace(/^Turma\s+/i, '').toUpperCase()}
+                    {(selectedTurma || safeMetadata.turma || 'A').replace(/^Turma\s+/i, '').toUpperCase()}
                   </span>
                 </div>
                 <div>
@@ -697,8 +852,8 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                   )}
                 </thead>
                 <tbody>
-                  {Array.from({ length: Math.max(25, students.length) }, (_, idx) => {
-                    const st = students[idx];
+                  {Array.from({ length: Math.max(25, modalScopedStudents.length) }, (_, idx) => {
+                    const st = modalScopedStudents[idx];
                     if (!st) {
                       return (
                         <tr key={`empty-line-${idx}`} className="h-5">

@@ -81,20 +81,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [pendingAppsCount, setPendingAppsCount] = useState({ director: 0, admin: 0 });
   const [pendingQuickRequestsCount, setPendingQuickRequestsCount] = useState(0);
   const [vagasBadgeCount, setVagasBadgeCount] = useState(0);
-  const [isOnlineStatus, setIsOnlineStatus] = useState<boolean>(() =>
-    typeof navigator !== 'undefined' ? navigator.onLine : true
-  );
-
-  useEffect(() => {
-    const handleOnline = () => setIsOnlineStatus(true);
-    const handleOffline = () => setIsOnlineStatus(false);
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
 
   useEffect(() => {
     const updateVagasWorkflow = () => {
@@ -902,25 +888,6 @@ export const Navbar: React.FC<NavbarProps> = ({
         <div className="flex items-center gap-2 sm:gap-3">
           {currentUser && (
             <>
-              <span
-                className={`hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
-                  isOnlineStatus
-                    ? 'bg-emerald-950/30 text-white border-emerald-300/40'
-                    : 'bg-amber-950/40 text-amber-200 border-amber-300/40'
-                }`}
-                title={
-                  isOnlineStatus
-                    ? 'Ligado à Nuvem SIGRE — os dados são guardados automaticamente na nuvem e neste dispositivo'
-                    : 'Modo Offline — os dados estão guardados neste computador e sincronizam quando a internet voltar'
-                }
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isOnlineStatus ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
-                  }`}
-                />
-                <span>{isOnlineStatus ? 'Nuvem Sincronizada' : 'Modo Offline'}</span>
-              </span>
               {/* Quick Approvals Button for Director */}
               {activeRole === 'diretor' && (
                 <>

@@ -493,7 +493,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       condicaoMatricula: savedReg.condicaoMatricula,
       foto: savedReg.foto,
       anexoDocumentoNome: savedReg.anexoDocumentoNome,
-      performanceScore: 8.5,
+      performanceScore: 0,
       presenceRate: 97.0,
       registrationData: savedReg,
     };

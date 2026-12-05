@@ -278,22 +278,34 @@ export function lazyWithChunkRetry<T extends ComponentType<any>>(
   importer: () => Promise<{ default: T }>
 ): React.LazyExoticComponent<T> {
   return lazy(async () => {
-    try {
-      const mod = await importer();
-      return mod;
-    } catch (error) {
-      console.warn('[SIGRE lazyWithChunkRetry] Falha ao importar chunk dinâmico:', error);
-      if (isChunkOrModuleLoadError(error)) {
-        const reloaded = await triggerControlledCacheBustingReload(
-          error instanceof Error ? error.message : 'Dynamic import chunk load error'
-        );
-        if (reloaded) {
-          // Suspende a árvore enquanto o navegador recarrega a página limpa
-          return new Promise<{ default: T }>(() => {});
+    const retryDelays = [300, 900];
+    let lastError: unknown;
+
+    for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+      try {
+        const mod = await importer();
+        return mod;
+      } catch (error) {
+        lastError = error;
+        if (attempt < retryDelays.length && isChunkOrModuleLoadError(error)) {
+          await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+          continue;
         }
+        break;
       }
-      throw error;
     }
+
+    console.warn('[SIGRE lazyWithChunkRetry] Falha ao importar chunk dinâmico após tentativas:', lastError);
+    if (isChunkOrModuleLoadError(lastError)) {
+      const reloaded = await triggerControlledCacheBustingReload(
+        lastError instanceof Error ? lastError.message : 'Dynamic import chunk load error'
+      );
+      if (reloaded) {
+        // Suspende a árvore enquanto o navegador recarrega a página limpa
+        return new Promise<{ default: T }>(() => {});
+      }
+    }
+    throw lastError;
   });
 }
 

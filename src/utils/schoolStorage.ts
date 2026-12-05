@@ -2597,7 +2597,7 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             condicaoMatricula: regObj.condicaoMatricula,
             foto: item.foto || regObj.foto,
             anexoDocumentoNome: item.anexoDocumentoNome || regObj.anexoDocumentoNome,
-            performanceScore: typeof item.performanceScore === 'number' ? item.performanceScore : 8.5,
+            performanceScore: typeof item.performanceScore === 'number' ? item.performanceScore : 0,
             schoolName,
             schoolId: resolvedSchoolId,
             schoolType: regObj.naturezaEscola,
@@ -2787,21 +2787,32 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
       if (Array.isArray(data.miniPautas) && !dirtyCollections.has('miniPautas')) {
         const getMiniPautaCanonicalKey = (p: any): string => {
           if (!p || typeof p !== 'object') return '';
+          const normTok = (v?: string) =>
+            String(v || '')
+              .normalize('NFD')
+              .replace(/[\u0300-\u036f]/g, '')
+              .replace(/\bn\s*\.?\s*[ºªo°]\b/gi, 'n')
+              .replace(/[ºª°]/g, '')
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, '-')
+              .replace(/^-+|-+$/g, '');
           const normSchool = isPlaceholderSchoolName(p.schoolName)
             ? ''
-            : norm(p.schoolName).replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+            : normTok(p.schoolName);
           const rawClasse = norm(p.classe || p.className || '');
           const twoDigit = rawClasse.match(/\b(1[0-3])\b/);
           const oneDigit = rawClasse.match(/\b([1-9])\b/);
           const normClasse = twoDigit
-            ? `${twoDigit[1]}a classe`
+            ? `${twoDigit[1]}-classe`
             : oneDigit
-            ? `${oneDigit[1]}a classe`
-            : rawClasse;
+            ? `${oneDigit[1]}-classe`
+            : rawClasse.includes('iniciacao') || rawClasse.includes('pre-escolar')
+            ? 'iniciacao'
+            : normTok(rawClasse);
           const rawTurma = norm(p.turma || '').replace(/^turma\s+/, '');
           const turmaMap: Record<string, string> = { '1': 'a', '2': 'b', '3': 'c', '4': 'd', '5': 'e', '6': 'f' };
-          const normTurma = `turma ${turmaMap[rawTurma] || rawTurma || 'a'}`;
-          const normDisc = norm(p.disciplina || p.subject || '');
+          const normTurma = `turma-${turmaMap[rawTurma] || normTok(rawTurma) || 'a'}`;
+          const normDisc = normTok(p.disciplina || p.subject || '');
           if (normClasse && normDisc) {
             return `${normSchool}::${normClasse}::${normTurma}::${normDisc}`;
           }

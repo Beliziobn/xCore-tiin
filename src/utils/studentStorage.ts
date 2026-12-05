@@ -1048,7 +1048,7 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
     condicaoMatricula: ensuredData.condicaoMatricula,
     foto: ensuredData.foto,
     anexoDocumentoNome: ensuredData.anexoDocumentoNome,
-    performanceScore: 8.5,
+    performanceScore: 0,
     schoolName: resolvedSchoolName,
     schoolId: resolvedSchoolId,
     schoolType: ensuredData.naturezaEscola || 'Pública',
@@ -1113,7 +1113,7 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
         foto: syncedAdminStudent.foto,
         anexoDocumentoNome: syncedAdminStudent.anexoDocumentoNome,
         presenceRate: syncedAdminStudent.presenceRate,
-        performanceScore: 8.5,
+        performanceScore: 0,
         registrationData: mirrorRegData,
       };
       const existingDirIdx = Array.isArray(dirStudentsList)
