@@ -12,6 +12,7 @@ import {
 import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from './authApprovalStorage';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from './turmaStudentsService';
+import { getAngolaEmblemPngDataUrl } from './angolaEmblem';
 
 async function getJsPDFConstructor(): Promise<any> {
   const mod: any = await import('jspdf');
@@ -79,7 +80,10 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
 
   onProgress?.('Iniciando compilação da pauta oficial com jsPDF...');
 
-  const Ctor = await getJsPDFConstructor();
+  const [Ctor, emblemData] = await Promise.all([
+    getJsPDFConstructor(),
+    getAngolaEmblemPngDataUrl(),
+  ]);
 
   const isAllDisciplines = mode === 'geral' || selectedDiscipline === 'TODAS';
   const isFinal = periodo === 'FINAL';
@@ -412,18 +416,33 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
     : columnsSingleDisciplineTrimester;
 
   const renderHeader = (_pageNumber: number) => {
+    let baseY = 10;
+    if (emblemData) {
+      const emblemH = isLandscape ? 12.5 : 14.5;
+      const emblemW = emblemH * emblemData.ratio;
+      pdf.addImage(
+        emblemData.dataUrl,
+        'PNG',
+        pageWidth / 2 - emblemW / 2,
+        5,
+        emblemW,
+        emblemH
+      );
+      baseY = isLandscape ? 20.5 : 22.5;
+    }
+
     pdf.setFont('times', 'bold');
     pdf.setFontSize(9);
     pdf.setTextColor(0, 0, 0);
-    pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, 10, { align: 'center' });
+    pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, baseY, { align: 'center' });
     pdf.setFont('times', 'normal');
     pdf.setFontSize(8.5);
-    pdf.text('GOVERNO PROVINCIAL DE MALANJE', pageWidth / 2, 13.8, { align: 'center' });
-    pdf.text('ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO', pageWidth / 2, 17.6, { align: 'center' });
+    pdf.text('GOVERNO PROVINCIAL DE MALANJE', pageWidth / 2, baseY + 3.8, { align: 'center' });
+    pdf.text('ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO', pageWidth / 2, baseY + 7.6, { align: 'center' });
 
     pdf.setFont('times', 'bold');
     pdf.setFontSize(9.5);
-    pdf.text(defaultMeta.escola.toUpperCase(), pageWidth / 2, 22, { align: 'center' });
+    pdf.text(defaultMeta.escola.toUpperCase(), pageWidth / 2, baseY + 12, { align: 'center' });
 
     const headerDocTitle = isFinal
       ? `PAUTA FINAL — ESCALA ${classScale.shortScaleLabel.toUpperCase()}`
@@ -431,12 +450,12 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       ? `PAUTA FINAL DO ${periodo}º TRIMESTRE — ESCALA ${classScale.shortScaleLabel.toUpperCase()}`
       : `MINI-PAUTA DO ${periodo}º TRIMESTRE — ESCALA ${classScale.shortScaleLabel.toUpperCase()}`;
     pdf.setFontSize(9.2);
-    pdf.text(headerDocTitle, pageWidth / 2, 26.2, {
+    pdf.text(headerDocTitle, pageWidth / 2, baseY + 16.2, {
       align: 'center',
     });
 
     // Identification bar above table (Disciplina, Professor, Classe, Turma, Sala, Turno, Ano Lectivo)
-    const lineY = 32;
+    const lineY = baseY + 21.5;
     pdf.setFont('times', 'bold');
     pdf.setFontSize(7.6);
     pdf.setTextColor(0, 0, 0);
@@ -808,6 +827,10 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
   });
 
   currentY += 2;
+  if (currentY + 24 > pageHeight - 6) {
+    pdf.addPage();
+    currentY = renderHeader(2);
+  }
   renderSummaryAndSignatures(currentY);
 
   onProgress?.('Concluindo exportação e descarregando ficheiro...');

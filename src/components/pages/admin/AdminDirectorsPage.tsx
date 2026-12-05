@@ -27,8 +27,13 @@ import {
   getPendingApplications,
   approveApplicationAsync,
   rejectApplicationAsync,
+  assignUserCargoAsync,
   syncApplicationsFromServer,
 } from '../../../utils/authApprovalStorage';
+import {
+  mapDirectorCargoToSchoolRole,
+  SCHOOL_CARGO_PROFILES,
+} from '../../../utils/roleCargoService';
 import { DirectorDetailModal } from '../../modals/DirectorDetailModal';
 import { DirectorRegistrationModal } from '../../modals/DirectorRegistrationModal';
 import { DirectorApplicationModal } from '../../modals/DirectorApplicationModal';
@@ -245,6 +250,33 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
     if (!directors.some((d) => d.id === saved.id)) {
       onAddDirector?.(updatedAdminDirector);
     }
+
+    const mappedSchoolRole = mapDirectorCargoToSchoolRole(saved.cargo);
+    const cargoLabel = saved.cargo || SCHOOL_CARGO_PROFILES[mappedSchoolRole].label;
+    const emailCandidate = (saved.emailInstitucional || saved.emailPessoal || '').trim();
+    if (emailCandidate || saved.biNif) {
+      assignUserCargoAsync({
+        userId: saved.id,
+        email: emailCandidate,
+        biNumber: saved.biNif,
+        fullName: saved.nomeCompleto,
+        phone: saved.telefone,
+        scope: 'escola',
+        schoolRole: mappedSchoolRole,
+        cargoTitle: cargoLabel,
+        schoolId: saved.escolaId,
+        schoolName: saved.nomeEscola,
+        assignedBy: 'Administração Municipal (DME)',
+      })
+        .then((res) => {
+          if (res.success) {
+            setApprovalToast(`Cargo "${cargoLabel}" de ${saved.nomeCompleto} guardado e sincronizado com a sessão!`);
+            setTimeout(() => setApprovalToast(null), 4000);
+          }
+        })
+        .catch(() => {});
+    }
+
     setEditingDirectorData(null);
     setIsRegisterModalOpen(false);
   };

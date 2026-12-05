@@ -2,6 +2,9 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { exportPautaToPDF } from '../utils/pautaPdfExporter';
 import { StudentProfile, defaultDisciplinasList } from '../data/teacherData';
+import { generateBoletimHTML } from '../utils/boletimGenerator';
+import { exportStudentBoletimNotasToPDF } from '../utils/boletimPdfExporter';
+import { consolidateTurmaPauta, exportConsolidatedPautaToPDF } from '../utils/miniPautaStorage';
 
 const sampleTestStudents: StudentProfile[] = [
   {
@@ -107,5 +110,39 @@ describe('Pauta PDF Exporter (SSD & Dual Validation)', () => {
     const mediaGeral = student.grades.reduce((acc, g) => acc + g.media, 0) / student.grades.length;
     assert.ok(mediaGeral >= 0 && mediaGeral <= 20, 'A média geral deve estar no intervalo de 0 a 20');
     assert.ok(student.grades.every((g) => g.media >= 0 && g.media <= 20), 'Todas as notas devem respeitar a escala 0 a 20');
+  });
+
+  test('generateBoletimHTML inclui a Insígnia real da República de Angola sem placeholder partido', () => {
+    const html = generateBoletimHTML({
+      id: 'std-html-01',
+      name: 'Esperança Lukeni',
+      nomeCompleto: 'Esperança Lukeni',
+      classe: '4ª Classe',
+      turma: 'Turma A',
+      escola: 'Escola Modelo Central',
+      codigoMatricula: 'MAT-2026-01',
+    } as any);
+
+    assert.ok(html.includes('Insígnia da República de Angola'), 'HTML deve conter a imagem da Insígnia');
+    assert.ok(!html.includes('/assets/aistudio/Emblem_of_Angola'), 'HTML não deve usar caminho partido antigo');
+  });
+
+  test('exportStudentBoletimNotasToPDF e exportConsolidatedPautaToPDF geram PDF sem erros com guarda de insígnia', async () => {
+    await exportStudentBoletimNotasToPDF({
+      studentName: 'António Manuel Quessua',
+      classe: '4ª Classe',
+      turma: 'Turma A',
+      schoolName: 'Escola Modelo Central',
+      grades: [
+        { subject: 'Língua Portuguesa', mac: 8, npp: 7, npt: 8, media: 7.7, status: 'Aprovado' },
+      ],
+    });
+
+    const consolidated = consolidateTurmaPauta('4ª Classe', 'Turma A', 'Escola Modelo Central');
+    await exportConsolidatedPautaToPDF({
+      consolidated,
+      periodo: 'I',
+      disciplinaFilter: 'TODAS',
+    });
   });
 });

@@ -34,17 +34,20 @@ import {
   CheckCheck,
   Trash2
 } from 'lucide-react';
-import type { 
-  PendingApplication, 
-  AdminDirector, 
-  AdminSchool, 
-  PendingApprovalComplementaryData 
+import type {
+  PendingApplication,
+  AdminDirector,
+  AdminSchool,
+  PendingApprovalComplementaryData,
+  AdminStaffRole,
+  SchoolStaffRole,
 } from '../../../types';
 import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import {
   getPendingApplications,
   approveApplicationAsync,
   rejectApplicationAsync,
+  assignUserCargoAsync,
   savePendingApplicationAsync,
   syncApplicationsFromServer,
   syncArchivedApplicationsPage,
@@ -55,8 +58,14 @@ import {
   schoolsMatch,
   deduplicateApplicationsList,
   normalizeSchoolText,
-  OFFICIAL_DME_ADMIN_EMAIL
+  OFFICIAL_DME_ADMIN_EMAIL,
 } from '../../../utils/authApprovalStorage';
+import {
+  ADMIN_CARGO_PROFILES,
+  SCHOOL_CARGO_PROFILES,
+  inferAdminStaffRole,
+  inferSchoolStaffRole,
+} from '../../../utils/roleCargoService';
 import { buildInitialDirectorDossier, saveDirector } from '../../../utils/directorStorage';
 import { resolveCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
 import {
@@ -130,6 +139,17 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   const [documentosConferidosPresencialmente, setDocumentosConferidosPresencialmente] = useState<boolean>(true);
   const [dataInicioFuncoes, setDataInicioFuncoes] = useState<string>(new Date().toISOString().split('T')[0]);
   const [approvalNotes, setApprovalNotes] = useState<string>('');
+  const [approveScope, setApproveScope] = useState<'escola' | 'administracao'>('escola');
+  const [approveAdminRole, setApproveAdminRole] = useState<AdminStaffRole>('chefe_reparticao');
+  const [approveSchoolRole, setApproveSchoolRole] = useState<SchoolStaffRole>('diretor_geral');
+
+  // Edit Cargo Modal State (for already-approved accounts)
+  const [appToEditCargo, setAppToEditCargo] = useState<PendingApplication | null>(null);
+  const [editCargoScope, setEditCargoScope] = useState<'escola' | 'administracao'>('escola');
+  const [editCargoAdminRole, setEditCargoAdminRole] = useState<AdminStaffRole>('chefe_reparticao');
+  const [editCargoSchoolRole, setEditCargoSchoolRole] = useState<SchoolStaffRole>('diretor_geral');
+  const [editCargoSchoolName, setEditCargoSchoolName] = useState<string>('');
+  const [isSavingCargo, setIsSavingCargo] = useState(false);
 
   // Rejection Modal State
   const [isRejectModalOpen, setIsRejectModalOpen] = useState(false);
@@ -384,7 +404,13 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   // Open approve modal
   const handleOpenApprove = (app: PendingApplication) => {
     setAppToApprove(app);
-    const isDmeStaff = app.type === 'membro_dme' || app.scope === 'administracao';
+    const isDmeStaff =
+      app.type === 'membro_dme' ||
+      app.scope === 'administracao' ||
+      Boolean(app.adminRole);
+    setApproveScope(isDmeStaff ? 'administracao' : 'escola');
+    setApproveAdminRole(isDmeStaff ? inferAdminStaffRole(app) : 'chefe_reparticao');
+    setApproveSchoolRole(!isDmeStaff ? inferSchoolStaffRole(app) : 'diretor_geral');
     setTargetSchoolName(
       isDmeStaff
         ? 'Direcção Municipal da Educação de Quêssua'
@@ -394,7 +420,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
     setAppointmentYear(2026);
     setApprovalNotes(
       isDmeStaff
-        ? `Homologado como ${app.roleRequested || 'Quadro Técnico da DME'} na Direcção Municipal da Educação de Quêssua.`
+        ? `Homologado como ${ADMIN_CARGO_PROFILES[inferAdminStaffRole(app)].label} na Direcção Municipal da Educação de Quêssua.`
         : `Homologado e empossado pela Direção Municipal da Educação.`
     );
 
@@ -426,6 +452,80 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
     setIsApproveModalOpen(true);
   };
 
+  // Open Edit Cargo modal for already-approved user
+  const handleOpenEditCargo = (app: PendingApplication) => {
+    const emailLow = String(app.email || '').trim().toLowerCase();
+    if (emailLow === OFFICIAL_DME_ADMIN_EMAIL.toLowerCase() || emailLow === 'beliziodos20@gmail.com') {
+      showToast?.('O cargo do Titular/Administrador Mestre da DME é protegido e não pode ser alterado.');
+      return;
+    }
+    const isDme =
+      app.type === 'membro_dme' ||
+      app.scope === 'administracao' ||
+      Boolean(app.adminRole);
+    setAppToEditCargo(app);
+    setEditCargoScope(isDme ? 'administracao' : 'escola');
+    setEditCargoAdminRole(isDme ? inferAdminStaffRole(app) : 'chefe_reparticao');
+    setEditCargoSchoolRole(!isDme ? inferSchoolStaffRole(app) : 'diretor_geral');
+    setEditCargoSchoolName(
+      !isDme && app.schoolName && !isPlaceholderSchoolName(app.schoolName)
+        ? app.schoolName
+        : schools[0]?.name || ''
+    );
+  };
+
+  const handleConfirmEditCargo = async () => {
+    if (!appToEditCargo || isSavingCargo) return;
+    setIsSavingCargo(true);
+    try {
+      const assignedTitle =
+        editCargoScope === 'administracao'
+          ? ADMIN_CARGO_PROFILES[editCargoAdminRole].label
+          : SCHOOL_CARGO_PROFILES[editCargoSchoolRole].label;
+      const matchedSc =
+        editCargoScope === 'escola'
+          ? resolveCanonicalSchool(schools, {
+              schoolName: editCargoSchoolName || appToEditCargo.schoolName,
+              schoolId: appToEditCargo.schoolId,
+            })
+          : undefined;
+
+      const res = await assignUserCargoAsync({
+        userId: appToEditCargo.userId || appToEditCargo.id,
+        email: appToEditCargo.email,
+        biNumber: appToEditCargo.biNumber,
+        fullName: appToEditCargo.fullName,
+        phone: appToEditCargo.phone,
+        scope: editCargoScope,
+        adminRole: editCargoScope === 'administracao' ? editCargoAdminRole : undefined,
+        schoolRole: editCargoScope === 'escola' ? editCargoSchoolRole : undefined,
+        cargoTitle: assignedTitle,
+        schoolId: matchedSc?.id || (editCargoScope === 'escola' ? appToEditCargo.schoolId : undefined),
+        schoolName:
+          editCargoScope === 'administracao'
+            ? 'Direcção Municipal da Educação de Quêssua'
+            : matchedSc?.name || editCargoSchoolName || appToEditCargo.schoolName,
+        assignedBy: adminName,
+      });
+
+      if (res.success) {
+        refreshLocalApplications();
+        getApplicationsCountsFromServer().then(setServerCounts).catch(() => {});
+        showToast?.(
+          `Cargo de "${appToEditCargo.fullName}" alterado para "${assignedTitle}" e sincronizado com a sessão do utilizador!`
+        );
+        setAppToEditCargo(null);
+      } else {
+        showToast?.(res.error || 'Não foi possível alterar o cargo selecionado.');
+      }
+    } catch (err) {
+      console.error('[AdminApprovals] Erro ao alterar cargo:', err);
+      showToast?.('Ocorreu um erro ao atualizar o cargo.');
+    } finally {
+      setIsSavingCargo(false);
+    }
+  };
+
   // Confirm approve (awaits Cloud Firestore + Server persistence so approvals immediately reflect across ALL devices)
   const handleConfirmApprove = async () => {
     if (!appToApprove || isSubmitting) return;
@@ -435,15 +535,36 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       ? nivelAcademicoOutro.trim()
       : nivelAcademico;
 
-    const matchedTargetSchool = resolveCanonicalSchool(schools, {
-      schoolId: appToApprove.schoolId,
-      schoolName: targetSchoolName || appToApprove.schoolName,
-    });
+    const matchedTargetSchool =
+      approveScope === 'escola'
+        ? resolveCanonicalSchool(schools, {
+            schoolId: appToApprove.schoolId,
+            schoolName: targetSchoolName || appToApprove.schoolName,
+          })
+        : undefined;
     const canonicalSchoolName =
-      matchedTargetSchool?.name ||
-      (!isPlaceholderSchoolName(targetSchoolName) ? targetSchoolName : '') ||
-      appToApprove.schoolName;
-    const canonicalSchoolId = matchedTargetSchool?.id || appToApprove.schoolId;
+      approveScope === 'administracao'
+        ? 'Direcção Municipal da Educação de Quêssua'
+        : matchedTargetSchool?.name ||
+          (!isPlaceholderSchoolName(targetSchoolName) ? targetSchoolName : '') ||
+          appToApprove.schoolName;
+    const canonicalSchoolId =
+      approveScope === 'administracao'
+        ? undefined
+        : matchedTargetSchool?.id || appToApprove.schoolId;
+
+    const assignedCargoTitle =
+      approveScope === 'administracao'
+        ? ADMIN_CARGO_PROFILES[approveAdminRole].label
+        : SCHOOL_CARGO_PROFILES[approveSchoolRole].label;
+    const assignedType =
+      approveScope === 'administracao'
+        ? 'membro_dme'
+        : approveSchoolRole === 'professor'
+        ? 'professor'
+        : approveSchoolRole === 'secretario_escolar'
+        ? 'funcionario'
+        : 'diretor';
 
     const compData: PendingApprovalComplementaryData = {
       nivelAcademico: finalNivelAcademico,
@@ -459,6 +580,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       observacoesComplementares: `${dispatchNumber} - ${approvalNotes.trim() || 'Homologação e posse oficial concedidas.'}`,
       targetSchoolId: canonicalSchoolId,
       targetSchoolName: canonicalSchoolName,
+      assignedScope: approveScope,
+      assignedAdminRole: approveScope === 'administracao' ? approveAdminRole : undefined,
+      assignedSchoolRole: approveScope === 'escola' ? approveSchoolRole : undefined,
+      assignedCargoTitle,
+      assignedType,
     };
 
     try {
@@ -467,8 +593,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         const updated = res.app;
         refreshLocalApplications();
 
-        // Add to global directors state only if School General Director
-        if (onAddDirectorGlobal && updated.type === 'diretor') {
+        // Add to global directors state only if School leadership (non-professor)
+        if (onAddDirectorGlobal && updated.scope === 'escola' && updated.schoolRole !== 'professor') {
           const dirId = updated.userId || 'dir-' + Date.now();
           const targetSchool =
             schools.find((s) =>
@@ -1149,6 +1275,16 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                         <>
                           <button
                             type="button"
+                            onClick={() => handleOpenEditCargo(app)}
+                            className="px-3.5 py-2 rounded-xl text-xs font-bold border border-indigo-200 bg-indigo-50/80 text-indigo-900 hover:bg-indigo-100 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                            title="Atribuir ou alterar cargo funcional e sincronizar com a sessão do utilizador"
+                          >
+                            <Briefcase className="w-3.5 h-3.5 text-indigo-700" />
+                            <span>Alterar Cargo</span>
+                          </button>
+
+                          <button
+                            type="button"
                             onClick={() => handleOpenReject(app)}
                             className="px-3.5 py-2 rounded-xl text-xs font-bold border border-amber-300 bg-amber-50/80 text-amber-900 hover:bg-amber-100 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
                             title="Invalidar homologação e tornar conta inativa (mesmo com credenciais)"
@@ -1316,6 +1452,15 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                               <>
                                 <button
                                   type="button"
+                                  onClick={() => handleOpenEditCargo(app)}
+                                  className="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
+                                  title="Atribuir ou alterar cargo funcional"
+                                >
+                                  <Briefcase className="w-3 h-3 text-indigo-700" />
+                                  <span>Cargo</span>
+                                </button>
+                                <button
+                                  type="button"
                                   onClick={() => handleOpenReject(app)}
                                   className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-bold text-[11px] flex items-center gap-1 cursor-pointer"
                                   title="Invalidar Homologação (Tornar Inativo)"
@@ -1471,41 +1616,82 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 </div>
               </div>
 
-              {/* SECTION 1: Nomeação Institucional */}
+              {/* SECTION 1: Nomeação Institucional e Atribuição Funcional de Cargo */}
               <div className="p-3.5 bg-blue-50/40 rounded-xl border border-blue-100 space-y-3">
                 <div className="flex items-center gap-2 font-bold text-blue-900 text-xs">
                   <Building2 className="w-4 h-4 text-blue-700" />
                   <span>
-                    {appToApprove.type === 'membro_dme' || appToApprove.scope === 'administracao'
-                      ? '1. Lotação na Direcção Municipal da Educação (DME)'
-                      : '1. Nomeação Institucional e Afetação Escolar'}
+                    {approveScope === 'administracao'
+                      ? '1. Lotação & Atribuição de Cargo na DME'
+                      : '1. Atribuição de Cargo & Afetação Escolar'}
                   </span>
                 </div>
 
-                {appToApprove.type === 'membro_dme' || appToApprove.scope === 'administracao' ? (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Scope selector so Admin can confirm or reassign DME vs School */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Âmbito de Enquadramento
+                    </label>
+                    <select
+                      value={approveScope}
+                      onChange={(e) => {
+                        const nextScope = e.target.value as 'escola' | 'administracao';
+                        setApproveScope(nextScope);
+                        if (nextScope === 'administracao') {
+                          setTargetSchoolName('Direcção Municipal da Educação de Quêssua');
+                        } else if (!targetSchoolName || targetSchoolName.includes('Direcção Municipal')) {
+                          setTargetSchoolName(appToApprove.schoolName && !appToApprove.schoolName.includes('Direcção Municipal') ? appToApprove.schoolName : schools[0]?.name || '');
+                        }
+                      }}
+                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#002133]"
+                    >
+                      <option value="escola">Unidade Escolar (Direcção / Docência)</option>
+                      <option value="administracao">Direcção Municipal da Educação (DME)</option>
+                    </select>
+                  </div>
+
+                  {approveScope === 'administracao' ? (
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Órgão Central de Lotação
+                        Cargo Funcional Atribuído na DME
                       </label>
-                      <input
-                        type="text"
-                        readOnly
-                        value="Direcção Municipal da Educação de Quêssua"
-                        className="w-full p-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-slate-800 cursor-not-allowed"
-                      />
+                      <select
+                        value={approveAdminRole}
+                        onChange={(e) => setApproveAdminRole(e.target.value as AdminStaffRole)}
+                        className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-[#002133] focus:ring-2 focus:ring-[#002133]"
+                      >
+                        <option value="chefe_reparticao">Chefe de Repartição / Ensino Geral</option>
+                        <option value="inspetor_escolar">Inspector(a) Escolar Municipal</option>
+                        <option value="tecnico_estatistica">Técnico(a) de Planeamento & Estatística</option>
+                        <option value="tecnico_recursos_humanos">Técnico(a) de Recursos Humanos / Secretaria</option>
+                      </select>
                     </div>
+                  ) : (
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Cargo / Repartição na DME
+                        Cargo Funcional Atribuído na Escola
                       </label>
-                      <input
-                        type="text"
-                        readOnly
-                        value={appToApprove.roleRequested || 'Chefe de Repartição / Ensino Geral'}
-                        className="w-full p-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-bold text-[#002133] cursor-not-allowed"
-                      />
+                      <select
+                        value={approveSchoolRole}
+                        onChange={(e) => setApproveSchoolRole(e.target.value as SchoolStaffRole)}
+                        className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-[#002133] focus:ring-2 focus:ring-[#002133]"
+                      >
+                        <option value="diretor_geral">Director(a) Geral da Unidade Escolar</option>
+                        <option value="subdiretor_pedagogico">Subdirector(a) Pedagógico(a)</option>
+                        <option value="subdiretor_administrativo">Subdirector(a) Administrativo(a)</option>
+                        <option value="secretario_escolar">Secretário(a) Escolar</option>
+                        <option value="coordenador_pedagogico">Coordenador(a) Pedagógico(a) / Turno</option>
+                        <option value="professor">Professor(a) / Docente</option>
+                      </select>
                     </div>
+                  )}
+                </div>
+
+                {approveScope === 'administracao' ? (
+                  <div className="p-2.5 rounded-xl bg-white border border-blue-100 text-[11px] text-slate-700">
+                    <span className="font-bold text-[#002133]">Competências do Cargo: </span>
+                    {ADMIN_CARGO_PROFILES[approveAdminRole].accessScope}
                   </div>
                 ) : (
                   <div>
@@ -1781,13 +1967,13 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs text-emerald-800 flex items-start gap-2">
                 <Check className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
                 <span>
-                  {appToApprove.type === 'membro_dme' || appToApprove.scope === 'administracao' ? (
+                  {approveScope === 'administracao' ? (
                     <>
-                      Ao confirmar a homologação, o funcionário passa a integrar o <strong>Quadro Técnico da Direcção Municipal da Educação (DME)</strong> no cargo de <strong>{appToApprove.roleRequested}</strong> (não sendo cadastrado como Director de Escola).
+                      Ao confirmar a homologação, o funcionário passa a integrar a <strong>Direcção Municipal da Educação (DME)</strong> no cargo funcional de <strong>{ADMIN_CARGO_PROFILES[approveAdminRole].label}</strong>, com permissões refletidas imediatamente na sua sessão.
                     </>
                   ) : (
                     <>
-                      Ao confirmar a homologação, o status do quadro muda para <strong>Ativo</strong> com os dados académicos e pedagógicos informados, liberando o acesso oficial no Sigre.
+                      Ao confirmar a homologação, o quadro ficará <strong>Ativo</strong> no cargo de <strong>{SCHOOL_CARGO_PROFILES[approveSchoolRole].label}</strong> ({targetSchoolName || appToApprove.schoolName}), com acesso imediato no Sigre.
                     </>
                   )}
                 </span>
@@ -2044,6 +2230,20 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     </span>
                   </button>
                 )}
+                {selectedApp.status === 'aprovado' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const app = selectedApp;
+                      setSelectedApp(null);
+                      handleOpenEditCargo(app);
+                    }}
+                    className="px-3.5 py-2 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-900 text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Briefcase className="w-3.5 h-3.5" />
+                    <span>Alterar Cargo</span>
+                  </button>
+                )}
                 {(selectedApp.status === 'pendente' || selectedApp.status === 'aprovado') && (
                   <button
                     type="button"
@@ -2212,6 +2412,133 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                     <span>Eliminar Registo</span>
                   </>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* EDIT / REASSIGN CARGO MODAL */}
+      {appToEditCargo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <span className="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                  <Briefcase className="w-5 h-5" />
+                </span>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Atribuir / Alterar Cargo Funcional</h3>
+                  <p className="text-xs text-slate-500">{appToEditCargo.fullName}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAppToEditCargo(null)}
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Âmbito Institucional</label>
+                <select
+                  value={editCargoScope}
+                  onChange={(e) => {
+                    const nextScope = e.target.value as 'escola' | 'administracao';
+                    setEditCargoScope(nextScope);
+                    if (nextScope === 'escola' && (!editCargoSchoolName || editCargoSchoolName.includes('Direcção Municipal'))) {
+                      setEditCargoSchoolName(schools[0]?.name || '');
+                    }
+                  }}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#002133]"
+                >
+                  <option value="administracao">Direcção Municipal da Educação (DME)</option>
+                  <option value="escola">Unidade Escolar (Direcção / Docência)</option>
+                </select>
+              </div>
+
+              {editCargoScope === 'administracao' ? (
+                <>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Cargo na DME</label>
+                    <select
+                      value={editCargoAdminRole}
+                      onChange={(e) => setEditCargoAdminRole(e.target.value as AdminStaffRole)}
+                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-[#002133] focus:ring-2 focus:ring-[#002133]"
+                    >
+                      <option value="chefe_reparticao">Chefe de Repartição / Ensino Geral</option>
+                      <option value="inspetor_escolar">Inspector(a) Escolar Municipal</option>
+                      <option value="tecnico_estatistica">Técnico(a) de Planeamento & Estatística</option>
+                      <option value="tecnico_recursos_humanos">Técnico(a) de Recursos Humanos / Secretaria</option>
+                    </select>
+                  </div>
+                  <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100 space-y-1">
+                    <p className="font-bold text-indigo-950">{ADMIN_CARGO_PROFILES[editCargoAdminRole].department}</p>
+                    <p className="text-[11px] text-indigo-800">{ADMIN_CARGO_PROFILES[editCargoAdminRole].accessScope}</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Cargo na Escola</label>
+                    <select
+                      value={editCargoSchoolRole}
+                      onChange={(e) => setEditCargoSchoolRole(e.target.value as SchoolStaffRole)}
+                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-bold text-[#002133] focus:ring-2 focus:ring-[#002133]"
+                    >
+                      <option value="diretor_geral">Director(a) Geral da Unidade Escolar</option>
+                      <option value="subdiretor_pedagogico">Subdirector(a) Pedagógico(a)</option>
+                      <option value="subdiretor_administrativo">Subdirector(a) Administrativo(a)</option>
+                      <option value="secretario_escolar">Secretário(a) Escolar</option>
+                      <option value="coordenador_pedagogico">Coordenador(a) Pedagógico(a) / Turno</option>
+                      <option value="professor">Professor(a) / Docente</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Escola de Afetação</label>
+                    <select
+                      value={editCargoSchoolName}
+                      onChange={(e) => setEditCargoSchoolName(e.target.value)}
+                      className="w-full p-2.5 bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:ring-2 focus:ring-[#002133]"
+                    >
+                      {schools.map((s) => (
+                        <option key={s.id} value={s.name}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="p-3 rounded-xl bg-indigo-50/70 border border-indigo-100 space-y-1">
+                    <p className="font-bold text-indigo-950">{SCHOOL_CARGO_PROFILES[editCargoSchoolRole].label}</p>
+                    <p className="text-[11px] text-indigo-800">{SCHOOL_CARGO_PROFILES[editCargoSchoolRole].accessScope}</p>
+                  </div>
+                </>
+              )}
+
+              <p className="text-[11px] text-slate-500">
+                A alteração do cargo será gravada na base de dados e aplicada automaticamente na sessão ativa do utilizador (menus, permissões e painel).
+              </p>
+            </div>
+
+            <div className="mt-6 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={isSavingCargo}
+                onClick={() => setAppToEditCargo(null)}
+                className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isSavingCargo}
+                onClick={handleConfirmEditCargo}
+                className="px-5 py-2 text-xs font-bold bg-[#002133] hover:bg-[#003049] disabled:opacity-50 text-white rounded-xl shadow-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Check className="w-4 h-4 text-emerald-400" />
+                <span>{isSavingCargo ? 'A sincronizar...' : 'Guardar & Sincronizar Cargo'}</span>
               </button>
             </div>
           </div>

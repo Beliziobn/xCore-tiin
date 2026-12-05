@@ -437,69 +437,81 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <LayoutDashboard className="w-4 h-4 text-slate-500" strokeWidth={2} />
                         <span>Painel Central Admin</span>
                       </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('admin-estatisticas');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
-                      >
-                        <BarChart3 className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>Estatísticas da Rede</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('admin-escolas');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
-                      >
-                        <School className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>Minhas Escolas</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('admin-directores');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
-                      >
-                        <UserCheck className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>Meus Directores</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('admin-professores');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
-                      >
-                        <GraduationCap className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>Meus Professores</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('admin-alunos');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
-                      >
-                        <Users className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                        <span>Meus Alunos</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('admin-anuncios');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center justify-between"
-                      >
-                        <span className="flex items-center gap-2.5">
-                          <Megaphone className="w-4 h-4 text-slate-500" strokeWidth={2} />
-                          <span>Demandas & Editais</span>
-                        </span>
-                        <span className="text-[9px] bg-slate-900 text-white font-bold px-1.5 py-0.5 rounded">Oficial</span>
-                      </button>
+                      {canUserAccessView(currentUser ?? null, 'admin-estatisticas').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('admin-estatisticas');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
+                        >
+                          <BarChart3 className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                          <span>Estatísticas da Rede</span>
+                        </button>
+                      )}
+                      {canUserAccessView(currentUser ?? null, 'admin-escolas').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('admin-escolas');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
+                        >
+                          <School className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                          <span>Minhas Escolas</span>
+                        </button>
+                      )}
+                      {canUserAccessView(currentUser ?? null, 'admin-directores').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('admin-directores');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
+                        >
+                          <UserCheck className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                          <span>Meus Directores</span>
+                        </button>
+                      )}
+                      {canUserAccessView(currentUser ?? null, 'admin-professores').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('admin-professores');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
+                        >
+                          <GraduationCap className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                          <span>Meus Professores</span>
+                        </button>
+                      )}
+                      {canUserAccessView(currentUser ?? null, 'admin-alunos').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('admin-alunos');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
+                        >
+                          <Users className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                          <span>Meus Alunos</span>
+                        </button>
+                      )}
+                      {canUserAccessView(currentUser ?? null, 'admin-anuncios').allowed && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('admin-anuncios');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center justify-between"
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <Megaphone className="w-4 h-4 text-slate-500" strokeWidth={2} />
+                            <span>Demandas & Editais</span>
+                          </span>
+                          <span className="text-[9px] bg-slate-900 text-white font-bold px-1.5 py-0.5 rounded">Oficial</span>
+                        </button>
+                      )}
 
                       <button
                         onClick={() => {
@@ -510,10 +522,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                       >
                         <User className="w-4 h-4 text-slate-500" strokeWidth={2} />
                         <span>
-                          {currentUser?.adminStaffRole &&
-                          currentUser.adminStaffRole !== 'diretor_municipal' &&
-                          currentUser.adminStaffRole !== 'admin_sistema'
-                            ? `Perfil • ${currentUser.cargoTitle || 'Quadro da DME'}`
+                          {(currentUser?.adminRole || currentUser?.adminStaffRole) &&
+                          (currentUser?.adminRole || currentUser?.adminStaffRole) !== 'diretor_municipal' &&
+                          (currentUser?.adminRole || currentUser?.adminStaffRole) !== 'admin_sistema'
+                            ? `Perfil • ${currentUser?.cargoTitle || 'Quadro da DME'}`
                             : 'Perfil do Administrador'}
                         </span>
                       </button>
@@ -535,6 +547,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                             ? 'Painel do Subdirector Pedagógico'
                             : currentUser?.schoolRole === 'secretario_escolar'
                             ? 'Painel da Secretaria Escolar'
+                            : currentUser?.schoolRole === 'coordenador_pedagogico'
+                            ? 'Painel da Coordenação Pedagógica'
                             : 'Painel do Diretor'}
                         </span>
                       </button>
@@ -673,6 +687,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                             ? 'Perfil do Subdirector Pedagógico'
                             : currentUser?.schoolRole === 'secretario_escolar'
                             ? 'Perfil da Secretaria Escolar'
+                            : currentUser?.schoolRole === 'coordenador_pedagogico'
+                            ? 'Perfil da Coordenação Pedagógica'
                             : 'Perfil do Director'}
                         </span>
                       </button>
@@ -805,34 +821,39 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   )}
 
-                  {/* Serviços SIGRE Oficial (Exclusivo para Administração Municipal) */}
-                  {currentUser && currentUser.role === 'admin' && activeRole === 'admin' && (
-                    <button
-                      id="dropdown-servicos-sigre-btn"
-                      onClick={() => {
-                        onSelectPage('declaracao-efectividade');
-                        setShowPagesDropdown(false);
-                      }}
-                      className="w-full text-left px-4 py-2.5 text-xs text-slate-900 hover:bg-emerald-50 hover:text-emerald-950 transition-colors border-t border-slate-100 mt-1 uppercase tracking-wider font-bold cursor-pointer flex items-center justify-between"
-                    >
-                      <span className="flex items-center gap-2">
-                        <FileText className="w-3.5 h-3.5 text-emerald-600" />
-                        <span>Serviços SIGRE</span>
-                      </span>
-                      <span className="flex items-center gap-1">
-                        {pendingQuickRequestsCount > 0 && (
-                          <span className="text-[9px] bg-amber-500 text-slate-950 font-black px-1.5 py-0.5 rounded-full animate-pulse">
-                            {pendingQuickRequestsCount}
-                          </span>
-                        )}
-                        <span className="text-[9px] bg-emerald-100 text-emerald-900 font-bold px-1.5 py-0.5 rounded">Oficial</span>
-                      </span>
-                    </button>
-                  )}
-
-                  {/* Serviço SIGRE Exclusivo Escolar: Ficha de Avaliação de Desempenho */}
+                  {/* Serviços SIGRE Oficial (Administração Municipal com competência de RH/Efectividade) */}
                   {currentUser &&
-                    activeRole === 'diretor' &&
+                    currentUser.role === 'admin' &&
+                    activeRole === 'admin' &&
+                    canUserAccessView(currentUser, 'declaracao-efectividade').allowed && (
+                      <button
+                        id="dropdown-servicos-sigre-btn"
+                        onClick={() => {
+                          onSelectPage('declaracao-efectividade');
+                          setShowPagesDropdown(false);
+                        }}
+                        className="w-full text-left px-4 py-2.5 text-xs text-slate-900 hover:bg-emerald-50 hover:text-emerald-950 transition-colors border-t border-slate-100 mt-1 uppercase tracking-wider font-bold cursor-pointer flex items-center justify-between"
+                      >
+                        <span className="flex items-center gap-2">
+                          <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                          <span>Serviços SIGRE</span>
+                        </span>
+                        <span className="flex items-center gap-1">
+                          {pendingQuickRequestsCount > 0 && (
+                            <span className="text-[9px] bg-amber-500 text-slate-950 font-black px-1.5 py-0.5 rounded-full animate-pulse">
+                              {pendingQuickRequestsCount}
+                            </span>
+                          )}
+                          <span className="text-[9px] bg-emerald-100 text-emerald-900 font-bold px-1.5 py-0.5 rounded">Oficial</span>
+                        </span>
+                      </button>
+                    )}
+
+                  {/* Serviço SIGRE: Ficha de Avaliação de Desempenho (Direção Escolar e Cargos DME autorizados) */}
+                  {currentUser &&
+                    (activeRole === 'diretor' ||
+                      (activeRole === 'admin' &&
+                        !canUserAccessView(currentUser, 'declaracao-efectividade').allowed)) &&
                     canUserAccessView(currentUser, 'ficha-avaliacao').allowed && (
                       <button
                         id="dropdown-sigre-ficha-avaliacao-btn"
@@ -931,7 +952,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
 
               {/* Quick Approvals Button for Admin */}
-              {activeRole === 'admin' && (
+              {activeRole === 'admin' && canUserAccessView(currentUser ?? null, 'admin-aprovacoes').allowed && (
                 <>
                   <button
                     id="navbar-admin-quick-approvals-btn"
@@ -1170,61 +1191,73 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   Painel Central Admin
                 </button>
-                <button
-                  onClick={() => {
-                    onSelectPage('admin-estatisticas');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
-                >
-                  Estatísticas da Rede
-                </button>
-                <button
-                  onClick={() => {
-                    onSelectPage('admin-escolas');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
-                >
-                  Minhas Escolas
-                </button>
-                <button
-                  onClick={() => {
-                    onSelectPage('admin-directores');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
-                >
-                  Meus Directores
-                </button>
-                <button
-                  onClick={() => {
-                    onSelectPage('admin-professores');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
-                >
-                  Meus Professores
-                </button>
-                <button
-                  onClick={() => {
-                    onSelectPage('admin-alunos');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
-                >
-                  Meus Alunos
-                </button>
-                <button
-                  onClick={() => {
-                    onSelectPage('admin-anuncios');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
-                >
-                  <span>Demandas & Editais</span>
-                  <span className="text-[9px] bg-slate-900 text-white px-1.5 py-0.5 rounded">Oficial</span>
-                </button>
+                {canUserAccessView(currentUser ?? null, 'admin-estatisticas').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('admin-estatisticas');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    Estatísticas da Rede
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'admin-escolas').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('admin-escolas');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    Minhas Escolas
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'admin-directores').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('admin-directores');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    Meus Directores
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'admin-professores').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('admin-professores');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    Meus Professores
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'admin-alunos').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('admin-alunos');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  >
+                    Meus Alunos
+                  </button>
+                )}
+                {canUserAccessView(currentUser ?? null, 'admin-anuncios').allowed && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('admin-anuncios');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
+                  >
+                    <span>Demandas & Editais</span>
+                    <span className="text-[9px] bg-slate-900 text-white px-1.5 py-0.5 rounded">Oficial</span>
+                  </button>
+                )}
 
                 <button
                   onClick={() => {
@@ -1233,10 +1266,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                   }}
                   className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
                 >
-                  {currentUser?.adminStaffRole &&
-                  currentUser.adminStaffRole !== 'diretor_municipal' &&
-                  currentUser.adminStaffRole !== 'admin_sistema'
-                    ? `Perfil • ${currentUser.cargoTitle || 'Quadro da DME'}`
+                  {(currentUser?.adminRole || currentUser?.adminStaffRole) &&
+                  (currentUser?.adminRole || currentUser?.adminStaffRole) !== 'diretor_municipal' &&
+                  (currentUser?.adminRole || currentUser?.adminStaffRole) !== 'admin_sistema'
+                    ? `Perfil • ${currentUser?.cargoTitle || 'Quadro da DME'}`
                     : 'Perfil do Administrador'}
                 </button>
               </>
@@ -1255,6 +1288,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? 'Painel do Subdirector Pedagógico'
                     : currentUser?.schoolRole === 'secretario_escolar'
                     ? 'Painel da Secretaria Escolar'
+                    : currentUser?.schoolRole === 'coordenador_pedagogico'
+                    ? 'Painel da Coordenação Pedagógica'
                     : 'Painel do Diretor'}
                 </button>
 
@@ -1357,6 +1392,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? 'Perfil do Subdirector Pedagógico'
                     : currentUser?.schoolRole === 'secretario_escolar'
                     ? 'Perfil da Secretaria Escolar'
+                    : currentUser?.schoolRole === 'coordenador_pedagogico'
+                    ? 'Perfil da Coordenação Pedagógica'
                     : 'Perfil do Director'}
                 </button>
               </>
@@ -1500,31 +1537,36 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             </button>
           )}
-          {currentUser && currentUser.role === 'admin' && activeRole === 'admin' && (
-            <button
-              id="mobile-menu-servicos-sigre-btn"
-              onClick={() => {
-                onSelectPage('declaracao-efectividade');
-                setMobileMenuOpen(false);
-              }}
-              className="text-left py-2 px-3 text-slate-800 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
-            >
-              <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#f75142]" />
-                <span>Serviços SIGRE</span>
-              </div>
-              <div className="flex items-center gap-1">
-                {pendingQuickRequestsCount > 0 && (
-                  <span className="text-[9px] bg-amber-600 text-white font-black px-1.5 py-0.5 rounded-full animate-pulse">
-                    {pendingQuickRequestsCount}
-                  </span>
-                )}
-                <span className="text-[9px] bg-amber-100 text-amber-900 font-bold px-1.5 py-0.5 rounded">Oficial</span>
-              </div>
-            </button>
-          )}
           {currentUser &&
-            activeRole === 'diretor' &&
+            currentUser.role === 'admin' &&
+            activeRole === 'admin' &&
+            canUserAccessView(currentUser, 'declaracao-efectividade').allowed && (
+              <button
+                id="mobile-menu-servicos-sigre-btn"
+                onClick={() => {
+                  onSelectPage('declaracao-efectividade');
+                  setMobileMenuOpen(false);
+                }}
+                className="text-left py-2 px-3 text-slate-800 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
+              >
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-[#f75142]" />
+                  <span>Serviços SIGRE</span>
+                </div>
+                <div className="flex items-center gap-1">
+                  {pendingQuickRequestsCount > 0 && (
+                    <span className="text-[9px] bg-amber-600 text-white font-black px-1.5 py-0.5 rounded-full animate-pulse">
+                      {pendingQuickRequestsCount}
+                    </span>
+                  )}
+                  <span className="text-[9px] bg-amber-100 text-amber-900 font-bold px-1.5 py-0.5 rounded">Oficial</span>
+                </div>
+              </button>
+            )}
+          {currentUser &&
+            (activeRole === 'diretor' ||
+              (activeRole === 'admin' &&
+                !canUserAccessView(currentUser, 'declaracao-efectividade').allowed)) &&
             canUserAccessView(currentUser, 'ficha-avaliacao').allowed && (
               <button
                 id="mobile-menu-sigre-ficha-avaliacao-btn"

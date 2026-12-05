@@ -1,5 +1,11 @@
 import type { jsPDF as JsPDFInstance } from 'jspdf';
-import emblemAngolaImg from '../assets/images/Emblem_of_Angola.svg.webp';
+import {
+  ANGOLA_EMBLEM_ASSET_URL as emblemAngolaImg,
+  loadEmblemPngDataUrl,
+  prepareImagesInClone,
+} from './angolaEmblem';
+
+export { loadEmblemPngDataUrl };
 
 async function loadJsPDF(): Promise<any> {
   const mod: any = await import('jspdf');
@@ -57,62 +63,7 @@ interface WordToken {
   trailingPunct?: string;
 }
 
-/**
- * Converte a imagem da Insígnia da República de Angola para PNG DataURL
- * para incorporação nítida no ficheiro PDF.
- */
-export async function loadEmblemPngDataUrl(src: string): Promise<{ dataUrl: string; ratio: number } | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      try {
-        const canvas = document.createElement('canvas');
-        const w = img.naturalWidth || 240;
-        const h = img.naturalHeight || 240;
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(null);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve({
-          dataUrl: canvas.toDataURL('image/png'),
-          ratio: w / h,
-        });
-      } catch {
-        resolve(null);
-      }
-    };
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
 
-/**
- * Converte todas as imagens (<img>) de um elemento clonado para DataURL PNG inline,
- * garantindo que html-to-image renderize insígnias e assinaturas sem falhas nem atrasos.
- */
-async function prepareImagesInClone(container: HTMLElement): Promise<void> {
-  const imgs = Array.from(container.querySelectorAll('img'));
-  await Promise.all(
-    imgs.map(async (img) => {
-      const src = img.getAttribute('src') || img.src;
-      if (!src || src.startsWith('data:')) return;
-      const converted = await loadEmblemPngDataUrl(src);
-      if (converted?.dataUrl) {
-        img.src = converted.dataUrl;
-      }
-      try {
-        await img.decode?.();
-      } catch {
-        // Ignore decode errors
-      }
-    })
-  );
-}
 
 /**
  * Captura exactamente a folha A4 da Pré-visualização no DOM (#oficial-a4-sheet,
@@ -856,6 +807,12 @@ export function printSinglePageA4Clean(elementId: string = 'oficial-a4-sheet'): 
       page-break-after: avoid !important;
       break-after: avoid !important;`
       }
+    }
+    #${elementId} img,
+    .a4-emblem-img {
+      display: block !important;
+      visibility: visible !important;
+      opacity: 1 !important;
     }
     .a4-emblem-img {
       width: 60px !important;

@@ -4,6 +4,10 @@
  */
 import type { StudentRegistrationData } from '../types';
 import { resolveSchoolDirectorName } from './authApprovalStorage';
+import {
+  getAngolaEmblemPngDataUrl,
+  getCachedAngolaEmblemSrc,
+} from './angolaEmblem';
 
 export interface CurricularSubject {
   nome: string;
@@ -140,7 +144,11 @@ export function formatDataExtenso(dataStr?: string): string {
 /**
  * Gera o documento HTML do Boletim de Matrícula para download directo ou impressão externa
  */
-export function generateBoletimHTML(student: StudentRegistrationData): string {
+export function generateBoletimHTML(
+  student: StudentRegistrationData,
+  emblemSrcOverride?: string
+): string {
+  const emblemSrc = emblemSrcOverride || getCachedAngolaEmblemSrc();
   const subjects = getCurricularSubjects(student.classeEtapaModulo || student.classe || '');
   const dataExtensoEmissao = formatDataExtenso(new Date().toISOString().substring(0, 10));
   const schoolDirectorName = resolveSchoolDirectorName(null, student.escola);
@@ -411,16 +419,11 @@ export function generateBoletimHTML(student: StudentRegistrationData): string {
     <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #0b3d5c; padding-bottom: 6px;">
       <!-- INSÍGNIA NACIONAL -->
       <div style="width: 70px; text-align: center;">
-        <svg width="50" height="50" viewBox="0 0 100 100" fill="none">
-          <circle cx="50" cy="50" r="48" fill="#FFFBEB" stroke="#D97706" stroke-width="2"/>
-          <circle cx="50" cy="50" r="38" stroke="#B45309" stroke-width="3" stroke-dasharray="4 2" fill="none"/>
-          <circle cx="50" cy="52" r="14" fill="#FBBF24"/>
-          <polygon points="50,18 53,26 61,26 55,31 57,39 50,34 43,39 45,31 39,26 47,26" fill="#F59E0B" stroke="#B45309" stroke-width="1"/>
-          <line x1="32" y1="62" x2="68" y2="38" stroke="#DC2626" stroke-width="3"/>
-          <line x1="68" y1="62" x2="32" y2="38" stroke="#1E293B" stroke-width="2.5"/>
-          <path d="M22 84C32 80 50 82 50 82C50 82 68 80 78 84V89C68 85 50 87 50 87C50 87 32 85 22 89V84Z" fill="#DC2626"/>
-          <text x="50" y="87" font-size="5" font-weight="bold" fill="#FFFFFF" text-anchor="middle">REPÚBLICA DE ANGOLA</text>
-        </svg>
+        <img
+          src="${emblemSrc}"
+          alt="Insígnia da República de Angola"
+          style="width: 54px; height: auto; max-height: 58px; object-fit: contain; display: block; margin: 0 auto;"
+        />
       </div>
 
       <div class="header-text" style="flex: 1;">
@@ -636,10 +639,11 @@ export function generateBoletimHTML(student: StudentRegistrationData): string {
 }
 
 /**
- * Faz download do Boletim em ficheiro HTML autónomo
+ * Faz download do Boletim em ficheiro HTML autónomo com Insígnia de Angola embutida
  */
-export function downloadBoletimHTML(student: StudentRegistrationData): void {
-  const html = generateBoletimHTML(student);
+export async function downloadBoletimHTML(student: StudentRegistrationData): Promise<void> {
+  const emblemData = await getAngolaEmblemPngDataUrl();
+  const html = generateBoletimHTML(student, emblemData?.dataUrl);
   const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

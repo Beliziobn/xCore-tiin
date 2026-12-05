@@ -417,11 +417,11 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="pauta-modal-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-200 print:p-0 print:bg-white print:static"
     >
-      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+      <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 print:max-h-none print:rounded-none print:border-0 print:shadow-none print:overflow-visible">
         {/* Header Bar */}
-        <div className="bg-[#002133] text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-slate-800 shrink-0">
+        <div className="no-print print:hidden bg-[#002133] text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-[#f75142] flex items-center justify-center text-white font-bold shadow-md shadow-[#f75142]/20">
               <Award className="w-5 h-5" />
@@ -454,7 +454,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
         </div>
 
         {/* Modal Toolbar: Configuração Independente de Período, Disciplina e Classe */}
-        <div className="p-4 sm:p-5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="no-print print:hidden p-4 sm:p-5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2.5">
             {/* 1. Seletor de Período (Iº, IIº, IIIº Trimestre ou Pauta Final) */}
             <div className="flex items-center bg-white border border-slate-200 rounded-xl p-1 shadow-2xs">
@@ -639,7 +639,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
         {/* Notificação de Status */}
         {exportMessage && (
           <div
-            className={`px-5 py-2.5 text-xs font-bold flex items-center gap-2 border-b shrink-0 ${
+            className={`no-print print:hidden px-5 py-2.5 text-xs font-bold flex items-center gap-2 border-b shrink-0 ${
               exportSuccess
                 ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                 : 'bg-amber-50 text-amber-800 border-amber-200'
@@ -655,8 +655,11 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
         )}
 
         {/* Modal Body: Documento Escolar Único (Folha de Mini-Pauta / Pauta) */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-200/80">
-          <div className="bg-white w-full max-w-4xl mx-auto shadow-md border border-slate-300 p-4 sm:p-8 text-black overflow-hidden box-border">
+        <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-slate-200/80 print:p-0 print:bg-white print:overflow-visible">
+          <div
+            id="pauta-pdf-export-sheet"
+            className="bg-white w-full max-w-4xl mx-auto shadow-md border border-slate-300 p-4 sm:p-8 text-black overflow-hidden box-border print:max-w-none print:border-0 print:shadow-none print:p-0 print:overflow-visible"
+          >
             {/* Cabeçalho Institucional Oficial — Quêssua / Malanje */}
             <div className="text-center font-serif space-y-0.5 mb-4">
               {/* Insígnia da República de Angola */}

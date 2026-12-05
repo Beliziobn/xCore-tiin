@@ -207,11 +207,18 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
   onNavigateHome,
   initialTab = 'form',
 }) => {
-  const isAdmin = Boolean(
-    isLoggedIn && currentUser && currentUser.role === 'admin'
+  const canManageHrDocs = Boolean(
+    isLoggedIn && currentUser && canUserAccessView(currentUser, 'declaracao-efectividade').allowed
   );
+  const isAdmin = canManageHrDocs;
   const isDirector = Boolean(
     isLoggedIn && currentUser && currentUser.role === 'diretor'
+  );
+  const canManageQuickRequests = Boolean(
+    isLoggedIn &&
+      currentUser &&
+      (canUserAccessView(currentUser, 'admin-servicos-rapidos').allowed ||
+        canUserAccessView(currentUser, 'diretor-servicos-rapidos').allowed)
   );
   const canAccessCadastroDocente = Boolean(
     currentUser && canUserAccessView(currentUser, 'cadastro-docente').allowed
@@ -220,18 +227,33 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
     isLoggedIn && currentUser && canUserAccessView(currentUser, 'ficha-avaliacao').allowed
   );
   const resolveAllowedTab = (requestedTab?: ActiveTab | string): ActiveTab => {
-    if (isAdmin) return (requestedTab as ActiveTab) || 'form';
+    if (
+      canManageHrDocs &&
+      (requestedTab === 'form' ||
+        requestedTab === 'declaracao-servico' ||
+        requestedTab === 'guia-ferias' ||
+        requestedTab === 'guia-colocacao' ||
+        requestedTab === 'database' ||
+        requestedTab === 'view-ficha')
+    ) {
+      return requestedTab as ActiveTab;
+    }
     if (requestedTab === 'ficha-avaliacao' && canAccessFichaAvaliacao) {
       return 'ficha-avaliacao';
     }
     if (requestedTab === 'cadastro-docente' && canAccessCadastroDocente) {
       return 'cadastro-docente';
     }
-    if (isDirector) {
+    if (requestedTab === 'pedidos' && canManageQuickRequests) {
       return 'pedidos';
     }
+    if (canManageHrDocs) return 'form';
     if (canAccessCadastroDocente) return 'cadastro-docente';
-    return 'pedidos';
+    if (canAccessFichaAvaliacao) return 'ficha-avaliacao';
+    if (isDirector || canManageQuickRequests) {
+      return 'pedidos';
+    }
+    return 'cadastro-docente';
   };
   const [activeTab, setActiveTab] = useState<ActiveTab>(() =>
     resolveAllowedTab(initialTab)
@@ -239,7 +261,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
   useEffect(() => {
     setActiveTab(resolveAllowedTab(initialTab));
-  }, [initialTab, isAdmin, isDirector, canAccessCadastroDocente, canAccessFichaAvaliacao]);
+  }, [initialTab, canManageHrDocs, canManageQuickRequests, isDirector, canAccessCadastroDocente, canAccessFichaAvaliacao]);
 
   const [quickRequestsCount, setQuickRequestsCount] = useState<number>(0);
   const [records, setRecords] = useState<CadastramentoEfectividadeRecord[]>(() =>
@@ -267,11 +289,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
 
   const isSuperAdmin = currentUser?.email?.toLowerCase().trim() === 'beliziodos20@gmail.com';
-  const isAdminOrDirector = Boolean(
-    isLoggedIn &&
-      currentUser &&
-      currentUser.role === 'admin'
-  );
+  const isAdminOrDirector = canManageHrDocs;
 
   const reloadRecords = () => {
     setRecords(getStoredEfectividadeRecords());
@@ -1353,8 +1371,8 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
           #system-toast-notification,
           .skip-to-content-link,
           .no-print,
-          header,
-          footer,
+          header:not(.a4-header-block):not(#oficial-a4-sheet *):not(#declaracao-servico-a4-sheet *):not(#guia-ferias-a4-sheet *):not(#guia-colocacao-a4-sheet *):not(#cadastro-docente-a4-sheet *):not(#ficha-avaliacao-a4-sheet *),
+          footer:not(#oficial-a4-sheet *):not(#declaracao-servico-a4-sheet *):not(#guia-ferias-a4-sheet *):not(#guia-colocacao-a4-sheet *):not(#cadastro-docente-a4-sheet *):not(#ficha-avaliacao-a4-sheet *),
           nav,
           aside {
             display: none !important;
@@ -1364,6 +1382,20 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             margin: 0 !important;
             padding: 0 !important;
             overflow: hidden !important;
+          }
+          #oficial-a4-sheet img,
+          #declaracao-servico-a4-sheet img,
+          #guia-ferias-a4-sheet img,
+          #guia-colocacao-a4-sheet img,
+          #cadastro-docente-a4-sheet img,
+          #ficha-avaliacao-a4-sheet img,
+          .a4-emblem-img,
+          .ficha-emblem-img {
+            display: block !important;
+            visibility: visible !important;
+            opacity: 1 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
           #oficial-a4-sheet,
           #oficial-a4-sheet *,
@@ -1470,8 +1502,8 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
       {/* ================================================================= */}
       <main className="flex-1 max-w-[1400px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
         <div className="flex flex-col lg:flex-row items-start gap-7">
-          {/* LEFT SIDEBAR SELECTOR — EXCLUSIVO DA ADMINISTRAÇÃO MUNICIPAL */}
-          {isAdmin && (
+          {/* LEFT SIDEBAR SELECTOR — VISÍVEL CONFORME CARGO AUTORIZADO */}
+          {(canManageHrDocs || canAccessFichaAvaliacao || canAccessCadastroDocente || canManageQuickRequests) && (
             <aside
               id="service-left-sidebar"
               aria-label="Seleção de tipos de serviço e operações"
@@ -1483,7 +1515,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                   Tipos de serviço
                 </p>
                 <div className="space-y-1">
-                  {isAdmin && (
+                  {canManageHrDocs && (
                     <button
                       type="button"
                       onClick={() => setActiveTab('form')}
@@ -1498,35 +1530,39 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     </button>
                   )}
 
-                  <button
-                    id="tab-declaracao-servico"
-                    type="button"
-                    onClick={() => setActiveTab('declaracao-servico')}
-                    className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left text-sm transition-colors cursor-pointer ${
-                      activeTab === 'declaracao-servico'
-                        ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                        : 'text-slate-700 hover:bg-slate-50 font-medium'
-                    }`}
-                  >
-                    <Landmark className="w-4 h-4 text-slate-700 shrink-0" />
-                    <span className="truncate">Declaração de Serviço</span>
-                  </button>
+                  {canManageHrDocs && (
+                    <button
+                      id="tab-declaracao-servico"
+                      type="button"
+                      onClick={() => setActiveTab('declaracao-servico')}
+                      className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left text-sm transition-colors cursor-pointer ${
+                        activeTab === 'declaracao-servico'
+                          ? 'bg-[#f2f4f7] text-slate-950 font-bold'
+                          : 'text-slate-700 hover:bg-slate-50 font-medium'
+                      }`}
+                    >
+                      <Landmark className="w-4 h-4 text-slate-700 shrink-0" />
+                      <span className="truncate">Declaração de Serviço</span>
+                    </button>
+                  )}
 
-                  <button
-                    id="tab-guia-ferias"
-                    type="button"
-                    onClick={() => setActiveTab('guia-ferias')}
-                    className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left text-sm transition-colors cursor-pointer ${
-                      activeTab === 'guia-ferias'
-                        ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                        : 'text-slate-700 hover:bg-slate-50 font-medium'
-                    }`}
-                  >
-                    <CalendarRange className="w-4 h-4 text-slate-700 shrink-0" />
-                    <span className="truncate">Guia de Férias</span>
-                  </button>
+                  {canManageHrDocs && (
+                    <button
+                      id="tab-guia-ferias"
+                      type="button"
+                      onClick={() => setActiveTab('guia-ferias')}
+                      className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left text-sm transition-colors cursor-pointer ${
+                        activeTab === 'guia-ferias'
+                          ? 'bg-[#f2f4f7] text-slate-950 font-bold'
+                          : 'text-slate-700 hover:bg-slate-50 font-medium'
+                      }`}
+                    >
+                      <CalendarRange className="w-4 h-4 text-slate-700 shrink-0" />
+                      <span className="truncate">Guia de Férias</span>
+                    </button>
+                  )}
 
-                  {isAdmin && (
+                  {canManageHrDocs && (
                     <button
                       id="tab-guia-colocacao"
                       type="button"
@@ -1542,63 +1578,69 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     </button>
                   )}
 
-                  <button
-                    id="tab-ficha-avaliacao"
-                    type="button"
-                    onClick={() => setActiveTab('ficha-avaliacao')}
-                    className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left text-sm transition-colors cursor-pointer ${
-                      activeTab === 'ficha-avaliacao'
-                        ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                        : 'text-slate-700 hover:bg-slate-50 font-medium'
-                    }`}
-                  >
-                    <ClipboardCheck className="w-4 h-4 text-slate-700 shrink-0" />
-                    <span className="truncate">Ficha de Avaliação</span>
-                  </button>
-
-                  <button
-                    id="tab-cadastro-docente"
-                    type="button"
-                    onClick={() => setActiveTab('cadastro-docente')}
-                    className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left text-sm transition-colors cursor-pointer ${
-                      activeTab === 'cadastro-docente'
-                        ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                        : 'text-slate-700 hover:bg-slate-50 font-medium'
-                    }`}
-                  >
-                    <UserPlus className="w-4 h-4 text-slate-700 shrink-0" />
-                    <span className="truncate">Cadastro Docente</span>
-                  </button>
-
-                  <div className="pt-2 mt-2 border-t border-slate-100">
-                    <p className="text-[11px] font-medium text-slate-400 px-3 mb-1">
-                      Solicitações de Usuários
-                    </p>
+                  {canAccessFichaAvaliacao && (
                     <button
-                      id="tab-servicos-rapidos-pedidos"
+                      id="tab-ficha-avaliacao"
                       type="button"
-                      onClick={() => setActiveTab('pedidos')}
-                      className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-sm transition-colors cursor-pointer ${
-                        activeTab === 'pedidos'
+                      onClick={() => setActiveTab('ficha-avaliacao')}
+                      className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left text-sm transition-colors cursor-pointer ${
+                        activeTab === 'ficha-avaliacao'
                           ? 'bg-[#f2f4f7] text-slate-950 font-bold'
                           : 'text-slate-700 hover:bg-slate-50 font-medium'
                       }`}
                     >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <Zap className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
-                        <span className="truncate">Serviços Rápidos</span>
-                      </span>
-                      {quickRequestsCount > 0 ? (
-                        <span className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[11px] font-black shrink-0 animate-pulse">
-                          {quickRequestsCount}
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold shrink-0">
-                          Pedidos
-                        </span>
-                      )}
+                      <ClipboardCheck className="w-4 h-4 text-slate-700 shrink-0" />
+                      <span className="truncate">Ficha de Avaliação</span>
                     </button>
-                  </div>
+                  )}
+
+                  {canAccessCadastroDocente && (
+                    <button
+                      id="tab-cadastro-docente"
+                      type="button"
+                      onClick={() => setActiveTab('cadastro-docente')}
+                      className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center gap-3 text-left text-sm transition-colors cursor-pointer ${
+                        activeTab === 'cadastro-docente'
+                          ? 'bg-[#f2f4f7] text-slate-950 font-bold'
+                          : 'text-slate-700 hover:bg-slate-50 font-medium'
+                      }`}
+                    >
+                      <UserPlus className="w-4 h-4 text-slate-700 shrink-0" />
+                      <span className="truncate">Cadastro Docente</span>
+                    </button>
+                  )}
+
+                  {canManageQuickRequests && (
+                    <div className="pt-2 mt-2 border-t border-slate-100">
+                      <p className="text-[11px] font-medium text-slate-400 px-3 mb-1">
+                        Solicitações de Usuários
+                      </p>
+                      <button
+                        id="tab-servicos-rapidos-pedidos"
+                        type="button"
+                        onClick={() => setActiveTab('pedidos')}
+                        className={`w-full rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left text-sm transition-colors cursor-pointer ${
+                          activeTab === 'pedidos'
+                            ? 'bg-[#f2f4f7] text-slate-950 font-bold'
+                            : 'text-slate-700 hover:bg-slate-50 font-medium'
+                        }`}
+                      >
+                        <span className="flex items-center gap-3 min-w-0">
+                          <Zap className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
+                          <span className="truncate">Serviços Rápidos</span>
+                        </span>
+                        {quickRequestsCount > 0 ? (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[11px] font-black shrink-0 animate-pulse">
+                            {quickRequestsCount}
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold shrink-0">
+                            Pedidos
+                          </span>
+                        )}
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </aside>
@@ -2649,7 +2691,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 2: DECLARAÇÃO DE SERVIÇO (CONTA & SALÁRIO)             */}
             {/* ============================================================== */}
-            {isAdmin && activeTab === 'declaracao-servico' && (
+            {canManageHrDocs && activeTab === 'declaracao-servico' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <DeclaracaoServicoSection
                   isLoggedIn={isLoggedIn}
@@ -2661,7 +2703,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 3: GUIA DE FÉRIAS (CADASTRO DE PESSOAL)                */}
             {/* ============================================================== */}
-            {isAdmin && activeTab === 'guia-ferias' && (
+            {canManageHrDocs && activeTab === 'guia-ferias' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <GuiaFeriasSection
                   isLoggedIn={isLoggedIn}
@@ -2673,7 +2715,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 4: GUIA DE COLOCAÇÃO (CADASTRO DE PESSOAL)             */}
             {/* ============================================================== */}
-            {isAdmin && activeTab === 'guia-colocacao' && (
+            {canManageHrDocs && activeTab === 'guia-colocacao' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <GuiaColocacaoSection
                   isLoggedIn={isLoggedIn}
@@ -2685,7 +2727,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 5: FICHA DE AVALIAÇÃO DE DESEMPENHO DOCENTE            */}
             {/* ============================================================== */}
-            {(isAdmin || canAccessFichaAvaliacao) && activeTab === 'ficha-avaliacao' && (
+            {canAccessFichaAvaliacao && activeTab === 'ficha-avaliacao' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <FichaAvaliacaoSection
                   isLoggedIn={isLoggedIn}
@@ -2697,7 +2739,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* SERVICE 6: CADASTRO DOCENTE (PEDIDO DE VAGA — QUÊSSUA)         */}
             {/* ============================================================== */}
-            {(isAdmin || canAccessCadastroDocente) && activeTab === 'cadastro-docente' && (
+            {canAccessCadastroDocente && activeTab === 'cadastro-docente' && (
               <Suspense fallback={<TabSectionFallback />}>
                 <CadastroDocenteVagaSection
                   isLoggedIn={isLoggedIn}
@@ -2709,7 +2751,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
             {/* ============================================================== */}
             {/* TAB: BASE DE DADOS COMPLETA (GESTÃO & BACKUPS)                 */}
             {/* ============================================================== */}
-            {isAdmin && activeTab === 'database' && (
+            {canManageHrDocs && activeTab === 'database' && (
               <div className="space-y-6 animate-in fade-in duration-150">
                 <div className="bg-white rounded-[24px] border border-slate-200 shadow-xs p-6 sm:p-8 space-y-5">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">

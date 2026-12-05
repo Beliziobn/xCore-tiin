@@ -15,6 +15,11 @@ import {
   buildSigeEscolasSemDadosRows,
   type SigeAggregatedReport
 } from './sigeAggregation';
+import {
+  getAngolaEmblemPngDataUrl,
+  getCachedAngolaEmblemSrc,
+  type EmblemPngResult,
+} from './angolaEmblem';
 
 /**
  * ============================================================================
@@ -62,7 +67,11 @@ const SIGE_COLORS = {
 /**
  * Cria a folha CAPA estilizada como o dashboard institucional
  */
-function buildStyledCapaSheet(wb: ExcelJS.Workbook, report: SigeAggregatedReport) {
+function buildStyledCapaSheet(
+  wb: ExcelJS.Workbook,
+  report: SigeAggregatedReport,
+  emblemData?: EmblemPngResult | null
+) {
   const ws = wb.addWorksheet('CAPA', {
     properties: { tabColor: { argb: SIGE_COLORS.petroleumDark } },
     views: [{ showGridLines: true }]
@@ -87,7 +96,25 @@ function buildStyledCapaSheet(wb: ExcelJS.Workbook, report: SigeAggregatedReport
   titleCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: SIGE_COLORS.petroleumDark } };
   titleCell.font = { name: 'Segoe UI', size: 13, bold: true, color: { argb: SIGE_COLORS.white } };
   titleCell.alignment = { vertical: 'middle', horizontal: 'center' };
-  ws.getRow(2).height = 32;
+  ws.getRow(2).height = emblemData ? 44 : 32;
+
+  if (emblemData?.dataUrl) {
+    try {
+      const base64 = emblemData.dataUrl.split(',')[1];
+      if (base64) {
+        const imgId = wb.addImage({
+          base64,
+          extension: 'png',
+        });
+        ws.addImage(imgId, {
+          tl: { col: 1.15, row: 1.15 },
+          ext: { width: 42, height: 42 },
+        });
+      }
+    } catch {
+      // Non-fatal in headless environments
+    }
+  }
 
   ws.mergeCells('B3:H3');
   const subCell = ws.getCell('B3');
@@ -433,6 +460,7 @@ export async function exportOfficialSigeExcel(
   customFileName?: string
 ): Promise<void> {
   const report = aggregateSigeDataset(dataset);
+  const emblemData = await getAngolaEmblemPngDataUrl();
   const wb = new ExcelJS.Workbook();
   wb.creator = 'SIGE - Ministério da Educação (GEPE)';
   wb.lastModifiedBy = 'DME Quêssua';
@@ -440,7 +468,7 @@ export async function exportOfficialSigeExcel(
   wb.modified = new Date();
 
   // 1. CAPA
-  buildStyledCapaSheet(wb, report);
+  buildStyledCapaSheet(wb, report, emblemData);
 
   // 2. 1 - ALUNOS MATRICULADOS
   const alunosRows = buildSigeAlunosMatriculadosRows(report);
@@ -514,11 +542,12 @@ export async function exportOfficialSigeExcel(
  * e o mesmo design visual exacto do painel interactivo!
  * ============================================================================
  */
-export function exportStandaloneSigeHtml(
+export async function exportStandaloneSigeHtml(
   dataset: SystemDataset,
   customFileName?: string
-): void {
+): Promise<void> {
   const report = aggregateSigeDataset(dataset);
+  const emblemData = await getAngolaEmblemPngDataUrl();
   const isSchoolScoped = (dataset.schools?.length || 0) === 1;
   const filename =
     customFileName ||
@@ -528,7 +557,11 @@ export function exportStandaloneSigeHtml(
       extension: 'html',
     });
 
-  const htmlContent = generateStandaloneHtmlDocument(report, dataset);
+  const htmlContent = generateStandaloneHtmlDocument(
+    report,
+    dataset,
+    emblemData?.dataUrl || getCachedAngolaEmblemSrc()
+  );
   const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -541,9 +574,13 @@ export function exportStandaloneSigeHtml(
 }
 
 /**
- * Constrói o documento HTML 100% autónomo com identidade visual SIGE
+ * Constrói o documento HTML 100% autónomo com identidade visual SIGE e Insígnia de Angola
  */
-function generateStandaloneHtmlDocument(report: SigeAggregatedReport, dataset: SystemDataset): string {
+function generateStandaloneHtmlDocument(
+  report: SigeAggregatedReport,
+  dataset: SystemDataset,
+  emblemSrc: string = getCachedAngolaEmblemSrc()
+): string {
   const alunosRows = buildSigeAlunosMatriculadosRows(report);
   const docentesRows = buildSigePessoalDocenteRows(report);
   const infraRows = buildSigeInfraestruturasRows(report);
@@ -776,8 +813,29 @@ function generateStandaloneHtmlDocument(report: SigeAggregatedReport, dataset: S
       background: #fff;
       margin-top: 40px;
     }
+    .print-official-header {
+      display: none;
+    }
     @media print {
       header, nav, .controls, footer { display: none !important; }
+      .print-official-header {
+        display: flex !important;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        margin-bottom: 18px;
+        padding-bottom: 10px;
+        border-bottom: 1.5px solid #0b3d5c;
+      }
+      .print-official-header img {
+        width: 56px !important;
+        height: 56px !important;
+        object-fit: contain !important;
+        display: block !important;
+        margin: 0 auto 6px auto !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+      }
       .tab-pane { display: block !important; margin-bottom: 40px; }
       body { background: #fff; }
       .table-container { border: none; box-shadow: none; }
@@ -788,6 +846,9 @@ function generateStandaloneHtmlDocument(report: SigeAggregatedReport, dataset: S
 <body>
   <header>
     <div class="header-left">
+      <div style="background:#fff;border-radius:10px;padding:4px;display:flex;align-items:center;justify-content:center;">
+        <img src="${emblemSrc}" alt="Insígnia da República de Angola" style="width:34px;height:34px;object-fit:contain;display:block;" />
+      </div>
       <div class="sige-badge">SIGE</div>
       <div class="header-title">
         <h1>Instrumento Complementar 2026/2027</h1>
@@ -827,11 +888,24 @@ function generateStandaloneHtmlDocument(report: SigeAggregatedReport, dataset: S
   </div>
 
   <main class="main-content">
+    <div class="print-official-header">
+      <img src="${emblemSrc}" alt="Insígnia da República de Angola" />
+      <div style="font-size:12px;font-weight:800;text-transform:uppercase;color:#0b3d5c;">REPÚBLICA DE ANGOLA</div>
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#1e293b;">${report.meta.ministerio} · ${report.meta.direccao}</div>
+      <div style="font-size:10px;font-weight:600;color:#475569;">Província de ${report.meta.provincia} · Município de ${report.meta.municipio} · Ano Lectivo ${report.meta.anoLectivo}</div>
+    </div>
+
     <!-- CAPA -->
     <div id="pane-capa" class="tab-pane active">
       <div class="capa-container">
         <div class="info-card">
-          <h2>Informação Institucional do Instrumento Complementar</h2>
+          <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border);">
+            <img src="${emblemSrc}" alt="Insígnia da República de Angola" style="width:50px;height:50px;object-fit:contain;display:block;flex-shrink:0;" />
+            <div>
+              <div style="font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#0b3d5c;">República de Angola</div>
+              <h2 style="margin:0;">Informação Institucional do Instrumento Complementar</h2>
+            </div>
+          </div>
           <div class="info-grid">
             <div class="info-item"><span class="label">País</span><span class="val">${report.meta.pais}</span></div>
             <div class="info-item"><span class="label">Ministério</span><span class="val">${report.meta.ministerio}</span></div>

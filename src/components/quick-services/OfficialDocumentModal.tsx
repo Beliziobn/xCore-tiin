@@ -484,13 +484,21 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
           #btn-floating-support-chat,
           #system-toast-notification,
           .no-print,
-          header,
-          footer,
+          header:not(.a4-header-block):not(#official-modal-print-sheet *),
+          footer:not(#official-modal-print-sheet *),
           nav {
             display: none !important;
             visibility: hidden !important;
             height: 0 !important;
             width: 0 !important;
+          }
+          #official-modal-print-sheet img,
+          #official-modal-print-sheet .a4-emblem-img {
+            display: block !important;
+            visibility: visible !important;
+            opacity: 1 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
           }
           #official-modal-print-sheet,
           #official-modal-print-sheet * {
@@ -1617,7 +1625,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     <img
                       src={emblemAngolaImg}
                       alt="Insígnia da República de Angola"
-                      className="w-14 h-auto max-h-14 object-contain mx-auto"
+                      className="a4-emblem-img w-14 h-auto max-h-14 object-contain mx-auto"
                     />
                   </div>
                   <h2 className="doc-rep-title font-bold uppercase text-black">

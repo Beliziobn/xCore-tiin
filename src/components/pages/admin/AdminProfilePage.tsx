@@ -26,6 +26,7 @@ import {
   ClipboardCheck,
   FileText,
   ShieldAlert,
+  Briefcase,
 } from 'lucide-react';
 import { ProfilePhotoUploader } from '../../ProfilePhotoUploader';
 import { countRealActiveTeachers } from '../../../utils/networkCounts';
@@ -40,7 +41,20 @@ import {
   getOccupiedDmeCargos,
   OFFICIAL_DME_ADMIN_EMAIL,
   syncUpdatedUserProfileAcrossSystem,
+  assignUserCargoAsync,
+  createOrUpdateDmeStaffMemberAsync,
+  deleteDmeStaffMemberAsync,
 } from '../../../utils/authApprovalStorage';
+import {
+  fetchDmeStaffFromFirestore,
+  subscribeToDmeStaff,
+} from '../../../utils/firestoreSync';
+import {
+  ADMIN_CARGO_PROFILES,
+  hasCargoCapability,
+  isMasterMunicipalAdmin,
+} from '../../../utils/roleCargoService';
+import { canUserAccessView } from '../../../utils/authGuard';
 import type {
   AdminSchool,
   AdminDirector,
@@ -207,104 +221,165 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
   const [newStaffDept, setNewStaffDept] = useState('');
   const [newStaffEmail, setNewStaffEmail] = useState('');
   const [newStaffPhone, setNewStaffPhone] = useState('');
+  const [newStaffPassword, setNewStaffPassword] = useState('');
+  const [isSavingStaff, setIsSavingStaff] = useState(false);
   const [staffModalError, setStaffModalError] = useState<string | null>(null);
+  const [editingDmeMember, setEditingDmeMember] = useState<DMEStaffMember | null>(null);
+  const [editMemberRole, setEditMemberRole] = useState<AdminStaffRole>('chefe_reparticao');
+  const [isUpdatingMemberCargo, setIsUpdatingMemberCargo] = useState(false);
 
   const getRoleTitle = (role: AdminStaffRole): string => {
-    switch (role) {
-      case 'diretor_municipal':
-        return 'Director(a) Municipal da Educação';
-      case 'inspetor_escolar':
-        return 'Inspector(a) Escolar Municipal';
-      case 'chefe_reparticao':
-        return 'Chefe de Repartição / Ensino Geral';
-      case 'tecnico_estatistica':
-        return 'Técnico(a) de Planeamento & Estatística';
-      case 'tecnico_recursos_humanos':
-        return 'Técnico(a) de Recursos Humanos / Secretaria';
-      case 'admin_sistema':
-        return 'Administrador(a) Geral do Sistema Sigre';
-      default:
-        return 'Funcionário da Direcção Municipal';
-    }
+    return ADMIN_CARGO_PROFILES[role]?.label || 'Funcionário da Direcção Municipal';
   };
+
+  useEffect(() => {
+    let mounted = true;
+    const mergeDmeList = (remote: any[]) => {
+      if (!mounted || !Array.isArray(remote) || remote.length === 0) return;
+      setDmeStaff((prev) => {
+        const byKey = new Map<string, DMEStaffMember>();
+        prev.forEach((m) => {
+          const k = (m.email || m.id || '').toLowerCase();
+          if (k) byKey.set(k, m);
+        });
+        remote.forEach((m: any) => {
+          if (!m) return;
+          const k = String(m.email || m.id || '').toLowerCase();
+          if (k) {
+            byKey.set(k, {
+              ...(byKey.get(k) || {}),
+              ...m,
+              role: (m.role || 'chefe_reparticao') as AdminStaffRole,
+              cargoTitle: m.cargoTitle || getRoleTitle((m.role || 'chefe_reparticao') as AdminStaffRole),
+              department: m.department || 'Direcção Municipal da Educação de Quêssua',
+              status: m.status || 'Ativo',
+            });
+          }
+        });
+        const merged = Array.from(byKey.values());
+        try {
+          localStorage.setItem(STORAGE_KEY_DME_STAFF, JSON.stringify(merged));
+        } catch {}
+        return merged;
+      });
+    };
+
+    fetchDmeStaffFromFirestore()
+      .then((list) => mergeDmeList(list))
+      .catch(() => {});
+
+    const unsub = subscribeToDmeStaff((list) => {
+      mergeDmeList(list);
+    });
+
+    return () => {
+      mounted = false;
+      unsub();
+    };
+  }, []);
 
   const occupiedDmeCargos = getOccupiedDmeCargos();
 
-  const handleAddStaff = (e: React.FormEvent) => {
+  const handleAddStaff = async (e: React.FormEvent) => {
     e.preventDefault();
     setStaffModalError(null);
-    if (!newStaffName.trim()) return;
+    if (!newStaffName.trim() || isSavingStaff) return;
 
     if (newStaffRole === 'diretor_municipal' || newStaffRole === 'admin_sistema') {
       setStaffModalError(
-        `O cargo de "${getRoleTitle(newStaffRole)}" já pertence exclusivamente à conta oficial (${OFFICIAL_DME_ADMIN_EMAIL}). Não é permitido cadastrar outro titular para este cargo.`
-      );
-      return;
-    }
-
-    const alreadyInList = dmeStaff.some((m) => m.role === newStaffRole);
-    if (alreadyInList || Boolean(occupiedDmeCargos[newStaffRole]?.occupied)) {
-      setStaffModalError(
-        `O cargo "${getRoleTitle(newStaffRole)}" já se encontra ocupado na Direcção Municipal. Escolha outro cargo disponível.`
+        `O cargo de "${getRoleTitle(newStaffRole)}" pertence exclusivamente à conta oficial (${OFFICIAL_DME_ADMIN_EMAIL}).`
       );
       return;
     }
 
     const emailCandidate =
       newStaffEmail.trim().toLowerCase() ||
-      `${newStaffName.toLowerCase().replace(/\s+/g, '.')}@sigre.edu.ao`;
+      `${newStaffName.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@sigre.edu.ao`;
 
     if (
       emailCandidate === OFFICIAL_DME_ADMIN_EMAIL.toLowerCase() ||
-      dmeStaff.some((m) => m.email.toLowerCase() === emailCandidate)
+      emailCandidate === 'beliziodos20@gmail.com'
     ) {
-      setStaffModalError('Este e-mail já pertence a outro titular registado na Direcção Municipal.');
+      setStaffModalError('Este e-mail pertence ao Titular/Administrador Mestre da DME.');
       return;
     }
 
-    const newMember: DMEStaffMember = {
-      id: 'dme-' + Date.now(),
-      name: newStaffName.trim(),
-      role: newStaffRole,
-      cargoTitle: getRoleTitle(newStaffRole),
-      department: newStaffDept.trim() || 'Direcção Municipal da Educação de Quêssua',
-      email: emailCandidate,
-      phone: newStaffPhone.trim() || '+244 923 000 000',
-      status: 'Ativo',
-    };
-
-    const updated = [newMember, ...dmeStaff];
-    setDmeStaff(updated);
-    try {
-      localStorage.setItem(STORAGE_KEY_DME_STAFF, JSON.stringify(updated));
-    } catch {
-      // ignore
+    if (newStaffPassword.trim() && newStaffPassword.trim().length < 6) {
+      setStaffModalError('A palavra-passe inicial deve ter pelo menos 6 caracteres.');
+      return;
     }
 
-    setNewStaffName('');
-    setNewStaffDept('');
-    setNewStaffEmail('');
-    setNewStaffPhone('');
-    setStaffModalError(null);
-    setIsAddStaffModalOpen(false);
-  };
-
-  const handleDeleteStaff = (id: string) => {
-    const updated = dmeStaff.filter((s) => s.id !== id);
-    setDmeStaff(updated);
+    setIsSavingStaff(true);
     try {
-      localStorage.setItem(STORAGE_KEY_DME_STAFF, JSON.stringify(updated));
-    } catch {
-      // ignore
+      const res = await createOrUpdateDmeStaffMemberAsync({
+        name: newStaffName.trim(),
+        role: newStaffRole,
+        cargoTitle: getRoleTitle(newStaffRole),
+        department: newStaffDept.trim() || ADMIN_CARGO_PROFILES[newStaffRole].department,
+        email: emailCandidate,
+        phone: newStaffPhone.trim() || '+244 923 000 000',
+        passwordPlain: newStaffPassword.trim() || undefined,
+        assignedBy: currentUser ? `${currentUser.firstName} ${currentUser.lastName}`.trim() : 'Administrador DME',
+      });
+
+      if (!res.success) {
+        setStaffModalError(res.error || 'Erro ao cadastrar quadro técnico da DME.');
+        return;
+      }
+
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY_DME_STAFF);
+        if (saved) setDmeStaff(JSON.parse(saved));
+      } catch {}
+
+      setNewStaffName('');
+      setNewStaffDept('');
+      setNewStaffEmail('');
+      setNewStaffPhone('');
+      setNewStaffPassword('');
+      setStaffModalError(null);
+      setIsAddStaffModalOpen(false);
+    } finally {
+      setIsSavingStaff(false);
     }
   };
 
-  const isMasterAdminUser =
-    !currentUser ||
-    currentUser.email?.toLowerCase() === OFFICIAL_DME_ADMIN_EMAIL.toLowerCase() ||
-    currentUser.email?.toLowerCase() === 'beliziodos20@gmail.com' ||
-    currentUser.adminStaffRole === 'diretor_municipal' ||
-    currentUser.adminStaffRole === 'admin_sistema';
+  const handleConfirmEditMemberCargo = async () => {
+    if (!editingDmeMember || isUpdatingMemberCargo) return;
+    setIsUpdatingMemberCargo(true);
+    try {
+      await assignUserCargoAsync({
+        userId: editingDmeMember.id,
+        email: editingDmeMember.email,
+        fullName: editingDmeMember.name,
+        phone: editingDmeMember.phone,
+        scope: 'administracao',
+        adminRole: editMemberRole,
+        cargoTitle: ADMIN_CARGO_PROFILES[editMemberRole].label,
+        assignedBy: currentUser ? `${currentUser.firstName} ${currentUser.lastName}`.trim() : 'Administrador DME',
+      });
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY_DME_STAFF);
+        if (saved) setDmeStaff(JSON.parse(saved));
+      } catch {}
+      setEditingDmeMember(null);
+    } finally {
+      setIsUpdatingMemberCargo(false);
+    }
+  };
+
+  const handleDeleteStaff = async (member: DMEStaffMember) => {
+    setDmeStaff((prev) => prev.filter((s) => s.id !== member.id));
+    await deleteDmeStaffMemberAsync(member);
+  };
+
+  const isMasterAdminUser = isMasterMunicipalAdmin(currentUser);
+  const canManageDmeStaff = hasCargoCapability(currentUser, 'canManageDmeStaff');
+  const canApproveAccounts = canUserAccessView(currentUser ?? null, 'admin-aprovacoes').allowed;
+  const canAccessHrDocs = canUserAccessView(currentUser ?? null, 'declaracao-efectividade').allowed;
+  const canManageBackups = hasCargoCapability(currentUser, 'canManageBackups');
+  const canViewAuditLogs = hasCargoCapability(currentUser, 'canViewAuditLogs');
+  const canExportStats = hasCargoCapability(currentUser, 'canExportStats');
 
   const buildDefaultAdminProfile = (user?: UserAccount | null): UserProfileData => {
     const fullName = user
@@ -522,15 +597,17 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               <Edit3 className="w-3.5 h-3.5 text-gray-500" />
               <span>Editar perfil</span>
             </button>
-            <button
-              type="button"
-              onClick={onNavigateToStatistics}
-              className="px-4 py-2 rounded-lg bg-[#002133] hover:bg-[#003049] text-white font-medium text-xs transition-colors flex items-center gap-2 cursor-pointer"
-            >
-              <BarChart3 className="w-3.5 h-3.5 text-[#f75142]" />
-              <span>Estatísticas da rede</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+            {canUserAccessView(currentUser ?? null, 'admin-estatisticas').allowed && (
+              <button
+                type="button"
+                onClick={onNavigateToStatistics}
+                className="px-4 py-2 rounded-lg bg-[#002133] hover:bg-[#003049] text-white font-medium text-xs transition-colors flex items-center gap-2 cursor-pointer"
+              >
+                <BarChart3 className="w-3.5 h-3.5 text-[#f75142]" />
+                <span>Estatísticas da rede</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -593,8 +670,16 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
         >
           <button
             type="button"
-            onClick={() => onSelectPage && onSelectPage('admin-escolas')}
-            className="p-4 sm:p-5 text-left hover:bg-gray-50 transition-colors cursor-pointer"
+            onClick={() =>
+              canUserAccessView(currentUser ?? null, 'admin-escolas').allowed &&
+              onSelectPage &&
+              onSelectPage('admin-escolas')
+            }
+            className={`p-4 sm:p-5 text-left transition-colors ${
+              canUserAccessView(currentUser ?? null, 'admin-escolas').allowed
+                ? 'hover:bg-gray-50 cursor-pointer'
+                : 'cursor-default'
+            }`}
           >
             <span className="text-[11px] text-gray-500 block">Escolas da Rede</span>
             <p className="text-lg font-bold text-[#002133] mt-1 font-mono tabular-nums">
@@ -604,8 +689,16 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
 
           <button
             type="button"
-            onClick={() => onSelectPage && onSelectPage('admin-directores')}
-            className="p-4 sm:p-5 text-left hover:bg-gray-50 transition-colors cursor-pointer"
+            onClick={() =>
+              canUserAccessView(currentUser ?? null, 'admin-directores').allowed &&
+              onSelectPage &&
+              onSelectPage('admin-directores')
+            }
+            className={`p-4 sm:p-5 text-left transition-colors ${
+              canUserAccessView(currentUser ?? null, 'admin-directores').allowed
+                ? 'hover:bg-gray-50 cursor-pointer'
+                : 'cursor-default'
+            }`}
           >
             <span className="text-[11px] text-gray-500 block">Directores</span>
             <p className="text-lg font-bold text-[#002133] mt-1 font-mono tabular-nums">
@@ -615,8 +708,16 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
 
           <button
             type="button"
-            onClick={() => onSelectPage && onSelectPage('admin-professores')}
-            className="p-4 sm:p-5 text-left hover:bg-gray-50 transition-colors cursor-pointer"
+            onClick={() =>
+              canUserAccessView(currentUser ?? null, 'admin-professores').allowed &&
+              onSelectPage &&
+              onSelectPage('admin-professores')
+            }
+            className={`p-4 sm:p-5 text-left transition-colors ${
+              canUserAccessView(currentUser ?? null, 'admin-professores').allowed
+                ? 'hover:bg-gray-50 cursor-pointer'
+                : 'cursor-default'
+            }`}
           >
             <span className="text-[11px] text-gray-500 block">Professores</span>
             <p className="text-lg font-bold text-[#002133] mt-1 font-mono tabular-nums">
@@ -626,8 +727,16 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
 
           <button
             type="button"
-            onClick={() => onSelectPage && onSelectPage('admin-alunos')}
-            className="p-4 sm:p-5 text-left hover:bg-gray-50 transition-colors cursor-pointer"
+            onClick={() =>
+              canUserAccessView(currentUser ?? null, 'admin-alunos').allowed &&
+              onSelectPage &&
+              onSelectPage('admin-alunos')
+            }
+            className={`p-4 sm:p-5 text-left transition-colors ${
+              canUserAccessView(currentUser ?? null, 'admin-alunos').allowed
+                ? 'hover:bg-gray-50 cursor-pointer'
+                : 'cursor-default'
+            }`}
           >
             <span className="text-[11px] text-gray-500 block">Estudantes</span>
             <p className="text-lg font-bold text-[#002133] mt-1 font-mono tabular-nums">
@@ -721,14 +830,16 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setIsAddStaffModalOpen(true)}
-                    className="px-3.5 py-2 rounded-lg bg-[#002133] hover:bg-[#003049] text-white font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-[#f75142]" />
-                    <span>Cadastrar funcionário</span>
-                  </button>
+                  {canManageDmeStaff && (
+                    <button
+                      type="button"
+                      onClick={() => setIsAddStaffModalOpen(true)}
+                      className="px-3.5 py-2 rounded-lg bg-[#002133] hover:bg-[#003049] text-white font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                    >
+                      <Plus className="w-3.5 h-3.5 text-[#f75142]" />
+                      <span>Cadastrar funcionário</span>
+                    </button>
+                  )}
                 </div>
 
                 {dmeStaff.length === 0 ? (
@@ -759,14 +870,30 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                           </p>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteStaff(member.id)}
-                          title="Remover funcionário"
-                          className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
+                        {canManageDmeStaff && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingDmeMember(member);
+                                setEditMemberRole(member.role || 'chefe_reparticao');
+                              }}
+                              title="Atribuir / alterar cargo deste funcionário"
+                              className="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-900 hover:bg-indigo-100 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                            >
+                              <Briefcase className="w-3.5 h-3.5 text-indigo-700" />
+                              <span>Alterar Cargo</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteStaff(member)}
+                              title="Remover funcionário e revogar acesso DME"
+                              className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -859,7 +986,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     </button>
                   )}
 
-                  {onSelectPage && (
+                  {onSelectPage && canApproveAccounts && (
                     <button
                       type="button"
                       onClick={() => onSelectPage('admin-aprovacoes')}
@@ -878,7 +1005,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     </button>
                   )}
 
-                  {onSelectPage && (
+                  {onSelectPage && canAccessHrDocs && (
                     <button
                       type="button"
                       onClick={() => onSelectPage('declaracao-efectividade')}
@@ -894,7 +1021,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     </button>
                   )}
 
-                  {onOpenBackupManager && (
+                  {onOpenBackupManager && canManageBackups && (
                     <button
                       type="button"
                       onClick={onOpenBackupManager}
@@ -910,7 +1037,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     </button>
                   )}
 
-                  {onOpenAuditLogs && (
+                  {onOpenAuditLogs && canViewAuditLogs && (
                     <button
                       type="button"
                       onClick={onOpenAuditLogs}
@@ -926,7 +1053,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     </button>
                   )}
 
-                  {onOpenExcelExport && (
+                  {onOpenExcelExport && canExportStats && (
                     <button
                       type="button"
                       onClick={onOpenExcelExport}
@@ -1094,10 +1221,11 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium text-[#002133] mb-1.5">
-                    E-mail Institucional
+                    E-mail Institucional *
                   </label>
                   <input
                     type="email"
+                    required
                     value={newStaffEmail}
                     onChange={(e) => setNewStaffEmail(e.target.value)}
                     placeholder="nome@sigre.edu.ao"
@@ -1118,9 +1246,23 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                 </div>
               </div>
 
+              <div>
+                <label className="block text-xs font-medium text-[#002133] mb-1.5">
+                  Palavra-passe Inicial (Opcional — para acesso imediato)
+                </label>
+                <input
+                  type="password"
+                  value={newStaffPassword}
+                  onChange={(e) => setNewStaffPassword(e.target.value)}
+                  placeholder="Mínimo 6 caracteres (deixe vazio se já tiver conta)"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#002133] focus:outline-hidden focus:border-[#002133]"
+                />
+              </div>
+
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100">
                 <button
                   type="button"
+                  disabled={isSavingStaff}
                   onClick={() => setIsAddStaffModalOpen(false)}
                   className="px-4 py-2 rounded-lg border border-gray-200 text-gray-600 font-medium text-xs hover:bg-gray-50 transition-colors cursor-pointer"
                 >
@@ -1128,13 +1270,81 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[#002133] hover:bg-[#003049] text-white font-medium text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                  disabled={isSavingStaff}
+                  className="px-4 py-2 rounded-lg bg-[#002133] hover:bg-[#003049] disabled:opacity-50 text-white font-medium text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>Guardar</span>
+                  <span>{isSavingStaff ? 'A sincronizar...' : 'Guardar & Ativar Cargo'}</span>
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Alterar Cargo de Funcionário da DME */}
+      {editingDmeMember && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
+          <div className="bg-white rounded-xl w-full max-w-md border border-gray-200 overflow-hidden">
+            <div className="bg-[#002133] px-6 py-4 flex items-center justify-between text-white">
+              <div className="flex items-center gap-2.5">
+                <Briefcase className="w-5 h-5 text-[#f75142]" />
+                <div>
+                  <h3 className="text-sm font-bold">Alterar Cargo na DME</h3>
+                  <p className="text-xs text-gray-300">{editingDmeMember.name}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingDmeMember(null)}
+                className="p-1.5 rounded-lg text-gray-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-[#002133] mb-1.5">
+                  Novo Cargo Funcional na Direcção Municipal
+                </label>
+                <select
+                  value={editMemberRole}
+                  onChange={(e) => setEditMemberRole(e.target.value as AdminStaffRole)}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#002133] focus:outline-hidden focus:border-[#002133]"
+                >
+                  <option value="chefe_reparticao">Chefe de Repartição / Ensino Geral</option>
+                  <option value="inspetor_escolar">Inspector(a) Escolar Municipal</option>
+                  <option value="tecnico_estatistica">Técnico(a) de Planeamento & Estatística</option>
+                  <option value="tecnico_recursos_humanos">Técnico(a) de Recursos Humanos / Secretaria</option>
+                </select>
+              </div>
+
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
+                <p className="font-bold text-[#002133]">{ADMIN_CARGO_PROFILES[editMemberRole].department}</p>
+                <p className="text-gray-600">{ADMIN_CARGO_PROFILES[editMemberRole].accessScope}</p>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  disabled={isUpdatingMemberCargo}
+                  onClick={() => setEditingDmeMember(null)}
+                  className="px-4 py-2 rounded-lg border border-gray-200 text-gray-600 font-medium text-xs hover:bg-gray-50 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={isUpdatingMemberCargo}
+                  onClick={handleConfirmEditMemberCargo}
+                  className="px-4 py-2 rounded-lg bg-[#002133] hover:bg-[#003049] disabled:opacity-50 text-white font-medium text-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Check className="w-3.5 h-3.5" />
+                  <span>{isUpdatingMemberCargo ? 'A atualizar...' : 'Guardar Cargo'}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       )}

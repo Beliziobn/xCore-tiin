@@ -1207,7 +1207,7 @@ html.lenis.lenis-stopped {
     overflow: hidden !important;
   }
 
-  #director-students-page > *:not(:has(#boletim-a4-document)) {
+  #director-students-page > *:not(:has(#boletim-a4-document)):not(:has(#turma-lista-a4-sheet)):not(:has(#pauta-pdf-export-sheet)):not(:has(#sige-official-print-root)) {
     display: none !important;
   }
 
@@ -1219,8 +1219,8 @@ html.lenis.lenis-stopped {
   #page-tabs-bar,
   .skip-to-content-link,
   .no-print,
-  header,
-  footer,
+  header:not(.a4-header-block):not(#oficial-a4-sheet *):not(#official-modal-print-sheet *):not(#quick-service-official-receipt *):not(#pauta-pdf-export-sheet *):not(#sige-official-print-root *),
+  footer:not(#oficial-a4-sheet *):not(#official-modal-print-sheet *):not(#quick-service-official-receipt *),
   nav {
     display: none !important;
     visibility: hidden !important;
@@ -1228,6 +1228,26 @@ html.lenis.lenis-stopped {
     width: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
+  }
+
+  #oficial-a4-sheet img,
+  #official-modal-print-sheet img,
+  #boletim-a4-document img,
+  #turma-lista-a4-sheet img,
+  #pauta-pdf-export-sheet img,
+  #ficha-avaliacao-a4-sheet img,
+  #quick-service-official-receipt img,
+  #declaracao-servico-a4-sheet img,
+  #guia-ferias-a4-sheet img,
+  #guia-colocacao-a4-sheet img,
+  #cadastro-docente-a4-sheet img,
+  #sige-official-print-root img,
+  #quick-service-modal-declaracao-sheet img {
+    display: block !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   #oficial-a4-sheet,
@@ -1267,6 +1287,14 @@ html.lenis.lenis-stopped {
   html:has(#ficha-avaliacao-module) #declaracao-efectividade-page > main,
   html:has(#ficha-avaliacao-module) #declaracao-efectividade-page > main > div,
   html:has(#ficha-avaliacao-module) #declaracao-efectividade-page > main > div > div,
+  html:has(#pauta-pdf-export-sheet),
+  body:has(#pauta-pdf-export-sheet),
+  html:has(#pauta-pdf-export-sheet) #root,
+  html:has(#pauta-pdf-export-sheet) #root > div,
+  html:has(#sige-official-print-root),
+  body:has(#sige-official-print-root),
+  html:has(#sige-official-print-root) #root,
+  html:has(#sige-official-print-root) #root > div,
   #ficha-avaliacao-module,
   #ficha-avaliacao-live-preview-panel {
     height: auto !important;
@@ -1275,12 +1303,13 @@ html.lenis.lenis-stopped {
   }
 
   #ficha-avaliacao-a4-sheet,
-  #turma-lista-a4-sheet {
+  #turma-lista-a4-sheet,
+  #pauta-pdf-export-sheet {
     width: 100% !important;
-    max-width: 210mm !important;
+    max-width: 100% !important;
     height: auto !important;
     max-height: none !important;
-    padding: 12mm 16mm !important;
+    padding: 10mm 12mm !important;
     margin: 0 auto !important;
     border: 0 !important;
     box-shadow: none !important;

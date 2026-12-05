@@ -17,6 +17,8 @@ interface HeroProps {
   breadcrumbs?: BreadcrumbItem[];
   badge?: string;
   compact?: boolean | 'ultra';
+  cargoBadge?: string;
+  cargoUnit?: string;
 }
 
 const SERVICE_TAGS = [
@@ -33,6 +35,8 @@ export const Hero: React.FC<HeroProps> = React.memo(({
   breadcrumbs,
   badge,
   compact,
+  cargoBadge,
+  cargoUnit,
 }) => {
   const floatCardRef = useRef<HTMLDivElement>(null);
 
@@ -190,6 +194,13 @@ export const Hero: React.FC<HeroProps> = React.memo(({
           >
             Uma gestão e organização melhor da educação
           </p>
+          {isLoggedIn && (cargoBadge || cargoUnit) && (
+            <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-2 px-4 py-1.5 rounded-full bg-[#F5F5F7] border border-[#E5E5EA] text-xs font-semibold text-[#1D1D1F]">
+              {cargoBadge && <span className="font-bold">{cargoBadge}</span>}
+              {cargoBadge && cargoUnit && <span className="text-[#86868B]">•</span>}
+              {cargoUnit && <span className="text-[#6E6E73]">{cargoUnit}</span>}
+            </div>
+          )}
         </div>
 
         {/* Hero Image Showcase with White Contour and Attached Centered Stat Cards */}

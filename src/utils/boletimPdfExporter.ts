@@ -1,3 +1,5 @@
+import { getAngolaEmblemPngDataUrl, prepareImagesInClone } from './angolaEmblem';
+
 /**
  * Helper to lazily load and obtain the jsPDF constructor on demand
  */
@@ -27,15 +29,41 @@ export async function exportBoletimToPDF(
 
   onProgress?.('Preparando documento A4...');
 
+  let stage: HTMLDivElement | null = null;
   try {
-    // Captura com alta densidade de pixels para qualidade de impressão 300 DPI
+    // Clona offscreen e converte todas as imagens (.webp / etc.) para PNG DataURL inline antes da captura
     onProgress?.('Renderizando elementos gráficos...');
+    const targetW = element.offsetWidth || 794;
+    const clone = element.cloneNode(true) as HTMLElement;
+    clone.style.width = `${targetW}px`;
+    clone.style.minWidth = `${targetW}px`;
+    clone.style.maxWidth = `${targetW}px`;
+    clone.style.margin = '0';
+    clone.style.border = 'none';
+    clone.style.outline = 'none';
+    clone.style.boxShadow = 'none';
+    clone.style.backgroundColor = '#ffffff';
+
+    stage = document.createElement('div');
+    stage.style.position = 'fixed';
+    stage.style.left = '-10000px';
+    stage.style.top = '0';
+    stage.style.width = `${targetW}px`;
+    stage.style.background = '#ffffff';
+    stage.style.zIndex = '-9999';
+    stage.style.pointerEvents = 'none';
+    stage.appendChild(clone);
+    document.body.appendChild(stage);
+
+    await prepareImagesInClone(clone);
+    await new Promise((r) => requestAnimationFrame(() => r(null)));
+
     const { toPng } = await import('html-to-image');
-    const dataUrl = await toPng(element, {
+    const dataUrl = await toPng(clone, {
       quality: 0.98,
       pixelRatio: 2.2,
       backgroundColor: '#ffffff',
-      cacheBust: true,
+      cacheBust: false,
       skipFonts: true,
       fontEmbedCSS: '',
       style: {
@@ -45,7 +73,6 @@ export async function exportBoletimToPDF(
         fontFamily: "'Times New Roman', Times, serif",
       },
       filter: (node) => {
-        // Ignora elementos marcados como no-print
         if (node instanceof HTMLElement && node.classList.contains('no-print')) {
           return false;
         }
@@ -68,8 +95,8 @@ export async function exportBoletimToPDF(
     const maxW = pageWidth - margin * 2;
     const maxH = pageHeight - margin * 2;
 
-    const elW = element.offsetWidth || 760;
-    const elH = element.offsetHeight || 900;
+    const elW = clone.offsetWidth || targetW;
+    const elH = clone.offsetHeight || element.offsetHeight || 900;
     const ratio = elH / elW;
 
     let renderW = maxW;
@@ -91,6 +118,10 @@ export async function exportBoletimToPDF(
   } catch (error) {
     console.error('Erro ao gerar PDF do boletim:', error);
     throw error;
+  } finally {
+    if (stage?.parentNode) {
+      stage.parentNode.removeChild(stage);
+    }
   }
 }
 
@@ -142,28 +173,46 @@ export async function exportStudentBoletimNotasToPDF(
   const schoolTitle = (options.schoolName || 'Unidade Escolar').trim();
   const anoLectivo = options.anoLectivo || '2026/2027';
 
+  const emblemData = await getAngolaEmblemPngDataUrl();
+  let headerY = 16;
+
+  if (emblemData) {
+    const emblemHeight = 15;
+    const emblemWidth = emblemHeight * emblemData.ratio;
+    pdf.addImage(
+      emblemData.dataUrl,
+      'PNG',
+      pageWidth / 2 - emblemWidth / 2,
+      8.5,
+      emblemWidth,
+      emblemHeight
+    );
+    headerY = 27.5;
+  }
+
   // Cabeçalho institucional
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(9);
   pdf.setTextColor(71, 85, 105);
-  pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, 16, { align: 'center' });
-  pdf.text('MINISTÉRIO DA EDUCAÇÃO · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO DO QUÊSSUA', pageWidth / 2, 21, {
+  pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, headerY, { align: 'center' });
+  pdf.text('MINISTÉRIO DA EDUCAÇÃO · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO DO QUÊSSUA', pageWidth / 2, headerY + 4.8, {
     align: 'center',
   });
 
   pdf.setFontSize(12);
   pdf.setTextColor(0, 33, 51);
-  pdf.text(schoolTitle.toUpperCase(), pageWidth / 2, 28, { align: 'center' });
+  pdf.text(schoolTitle.toUpperCase(), pageWidth / 2, headerY + 11.5, { align: 'center' });
 
   // Faixa de título
+  const barY = headerY + 16;
   pdf.setFillColor(0, 33, 51);
-  pdf.roundedRect(marginX, 33, contentW, 9, 1.5, 1.5, 'F');
+  pdf.roundedRect(marginX, barY, contentW, 9, 1.5, 1.5, 'F');
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(11);
-  pdf.text('BOLETIM INDIVIDUAL DE NOTAS E APROVEITAMENTO', pageWidth / 2, 39, { align: 'center' });
+  pdf.text('BOLETIM INDIVIDUAL DE NOTAS E APROVEITAMENTO', pageWidth / 2, barY + 6, { align: 'center' });
 
   // Caixa de identificação do aluno
-  let y = 47;
+  let y = barY + 13.5;
   pdf.setFillColor(248, 250, 252);
   pdf.setDrawColor(203, 213, 225);
   pdf.roundedRect(marginX, y, contentW, 24, 1.5, 1.5, 'FD');
@@ -205,7 +254,7 @@ export async function exportStudentBoletimNotasToPDF(
   );
 
   // Cabeçalho da tabela de notas
-  y = 77;
+  y = y + 29;
   const colWidths = [74, 22, 22, 22, 22, 20];
   const headers = ['Disciplina', 'MAC', 'NPP', 'NPT', 'Média', 'Situação'];
 

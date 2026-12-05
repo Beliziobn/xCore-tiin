@@ -1154,14 +1154,15 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                           return (
                             <div className="p-4 sm:p-6 overflow-x-auto">
                               <div
-                                className="bg-white w-full max-w-[210mm] p-6 sm:p-8 border border-slate-200 shadow-xs text-black mx-auto"
+                                id="quick-service-modal-declaracao-sheet"
+                                className="bg-white w-full max-w-[210mm] p-6 sm:p-8 border border-slate-200 shadow-xs text-black mx-auto print:border-0 print:shadow-none"
                                 style={{ fontFamily: "'Times New Roman', Times, Georgia, serif", fontSize: '11.5pt', lineHeight: 1.42 }}
                               >
                                 <div className="text-center mb-3">
                                   <img
                                     src={emblemAngolaImg}
                                     alt="Insígnia da República de Angola"
-                                    className="w-14 h-14 object-contain mx-auto mb-1.5"
+                                    className="w-14 h-14 object-contain mx-auto mb-1.5 block"
                                   />
                                   <p className="font-bold uppercase text-black" style={{ fontSize: '13.5pt', lineHeight: 1.25 }}>
                                     REPÚBLICA DE ANGOLA

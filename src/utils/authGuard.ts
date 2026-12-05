@@ -1,4 +1,10 @@
-import type { UserAccount } from '../types';
+import type { AdminStaffRole, UserAccount } from '../types';
+import {
+  getAdminCargoProfile,
+  inferAdminStaffRole,
+  inferSchoolStaffRole,
+  isMasterMunicipalAdmin,
+} from './roleCargoService';
 
 export type UserRole = 'admin' | 'diretor' | 'professor' | 'aluno';
 
@@ -51,12 +57,19 @@ export const ALLOWED_VIEWS_BY_ROLE: Record<UserRole, string[]> = {
     'declaracao-efectividade',
     'servicos-sigre',
     'sigre-servicos',
+    'declaracao-servico',
+    'declaracao-de-servico',
     'ficha-avaliacao',
     'cadastro-docente',
     'pedido-vaga',
     'pedidos-vaga',
     'efectividade',
+    'efectividade-branco',
+    'servico',
     'mapa-efectividade',
+    'guia-ferias',
+    'guia-de-ferias',
+    'guia-colocacao',
     'cases',
     'casos',
     'casos-de-sucesso',
@@ -164,29 +177,25 @@ export type NormalizedSchoolSubRole =
   | 'diretor_geral'
   | 'subdiretor_pedagogico'
   | 'subdiretor_administrativo'
-  | 'secretario_escolar';
+  | 'secretario_escolar'
+  | 'coordenador_pedagogico';
 
 /**
  * Resolves the specific school management function for a 'diretor' role account.
  */
 export function getSchoolSubRole(user: UserAccount | null): NormalizedSchoolSubRole | null {
   if (!user || (user.role || '').toLowerCase() !== 'diretor') return null;
-  const rawRole = String(user.schoolRole || '').trim().toLowerCase();
-  if (rawRole === 'subdiretor_pedagogico') return 'subdiretor_pedagogico';
-  if (rawRole === 'subdiretor_administrativo') return 'subdiretor_administrativo';
-  if (rawRole === 'secretario_escolar') return 'secretario_escolar';
-  if (rawRole === 'diretor_geral') return 'diretor_geral';
+  const inferred = inferSchoolStaffRole(user);
+  if (inferred === 'professor') return 'diretor_geral';
+  return inferred;
+}
 
-  const rawTitle = String(user.cargoTitle || (user as any).roleTitle || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-  if (rawTitle.includes('pedagogic')) return 'subdiretor_pedagogico';
-  if (rawTitle.includes('administrativ') || rawTitle.includes('financeir')) {
-    return 'subdiretor_administrativo';
-  }
-  if (rawTitle.includes('secretari')) return 'secretario_escolar';
-  return 'diretor_geral';
+/**
+ * Resolves the specific municipal function for an 'admin' role account.
+ */
+export function getAdminSubRole(user: UserAccount | null): AdminStaffRole | null {
+  if (!user || (user.role || '').toLowerCase() !== 'admin') return null;
+  return inferAdminStaffRole(user);
 }
 
 const FORBIDDEN_VIEWS_BY_SCHOOL_SUBROLE: Record<NormalizedSchoolSubRole, string[]> = {
@@ -275,6 +284,30 @@ const FORBIDDEN_VIEWS_BY_SCHOOL_SUBROLE: Record<NormalizedSchoolSubRole, string[
     'cadastro-docente',
     'pedido-vaga',
     'pedidos-vaga',
+  ],
+  coordenador_pedagogico: [
+    'declaracao-efectividade',
+    'servicos-sigre',
+    'sigre-servicos',
+    'declaracao-servico',
+    'declaracao-de-servico',
+    'efectividade',
+    'efectividade-branco',
+    'servico',
+    'mapa-efectividade',
+    'guia-ferias',
+    'guia-de-ferias',
+    'guia-colocacao',
+    'admin-servicos-rapidos',
+    'diretor-salas',
+    'diretor-aprovacoes',
+    'diretor-inscricoes',
+    'diretor-presenca',
+    'diretor-servicos-rapidos',
+    'cadastro-docente',
+    'pedido-vaga',
+    'pedidos-vaga',
+    'ficha-avaliacao',
   ],
 };
 
@@ -379,16 +412,17 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
     view === 'guia-colocacao' ||
     view === 'admin-servicos-rapidos';
 
-  const isMasterAdminUser =
-    Boolean(user) &&
-    ((user?.role || '').toLowerCase() === 'admin' ||
-      user?.email?.trim().toLowerCase() === 'dmedoquessua@gmail.com');
+  const isMasterAdminUser = isMasterMunicipalAdmin(user);
+  const adminCargoProfile =
+    user && (user.role || '').toLowerCase() === 'admin' ? getAdminCargoProfile(user) : null;
 
-  if (isHrServiceView && !isMasterAdminUser) {
+  if (isHrServiceView && !(isMasterAdminUser || adminCargoProfile?.capabilities.canManageHrDocs)) {
     return {
       allowed: false,
       reason:
-        'Acesso restrito: Declarações de Efectividade, Declarações de Serviço, Guias de Férias e Guias de Colocação são exclusivos da Direção Municipal da Educação. Na sua conta escolar estão disponíveis apenas a Ficha de Avaliação (SIGRE) e os Serviços Rápidos.',
+        user && (user.role || '').toLowerCase() === 'admin'
+          ? `Exclusividade de Cargo DME: O cargo "${user.cargoTitle || adminCargoProfile?.label || 'Quadro da DME'}" não inclui competência de Recursos Humanos / Declarações de Efectividade.`
+          : 'Acesso restrito: Declarações de Efectividade, Declarações de Serviço, Guias de Férias e Guias de Colocação são exclusivos da Direção Municipal da Educação (Direcção Municipal e Recursos Humanos).',
       targetViewTitle: getViewTitle(view),
       userOwnProfileView: getOwnProfileViewForUser(user),
     };
@@ -441,14 +475,17 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
   const role = (user.role || '').toLowerCase() as UserRole;
   const userOwnProfile = getOwnProfileViewForUser(user);
 
-  // Master Admin: dmedoquessua@gmail.com has full authorization for municipal administration and quick services
-  if (user.email?.trim().toLowerCase() === 'dmedoquessua@gmail.com' || role === 'admin') {
+  // Master Admin (Director Municipal / Admin Sistema / dmedoquessua@gmail.com) has full municipal access
+  if (isMasterAdminUser && role === 'admin') {
     if (
       view === 'admin-servicos-rapidos' ||
       view === 'servicos-rapidos' ||
       view === 'pedidos-rapidos' ||
       view === 'efectividade' ||
-      view === 'declaracao-efectividade'
+      view === 'declaracao-efectividade' ||
+      view === 'guia-ferias' ||
+      view === 'guia-colocacao' ||
+      view === 'declaracao-servico'
     ) {
       return { allowed: true, userOwnProfileView: userOwnProfile };
     }
@@ -497,6 +534,20 @@ export function canUserAccessView(user: UserAccount | null, view: string): ViewA
       targetViewTitle: getViewTitle(view),
       userOwnProfileView: userOwnProfile,
     };
+  }
+
+  if (role === 'admin' && !isMasterAdminUser && adminCargoProfile) {
+    if (
+      !adminCargoProfile.allowedViews.includes(view) &&
+      !adminCargoProfile.allowedViews.includes(normalizedView)
+    ) {
+      return {
+        allowed: false,
+        reason: `Exclusividade de Cargo DME: O cargo "${user.cargoTitle || adminCargoProfile.label}" não inclui acesso à secção "${getViewTitle(view)}".`,
+        targetViewTitle: getViewTitle(view),
+        userOwnProfileView: userOwnProfile,
+      };
+    }
   }
 
   if (role === 'diretor') {

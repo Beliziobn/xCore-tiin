@@ -1,4 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import {
+  getCachedAngolaEmblemSrc,
+  preloadAngolaEmblemPng,
+} from '../../utils/angolaEmblem';
 
 /**
  * Insígnia Oficial da República de Angola
@@ -7,13 +11,29 @@ export const AngolaCoatOfArms: React.FC<{ className?: string; size?: number }> =
   className = '',
   size = 54,
 }) => {
+  const [emblemSrc, setEmblemSrc] = useState<string>(() => getCachedAngolaEmblemSrc());
+
+  useEffect(() => {
+    let active = true;
+    void preloadAngolaEmblemPng().then((dataUrl) => {
+      if (active && dataUrl) {
+        setEmblemSrc(dataUrl);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <img
-      src="/assets/aistudio/Emblem_of_Angola.svg_72d14653.webp"
+      src={emblemSrc}
       alt="Insígnia da República de Angola"
       width={size}
       height={size}
-      style={{ width: size, height: 'auto' }}
+      loading="eager"
+      decoding="sync"
+      style={{ width: size, height: 'auto', display: 'block' }}
       className={className}
     />
   );

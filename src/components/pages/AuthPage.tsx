@@ -68,6 +68,7 @@ import { getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
 import { getSchoolRegistrationData, getOfferedLevelsBadges, syncSchoolsFromServer } from '../../utils/schoolStorage';
 import { saveUserToFirestore, fetchUserFromFirestore, isEntityTombstoned, isBannedSchoolOrEntity } from '../../utils/firestoreSync';
 import { deduplicateSchoolsCanonical, resolveCanonicalSchool } from '../../utils/schoolMatcher';
+import { normalizeUserCargoFields } from '../../utils/roleCargoService';
 
 let lastAuthSchoolSyncAt = 0;
 
@@ -159,6 +160,19 @@ export const SCHOOL_ROLES_CONFIG: {
     defaultLast: 'Costa',
     cargoFull: 'Secretária Geral da Unidade Escolar',
   },
+  {
+    id: 'coordenador_pedagogico',
+    label: 'Coordenador(a) Pedagógico(a) / de Turno',
+    badge: 'Coordenação',
+    icon: Layers,
+    desc: 'Coordenação pedagógica de classes, turnos e acompanhamento das mini-pautas',
+    prefix: 'Coord. Pedagógico',
+    baseRole: 'diretor',
+    defaultEmail: 'coord.pedagogico@ucore.edu.br',
+    defaultFirst: 'Coordenação',
+    defaultLast: 'Pedagógica',
+    cargoFull: 'Coordenador(a) Pedagógico(a) / de Turno',
+  },
 ];
 
 export const inferSchoolRoleFromRecord = (record: any): SchoolStaffRole | undefined => {
@@ -169,6 +183,8 @@ export const inferSchoolRoleFromRecord = (record: any): SchoolStaffRole | undefi
     direct === 'subdiretor_pedagogico' ||
     direct === 'subdiretor_administrativo' ||
     direct === 'secretario_escolar' ||
+    direct === 'coordenador_pedagogico' ||
+    direct === 'professor' ||
     direct === 'coordenador_classe' ||
     direct === 'coordenador_disciplina' ||
     direct === 'coordenador_turno' ||
@@ -180,6 +196,7 @@ export const inferSchoolRoleFromRecord = (record: any): SchoolStaffRole | undefi
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
+  if (text.includes('coordenad')) return 'coordenador_pedagogico';
   if (text.includes('administrativo')) return 'subdiretor_administrativo';
   if (text.includes('pedagogico')) return 'subdiretor_pedagogico';
   if (text.includes('secretari')) return 'secretario_escolar';
@@ -704,7 +721,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         inferredSchoolRole === 'diretor_geral' ||
         inferredSchoolRole === 'subdiretor_pedagogico' ||
         inferredSchoolRole === 'subdiretor_administrativo' ||
-        inferredSchoolRole === 'secretario_escolar';
+        inferredSchoolRole === 'secretario_escolar' ||
+        inferredSchoolRole === 'coordenador_pedagogico';
       const schCfg = inferredSchoolRole ? SCHOOL_ROLES_CONFIG.find((c) => c.id === inferredSchoolRole) : undefined;
       resolvedRole =
         existingFirestoreUser.role === 'admin'
@@ -716,7 +734,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           : 'diretor';
       resolvedScope = existingFirestoreUser.scope || resolvedScope;
       resolvedSchoolRole = inferredSchoolRole || existingFirestoreUser.schoolRole;
-      resolvedAdminRole = existingFirestoreUser.adminRole;
+      resolvedAdminRole = existingFirestoreUser.adminRole || existingFirestoreUser.adminStaffRole;
       resolvedCargo = existingFirestoreUser.cargoTitle || (existingFirestoreUser as any).roleTitle || schCfg?.label || resolvedCargo;
       resolvedSchoolName = existingFirestoreUser.schoolName;
       resolvedSchoolId = existingFirestoreUser.schoolId;
@@ -831,20 +849,27 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         ? 'pendente'
         : 'ativo';
 
-    const googleAccount: UserAccount = {
+    const regUserGoogle = existingAccountLookup.registeredUser;
+    const latestRegisteredGoogle =
+      regUserGoogle && (regUserGoogle._cargoUpdatedAt || 0) >= (approvalCheck.app?._updatedAt || 0)
+        ? regUserGoogle
+        : null;
+
+    const googleAccount: UserAccount = normalizeUserCargoFields({
       id: approvalCheck.app?.userId || existingFirestoreUser?.id || uid || (isSuperAdmin ? 'usr_belizio_admin' : isDirectorMunicipal ? 'usr_dme_quessua' : 'usr_google_' + Date.now()),
-      firstName: gFirst,
-      lastName: gLast,
+      firstName: latestRegisteredGoogle?.firstName || gFirst,
+      lastName: latestRegisteredGoogle?.lastName || gLast,
       email: cleanEmail,
-      role: resolvedRole,
-      scope: resolvedScope,
-      schoolRole: resolvedSchoolRole,
-      adminRole: resolvedAdminRole,
-      cargoTitle: resolvedCargo,
-      schoolName: resolvedSchoolName || (resolvedScope === 'administracao' ? 'Direcção Municipal da Educação de Quessua' : registeredSchools[0]?.name || 'Unidade Escolar'),
-      schoolId: resolvedScope === 'escola' ? resolvedSchoolId : undefined,
+      role: latestRegisteredGoogle?.role || resolvedRole,
+      scope: latestRegisteredGoogle?.scope || resolvedScope,
+      schoolRole: latestRegisteredGoogle ? latestRegisteredGoogle.schoolRole : resolvedSchoolRole,
+      adminRole: latestRegisteredGoogle ? (latestRegisteredGoogle.adminRole || latestRegisteredGoogle.adminStaffRole) : resolvedAdminRole,
+      adminStaffRole: latestRegisteredGoogle ? (latestRegisteredGoogle.adminStaffRole || latestRegisteredGoogle.adminRole) : resolvedAdminRole,
+      cargoTitle: latestRegisteredGoogle?.cargoTitle || resolvedCargo,
+      schoolName: latestRegisteredGoogle?.schoolName || resolvedSchoolName || (resolvedScope === 'administracao' ? 'Direcção Municipal da Educação de Quessua' : registeredSchools[0]?.name || 'Unidade Escolar'),
+      schoolId: latestRegisteredGoogle?.schoolId || (resolvedScope === 'escola' ? resolvedSchoolId : undefined),
       municipalityOrDepartment: 'Quessua',
-      titlePrefix: resolvedPrefix,
+      titlePrefix: latestRegisteredGoogle?.titlePrefix || resolvedPrefix,
       greeting: `Olá ${resolvedPrefix} ${gFirst}`,
       avatar: photoURL || existingFirestoreUser?.avatar || undefined,
       biNumber: approvalCheck.app?.biNumber || existingFirestoreUser?.biNumber,
@@ -852,7 +877,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       approvedAt: approvalCheck.app?.approvedAt || existingFirestoreUser?.approvedAt,
       approvedBy: approvalCheck.app?.approvedBy || existingFirestoreUser?.approvedBy,
       status: resolvedAccountStatus,
-    };
+      _cargoUpdatedAt: latestRegisteredGoogle?._cargoUpdatedAt || existingFirestoreUser?._cargoUpdatedAt,
+    });
 
     // Self-heal stale Firestore user doc if application was approved while users doc stayed 'pendente'
     if (resolvedAccountStatus === 'ativo' && existingFirestoreUser?.status === 'pendente') {
@@ -1285,14 +1311,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             inferredSchoolRole === 'diretor_geral' ||
             inferredSchoolRole === 'subdiretor_pedagogico' ||
             inferredSchoolRole === 'subdiretor_administrativo' ||
-            inferredSchoolRole === 'secretario_escolar';
+            inferredSchoolRole === 'secretario_escolar' ||
+            inferredSchoolRole === 'coordenador_pedagogico';
           const schCfg = inferredSchoolRole ? SCHOOL_ROLES_CONFIG.find((c) => c.id === inferredSchoolRole) : undefined;
           resolvedUserId = firestoreUser.id || resolvedUserId;
           resolvedFirst = firestoreUser.firstName || resolvedFirst;
           resolvedLast = firestoreUser.lastName || resolvedLast;
           matchedScope = firestoreUser.scope || (firestoreUser.role === 'admin' ? 'administracao' : 'escola');
           matchedSchoolRole = inferredSchoolRole || firestoreUser.schoolRole;
-          matchedAdminRole = firestoreUser.adminRole;
+          matchedAdminRole = firestoreUser.adminRole || firestoreUser.adminStaffRole;
           resolvedRole =
             firestoreUser.role === 'admin'
               ? 'admin'
@@ -1456,9 +1483,35 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           }
         }
 
+        // Prefer latest cargo reassignment from registeredUser or firestoreUser if newer than app
+        const regCandidate = accountLookup.registeredUser;
+        const latestCargoCandidate =
+          !isMasterAdmin
+            ? [regCandidate, firestoreUser]
+                .filter((c): c is UserAccount => Boolean(c && c._cargoUpdatedAt))
+                .sort((a, b) => (b._cargoUpdatedAt || 0) - (a._cargoUpdatedAt || 0))[0]
+            : null;
+        if (
+          latestCargoCandidate &&
+          (latestCargoCandidate._cargoUpdatedAt || 0) >= (accountLookup.app?._updatedAt || 0)
+        ) {
+          loggedUser.role = latestCargoCandidate.role;
+          loggedUser.scope = latestCargoCandidate.scope;
+          loggedUser.adminRole = latestCargoCandidate.adminRole || latestCargoCandidate.adminStaffRole;
+          loggedUser.adminStaffRole = latestCargoCandidate.adminStaffRole || latestCargoCandidate.adminRole;
+          loggedUser.schoolRole = latestCargoCandidate.schoolRole;
+          loggedUser.cargoTitle = latestCargoCandidate.cargoTitle;
+          loggedUser.schoolName = latestCargoCandidate.schoolName || loggedUser.schoolName;
+          loggedUser.schoolId = latestCargoCandidate.schoolId;
+          loggedUser.titlePrefix = latestCargoCandidate.titlePrefix || loggedUser.titlePrefix;
+          loggedUser._cargoUpdatedAt = latestCargoCandidate._cargoUpdatedAt;
+        }
+
+        const finalizedLoggedUser = normalizeUserCargoFields(loggedUser);
+
         setLoading(false);
         onAuthLoadingChange?.(false);
-        onLoginSuccess(loggedUser);
+        onLoginSuccess(finalizedLoggedUser);
       } catch (err) {
         console.error('Erro ao autenticar:', err);
         setLoading(false);

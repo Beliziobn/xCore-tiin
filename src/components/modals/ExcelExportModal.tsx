@@ -149,12 +149,13 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     }
   };
 
-  const handleExportHtmlSige = () => {
+  const handleExportHtmlSige = async () => {
     setDownloadingType('sige_html');
-    setTimeout(() => {
-      exportStandaloneSigeHtml(dataset, officialHtmlFileName);
+    try {
+      await exportStandaloneSigeHtml(dataset, officialHtmlFileName);
+    } finally {
       setDownloadingType(null);
-    }, 250);
+    }
   };
 
   const handleExportAll = () => {

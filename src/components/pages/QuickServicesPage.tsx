@@ -1625,6 +1625,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
           #quick-service-official-receipt, #quick-service-official-receipt * {
             visibility: visible !important;
           }
+          #quick-service-official-receipt .a4-emblem-img,
+          #quick-service-official-receipt img {
+            display: block !important;
+            visibility: visible !important;
+            opacity: 1 !important;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+          }
           #quick-service-official-receipt {
             position: absolute !important;
             left: 0 !important;
@@ -2675,7 +2683,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                 >
                   <div>
                     {/* Cabeçalho Oficial da República de Angola */}
-                    <header className="a4-header-block">
+                    <div className="a4-header-block">
                       <img
                         src={emblemAngolaImg}
                         alt="Insígnia da República de Angola"
@@ -2685,7 +2693,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <p className="a4-inst-line">GOVERNO PROVINCIAL DE MALANJE</p>
                       <p className="a4-inst-line">ADMINISTRAÇÃO MUNICIPAL DO QUÊSSUA</p>
                       <p className="a4-inst-line">DIRECÇÃO MUNICIPAL DA EDUCAÇÃO</p>
-                    </header>
+                    </div>
 
                     {/* Título Formal Sublinhado */}
                     <div className="a4-title-wrap">

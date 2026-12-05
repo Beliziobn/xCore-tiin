@@ -133,6 +133,8 @@ export interface UserAccount {
   numeroMecanograficoOuNif?: string;
   documentosConferidosPresencialmente?: boolean;
   passwordVerifier?: string;
+  _cargoUpdatedAt?: number;
+  _updatedAt?: number;
 }
 
 export interface PendingApprovalComplementaryData {
@@ -152,6 +154,12 @@ export interface PendingApprovalComplementaryData {
   grauEscolaridadeAnterior?: string;
   targetSchoolId?: string;
   targetSchoolName?: string;
+  assignedScope?: 'escola' | 'administracao';
+  assignedAdminRole?: AdminStaffRole;
+  assignedSchoolRole?: SchoolStaffRole;
+  assignedCargoTitle?: string;
+  assignedDepartment?: string;
+  assignedType?: string;
 }
 
 export interface PendingApplication {
@@ -179,6 +187,7 @@ export interface PendingApplication {
   preRegisteredDetails?: string;
   createdAt: string;
   updatedAt?: string;
+  _updatedAt?: number;
   notes?: string;
   rejectionReason?: string;
   approvedBy?: string;

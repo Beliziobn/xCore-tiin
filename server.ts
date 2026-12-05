@@ -712,6 +712,7 @@ async function startServer() {
     networkStore.directors.forEach((d) => {
       if (!d || isEliminatedSchoolOrRecord(d) || isItemTombstoned("directors", d, tombstonesSet)) return;
       if (d.id === "dir-municipal-quessua") return;
+      if (String(d.status || "").trim().toLowerCase() === "inativo") return;
       registerApprovedIdentity(
         d.biNif || d.bi || d.registrationData?.biNif,
         d.email || d.registrationData?.emailPessoal,
@@ -723,11 +724,13 @@ async function startServer() {
 
     networkStore.dmeStaff.forEach((m) => {
       if (!m || isEliminatedSchoolOrRecord(m) || isItemTombstoned("dme_staff", m, tombstonesSet)) return;
+      if (String(m.status || "").trim().toLowerCase() === "inativo") return;
       registerApprovedIdentity(m.biNumber || m.bi, m.email, m.id, m.name, "membro_dme");
     });
 
     networkStore.teachers.forEach((t) => {
       if (!t || isEliminatedSchoolOrRecord(t) || isItemTombstoned("teachers", t, tombstonesSet)) return;
+      if (String(t.status || "").trim().toLowerCase() === "inativo") return;
       registerApprovedIdentity(
         t.biNif || t.bi || t.registrationData?.biNif,
         t.email || t.registrationData?.email,
@@ -739,6 +742,7 @@ async function startServer() {
 
     networkStore.staff.forEach((st) => {
       if (!st || isEliminatedSchoolOrRecord(st) || isItemTombstoned("staff", st, tombstonesSet)) return;
+      if (String(st.status || "").trim().toLowerCase() === "inativo") return;
       registerApprovedIdentity(st.biNif || st.bi, st.email, st.id, st.name || st.nomeCompleto, "funcionario");
     });
 
@@ -760,8 +764,9 @@ async function startServer() {
       const fullName = `${u.firstName || ""} ${u.lastName || ""}`.trim();
       if (!fullName) return;
 
+      const isExplicitSchool = u.scope === "escola" && u.role !== "admin";
       const appType =
-        u.scope === "administracao" || u.role === "admin"
+        !isExplicitSchool && (u.scope === "administracao" || u.role === "admin")
           ? "membro_dme"
           : u.role === "diretor" || u.schoolRole === "diretor_geral"
           ? "diretor"
@@ -769,16 +774,22 @@ async function startServer() {
           ? "funcionario"
           : "professor";
 
+      const synthTs = Math.max(
+        Number(u._cargoUpdatedAt || 0),
+        Number(u._updatedAt || 0),
+        Date.parse(u.updatedAt || "") || 0
+      );
+
       rawApplications.push({
         id: `app-${appType}-${stripEntityIdPrefix(u.id).replace(/^usr_/, "") || Date.now()}`,
         userId: u.id,
         type: appType,
-        scope: u.scope || (appType === "membro_dme" ? "administracao" : "escolar"),
-        schoolRole: u.schoolRole || (appType === "diretor" ? "diretor_geral" : undefined),
-        adminRole: u.adminRole,
+        scope: appType === "membro_dme" ? "administracao" : "escola",
+        schoolRole: appType === "membro_dme" ? undefined : u.schoolRole || (appType === "diretor" ? "diretor_geral" : undefined),
+        adminRole: appType === "membro_dme" ? u.adminRole || u.adminStaffRole : undefined,
         roleRequested:
-          u.roleTitle ||
           u.cargoTitle ||
+          u.roleTitle ||
           (appType === "diretor"
             ? "Director(a) de Escola"
             : appType === "membro_dme"
@@ -792,17 +803,24 @@ async function startServer() {
         email: u.email,
         phone: u.phone || "+244 923 000 000",
         biNumber: u.biNumber || "",
-        schoolName: cleanSchoolNameSpaces(u.schoolName || "Direcção Municipal da Educação de Quêssua"),
-        schoolId: u.schoolId,
+        schoolName: cleanSchoolNameSpaces(
+          appType === "membro_dme"
+            ? "Direcção Municipal da Educação de Quêssua"
+            : u.schoolName || "Direcção Municipal da Educação de Quêssua"
+        ),
+        schoolId: appType === "membro_dme" ? undefined : u.schoolId,
         municipality: u.municipality || "Quêssua (Malanje)",
         targetApproverRole: "admin",
         targetApproverEmail: "dmedoquessua@gmail.com",
         approverDirectorName: "Director Municipal da Educação (dmedoquessua@gmail.com)",
         status: u.status === "ativo" ? "aprovado" : u.status === "rejeitado" ? "rejeitado" : "pendente",
         createdAt: u.createdAt,
-        approvedAt: u.approvedAt || (u.status === "ativo" ? "23/11/2026, 13:30:00" : undefined),
+        approvedAt: u.status === "rejeitado" ? "" : (u.approvedAt || (u.status === "ativo" ? "23/11/2026, 13:30:00" : undefined)),
         approvedBy: u.approvedBy || (u.status === "ativo" ? "Direcção Municipal da Educação (dmedoquessua@gmail.com)" : undefined),
+        rejectionReason: u.status === "rejeitado" ? (u.rejectionReason || "") : "",
         passwordVerifier: u.passwordVerifier,
+        ...(synthTs > 0 ? { _updatedAt: synthTs } : {}),
+        ...(u.updatedAt ? { updatedAt: u.updatedAt } : {}),
       });
     });
 
@@ -849,6 +867,13 @@ async function startServer() {
       });
     };
 
+    const getAppRecTs = (rec: any): number =>
+      Math.max(
+        Number(rec?._updatedAt || 0),
+        Number(rec?._cargoUpdatedAt || 0),
+        Date.parse(String(rec?.updatedAt || "")) || 0
+      );
+
     rawApplications.forEach((item) => {
       if (!item || typeof item !== "object") return;
       if (isEliminatedSchoolOrRecord(item) || isItemTombstoned("applications", item, tombstonesSet)) return;
@@ -860,16 +885,18 @@ async function startServer() {
       const cBaseUser = stripEntityIdPrefix(item.userId || item.id);
       const cNormName = normalizeAscii(fullName);
 
+      const isExplicitlyRejected = item.status === "rejeitado";
       const isRosterApproved =
-        (cBi.length >= 5 && approvedBIs.has(cBi)) ||
-        (!isGenericPlaceholderEmail(cEmail) && approvedEmails.has(cEmail)) ||
-        (cBaseUser.length >= 4 && approvedBaseIds.has(cBaseUser)) ||
-        (cNormName.length >= 4 && approvedNameRoles.has(`${cNormName}::${item.type || ""}`));
+        !isExplicitlyRejected &&
+        ((cBi.length >= 5 && approvedBIs.has(cBi)) ||
+          (!isGenericPlaceholderEmail(cEmail) && approvedEmails.has(cEmail)) ||
+          (cBaseUser.length >= 4 && approvedBaseIds.has(cBaseUser)) ||
+          (cNormName.length >= 4 && approvedNameRoles.has(`${cNormName}::${item.type || ""}`)));
 
       const idx = findMatchingAppIdx(item);
       if (idx === -1) {
-        const isApproved = item.status === "aprovado" || Boolean(item.approvedAt) || isRosterApproved;
-        const finalStatus = isApproved ? "aprovado" : item.status === "rejeitado" ? "rejeitado" : "pendente";
+        const isApproved = !isExplicitlyRejected && (item.status === "aprovado" || Boolean(item.approvedAt) || isRosterApproved);
+        const finalStatus = isExplicitlyRejected ? "rejeitado" : isApproved ? "aprovado" : "pendente";
         canonicalApps.push({
           ...item,
           fullName,
@@ -878,55 +905,83 @@ async function startServer() {
           targetApproverEmail: "dmedoquessua@gmail.com",
           approverDirectorName: "Director Municipal da Educação (dmedoquessua@gmail.com)",
           status: finalStatus,
-          approvedAt: item.approvedAt || (isApproved ? "23/11/2026, 14:00:00" : undefined),
+          approvedAt: finalStatus === "rejeitado" ? "" : (item.approvedAt || (isApproved ? "23/11/2026, 14:00:00" : undefined)),
           approvedBy:
             item.approvedBy ||
             (isApproved ? "Direcção Municipal da Educação (dmedoquessua@gmail.com)" : undefined),
+          rejectionReason: finalStatus === "rejeitado" ? (item.rejectionReason || "") : "",
         });
       } else {
         const prev = canonicalApps[idx];
-        const isApproved =
-          prev.status === "aprovado" ||
-          item.status === "aprovado" ||
-          Boolean(prev.approvedAt) ||
-          Boolean(item.approvedAt) ||
-          isRosterApproved;
-        const isRejected = !isApproved && (prev.status === "rejeitado" || item.status === "rejeitado");
-        const finalStatus = isApproved ? "aprovado" : isRejected ? "rejeitado" : "pendente";
+        const prevTs = getAppRecTs(prev);
+        const itemTs = getAppRecTs(item);
 
-        // Prefer real personal email & non-empty fields
-        const bestEmail = !isGenericPlaceholderEmail(prev.email)
-          ? prev.email
-          : !isGenericPlaceholderEmail(item.email)
-          ? item.email
-          : prev.email || item.email;
+        // When timestamps differ, newer record wins; when equal, prev (explicit application from networkStore.applications) wins over synthesized user record
+        const preferItem = itemTs > prevTs;
+        const primary = preferItem ? item : prev;
+        const secondary = preferItem ? prev : item;
+
+        let finalStatus: "pendente" | "aprovado" | "rejeitado";
+        if (prevTs !== itemTs && Math.max(prevTs, itemTs) > 0) {
+          finalStatus = primary.status === "rejeitado" ? "rejeitado" : primary.status === "aprovado" ? "aprovado" : "pendente";
+        } else if (prev.status === "rejeitado" || item.status === "rejeitado") {
+          finalStatus = prev.status === "rejeitado" ? "rejeitado" : item.status === "rejeitado" && prev.status === "pendente" ? "rejeitado" : prev.status;
+        } else if (prev.status === "aprovado" || item.status === "aprovado" || Boolean(prev.approvedAt) || Boolean(item.approvedAt) || isRosterApproved) {
+          finalStatus = "aprovado";
+        } else {
+          finalStatus = "pendente";
+        }
+
+        const bestEmail = !isGenericPlaceholderEmail(primary.email)
+          ? primary.email
+          : !isGenericPlaceholderEmail(secondary.email)
+          ? secondary.email
+          : primary.email || secondary.email;
+
+        const primaryIsDme =
+          primary.scope === "administracao" ||
+          primary.type === "membro_dme" ||
+          (primary.scope !== "escola" && primary.scope !== "escolar" && Boolean(primary.adminRole));
+        const resolvedScope = primaryIsDme ? "administracao" : "escola";
+        const resolvedAdminRole = primaryIsDme ? (primary.adminRole || secondary.adminRole) : undefined;
+        const resolvedSchoolRole = primaryIsDme ? undefined : (primary.schoolRole || secondary.schoolRole);
+        const resolvedSchoolId = primaryIsDme ? undefined : (primary.schoolId || secondary.schoolId);
+        const resolvedSchoolName = primaryIsDme
+          ? "Direcção Municipal da Educação de Quêssua"
+          : cleanSchoolNameSpaces(primary.schoolName || secondary.schoolName);
 
         canonicalApps[idx] = {
-          ...prev,
-          ...item,
+          ...secondary,
+          ...primary,
           id: prev.id || item.id,
           userId: prev.userId || item.userId,
-          fullName: prev.fullName || fullName,
+          fullName: primary.fullName || secondary.fullName || fullName,
           email: bestEmail,
-          biNumber: prev.biNumber || item.biNumber,
-          phone: prev.phone || item.phone,
-          schoolName: cleanSchoolNameSpaces(prev.schoolName || item.schoolName),
-          schoolId: prev.schoolId || item.schoolId,
-          roleRequested: prev.roleRequested || item.roleRequested,
-          schoolRole: prev.schoolRole || item.schoolRole,
-          adminRole: prev.adminRole || item.adminRole,
-          scope: prev.scope || item.scope,
+          biNumber: primary.biNumber || secondary.biNumber,
+          phone: primary.phone || secondary.phone,
+          type: primary.type || secondary.type,
+          scope: resolvedScope,
+          adminRole: resolvedAdminRole,
+          schoolRole: resolvedSchoolRole,
+          roleRequested: primary.roleRequested || secondary.roleRequested,
+          schoolName: resolvedSchoolName,
+          schoolId: resolvedSchoolId,
           targetApproverRole: "admin",
           targetApproverEmail: "dmedoquessua@gmail.com",
           approverDirectorName: "Director Municipal da Educação (dmedoquessua@gmail.com)",
           status: finalStatus,
-          approvedAt: prev.approvedAt || item.approvedAt || (isApproved ? "23/11/2026, 14:00:00" : undefined),
+          approvedAt:
+            finalStatus === "rejeitado"
+              ? ""
+              : primary.approvedAt || secondary.approvedAt || (finalStatus === "aprovado" ? "23/11/2026, 14:00:00" : undefined),
           approvedBy:
-            prev.approvedBy ||
-            item.approvedBy ||
-            (isApproved ? "Direcção Municipal da Educação (dmedoquessua@gmail.com)" : undefined),
-          complementaryData: item.complementaryData || prev.complementaryData,
-          passwordVerifier: prev.passwordVerifier || item.passwordVerifier,
+            primary.approvedBy ||
+            secondary.approvedBy ||
+            (finalStatus === "aprovado" ? "Direcção Municipal da Educação (dmedoquessua@gmail.com)" : undefined),
+          rejectionReason: finalStatus === "rejeitado" ? (primary.rejectionReason || secondary.rejectionReason || "") : "",
+          complementaryData: primary.complementaryData || secondary.complementaryData,
+          passwordVerifier: primary.passwordVerifier || secondary.passwordVerifier,
+          ...(Math.max(prevTs, itemTs) > 0 ? { _updatedAt: Math.max(prevTs, itemTs) } : {}),
         };
       }
     });
@@ -1371,16 +1426,21 @@ async function startServer() {
         appItem.type === "funcionario" ||
         appItem.schoolRole === "subdiretor_pedagogico" ||
         appItem.schoolRole === "subdiretor_administrativo" ||
-        appItem.schoolRole === "secretario_escolar";
+        appItem.schoolRole === "secretario_escolar" ||
+        appItem.schoolRole === "coordenador_pedagogico";
 
-      const mappedRole =
-        appItem.type === "membro_dme" || appItem.scope === "administracao"
-          ? "admin"
-          : appItem.type === "diretor" ||
-            appItem.schoolRole === "diretor_geral" ||
-            isSubdirectorOrStaffLeadership
-          ? "diretor"
-          : "professor";
+      const appIsDme =
+        appItem.type === "membro_dme" ||
+        appItem.scope === "administracao" ||
+        (appItem.scope !== "escola" && appItem.scope !== "escolar" && Boolean(appItem.adminRole));
+
+      const mappedRole = appIsDme
+        ? "admin"
+        : appItem.type === "diretor" ||
+          appItem.schoolRole === "diretor_geral" ||
+          isSubdirectorOrStaffLeadership
+        ? "diretor"
+        : "professor";
 
       const existingUser = networkStore.users!.find(
         (u) =>
@@ -1389,14 +1449,55 @@ async function startServer() {
           (appItem.biNumber && String(u.biNumber || "").trim().toLowerCase() === String(appItem.biNumber).trim().toLowerCase())
       );
 
-      const appUpdatedTs = Number(appItem._updatedAt || Date.parse(appItem.updatedAt || "") || 0);
-      const userUpdatedTs = Number(existingUser?._updatedAt || 0);
+      const appUpdatedTs = Math.max(
+        Number(appItem._updatedAt || 0),
+        Number(appItem._cargoUpdatedAt || 0),
+        Date.parse(appItem.updatedAt || "") || 0
+      );
+      const userUpdatedTs = Math.max(
+        Number(existingUser?._cargoUpdatedAt || 0),
+        Number(existingUser?._updatedAt || 0),
+        Date.parse(existingUser?.updatedAt || "") || 0
+      );
+      const preferAppCargo = !existingUser || appUpdatedTs >= userUpdatedTs;
       const resolvedUserStatus =
         appItem.status === "rejeitado"
           ? (appUpdatedTs >= userUpdatedTs || existingUser?.status !== "ativo" ? "rejeitado" : existingUser.status)
-          : existingUser?.status === "ativo" || userStatus === "ativo"
+          : existingUser?.status === "ativo" && userUpdatedTs > appUpdatedTs && existingUser?.status !== "rejeitado"
+          ? "ativo"
+          : userStatus === "ativo" || existingUser?.status === "ativo"
           ? "ativo"
           : userStatus;
+
+      const effectiveRole = preferAppCargo ? mappedRole : (existingUser?.role || mappedRole);
+      const effectiveIsDme = preferAppCargo
+        ? appIsDme
+        : (existingUser?.scope === "administracao" || existingUser?.role === "admin");
+      const effectiveScope = effectiveIsDme ? "administracao" : "escola";
+      const effectiveAdminRole = effectiveIsDme
+        ? (preferAppCargo
+            ? appItem.adminRole || existingUser?.adminRole || "chefe_reparticao"
+            : existingUser?.adminRole || existingUser?.adminStaffRole || appItem.adminRole || "chefe_reparticao")
+        : undefined;
+      const effectiveSchoolRole = effectiveIsDme
+        ? undefined
+        : (preferAppCargo
+            ? appItem.schoolRole || (effectiveRole === "professor" ? "professor" : "diretor_geral")
+            : existingUser?.schoolRole || appItem.schoolRole || (effectiveRole === "professor" ? "professor" : "diretor_geral"));
+      const effectiveCargoTitle = preferAppCargo
+        ? (appItem.roleRequested || existingUser?.cargoTitle || existingUser?.roleTitle)
+        : (existingUser?.cargoTitle || existingUser?.roleTitle || appItem.roleRequested);
+      const effectiveSchoolName = effectiveIsDme
+        ? "Direcção Municipal da Educação de Quêssua"
+        : cleanSchoolNameSpaces(
+            preferAppCargo
+              ? appItem.schoolName || existingUser?.schoolName
+              : existingUser?.schoolName || appItem.schoolName
+          );
+      const effectiveSchoolId = effectiveIsDme
+        ? undefined
+        : (preferAppCargo ? appItem.schoolId || existingUser?.schoolId : existingUser?.schoolId || appItem.schoolId);
+      const bestCargoTs = Math.max(appUpdatedTs, userUpdatedTs);
 
       const userAccountObj: Record<string, any> = {
         ...(existingUser || {}),
@@ -1405,14 +1506,16 @@ async function startServer() {
         lastName: appItem.lastName || existingUser?.lastName || fullName.split(" ").slice(1).join(" ") || "",
         email: (!isGenericPlaceholderEmail(email) ? email : existingUser?.email) || email || "",
         phone: appItem.phone || existingUser?.phone || "+244 923 000 000",
-        role: mappedRole,
+        role: effectiveRole,
         status: resolvedUserStatus,
-        scope: appItem.scope || existingUser?.scope || (mappedRole === "admin" ? "administracao" : "escolar"),
-        adminRole: appItem.adminRole || existingUser?.adminRole,
-        schoolRole: appItem.schoolRole || existingUser?.schoolRole,
-        roleTitle: appItem.roleRequested || existingUser?.roleTitle,
-        schoolId: appItem.schoolId || existingUser?.schoolId,
-        schoolName: cleanSchoolNameSpaces(appItem.schoolName || existingUser?.schoolName),
+        scope: effectiveScope,
+        adminRole: effectiveAdminRole,
+        adminStaffRole: effectiveAdminRole,
+        schoolRole: effectiveSchoolRole,
+        cargoTitle: effectiveCargoTitle,
+        roleTitle: effectiveCargoTitle,
+        schoolId: effectiveSchoolId,
+        schoolName: effectiveSchoolName,
         municipality: appItem.municipality || existingUser?.municipality || "Quêssua (Malanje)",
         biNumber: appItem.biNumber || existingUser?.biNumber,
         passwordVerifier: appItem.passwordVerifier || existingUser?.passwordVerifier,
@@ -1420,39 +1523,87 @@ async function startServer() {
         approvedAt: resolvedUserStatus === "rejeitado" ? "" : (appItem.approvedAt || existingUser?.approvedAt),
         approvedBy: appItem.approvedBy || existingUser?.approvedBy,
         rejectionReason: resolvedUserStatus === "rejeitado" ? (appItem.rejectionReason || existingUser?.rejectionReason || "") : "",
+        ...(bestCargoTs > 0 ? { _cargoUpdatedAt: bestCargoTs, _updatedAt: bestCargoTs } : {}),
       };
 
       if (!isItemTombstoned("users", userAccountObj, tombstonesSet)) {
         networkStore.users!.push(userAccountObj);
       }
 
+      const appBiNorm = String(appItem.biNumber || "").trim().replace(/\s+/g, "").toLowerCase();
+      const appBaseId = stripEntityIdPrefix(userId || appItem.id);
+      const matchesRosterPerson = (rec: any): boolean => {
+        if (!rec) return false;
+        const rBaseId = stripEntityIdPrefix(rec.id || rec.userId);
+        const rBi = String(rec.biNif || rec.biNumber || rec.bi || rec.registrationData?.biNif || "").trim().replace(/\s+/g, "").toLowerCase();
+        const rEmail = String(rec.email || rec.registrationData?.email || rec.registrationData?.emailPessoal || "").trim().toLowerCase();
+        return Boolean(
+          (appBaseId && rBaseId && appBaseId === rBaseId) ||
+          (appBiNorm.length >= 5 && rBi.length >= 5 && appBiNorm === rBi) ||
+          (!isGenericPlaceholderEmail(email) && !isGenericPlaceholderEmail(rEmail) && email === rEmail)
+        );
+      };
+
       if (appItem.status === "rejeitado") {
-        const appBiNorm = String(appItem.biNumber || "").trim().replace(/\s+/g, "").toLowerCase();
-        const appBaseId = stripEntityIdPrefix(userId || appItem.id);
-        networkStore.teachers = (networkStore.teachers || []).map((et: any) => {
-          if (!et) return et;
-          const eBaseId = stripEntityIdPrefix(et.id);
-          const eBi = String(et.biNif || et.bi || et.registrationData?.biNif || "").trim().replace(/\s+/g, "").toLowerCase();
-          const eEmail = String(et.email || et.registrationData?.email || "").trim().toLowerCase();
-          const matchesTeacher =
-            (appBaseId && eBaseId && appBaseId === eBaseId) ||
-            (appBiNorm.length >= 5 && eBi.length >= 5 && appBiNorm === eBi) ||
-            (!isGenericPlaceholderEmail(email) && !isGenericPlaceholderEmail(eEmail) && email === eEmail);
-          return matchesTeacher ? { ...et, status: "Inativo", rejectionReason: appItem.rejectionReason || "" } : et;
-        });
+        networkStore.teachers = (networkStore.teachers || []).map((et: any) =>
+          matchesRosterPerson(et) ? { ...et, status: "Inativo", rejectionReason: appItem.rejectionReason || "" } : et
+        );
+        networkStore.directors = (networkStore.directors || []).map((ed: any) =>
+          matchesRosterPerson(ed) ? { ...ed, status: "Inativo", rejectionReason: appItem.rejectionReason || "" } : ed
+        );
+        networkStore.dmeStaff = (networkStore.dmeStaff || []).map((em: any) =>
+          matchesRosterPerson(em) ? { ...em, status: "Inativo", rejectionReason: appItem.rejectionReason || "" } : em
+        );
+        networkStore.staff = (networkStore.staff || []).map((es: any) =>
+          matchesRosterPerson(es) ? { ...es, status: "Inativo", rejectionReason: appItem.rejectionReason || "" } : es
+        );
       }
 
       if (appItem.status === "aprovado" && fullName) {
-        if (appItem.type === "diretor" || appItem.schoolRole === "diretor_geral") {
+        if (effectiveIsDme) {
+          // User is in DME scope: remove stale school director/staff entries if reassigned from school to DME
+          if (bestCargoTs > 0) {
+            networkStore.directors = (networkStore.directors || []).filter((ed: any) => !matchesRosterPerson(ed));
+            networkStore.staff = (networkStore.staff || []).filter((es: any) => !matchesRosterPerson(es));
+          }
+          const dmeEntry = {
+            id: stripEntityIdPrefix(userId || appItem.id),
+            name: fullName,
+            role: effectiveAdminRole || "chefe_reparticao",
+            cargoTitle: effectiveCargoTitle || "Quadro Técnico da Direcção Municipal",
+            department: "Direcção Municipal da Educação de Quêssua",
+            email: appItem.email,
+            phone: appItem.phone || "+244 923 000 000",
+            biNumber: appItem.biNumber,
+            status: "Ativo",
+            approvedAt: appItem.approvedAt || new Date().toISOString(),
+            ...(bestCargoTs > 0 ? { _updatedAt: bestCargoTs } : {}),
+          };
+          if (!isItemTombstoned("dme_staff", dmeEntry, tombstonesSet)) {
+            networkStore.dmeStaff!.push(dmeEntry);
+          }
+        } else if (
+          effectiveRole === "diretor" ||
+          effectiveSchoolRole === "diretor_geral" ||
+          isSubdirectorOrStaffLeadership
+        ) {
+          // User is in School Leadership scope: remove stale DME staff entry if reassigned from DME to school
+          if (bestCargoTs > 0) {
+            networkStore.dmeStaff = (networkStore.dmeStaff || []).filter((em: any) => !matchesRosterPerson(em));
+          }
           const canonDirSchool = findExistingCanonicalSchool({
-            id: appItem.schoolId,
-            name: appItem.schoolName,
+            id: effectiveSchoolId || appItem.schoolId,
+            name: effectiveSchoolName || appItem.schoolName,
           });
           const resolvedDirSchoolName =
-            canonDirSchool?.name || cleanSchoolNameSpaces(appItem.schoolName || "Unidade Escolar Municipal");
-          const resolvedDirSchoolId = canonDirSchool?.id || appItem.schoolId;
-          const resolvedRole = appItem.schoolRole || "diretor_geral";
-          const resolvedCargo = resolveLeadershipCargo({ ...appItem, schoolRole: resolvedRole });
+            canonDirSchool?.name || cleanSchoolNameSpaces(effectiveSchoolName || appItem.schoolName || "Unidade Escolar Municipal");
+          const resolvedDirSchoolId = canonDirSchool?.id || effectiveSchoolId || appItem.schoolId;
+          const resolvedRole = effectiveSchoolRole || "diretor_geral";
+          const resolvedCargo = resolveLeadershipCargo({
+            ...appItem,
+            schoolRole: resolvedRole,
+            cargoTitle: effectiveCargoTitle,
+          });
 
           const dirEntry = {
             id: stripEntityIdPrefix(userId || appItem.id),
@@ -1473,27 +1624,36 @@ async function startServer() {
             performanceRating: 95,
             location: appItem.municipality || "Quêssua",
             approvedAt: appItem.approvedAt || new Date().toISOString(),
+            ...(bestCargoTs > 0 ? { _updatedAt: bestCargoTs, _cargoUpdatedAt: bestCargoTs } : {}),
           };
           if (!isItemTombstoned("directors", dirEntry, tombstonesSet)) {
             networkStore.directors.push(dirEntry);
           }
-        } else if (appItem.type === "membro_dme" || appItem.scope === "administracao") {
-          const dmeEntry = {
-            id: stripEntityIdPrefix(userId || appItem.id),
-            name: fullName,
-            role: appItem.adminRole || "chefe_reparticao",
-            cargoTitle: appItem.roleRequested || "Quadro Técnico da Direcção Municipal",
-            department: "Direcção Municipal da Educação de Quêssua",
-            email: appItem.email,
-            phone: appItem.phone || "+244 923 000 000",
-            biNumber: appItem.biNumber,
-            status: "Ativo",
-            approvedAt: appItem.approvedAt || new Date().toISOString(),
-          };
-          if (!isItemTombstoned("dme_staff", dmeEntry, tombstonesSet)) {
-            networkStore.dmeStaff!.push(dmeEntry);
+          if (resolvedRole !== "diretor_geral") {
+            const staffLeadershipEntry = {
+              id: stripEntityIdPrefix(userId || appItem.id),
+              name: fullName,
+              fullName,
+              role: resolvedCargo,
+              schoolRole: resolvedRole,
+              schoolName: resolvedDirSchoolName,
+              schoolId: resolvedDirSchoolId,
+              email: appItem.email,
+              phone: appItem.phone || "+244 923 000 000",
+              biNumber: appItem.biNumber,
+              status: "Ativo",
+              approvedAt: appItem.approvedAt || new Date().toISOString(),
+              ...(bestCargoTs > 0 ? { _updatedAt: bestCargoTs } : {}),
+            };
+            if (!isItemTombstoned("staff", staffLeadershipEntry, tombstonesSet)) {
+              networkStore.staff!.push(staffLeadershipEntry);
+            }
           }
         } else {
+          if (bestCargoTs > 0) {
+            networkStore.dmeStaff = (networkStore.dmeStaff || []).filter((em: any) => !matchesRosterPerson(em));
+            networkStore.directors = (networkStore.directors || []).filter((ed: any) => !matchesRosterPerson(ed));
+          }
           const roleCategory =
             appItem.schoolRole === "subdiretor_pedagogico"
               ? "Subdirector Pedagógico"
@@ -1540,7 +1700,6 @@ async function startServer() {
           const resolvedAppSchoolId = canonicalTeacherSchool?.id || appItem.schoolId;
 
           const teacherBaseId = stripEntityIdPrefix(userId || appItem.id);
-          const appBiNorm = String(appItem.biNumber || "").trim().replace(/\s+/g, "").toLowerCase();
           const appEmailNorm = String(appItem.email || "").trim().toLowerCase();
           const appNameNorm = normalizeAscii(fullName);
 
@@ -1729,25 +1888,51 @@ async function startServer() {
         });
       } else {
         const prev = dedupUsers[idx];
+        const prevTs = Math.max(Number(prev._cargoUpdatedAt || 0), Number(prev._updatedAt || 0), Date.parse(prev.updatedAt || "") || 0);
+        const uTs = Math.max(Number(u._cargoUpdatedAt || 0), Number(u._updatedAt || 0), Date.parse(u.updatedAt || "") || 0);
+        const preferU = uTs >= prevTs;
+        const primary = preferU ? u : prev;
+        const secondary = preferU ? prev : u;
+        const primaryIsDme = primary.scope === "administracao" || primary.role === "admin";
         const mergedUserAsg = resolveServerAssignedTurmas(prev, u);
         const primaryUserAsg = mergedUserAsg.assignedTurmas[0];
+        const resolvedStatus =
+          (uTs > prevTs && u.status === "rejeitado") || (prevTs > uTs && prev.status === "rejeitado") || (u.status === "rejeitado" && prev.status === "rejeitado")
+            ? "rejeitado"
+            : prev.status === "ativo" || u.status === "ativo"
+            ? "ativo"
+            : primary.status || secondary.status;
+
         dedupUsers[idx] = {
-          ...prev,
-          ...u,
+          ...secondary,
+          ...primary,
           id: prev.id || u.id,
-          email: !isGenericPlaceholderEmail(prev.email) ? prev.email : u.email || prev.email,
-          biNumber: prev.biNumber || u.biNumber,
-          status: prev.status === "ativo" || u.status === "ativo" ? "ativo" : u.status || prev.status,
-          passwordVerifier: prev.passwordVerifier || u.passwordVerifier,
-          schoolName: cleanSchoolNameSpaces(prev.schoolName || u.schoolName),
+          email: !isGenericPlaceholderEmail(primary.email) ? primary.email : secondary.email || primary.email,
+          biNumber: primary.biNumber || secondary.biNumber,
+          role: primary.role || secondary.role,
+          scope: primaryIsDme ? "administracao" : "escola",
+          adminRole: primaryIsDme ? (primary.adminRole || secondary.adminRole) : undefined,
+          adminStaffRole: primaryIsDme ? (primary.adminStaffRole || primary.adminRole || secondary.adminStaffRole || secondary.adminRole) : undefined,
+          schoolRole: primaryIsDme ? undefined : (primary.schoolRole || secondary.schoolRole),
+          cargoTitle: primary.cargoTitle || primary.roleTitle || secondary.cargoTitle || secondary.roleTitle,
+          roleTitle: primary.cargoTitle || primary.roleTitle || secondary.cargoTitle || secondary.roleTitle,
+          schoolId: primaryIsDme ? undefined : (primary.schoolId || secondary.schoolId),
+          schoolName: primaryIsDme
+            ? "Direcção Municipal da Educação de Quêssua"
+            : cleanSchoolNameSpaces(primary.schoolName || secondary.schoolName),
+          status: resolvedStatus,
+          approvedAt: resolvedStatus === "rejeitado" ? "" : (primary.approvedAt || secondary.approvedAt),
+          rejectionReason: resolvedStatus === "rejeitado" ? (primary.rejectionReason || secondary.rejectionReason || "") : "",
+          passwordVerifier: primary.passwordVerifier || secondary.passwordVerifier,
+          ...(Math.max(prevTs, uTs) > 0 ? { _cargoUpdatedAt: Math.max(prevTs, uTs), _updatedAt: Math.max(prevTs, uTs) } : {}),
           ...(mergedUserAsg._assignmentsUpdatedAt > 0 || Array.isArray(prev.assignedTurmas) || Array.isArray(u.assignedTurmas)
             ? {
                 assignedTurmas: mergedUserAsg.assignedTurmas,
                 _clearAssignments: mergedUserAsg._clearAssignments,
                 ...(mergedUserAsg._assignmentsUpdatedAt > 0 ? { _assignmentsUpdatedAt: mergedUserAsg._assignmentsUpdatedAt } : {}),
-                gradeClass: primaryUserAsg?.gradeClass || (mergedUserAsg._clearAssignments ? "Sem turma atribuída" : u.gradeClass || prev.gradeClass),
-                turma: primaryUserAsg?.turma || (mergedUserAsg._clearAssignments ? "---" : u.turma || prev.turma),
-                room: primaryUserAsg?.room || (mergedUserAsg._clearAssignments ? "A definir" : u.room || prev.room),
+                gradeClass: primaryUserAsg?.gradeClass || (mergedUserAsg._clearAssignments ? "Sem turma atribuída" : primary.gradeClass || secondary.gradeClass),
+                turma: primaryUserAsg?.turma || (mergedUserAsg._clearAssignments ? "---" : primary.turma || secondary.turma),
+                room: primaryUserAsg?.room || (mergedUserAsg._clearAssignments ? "A definir" : primary.room || secondary.room),
               }
             : {}),
         };
@@ -1790,32 +1975,45 @@ async function startServer() {
         });
       } else {
         const prev = dedupDirectors[idx];
+        const prevTs = Math.max(Number(prev._cargoUpdatedAt || 0), Number(prev._updatedAt || 0), Date.parse(prev.updatedAt || "") || 0);
+        const dTs = Math.max(Number(d._cargoUpdatedAt || 0), Number(d._updatedAt || 0), Date.parse(d.updatedAt || "") || 0);
+        const preferD = dTs >= prevTs;
+        const primary = preferD ? d : prev;
+        const secondary = preferD ? prev : d;
+
         const prevEmail = String(
           prev.email || prev.emailInstitucional || prev.emailPessoal || prev.registrationData?.emailPessoal || ""
         ).trim().toLowerCase();
-        const bestEmail = !isGenericPlaceholderEmail(prevEmail)
+        const bestEmail = !isGenericPlaceholderEmail(dEmail) && preferD
+          ? dEmail
+          : !isGenericPlaceholderEmail(prevEmail)
           ? prevEmail
           : !isGenericPlaceholderEmail(dEmail)
           ? dEmail
-          : prev.email || d.email || "";
+          : primary.email || secondary.email || "";
         const mergedReg =
           prev.registrationData && d.registrationData
-            ? { ...prev.registrationData, ...d.registrationData, id: stripEntityIdPrefix(prev.id || d.id) }
-            : prev.registrationData || d.registrationData;
+            ? {
+                ...(preferD ? prev.registrationData : d.registrationData),
+                ...(preferD ? d.registrationData : prev.registrationData),
+                id: stripEntityIdPrefix(prev.id || d.id),
+              }
+            : primary.registrationData || secondary.registrationData;
         if (mergedReg && "registrationData" in mergedReg) {
           delete mergedReg.registrationData;
         }
         dedupDirectors[idx] = {
-          ...prev,
-          ...d,
+          ...secondary,
+          ...primary,
           id: prev.id === "dir-municipal-quessua" ? prev.id : stripEntityIdPrefix(prev.id || d.id),
-          name: prev.name || d.name || prev.nomeCompleto || d.nomeCompleto,
-          nomeCompleto: prev.nomeCompleto || d.nomeCompleto || prev.name || d.name,
+          name: primary.name || primary.nomeCompleto || secondary.name || secondary.nomeCompleto,
+          nomeCompleto: primary.nomeCompleto || primary.name || secondary.nomeCompleto || secondary.name,
           email: bestEmail,
-          biNif: prev.biNif || d.biNif || prev.registrationData?.biNif || d.registrationData?.biNif,
-          schoolName: cleanSchoolNameSpaces(prev.schoolName || d.schoolName || prev.nomeEscola || d.nomeEscola),
-          nomeEscola: cleanSchoolNameSpaces(prev.nomeEscola || d.nomeEscola || prev.schoolName || d.schoolName),
+          biNif: primary.biNif || secondary.biNif || primary.registrationData?.biNif || secondary.registrationData?.biNif,
+          schoolName: cleanSchoolNameSpaces(primary.schoolName || primary.nomeEscola || secondary.schoolName || secondary.nomeEscola),
+          nomeEscola: cleanSchoolNameSpaces(primary.nomeEscola || primary.schoolName || secondary.nomeEscola || secondary.schoolName),
           registrationData: mergedReg,
+          ...(Math.max(prevTs, dTs) > 0 ? { _updatedAt: Math.max(prevTs, dTs) } : {}),
         };
       }
     });
@@ -1843,12 +2041,18 @@ async function startServer() {
         dedupDmeStaff.push(m);
       } else {
         const prev = dedupDmeStaff[idx];
+        const prevTs = Math.max(Number(prev._updatedAt || 0), Date.parse(prev.updatedAt || "") || 0);
+        const mTs = Math.max(Number(m._updatedAt || 0), Date.parse(m.updatedAt || "") || 0);
+        const preferM = mTs >= prevTs;
+        const primary = preferM ? m : prev;
+        const secondary = preferM ? prev : m;
         dedupDmeStaff[idx] = {
-          ...prev,
-          ...m,
+          ...secondary,
+          ...primary,
           id: prev.id || m.id,
-          biNumber: prev.biNumber || m.biNumber,
-          email: !isGenericPlaceholderEmail(prev.email) ? prev.email : m.email || prev.email,
+          biNumber: primary.biNumber || secondary.biNumber,
+          email: !isGenericPlaceholderEmail(primary.email) ? primary.email : secondary.email || primary.email,
+          ...(Math.max(prevTs, mTs) > 0 ? { _updatedAt: Math.max(prevTs, mTs) } : {}),
         };
       }
     });
@@ -2364,8 +2568,12 @@ async function startServer() {
         const existing = map.get(k);
         if (existing) {
           const parseServerTs = (rec: any): number => {
-            const num = Number(rec?._updatedAt || 0);
-            if (Number.isFinite(num) && num > 0) return num;
+            const directMax = Math.max(
+              Number(rec?._cargoUpdatedAt || 0),
+              Number(rec?._assignmentsUpdatedAt || 0),
+              Number(rec?._updatedAt || 0)
+            );
+            if (Number.isFinite(directMax) && directMax > 0) return directMax;
             const raw = String(rec?.updatedAt || "").trim();
             if (!raw) return 0;
             const parsed = Date.parse(raw);
@@ -2386,13 +2594,31 @@ async function startServer() {
           };
           const existingTs = parseServerTs(existing);
           const incomingTs = parseServerTs(item);
-          const isIncomingOlder = existingTs > 0 && incomingTs > 0 && incomingTs < existingTs;
+          const isIncomingOlder = existingTs > 0 && (incomingTs === 0 || incomingTs < existingTs);
           const merged = isIncomingOlder ? { ...item, ...existing } : { ...existing, ...item };
           if (Math.max(existingTs, incomingTs) > 0) {
             merged._updatedAt = Math.max(existingTs, incomingTs);
           }
+          const maxCargoTs = Math.max(Number(existing?._cargoUpdatedAt || 0), Number(item?._cargoUpdatedAt || 0));
+          if (maxCargoTs > 0) {
+            merged._cargoUpdatedAt = maxCargoTs;
+          }
+
+          // Enforce mutually exclusive scope fields so moving between DME and school never leaves stale properties
+          if (merged.scope === "administracao" || merged.type === "membro_dme" || (merged.role === "admin" && merged.scope !== "escola")) {
+            merged.scope = "administracao";
+            merged.schoolRole = undefined;
+            merged.schoolId = undefined;
+          } else if (merged.scope === "escola") {
+            merged.adminRole = undefined;
+            merged.adminStaffRole = undefined;
+          }
+          if (merged.cargoTitle) {
+            merged.roleTitle = merged.cargoTitle;
+          }
 
           // Never allow a placeholder or empty school name/id from a shallow mirror to overwrite a real school attribution
+          // UNLESS the newer record explicitly switched scope to 'administracao'
           const existingSchoolName =
             existing.schoolName || existing.nomeEscola || existing.escola || existing.registrationData?.nomeEscola || existing.registrationData?.escola || "";
           const incomingSchoolName =
@@ -2402,27 +2628,29 @@ async function startServer() {
           const incomingSchoolId =
             item.schoolId || item.escolaId || item.registrationData?.schoolId || item.registrationData?.escolaId || "";
 
-          if (!isPlaceholderSchoolValue(existingSchoolName) && isPlaceholderSchoolValue(incomingSchoolName)) {
-            if ("schoolName" in merged || existing.schoolName) merged.schoolName = existingSchoolName;
-            if ("nomeEscola" in merged || existing.nomeEscola) merged.nomeEscola = existingSchoolName;
-            if ("escola" in merged || existing.escola) merged.escola = existingSchoolName;
-            if (merged.registrationData && typeof merged.registrationData === "object") {
-              merged.registrationData = {
-                ...merged.registrationData,
-                escola: existingSchoolName,
-                nomeEscola: existingSchoolName,
-              };
+          if (merged.scope !== "administracao") {
+            if (!isPlaceholderSchoolValue(existingSchoolName) && isPlaceholderSchoolValue(incomingSchoolName)) {
+              if ("schoolName" in merged || existing.schoolName) merged.schoolName = existingSchoolName;
+              if ("nomeEscola" in merged || existing.nomeEscola) merged.nomeEscola = existingSchoolName;
+              if ("escola" in merged || existing.escola) merged.escola = existingSchoolName;
+              if (merged.registrationData && typeof merged.registrationData === "object") {
+                merged.registrationData = {
+                  ...merged.registrationData,
+                  escola: existingSchoolName,
+                  nomeEscola: existingSchoolName,
+                };
+              }
             }
-          }
-          if (!isPlaceholderSchoolValue(existingSchoolId) && isPlaceholderSchoolValue(incomingSchoolId)) {
-            merged.schoolId = existingSchoolId;
-            if ("escolaId" in merged || existing.escolaId) merged.escolaId = existingSchoolId;
-            if (merged.registrationData && typeof merged.registrationData === "object") {
-              merged.registrationData = {
-                ...merged.registrationData,
-                schoolId: existingSchoolId,
-                escolaId: existingSchoolId,
-              };
+            if (!isPlaceholderSchoolValue(existingSchoolId) && isPlaceholderSchoolValue(incomingSchoolId)) {
+              merged.schoolId = existingSchoolId;
+              if ("escolaId" in merged || existing.escolaId) merged.escolaId = existingSchoolId;
+              if (merged.registrationData && typeof merged.registrationData === "object") {
+                merged.registrationData = {
+                  ...merged.registrationData,
+                  schoolId: existingSchoolId,
+                  escolaId: existingSchoolId,
+                };
+              }
             }
           }
 
@@ -2478,43 +2706,65 @@ async function startServer() {
             }
           }
           if (existing.registrationData && item.registrationData && typeof existing.registrationData === "object" && typeof item.registrationData === "object") {
+            const primaryReg = isIncomingOlder ? existing.registrationData : item.registrationData;
+            const secondaryReg = isIncomingOlder ? item.registrationData : existing.registrationData;
             merged.registrationData = {
-              ...existing.registrationData,
-              ...item.registrationData,
+              ...secondaryReg,
+              ...primaryReg,
               ...(Array.isArray(merged.assignedTurmas) ? { assignedTurmas: merged.assignedTurmas, _clearAssignments: merged.assignedTurmas.length === 0 } : {}),
               ...(merged._assignmentsUpdatedAt ? { _assignmentsUpdatedAt: merged._assignmentsUpdatedAt } : {}),
             };
           }
 
-          // Only apply application approval promotion when working with application statuses (never overwrite roster 'Ativo'/'Inativo'!)
+          // Only apply application approval promotion when working with application/user statuses (never overwrite roster 'Ativo'/'Inativo'!)
           const isRosterStatus =
             existing.status === "Ativo" ||
             existing.status === "Inativo" ||
             item.status === "Ativo" ||
             item.status === "Inativo";
           if (!isRosterStatus) {
-            const existingApproved = existing.status === "aprovado" || Boolean(existing.approvedAt);
-            const incomingApproved = item.status === "aprovado" || Boolean(item.approvedAt);
-            if (existingApproved || incomingApproved) {
-              merged.status = "aprovado";
-              merged.approvedAt = existing.approvedAt || item.approvedAt;
+            if (incomingTs > existingTs && (item.status === "rejeitado" || item.status === "aprovado" || item.status === "ativo" || item.status === "pendente")) {
+              merged.status = item.status;
+              merged.approvedAt = item.status === "rejeitado" ? "" : (item.approvedAt || existing.approvedAt);
+              merged.approvedBy = item.approvedBy || existing.approvedBy;
+              merged.rejectionReason = item.status === "rejeitado" ? (item.rejectionReason || existing.rejectionReason || "") : "";
+              merged.complementaryData = item.complementaryData || existing.complementaryData;
+            } else if (existingTs > incomingTs && (existing.status === "rejeitado" || existing.status === "aprovado" || existing.status === "ativo" || existing.status === "pendente")) {
+              merged.status = existing.status;
+              merged.approvedAt = existing.status === "rejeitado" ? "" : (existing.approvedAt || item.approvedAt);
               merged.approvedBy = existing.approvedBy || item.approvedBy;
+              merged.rejectionReason = existing.status === "rejeitado" ? (existing.rejectionReason || item.rejectionReason || "") : "";
               merged.complementaryData = existing.complementaryData || item.complementaryData;
-            } else if (existing.status === "ativo" && item.status === "pendente") {
-              merged.status = "ativo";
-              merged.approvedAt = existing.approvedAt || item.approvedAt;
-              merged.approvedBy = existing.approvedBy || item.approvedBy;
-            } else if (existing.status === "rejeitado" && item.status === "pendente" && incomingTs <= existingTs) {
-              merged.status = "rejeitado";
-              merged.rejectionReason = existing.rejectionReason || item.rejectionReason;
+            } else {
+              const existingApproved = existing.status === "aprovado" || Boolean(existing.approvedAt);
+              const incomingApproved = item.status === "aprovado" || Boolean(item.approvedAt);
+              if (existingApproved || incomingApproved) {
+                merged.status = "aprovado";
+                merged.approvedAt = item.approvedAt || existing.approvedAt;
+                merged.approvedBy = item.approvedBy || existing.approvedBy;
+                merged.complementaryData = item.complementaryData || existing.complementaryData;
+              } else if (existing.status === "ativo" && item.status === "pendente") {
+                merged.status = "ativo";
+                merged.approvedAt = existing.approvedAt || item.approvedAt;
+                merged.approvedBy = existing.approvedBy || item.approvedBy;
+              } else if (existing.status === "rejeitado" && item.status === "pendente") {
+                merged.status = "rejeitado";
+                merged.rejectionReason = existing.rejectionReason || item.rejectionReason;
+              }
             }
           } else {
-            merged.status =
-              item.status === "Inativo" && incomingTs >= existingTs
-                ? "Inativo"
-                : existing.status === "Inativo" && item.status !== "Ativo"
+            if (incomingTs > existingTs && (item.status === "Ativo" || item.status === "Inativo")) {
+              merged.status = item.status;
+            } else if (existingTs > incomingTs && (existing.status === "Ativo" || existing.status === "Inativo")) {
+              merged.status = existing.status;
+            } else {
+              merged.status =
+                item.status === "Inativo" && incomingTs >= existingTs
                   ? "Inativo"
-                  : "Ativo";
+                  : existing.status === "Inativo" && item.status !== "Ativo"
+                    ? "Inativo"
+                    : "Ativo";
+            }
           }
           map.set(k, merged);
         } else {
@@ -2761,13 +3011,19 @@ async function startServer() {
     if (!Array.isArray(incomingList) || incomingList.length === 0) return;
     const normalizedIncoming = incomingList.map((appItem) => {
       const cleanBi = String(appItem.biNumber || "").trim().replace(/\s+/g, "").toUpperCase();
+      // Preserve authentic timestamp: NEVER stamp Date.now() onto unmodified bulk seed items lacking _updatedAt!
+      const rawTs = Math.max(
+        Number(appItem._cargoUpdatedAt || 0),
+        Number(appItem._updatedAt || 0),
+        Date.parse(String(appItem.updatedAt || "")) || 0
+      );
       return {
         ...appItem,
         ...(cleanBi ? { biNumber: cleanBi } : {}),
         targetApproverRole: "admin",
         targetApproverEmail: "dmedoquessua@gmail.com",
         approverDirectorName: "Director Municipal da Educação (dmedoquessua@gmail.com)",
-        _updatedAt: Number(appItem._updatedAt || Date.now()),
+        ...(rawTs > 0 ? { _updatedAt: rawTs } : {}),
       };
     });
 
@@ -2801,8 +3057,8 @@ async function startServer() {
       });
       if (idx >= 0) {
         const prev = canonicalApps[idx];
-        const prevTs = Number(prev._updatedAt || Date.parse(prev.updatedAt || "") || 0);
-        const candTs = Number(candidate._updatedAt || Date.parse(candidate.updatedAt || "") || 0);
+        const prevTs = Math.max(Number(prev._cargoUpdatedAt || 0), Number(prev._updatedAt || 0), Date.parse(prev.updatedAt || "") || 0);
+        const candTs = Math.max(Number(candidate._cargoUpdatedAt || 0), Number(candidate._updatedAt || 0), Date.parse(candidate.updatedAt || "") || 0);
         let finalStatus: "pendente" | "aprovado" | "rejeitado";
         if (candTs > prevTs && (candidate.status === "aprovado" || candidate.status === "rejeitado" || candidate.status === "pendente")) {
           finalStatus = candidate.status;
@@ -2814,10 +3070,11 @@ async function startServer() {
           finalStatus = isApproved ? "aprovado" : isRejected ? "rejeitado" : "pendente";
         }
         const preferCand =
-          (candTs > prevTs && candidate.status === finalStatus) ||
-          (candidate.status === finalStatus && prev.status !== finalStatus);
+          candTs > prevTs ||
+          (candTs === prevTs && candidate.status === finalStatus && prev.status !== finalStatus);
         const primary = preferCand ? candidate : prev;
         const secondary = preferCand ? prev : candidate;
+        const mergedScope = primary.scope === "administracao" || primary.type === "membro_dme" ? "administracao" : "escola";
         canonicalApps[idx] = {
           ...secondary,
           ...primary,
@@ -2825,6 +3082,10 @@ async function startServer() {
           userId: prev.userId || candidate.userId,
           email: !isGenericPlaceholderEmail(primary.email) ? primary.email : (!isGenericPlaceholderEmail(secondary.email) ? secondary.email : primary.email || secondary.email),
           biNumber: primary.biNumber || secondary.biNumber,
+          scope: mergedScope,
+          adminRole: mergedScope === "administracao" ? (primary.adminRole || secondary.adminRole) : undefined,
+          schoolRole: mergedScope === "escola" ? (primary.schoolRole || secondary.schoolRole) : undefined,
+          schoolId: mergedScope === "escola" ? (primary.schoolId || secondary.schoolId) : undefined,
           status: finalStatus,
           approvedAt: finalStatus === "rejeitado" ? "" : (primary.approvedAt || secondary.approvedAt),
           approvedBy: primary.approvedBy || secondary.approvedBy,
@@ -2832,6 +3093,7 @@ async function startServer() {
           complementaryData: primary.complementaryData || secondary.complementaryData,
           targetApproverRole: "admin",
           targetApproverEmail: "dmedoquessua@gmail.com",
+          ...(Math.max(prevTs, candTs) > 0 ? { _updatedAt: Math.max(prevTs, candTs) } : {}),
         };
       } else {
         canonicalApps.push(candidate);
@@ -2839,77 +3101,123 @@ async function startServer() {
     }
     networkStore.applications = canonicalApps;
 
-    // Automatically promote matching users in networkStore.users to 'ativo' and sync rosters whenever approved
-    const approvedApps = networkStore.applications.filter(
-      (a: any) => a && (a.status === "aprovado" || Boolean(a.approvedAt))
-    );
-    if (approvedApps.length > 0) {
-      const usersList = Array.isArray(networkStore.users) ? [...networkStore.users] : [];
-      let usersPromoted = false;
-      for (const appItem of approvedApps) {
-        const aUid = String(appItem.userId || "").trim().toLowerCase();
-        const aId = String(appItem.id || "").trim().toLowerCase();
-        const aBase = stripEntityIdPrefix(appItem.userId || appItem.id);
-        const aEmail = String(appItem.email || "").trim().toLowerCase();
-        const aBi = String(appItem.biNumber || "").trim().replace(/\s+/g, "").toUpperCase();
-        const isGeneric = isGenericPlaceholderEmail(aEmail);
-        let foundIdx = -1;
-        for (let i = 0; i < usersList.length; i++) {
-          const u = usersList[i];
-          if (!u) continue;
-          const uId = String(u.id || u.userId || "").trim().toLowerCase();
-          const uBase = stripEntityIdPrefix(u.id || u.userId);
-          const uEmail = String(u.email || "").trim().toLowerCase();
-          const uBi = String(u.biNumber || "").trim().replace(/\s+/g, "").toUpperCase();
-          if (
-            (aUid && uId === aUid) ||
-            (aId && uId === aId) ||
-            (aBase && uBase && aBase === uBase) ||
-            (!isGeneric && aEmail && uEmail === aEmail) ||
-            (aBi && aBi.length >= 5 && uBi === aBi)
-          ) {
-            foundIdx = i;
-            if (u.status !== "ativo") {
+    // Synchronize users in networkStore.users with application status and cargo reassignments
+    const usersList = Array.isArray(networkStore.users) ? [...networkStore.users] : [];
+    let usersMutated = false;
+
+    for (const appItem of networkStore.applications) {
+      if (!appItem) continue;
+      const isApprovedApp = appItem.status === "aprovado" || Boolean(appItem.approvedAt);
+      const isRejectedApp = appItem.status === "rejeitado";
+      if (!isApprovedApp && !isRejectedApp) continue;
+
+      const aUid = String(appItem.userId || "").trim().toLowerCase();
+      const aId = String(appItem.id || "").trim().toLowerCase();
+      const aBase = stripEntityIdPrefix(appItem.userId || appItem.id);
+      const aEmail = String(appItem.email || "").trim().toLowerCase();
+      const aBi = String(appItem.biNumber || "").trim().replace(/\s+/g, "").toUpperCase();
+      const isGeneric = isGenericPlaceholderEmail(aEmail);
+      const appTs = Math.max(Number(appItem._cargoUpdatedAt || 0), Number(appItem._updatedAt || 0));
+      const isDme = appItem.scope === "administracao" || appItem.type === "membro_dme" || (Boolean(appItem.adminRole) && appItem.scope !== "escola");
+      const isProf = !isDme && (appItem.type === "professor" || appItem.schoolRole === "professor");
+      const expectedRole = isDme ? "admin" : isProf ? "professor" : "diretor";
+      const expectedScope = isDme ? "administracao" : "escola";
+      const expectedCargoTitle = appItem.roleRequested || (isDme ? "Técnico DME" : isProf ? "Professor" : "Director Geral");
+
+      let foundIdx = -1;
+      for (let i = 0; i < usersList.length; i++) {
+        const u = usersList[i];
+        if (!u) continue;
+        const uId = String(u.id || u.userId || "").trim().toLowerCase();
+        const uBase = stripEntityIdPrefix(u.id || u.userId);
+        const uEmail = String(u.email || "").trim().toLowerCase();
+        const uBi = String(u.biNumber || "").trim().replace(/\s+/g, "").toUpperCase();
+        if (
+          (aUid && uId === aUid) ||
+          (aId && uId === aId) ||
+          (aBase && uBase && aBase === uBase) ||
+          (!isGeneric && aEmail && uEmail === aEmail) ||
+          (aBi && aBi.length >= 5 && uBi === aBi)
+        ) {
+          foundIdx = i;
+          const userTs = Math.max(Number(u._cargoUpdatedAt || 0), Number(u._updatedAt || 0));
+          if (isRejectedApp && appTs >= userTs && u.status !== "rejeitado") {
+            usersList[i] = {
+              ...u,
+              status: "rejeitado",
+              rejectionReason: appItem.rejectionReason || u.rejectionReason || "",
+              _updatedAt: Math.max(appTs, Date.now()),
+            };
+            usersMutated = true;
+          } else if (isApprovedApp) {
+            const shouldApplyAppCargo = appTs > 0 && appTs >= userTs;
+            const statusChanged = u.status !== "ativo" && !(u.status === "rejeitado" && userTs > appTs);
+            const cargoChanged =
+              shouldApplyAppCargo &&
+              (u.role !== expectedRole ||
+                u.scope !== expectedScope ||
+                u.cargoTitle !== expectedCargoTitle ||
+                (isDme && u.adminRole !== appItem.adminRole) ||
+                (!isDme && (u.schoolRole !== appItem.schoolRole || u.schoolName !== appItem.schoolName)));
+            if (statusChanged || cargoChanged) {
               usersList[i] = {
                 ...u,
-                status: "ativo",
+                ...(statusChanged ? { status: "ativo" } : {}),
+                ...(shouldApplyAppCargo
+                  ? {
+                      role: expectedRole,
+                      scope: expectedScope,
+                      adminRole: isDme ? (appItem.adminRole || u.adminRole || "chefe_reparticao") : undefined,
+                      adminStaffRole: isDme ? (appItem.adminRole || u.adminRole || "chefe_reparticao") : undefined,
+                      schoolRole: isDme ? undefined : (appItem.schoolRole || (isProf ? "professor" : "diretor_geral")),
+                      cargoTitle: expectedCargoTitle,
+                      roleTitle: expectedCargoTitle,
+                      schoolName: isDme
+                        ? "Direcção Municipal da Educação de Quêssua"
+                        : (appItem.schoolName || u.schoolName || "Unidade Escolar"),
+                      schoolId: isDme ? undefined : (appItem.schoolId || u.schoolId),
+                      _cargoUpdatedAt: Math.max(appTs, Number(u._cargoUpdatedAt || 0)),
+                    }
+                  : {}),
                 approvedAt: u.approvedAt || appItem.approvedAt,
                 approvedBy: u.approvedBy || appItem.approvedBy,
-                _updatedAt: Date.now(),
+                _updatedAt: Math.max(appTs, userTs, Date.now()),
               };
-              usersPromoted = true;
+              usersMutated = true;
             }
           }
         }
-        if (foundIdx === -1 && aEmail && !isGeneric) {
-          const parts = String(appItem.fullName || "").trim().split(/\s+/).filter(Boolean);
-          const isDme = appItem.scope === "administracao" || appItem.type === "membro_dme" || Boolean(appItem.adminRole);
-          const isProf = appItem.type === "professor" || appItem.schoolRole === "professor";
-          usersList.push({
-            id: appItem.userId || appItem.id,
-            firstName: parts[0] || "Utilizador",
-            lastName: parts.slice(1).join(" "),
-            email: aEmail,
-            role: isDme ? "admin" : isProf ? "professor" : "diretor",
-            scope: isDme ? "administracao" : "escola",
-            schoolRole: isDme ? undefined : appItem.schoolRole || (isProf ? "professor" : "diretor_geral"),
-            adminRole: isDme ? appItem.adminRole || "chefe_reparticao" : undefined,
-            cargoTitle: appItem.roleRequested || "Utilizador Institucional",
-            schoolName: appItem.schoolName || (isDme ? "Direcção Municipal da Educação de Quêssua" : "Unidade Escolar"),
-            schoolId: appItem.schoolId,
-            biNumber: appItem.biNumber,
-            phone: appItem.phone,
-            passwordVerifier: appItem.passwordVerifier,
-            status: "ativo",
-            approvedAt: appItem.approvedAt,
-            approvedBy: appItem.approvedBy,
-            approverTargetRole: "admin",
-            approverTargetEmail: "dmedoquessua@gmail.com",
-            _updatedAt: Date.now(),
-          });
-          usersPromoted = true;
-        }
+      }
+      if (isApprovedApp && foundIdx === -1 && aEmail && !isGeneric) {
+        const parts = String(appItem.fullName || "").trim().split(/\s+/).filter(Boolean);
+        usersList.push({
+          id: appItem.userId || appItem.id,
+          firstName: parts[0] || "Utilizador",
+          lastName: parts.slice(1).join(" "),
+          email: aEmail,
+          role: expectedRole,
+          scope: expectedScope,
+          schoolRole: isDme ? undefined : appItem.schoolRole || (isProf ? "professor" : "diretor_geral"),
+          adminRole: isDme ? appItem.adminRole || "chefe_reparticao" : undefined,
+          cargoTitle: expectedCargoTitle,
+          roleTitle: expectedCargoTitle,
+          schoolName: appItem.schoolName || (isDme ? "Direcção Municipal da Educação de Quêssua" : "Unidade Escolar"),
+          schoolId: isDme ? undefined : appItem.schoolId,
+          biNumber: appItem.biNumber,
+          phone: appItem.phone,
+          passwordVerifier: appItem.passwordVerifier,
+          status: "ativo",
+          approvedAt: appItem.approvedAt,
+          approvedBy: appItem.approvedBy,
+          approverTargetRole: "admin",
+          approverTargetEmail: "dmedoquessua@gmail.com",
+          _updatedAt: Math.max(appTs, Date.now()),
+          ...(appTs > 0 ? { _cargoUpdatedAt: appTs } : {}),
+        });
+        usersMutated = true;
+      }
 
+      if (isApprovedApp) {
         // ONLY update school directorName when an approved GENERAL Director (Diretor Geral) arrives.
         // Never let Subdirectores or Secretários overwrite the school's titular Director Geral!
         const appSchoolRole = String(appItem.schoolRole || "").trim().toLowerCase();
@@ -2922,6 +3230,7 @@ async function startServer() {
           appRoleReq.includes("subdiret") ||
           appRoleReq.includes("secret");
         const appIsRealGeneralDirector =
+          !isDme &&
           (appItem.schoolRole === "diretor_geral" || (appItem.type === "diretor" && !appSchoolRole)) &&
           !appIsSubOrSec;
 
@@ -2953,9 +3262,9 @@ async function startServer() {
           });
         }
       }
-      if (usersPromoted) {
-        networkStore.users = usersList;
-      }
+    }
+    if (usersMutated) {
+      networkStore.users = usersList;
     }
   };
 
@@ -2964,7 +3273,7 @@ async function startServer() {
     const tombstonesSet = new Set(networkStore.tombstones || []);
     const validIncoming: any[] = [];
 
-    // Explicit single submission (registration or approval action) may clear tombstones if re-registering
+    // Explicit single submission (registration, cargo reassignment, or approval/rejection action)
     if (application && typeof application === "object" && !isEliminatedSchoolOrRecord(application)) {
       removeServerTombstone("applications", application.id, application.userId, application.email, application.biNumber);
       removeServerTombstone("users", application.id, application.userId, application.email, application.biNumber);
@@ -2977,7 +3286,10 @@ async function startServer() {
       } else if (application.type === "funcionario") {
         removeServerTombstone("staff", application.id, application.userId, application.email, application.biNumber);
       }
-      validIncoming.push(application);
+      validIncoming.push({
+        ...application,
+        _updatedAt: Number(application._updatedAt || Date.now()),
+      });
     }
 
     // Bulk sync arrays must respect server tombstones so stale tabs never resurrect deleted records
@@ -3017,14 +3329,16 @@ async function startServer() {
           ((uId && String(u.id || "").trim().toLowerCase() === uId) ||
             (uEmail && String(u.email || "").trim().toLowerCase() === uEmail))
       );
-      const appIsRejected = matchingApp?.status === "rejeitado";
+      const userTs = Math.max(Number(user._cargoUpdatedAt || 0), Number(user._updatedAt || 0), Date.now());
+      const appTs = Math.max(Number(matchingApp?._cargoUpdatedAt || 0), Number(matchingApp?._updatedAt || 0));
+      const srvUserTs = Math.max(Number(existingSrvUser?._cargoUpdatedAt || 0), Number(existingSrvUser?._updatedAt || 0));
+
+      const appIsRejected = matchingApp?.status === "rejeitado" && appTs >= userTs;
       const appIsApproved = Boolean(matchingApp && (matchingApp.status === "aprovado" || matchingApp.approvedAt));
-      const userIsNewerRejection =
-        user.status === "rejeitado" &&
-        Number(user._updatedAt || 0) >= Number(existingSrvUser?._updatedAt || 0);
+      const userIsNewerRejection = user.status === "rejeitado" && userTs >= srvUserTs;
       const safeStatus = appIsRejected || userIsNewerRejection
         ? "rejeitado"
-        : appIsApproved || existingSrvUser?.status === "ativo" || user.status === "ativo"
+        : user.status === "ativo" || appIsApproved || existingSrvUser?.status === "ativo"
         ? "ativo"
         : user.status || "pendente";
 
@@ -3038,7 +3352,7 @@ async function startServer() {
             rejectionReason: safeStatus === "rejeitado" ? (user.rejectionReason || matchingApp?.rejectionReason || "") : "",
             approverTargetRole: "admin",
             approverTargetEmail: "dmedoquessua@gmail.com",
-            _updatedAt: Number(user._updatedAt || Date.now()),
+            _updatedAt: userTs,
           },
         ],
         (u) => String(u.email || u.id || "").trim().toLowerCase()
@@ -3065,12 +3379,13 @@ async function startServer() {
         });
       }
       const afterUsersSnap = JSON.stringify((networkStore.users || []).map(({ _updatedAt, ...rest }) => rest));
-      if (afterUsersSnap !== beforeUsersSnap) {
+      if (afterUsersSnap !== beforeUsersSnap || Boolean(application) || Boolean(user)) {
         didMutate = true;
       }
     }
 
-    if (didMutate) {
+    if (didMutate || Boolean(application) || Boolean(user)) {
+      reconcileNetworkStore();
       persistNetworkStore();
     }
 

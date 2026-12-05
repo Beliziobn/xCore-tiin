@@ -4573,6 +4573,20 @@ export function initViewScopedRealtimeSync(
               const key = norm(id || `${name}::${candidateSchoolName || 'school'}`);
               const prevReg = regMap.get(key);
               const prevAdmin = adminMap.get(key);
+              const prevTs = Math.max(
+                Number((prevAdmin as any)?._updatedAt || 0),
+                Number((prevReg as any)?._updatedAt || 0),
+                Date.parse(String((prevAdmin as any)?.updatedAt || (prevReg as any)?.updatedAt || '')) || 0
+              );
+              const itemTs = Math.max(
+                Number(item._updatedAt || 0),
+                Number(item.registrationData?._updatedAt || 0),
+                Date.parse(String(item.updatedAt || '')) || 0
+              );
+              if ((prevAdmin || prevReg) && prevTs > 0 && prevTs > itemTs) {
+                return;
+              }
+              const maxStudentTs = Math.max(prevTs, itemTs);
               const prevSchoolName = String(prevReg?.escola || prevAdmin?.schoolName || '').trim();
               const prevSchoolId = String(prevReg?.schoolId || prevAdmin?.schoolId || '').trim();
 
@@ -4690,6 +4704,7 @@ export function initViewScopedRealtimeSync(
                 telefone:
                   item.telefone || item.registrationData?.telefone || prevReg?.telefone || '+244 923 000 000',
                 endereco,
+                ...(maxStudentTs > 0 ? ({ _updatedAt: maxStudentTs } as any) : {}),
               };
               delete (regObj as any).registrationData;
               regMap.set(key, regObj);
@@ -4718,6 +4733,7 @@ export function initViewScopedRealtimeSync(
                 schoolId: resolvedSchoolId,
                 schoolType: regObj.naturezaEscola,
                 registrationData: regObj,
+                ...(maxStudentTs > 0 ? ({ _updatedAt: maxStudentTs } as any) : {}),
               };
               adminMap.set(key, adminObj);
 
@@ -4744,6 +4760,7 @@ export function initViewScopedRealtimeSync(
                 performanceScore: adminObj.performanceScore,
                 presenceRate: adminObj.presenceRate,
                 registrationData: regObj,
+                ...(maxStudentTs > 0 ? ({ _updatedAt: maxStudentTs } as any) : {}),
               };
               dirMap.set(key, dirObj);
 
@@ -4791,6 +4808,7 @@ export function initViewScopedRealtimeSync(
                     media: 0,
                     status: 'Aprovado' as const,
                   })),
+                ...(maxStudentTs > 0 ? { _updatedAt: maxStudentTs } : {}),
               };
               teacherMap.set(key, teacherStObj);
             };
@@ -4823,6 +4841,34 @@ export function initViewScopedRealtimeSync(
     );
   }
 
+  const getRealtimeRecordTs = (rec: any): number => {
+    if (!rec || typeof rec !== 'object') return 0;
+    const directMax = Math.max(
+      Number(rec._cargoUpdatedAt || 0),
+      Number(rec._assignmentsUpdatedAt || 0),
+      Number(rec._updatedAt || 0),
+      Number(rec.registrationData?._updatedAt || 0)
+    );
+    if (Number.isFinite(directMax) && directMax > 0) return directMax;
+    const raw = String(rec.updatedAt || '').trim();
+    if (!raw) return 0;
+    const parsed = Date.parse(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  };
+
+  const mergeByRealtimeTimestamp = <T extends Record<string, any>>(existingRec: T | undefined, incomingRec: T): T => {
+    if (!existingRec) return incomingRec;
+    const existingTs = getRealtimeRecordTs(existingRec);
+    const incomingTs = getRealtimeRecordTs(incomingRec);
+    const preferExisting = existingTs > 0 && (incomingTs === 0 || existingTs > incomingTs);
+    const merged = (preferExisting ? { ...incomingRec, ...existingRec } : { ...existingRec, ...incomingRec }) as T;
+    const maxTs = Math.max(existingTs, incomingTs);
+    if (maxTs > 0) {
+      (merged as any)._updatedAt = maxTs;
+    }
+    return merged;
+  };
+
   // 4. REAL-TIME DIRECTORS & DME STAFF UNIFICATION (Bounded limit 30)
   if (enabledCols.has('directors')) {
     unsubs.push(
@@ -4846,26 +4892,38 @@ export function initViewScopedRealtimeSync(
             if (isBannedSchoolOrEntity(schoolName)) return;
 
             const key = norm(id || name);
+            const existingAdmin = adminMap.get(key);
+            const existingTs = getRealtimeRecordTs(existingAdmin);
+            const itemTs = getRealtimeRecordTs(item);
+            if (existingAdmin && existingTs > 0 && (itemTs === 0 || existingTs > itemTs)) {
+              return;
+            }
+            const maxDirTs = Math.max(existingTs, itemTs);
             const regData = extractFlatRegistrationData(item) as DirectorRegistrationData | undefined;
             if (regData && regData.nomeCompleto) {
-              regMap.set(key, { ...(regMap.get(key) || {}), ...regData });
+              regMap.set(key, {
+                ...(regMap.get(key) || {}),
+                ...regData,
+                ...(maxDirTs > 0 ? ({ _updatedAt: maxDirTs } as any) : {}),
+              });
             }
 
             const adminObj: AdminDirector = {
-              id: id || `dir-${Date.now()}`,
-              name,
-              schoolName: schoolName || 'Unidade Escolar Municipal',
-              phone: item.phone || item.telefone || regData?.telefone || '+244 923 000 000',
-              email: item.email || item.emailInstitucional || item.emailPessoal || regData?.emailPessoal || '',
+              id: id || existingAdmin?.id || `dir-${Date.now()}`,
+              name: name || existingAdmin?.name || '',
+              schoolName: schoolName || existingAdmin?.schoolName || 'Unidade Escolar Municipal',
+              phone: item.phone || item.telefone || regData?.telefone || existingAdmin?.phone || '+244 923 000 000',
+              email: item.email || item.emailInstitucional || item.emailPessoal || regData?.emailPessoal || existingAdmin?.email || '',
               appointmentYear: item.appointmentYear || (regData?.dataNomeacao ? parseInt(regData.dataNomeacao.split('-')[0], 10) : 2026) || 2026,
               status: item.status || (regData?.situacaoMandato === 'Anterior / Histórico' ? 'Anterior' : 'Ativo'),
-              performanceRating: item.performanceRating ?? 95,
-              teachersCount: item.teachersCount ?? regData?.professoresSobDirecao ?? 0,
-              studentsCount: item.studentsCount ?? regData?.alunosSobDirecao ?? 0,
+              performanceRating: item.performanceRating ?? existingAdmin?.performanceRating ?? 95,
+              teachersCount: item.teachersCount ?? regData?.professoresSobDirecao ?? existingAdmin?.teachersCount ?? 0,
+              studentsCount: item.studentsCount ?? regData?.alunosSobDirecao ?? existingAdmin?.studentsCount ?? 0,
               location: item.location || `${regData?.municipioEscola || 'Quêssua'}`,
-              registrationData: regData || adminMap.get(key)?.registrationData,
+              registrationData: regData || existingAdmin?.registrationData,
+              ...(maxDirTs > 0 ? ({ _updatedAt: maxDirTs } as any) : {}),
             };
-            adminMap.set(key, { ...(adminMap.get(key) || {}), ...adminObj });
+            adminMap.set(key, { ...(existingAdmin || {}), ...adminObj });
           };
 
           localReg.forEach(ingestDirector);
@@ -4900,7 +4958,7 @@ export function initViewScopedRealtimeSync(
             if (!cs || isBannedSchoolOrEntity(cs)) return;
             const k = norm(cs.id || cs.email || cs.role);
             if (!k || isEntityTombstoned(DME_STAFF_COL, k)) return;
-            map.set(k, { ...(map.get(k) || {}), ...cs });
+            map.set(k, mergeByRealtimeTimestamp(map.get(k), cs));
           });
           if (safeWriteJsonIfChanged('ucore_dme_staff_list', Array.from(map.values()))) {
             window.dispatchEvent(new CustomEvent('sigre-data-synced'));
@@ -4930,7 +4988,7 @@ export function initViewScopedRealtimeSync(
           cloudRecords.forEach((cr) => {
             if (!cr || !cr.id || isBannedSchoolOrEntity(cr)) return;
             if (deletedSet.has(norm(cr.id)) || isEntityTombstoned(EFECTIVIDADE_COL, cr.id)) return;
-            map.set(cr.id, { ...(map.get(cr.id) || {}), ...cr });
+            map.set(cr.id, mergeByRealtimeTimestamp(map.get(cr.id), cr));
           });
 
           const merged = Array.from(map.values());
@@ -4963,7 +5021,7 @@ export function initViewScopedRealtimeSync(
           cloudRecords.forEach((cr) => {
             if (!cr || !cr.id || isBannedSchoolOrEntity(cr)) return;
             if (deletedSet.has(norm(cr.id)) || isEntityTombstoned(DECLARACAO_SERVICO_COL, cr.id)) return;
-            map.set(cr.id, { ...(map.get(cr.id) || {}), ...cr });
+            map.set(cr.id, mergeByRealtimeTimestamp(map.get(cr.id), cr));
           });
 
           const merged = Array.from(map.values());
@@ -4995,7 +5053,7 @@ export function initViewScopedRealtimeSync(
             if (!cs || isBannedSchoolOrEntity(cs)) return;
             const k = norm(cs.id || cs.bi || cs.agente || cs.nomeCompleto || cs.name);
             if (!k || isEntityTombstoned(STAFF_COL, k) || (cs.id && isEntityTombstoned(STAFF_COL, cs.id))) return;
-            map.set(k, { ...(map.get(k) || {}), ...cs });
+            map.set(k, mergeByRealtimeTimestamp(map.get(k), cs));
           });
           const merged = Array.from(map.values());
           if (safeWriteJsonIfChanged('ucore_registered_staff_v1', merged)) {
@@ -5142,10 +5200,10 @@ export function initViewScopedRealtimeSync(
             if (!ca || isBannedSchoolOrEntity(ca)) return;
             if (ca.attendanceKind === 'student' || ca.studentId) {
               const k = `${ca.studentId}_${ca.date}`;
-              stuMap.set(k, { ...(stuMap.get(k) || {}), ...ca });
+              stuMap.set(k, mergeByRealtimeTimestamp(stuMap.get(k), ca));
             } else if (ca.attendanceKind === 'teacher' || ca.teacherId) {
               const k = `${ca.teacherId}_${ca.date}`;
-              teaMap.set(k, { ...(teaMap.get(k) || {}), ...ca });
+              teaMap.set(k, mergeByRealtimeTimestamp(teaMap.get(k), ca));
             }
           });
           const c1 = safeWriteJsonIfChanged('ucore_student_attendance_records_v2', Array.from(stuMap.values()));
@@ -5173,7 +5231,7 @@ export function initViewScopedRealtimeSync(
           });
           cloudAnn.forEach((ca) => {
             if (!ca || !ca.id || isEntityTombstoned(ANNOUNCEMENTS_COL, ca.id) || isBannedSchoolOrEntity(ca)) return;
-            map.set(ca.id, { ...(map.get(ca.id) || {}), ...ca });
+            map.set(ca.id, mergeByRealtimeTimestamp(map.get(ca.id), ca));
           });
           if (safeWriteJsonIfChanged('ucore_school_announcements_v1', Array.from(map.values()))) {
             window.dispatchEvent(new CustomEvent('sigre-data-synced'));
@@ -5195,7 +5253,7 @@ export function initViewScopedRealtimeSync(
           });
           cloudRooms.forEach((cr) => {
             if (!cr || !cr.id || isEntityTombstoned(ROOMS_COL, cr.id) || isBannedSchoolOrEntity(cr)) return;
-            map.set(cr.id, { ...(map.get(cr.id) || {}), ...cr });
+            map.set(cr.id, mergeByRealtimeTimestamp(map.get(cr.id), cr));
           });
           if (safeWriteJsonIfChanged('ucore_director_rooms', Array.from(map.values()))) {
             window.dispatchEvent(new CustomEvent('sigre-data-synced'));
@@ -5217,7 +5275,7 @@ export function initViewScopedRealtimeSync(
           });
           cloudClasses.forEach((cc) => {
             if (!cc || !cc.id || isEntityTombstoned(CLASSES_COL, cc.id) || isBannedSchoolOrEntity(cc)) return;
-            map.set(cc.id, { ...(map.get(cc.id) || {}), ...cc });
+            map.set(cc.id, mergeByRealtimeTimestamp(map.get(cc.id), cc));
           });
           if (safeWriteJsonIfChanged('ucore_director_classes', Array.from(map.values()))) {
             window.dispatchEvent(new CustomEvent('sigre-data-synced'));
@@ -5240,7 +5298,7 @@ export function initViewScopedRealtimeSync(
           });
           cloudGuias.forEach((cg) => {
             if (!cg || !cg.id || isEntityTombstoned(GUIAS_FERIAS_COL, cg.id) || isBannedSchoolOrEntity(cg)) return;
-            map.set(cg.id, { ...(map.get(cg.id) || {}), ...cg });
+            map.set(cg.id, mergeByRealtimeTimestamp(map.get(cg.id), cg));
           });
           if (safeWriteJsonIfChanged('sigre_guias_ferias_records_v1', Array.from(map.values()))) {
             window.dispatchEvent(new CustomEvent('sigre-guia-ferias-updated'));
@@ -5263,7 +5321,7 @@ export function initViewScopedRealtimeSync(
           });
           cloudGuias.forEach((cg) => {
             if (!cg || !cg.id || isEntityTombstoned(GUIAS_COLOCACAO_COL, cg.id) || isBannedSchoolOrEntity(cg)) return;
-            map.set(cg.id, { ...(map.get(cg.id) || {}), ...cg });
+            map.set(cg.id, mergeByRealtimeTimestamp(map.get(cg.id), cg));
           });
           if (safeWriteJsonIfChanged('sigre_guias_colocacao_records_v1', Array.from(map.values()))) {
             window.dispatchEvent(new CustomEvent('sigre-guia-colocacao-updated'));
@@ -5286,7 +5344,7 @@ export function initViewScopedRealtimeSync(
           });
           cloudFichas.forEach((cf) => {
             if (!cf || !cf.id || isEntityTombstoned(FICHAS_AVALIACAO_COL, cf.id) || isBannedSchoolOrEntity(cf)) return;
-            map.set(cf.id, { ...(map.get(cf.id) || {}), ...cf });
+            map.set(cf.id, mergeByRealtimeTimestamp(map.get(cf.id), cf));
           });
           if (safeWriteJsonIfChanged('sigre_fichas_avaliacao_records_v1', Array.from(map.values()))) {
             window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated'));
@@ -5309,7 +5367,7 @@ export function initViewScopedRealtimeSync(
           });
           cloudCadastros.forEach((cc) => {
             if (!cc || !cc.id || isEntityTombstoned(CADASTRO_DOCENTE_COL, cc.id) || isBannedSchoolOrEntity(cc)) return;
-            map.set(String(cc.id), { ...(map.get(String(cc.id)) || {}), ...cc });
+            map.set(String(cc.id), mergeByRealtimeTimestamp(map.get(String(cc.id)), cc));
           });
           const merged = Array.from(map.values());
           if (safeWriteJsonIfChanged('cadastro-docente-registos', merged)) {
@@ -5351,7 +5409,8 @@ export function initViewScopedRealtimeSync(
             }
             const k = norm(lu.email);
             const isApproved = approvedEmails.has(k) || (lu.id ? approvedIds.has(norm(lu.id)) : false);
-            const normalizedLocal: UserAccount = isApproved && lu.status !== 'ativo' ? { ...lu, status: 'ativo' } : lu;
+            const normalizedLocal: UserAccount =
+              lu.status === 'rejeitado' ? lu : isApproved && lu.status !== 'ativo' ? { ...lu, status: 'ativo' } : lu;
             map.set(k, normalizedLocal);
           });
           cloudUsers.forEach((cu) => {
@@ -5366,15 +5425,44 @@ export function initViewScopedRealtimeSync(
             }
             const k = norm(cu.email);
             const prev = map.get(k);
-            const isApproved =
-              prev?.status === 'ativo' ||
-              cu.status === 'ativo' ||
-              approvedEmails.has(k) ||
-              (cu.id ? approvedIds.has(norm(cu.id)) : false);
+            const prevTs = getRealtimeRecordTs(prev);
+            const cuTs = getRealtimeRecordTs(cu);
+            const preferPrev = Boolean(prev && prevTs > 0 && (cuTs === 0 || prevTs > cuTs));
+            const primary = (preferPrev ? prev : cu) as UserAccount;
+            const secondary = (preferPrev ? cu : prev || {}) as Partial<UserAccount>;
+
+            let finalStatus: UserAccount['status'];
+            if (prev && prevTs > cuTs && (prev.status === 'rejeitado' || prev.status === 'ativo' || prev.status === 'pendente')) {
+              finalStatus = prev.status;
+            } else if (cuTs > prevTs && (cu.status === 'rejeitado' || cu.status === 'ativo' || cu.status === 'pendente')) {
+              finalStatus = cu.status;
+            } else {
+              const isApproved =
+                prev?.status === 'ativo' ||
+                cu.status === 'ativo' ||
+                approvedEmails.has(k) ||
+                (cu.id ? approvedIds.has(norm(cu.id)) : false);
+              finalStatus = isApproved ? 'ativo' : cu.status || prev?.status || 'pendente';
+            }
+
+            const resolvedScope =
+              primary.scope === 'administracao' || (primary.role === 'admin' && primary.scope !== 'escola')
+                ? 'administracao'
+                : 'escola';
+            const resolvedCargoTitle =
+              primary.cargoTitle || (primary as any).roleTitle || secondary.cargoTitle || (secondary as any).roleTitle;
             const mergedUser: UserAccount = {
-              ...(prev || {}),
-              ...cu,
-              status: isApproved ? 'ativo' : cu.status || prev?.status || 'pendente',
+              ...secondary,
+              ...primary,
+              scope: resolvedScope,
+              adminRole: resolvedScope === 'administracao' ? (primary.adminRole || secondary.adminRole) : undefined,
+              adminStaffRole: resolvedScope === 'administracao' ? (primary.adminStaffRole || primary.adminRole || secondary.adminRole) : undefined,
+              schoolRole: resolvedScope === 'escola' ? (primary.schoolRole || secondary.schoolRole) : undefined,
+              schoolId: resolvedScope === 'escola' ? (primary.schoolId || secondary.schoolId) : undefined,
+              cargoTitle: resolvedCargoTitle,
+              ...(resolvedCargoTitle ? ({ roleTitle: resolvedCargoTitle } as any) : {}),
+              status: finalStatus,
+              ...(Math.max(prevTs, cuTs) > 0 ? ({ _updatedAt: Math.max(prevTs, cuTs) } as any) : {}),
             };
             map.set(k, mergedUser);
           });

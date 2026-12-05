@@ -302,9 +302,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     }, 4500);
   };
 
-  const handleGeneratePdf = (targetPeriodo: 'I' | 'II' | 'III' | 'FINAL') => {
+  const handleGeneratePdf = async (targetPeriodo: 'I' | 'II' | 'III' | 'FINAL') => {
     setSelectedPeriodo(targetPeriodo);
-    exportConsolidatedPautaToPDF({
+    await exportConsolidatedPautaToPDF({
       consolidated,
       periodo: targetPeriodo,
       disciplinaFilter: selectedDisciplinaFilter,

@@ -55,6 +55,7 @@ import {
   deleteStudentFromFirestore,
   saveDirectorToFirestore,
   saveUserToFirestore,
+  subscribeToSingleUserStatus,
   isBannedSchoolOrEntity,
   isEntityTombstoned,
 } from './utils/firestoreSync';
@@ -92,6 +93,12 @@ import { initSmoothScroll, scrollToTop, refreshScrollReveals } from './utils/scr
 import type { SchoolMember } from './components/ui/school-team-section';
 import { AIInputWithLoading } from './components/ui/ai-input-with-loading';
 import { canUserAccessView, getOwnProfileViewForUser } from './utils/authGuard';
+import {
+  normalizeUserCargoFields,
+  resolveEffectiveSessionConfig,
+  getAdminCargoProfile,
+  hasCargoCapability,
+} from './utils/roleCargoService';
 import { GlobalErrorBoundary } from './components/common/GlobalErrorBoundary';
 import { lazyWithChunkRetry } from './utils/runtimeRecovery';
 import { Sparkles, X } from 'lucide-react';
@@ -813,21 +820,23 @@ export default function App() {
         sessionStorage.removeItem('ucore_session_view');
         return null;
       }
-      if (
-        parsedUser &&
-        (parsedUser.schoolRole === 'subdiretor_administrativo' ||
-          parsedUser.schoolRole === 'subdiretor_pedagogico' ||
-          parsedUser.schoolRole === 'secretario_escolar' ||
-          parsedUser.schoolRole === 'diretor_geral') &&
-        parsedUser.role !== 'diretor'
-      ) {
-        parsedUser.role = 'diretor';
-        try {
-          localStorage.setItem('ucore_active_user', JSON.stringify(parsedUser));
-          localStorage.setItem('ucore_active_role', 'diretor');
-        } catch {}
+      if (parsedUser) {
+        const normalizedParsed = normalizeUserCargoFields(parsedUser);
+        if (
+          normalizedParsed.role !== parsedUser.role ||
+          normalizedParsed.adminRole !== parsedUser.adminRole ||
+          normalizedParsed.adminStaffRole !== parsedUser.adminStaffRole ||
+          normalizedParsed.schoolRole !== parsedUser.schoolRole ||
+          normalizedParsed.cargoTitle !== parsedUser.cargoTitle
+        ) {
+          try {
+            localStorage.setItem('ucore_active_user', JSON.stringify(normalizedParsed));
+            localStorage.setItem('ucore_active_role', normalizedParsed.role);
+          } catch {}
+        }
+        return normalizedParsed;
       }
-      return parsedUser;
+      return null;
     } catch {
       return null;
     }
@@ -958,16 +967,216 @@ export default function App() {
         );
         showToast(`Conta homologada com sucesso! Bem-vindo(a) à plataforma Sigre, ${promotedUser.firstName}.`);
       }
+
+      // Live cargo/role synchronization from local registered users, approved apps, or cross-tab ucore_active_user
+      const applyRemoteCargoIfChanged = (candidate: Partial<UserAccount> | null | undefined) => {
+        if (!candidate) return;
+        const curr = currentUserRef.current;
+        if (!curr) return;
+        const candidateNormalized = normalizeUserCargoFields({
+          ...curr,
+          ...candidate,
+          firstName: candidate.firstName || curr.firstName,
+          lastName: candidate.lastName || curr.lastName,
+        } as UserAccount);
+
+        const changed =
+          candidateNormalized.role !== curr.role ||
+          candidateNormalized.scope !== curr.scope ||
+          candidateNormalized.adminRole !== curr.adminRole ||
+          candidateNormalized.adminStaffRole !== curr.adminStaffRole ||
+          candidateNormalized.schoolRole !== curr.schoolRole ||
+          candidateNormalized.cargoTitle !== curr.cargoTitle ||
+          candidateNormalized.schoolName !== curr.schoolName ||
+          candidateNormalized.schoolId !== curr.schoolId ||
+          candidateNormalized.titlePrefix !== curr.titlePrefix;
+
+        if (!changed) return;
+
+        setCurrentUser(candidateNormalized);
+        if (
+          candidateNormalized.role === 'admin' ||
+          candidateNormalized.role === 'diretor' ||
+          candidateNormalized.role === 'professor'
+        ) {
+          setActiveRole(candidateNormalized.role);
+        }
+        try {
+          localStorage.setItem('ucore_active_user', JSON.stringify(candidateNormalized));
+          localStorage.setItem('ucore_active_role', candidateNormalized.role);
+        } catch {}
+
+        setCurrentView((prevView) => {
+          if (!canUserAccessView(candidateNormalized, prevView).allowed) {
+            return 'home';
+          }
+          return prevView;
+        });
+        showToast(
+          `Cargo atualizado pela Administração: ${candidateNormalized.cargoTitle || candidateNormalized.role}. Sessão sincronizada.`
+        );
+      };
+
+      const regUser = lookup.registeredUser;
+      const appCandidate =
+        approvalCheck.app && approvalCheck.app.status === 'aprovado'
+          ? ({
+              role:
+                approvalCheck.app.scope === 'administracao' ||
+                approvalCheck.app.type === 'membro_dme' ||
+                Boolean(approvalCheck.app.adminRole)
+                  ? 'admin'
+                  : approvalCheck.app.type === 'professor' || approvalCheck.app.schoolRole === 'professor'
+                  ? 'professor'
+                  : 'diretor',
+              scope: approvalCheck.app.scope || (approvalCheck.app.adminRole ? 'administracao' : 'escola'),
+              adminRole: approvalCheck.app.adminRole,
+              adminStaffRole: approvalCheck.app.adminRole,
+              schoolRole: approvalCheck.app.schoolRole,
+              cargoTitle: approvalCheck.app.roleRequested,
+              schoolName: approvalCheck.app.schoolName,
+              schoolId: approvalCheck.app.schoolId,
+              _cargoUpdatedAt: approvalCheck.app._updatedAt,
+            } as Partial<UserAccount>)
+          : null;
+
+      const bestCandidate =
+        regUser && (!appCandidate || (regUser._cargoUpdatedAt || 0) >= (appCandidate._cargoUpdatedAt || 0))
+          ? regUser
+          : appCandidate || regUser;
+
+      if (bestCandidate && (bestCandidate._cargoUpdatedAt || 0) >= (user._cargoUpdatedAt || 0)) {
+        applyRemoteCargoIfChanged(bestCandidate);
+      }
+    };
+
+    const handleCargoEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      const user = currentUserRef.current;
+      if (!user) return;
+      if (detail?.user) {
+        const targetEmailLow = String(detail.user.email || '').trim().toLowerCase();
+        const myEmailLow = String(user.email || '').trim().toLowerCase();
+        if (detail.user.id === user.id || (targetEmailLow && targetEmailLow === myEmailLow)) {
+          const next = normalizeUserCargoFields({ ...user, ...detail.user });
+          setCurrentUser(next);
+          if (next.role === 'admin' || next.role === 'diretor' || next.role === 'professor') {
+            setActiveRole(next.role);
+          }
+          setCurrentView((prevView) => (!canUserAccessView(next, prevView).allowed ? 'home' : prevView));
+          showToast(`Cargo atualizado para ${next.cargoTitle || next.role}. Permissões sincronizadas.`);
+          return;
+        }
+      }
+      checkActiveAccountStatus();
+    };
+
+    const handleCargoStorage = (e: StorageEvent) => {
+      if (e.key === 'ucore_active_user' || e.key === 'ucore_registered_users' || e.key === 'ucore_pending_applications') {
+        checkActiveAccountStatus();
+      }
     };
 
     checkActiveAccountStatus();
     window.addEventListener('sigre-account-revoked', checkActiveAccountStatus);
     window.addEventListener('sigre-data-synced', checkActiveAccountStatus);
+    window.addEventListener('sigre-user-cargo-updated', handleCargoEvent);
+    window.addEventListener('storage', handleCargoStorage);
     return () => {
       window.removeEventListener('sigre-account-revoked', checkActiveAccountStatus);
       window.removeEventListener('sigre-data-synced', checkActiveAccountStatus);
+      window.removeEventListener('sigre-user-cargo-updated', handleCargoEvent);
+      window.removeEventListener('storage', handleCargoStorage);
     };
   }, [currentUser?.id, currentUser?.email, currentUser?.biNumber, currentUser?.status]);
+
+  const [firestoreReinitTick, setFirestoreReinitTick] = useState(0);
+
+  useEffect(() => {
+    const handleFirestoreReinit = () => {
+      resetRealtimeSyncScopeCache();
+      setFirestoreReinitTick((t) => t + 1);
+    };
+    window.addEventListener('sigre-firestore-reinitialized', handleFirestoreReinit);
+    return () => {
+      window.removeEventListener('sigre-firestore-reinitialized', handleFirestoreReinit);
+    };
+  }, []);
+
+  // Cross-device real-time Firestore subscription to the active user's account/cargo document
+  useEffect(() => {
+    if (!currentUser || currentUser.status !== 'ativo') return;
+    if (isFirestoreReadQuotaExhausted()) return;
+    const emailLow = String(currentUser.email || '').trim().toLowerCase();
+    if (emailLow === 'dmedoquessua@gmail.com' || emailLow === 'beliziodos20@gmail.com') return;
+
+    const handleFirestoreUserDoc = (remoteUser: UserAccount) => {
+      const curr = currentUserRef.current;
+      if (!curr || !remoteUser) return;
+      if (remoteUser.status === 'rejeitado' || isAccountDeleted(remoteUser.id, remoteUser.email, remoteUser.biNumber)) {
+        window.dispatchEvent(new CustomEvent('sigre-account-revoked'));
+        return;
+      }
+      if ((remoteUser._cargoUpdatedAt || 0) <= (curr._cargoUpdatedAt || 0)) {
+        // Still apply if role/cargo differs and curr has no timestamp yet
+        const sameCargo =
+          remoteUser.role === curr.role &&
+          remoteUser.scope === curr.scope &&
+          (remoteUser.adminRole || remoteUser.adminStaffRole) === (curr.adminRole || curr.adminStaffRole) &&
+          remoteUser.schoolRole === curr.schoolRole &&
+          remoteUser.cargoTitle === curr.cargoTitle;
+        if (sameCargo) return;
+      }
+      const next = normalizeUserCargoFields({
+        ...curr,
+        role: remoteUser.role || curr.role,
+        scope: remoteUser.scope || curr.scope,
+        adminRole: remoteUser.adminRole || remoteUser.adminStaffRole,
+        adminStaffRole: remoteUser.adminStaffRole || remoteUser.adminRole,
+        schoolRole: remoteUser.schoolRole,
+        cargoTitle: remoteUser.cargoTitle || curr.cargoTitle,
+        schoolName: remoteUser.schoolName || curr.schoolName,
+        schoolId: remoteUser.schoolId,
+        titlePrefix: remoteUser.titlePrefix || curr.titlePrefix,
+        _cargoUpdatedAt: remoteUser._cargoUpdatedAt || Date.now(),
+      });
+      const changed =
+        next.role !== curr.role ||
+        next.scope !== curr.scope ||
+        next.adminRole !== curr.adminRole ||
+        next.adminStaffRole !== curr.adminStaffRole ||
+        next.schoolRole !== curr.schoolRole ||
+        next.cargoTitle !== curr.cargoTitle ||
+        next.schoolName !== curr.schoolName;
+      if (!changed) return;
+
+      setCurrentUser(next);
+      if (next.role === 'admin' || next.role === 'diretor' || next.role === 'professor') {
+        setActiveRole(next.role);
+      }
+      try {
+        localStorage.setItem('ucore_active_user', JSON.stringify(next));
+        localStorage.setItem('ucore_active_role', next.role);
+      } catch {}
+      setCurrentView((prevView) => (!canUserAccessView(next, prevView).allowed ? 'home' : prevView));
+      showToast(`Cargo atualizado em tempo real: ${next.cargoTitle || next.role}.`);
+    };
+
+    const unsubs: Array<() => void> = [];
+    if (emailLow) {
+      unsubs.push(subscribeToSingleUserStatus(emailLow, handleFirestoreUserDoc));
+    }
+    if (currentUser.id && currentUser.id.toLowerCase() !== emailLow) {
+      unsubs.push(subscribeToSingleUserStatus(currentUser.id, handleFirestoreUserDoc));
+    }
+    return () => {
+      unsubs.forEach((fn) => {
+        try {
+          fn();
+        } catch {}
+      });
+    };
+  }, [currentUser?.id, currentUser?.email, currentUser?.status, firestoreReinitTick]);
 
   // Active Role and session configuration state
   const [activeRole, setActiveRole] = useState<'admin' | 'diretor' | 'professor'>(() => {
@@ -984,19 +1193,6 @@ export default function App() {
     }
     return 'diretor'; // default to diretor as requested by user
   });
-
-  const [firestoreReinitTick, setFirestoreReinitTick] = useState(0);
-
-  useEffect(() => {
-    const handleFirestoreReinit = () => {
-      resetRealtimeSyncScopeCache();
-      setFirestoreReinitTick((t) => t + 1);
-    };
-    window.addEventListener('sigre-firestore-reinitialized', handleFirestoreReinit);
-    return () => {
-      window.removeEventListener('sigre-firestore-reinitialized', handleFirestoreReinit);
-    };
-  }, []);
 
   // View-scoped, role-scoped & session-gated real-time Firestore listeners (Rules 1-5):
   // Attaches ONLY listeners needed for the current view/role + single-doc stats/dashboard,
@@ -2239,14 +2435,9 @@ export default function App() {
       };
     }
 
-    // If current logged-in user matches this role, override name/greeting if custom
+    // Project active user's assigned cargo (title, greeting, unit, capabilities, cards, pages)
     if (currentUser && currentUser.role === activeRole) {
-      return {
-        ...computedBase,
-        name: `${currentUser.firstName} ${currentUser.lastName}`.trim(),
-        greeting: currentUser.greeting || computedBase.greeting,
-        email: currentUser.email || computedBase.email,
-      };
+      return resolveEffectiveSessionConfig(computedBase, currentUser, activeRole);
     }
     return computedBase;
   }, [allSessions, activeRole, currentUser, unifiedDataset, scopedTeacherStudents, loggedInTeacherScope]);
@@ -2282,21 +2473,24 @@ export default function App() {
       user.schoolRole === 'subdiretor_administrativo' ||
       user.schoolRole === 'subdiretor_pedagogico' ||
       user.schoolRole === 'secretario_escolar' ||
+      user.schoolRole === 'coordenador_pedagogico' ||
       user.schoolRole === 'diretor_geral';
     const enforcedRole: UserAccount['role'] =
       isLeadershipSchoolRole && user.role !== 'admin' ? 'diretor' : user.role;
-    const normalizedUser: UserAccount = wasPromotedOnLogin
-      ? {
-          ...user,
-          role: enforcedRole,
-          status: 'ativo',
-          approvedAt: approvalCheck.app?.approvedAt || user.approvedAt,
-          approvedBy: approvalCheck.app?.approvedBy || user.approvedBy,
-        }
-      : {
-          ...user,
-          role: enforcedRole,
-        };
+    const normalizedUser: UserAccount = normalizeUserCargoFields(
+      wasPromotedOnLogin
+        ? {
+            ...user,
+            role: enforcedRole,
+            status: 'ativo',
+            approvedAt: approvalCheck.app?.approvedAt || user.approvedAt,
+            approvedBy: approvalCheck.app?.approvedBy || user.approvedBy,
+          }
+        : {
+            ...user,
+            role: enforcedRole,
+          }
+    );
     try {
       sessionStorage.setItem('ucore_session_active', 'true');
       localStorage.setItem('ucore_active_user', JSON.stringify(normalizedUser));
@@ -2805,9 +2999,11 @@ export default function App() {
       pageId === 'guia-de-ferias' ||
       pageId === 'guia-colocacao'
     ) {
-      if (currentUser?.role === 'admin' && activeRole === 'admin') {
-        setCurrentView('declaracao-efectividade');
+      if (canUserAccessView(currentUser ?? null, pageId).allowed) {
+        setCurrentView(pageId);
         window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        showToast('Acesso restrito: O seu cargo não inclui competência de Recursos Humanos / Efectividade.');
       }
       return;
     }
@@ -4123,14 +4319,17 @@ export default function App() {
       currentView === 'servico' ||
       currentView === 'guia-colocacao'
     ) {
-      const isAdmin = Boolean(isSessionStarted && currentUser && currentUser.role === 'admin');
+      const hrAccessCheck = canUserAccessView(currentUser ?? null, currentView);
 
-      if (!isAdmin) {
+      if (!isSessionStarted || !hrAccessCheck.allowed) {
         return (
           <AccessDeniedGuard
             currentUser={currentUser}
             attemptedView={currentView}
-            reason="Os Serviços SIGRE de Recursos Humanos (Declaração de Efectividade, Declaração de Serviço, Guia de Férias e Guia de Colocação) são de competência exclusiva da Direcção Municipal da Educação."
+            reason={
+              hrAccessCheck.reason ||
+              'Os Serviços SIGRE de Recursos Humanos (Declaração de Efectividade, Declaração de Serviço, Guia de Férias e Guia de Colocação) são restritos aos cargos competentes da Direcção Municipal da Educação.'
+            }
             onReturnToAllowedArea={() => {
               const own = getOwnProfileViewForUser(currentUser);
               setCurrentView(own);
@@ -4427,6 +4626,8 @@ export default function App() {
           onOpenGetStarted={() => handleOpenAuth('login')}
           greeting={isSessionStarted ? activeSession.greeting : undefined}
           isLoggedIn={isSessionStarted}
+          cargoBadge={isSessionStarted ? activeSession.title : undefined}
+          cargoUnit={isSessionStarted ? activeSession.unit : undefined}
         />
 
         {/* Main Content Area */}
@@ -4439,45 +4640,44 @@ export default function App() {
                 return;
               }
               if (activeRole === 'admin') {
+                let targetAdminView: string | null = null;
                 if (card.id.includes('escola') || card.title.toLowerCase().includes('escola')) {
-                  if (card.title.toLowerCase().includes('desempenho')) {
-                    setCurrentView('admin-estatisticas');
+                  targetAdminView = card.title.toLowerCase().includes('desempenho')
+                    ? 'admin-estatisticas'
+                    : 'admin-escolas';
+                } else if (card.id.includes('professor') || card.title.toLowerCase().includes('professor')) {
+                  targetAdminView = 'admin-professores';
+                } else if (card.id.includes('aluno') || card.title.toLowerCase().includes('aluno')) {
+                  targetAdminView = 'admin-alunos';
+                }
+                if (targetAdminView) {
+                  if (canUserAccessView(currentUser ?? null, targetAdminView).allowed) {
+                    setCurrentView(targetAdminView);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
                   } else {
-                    setCurrentView('admin-escolas');
+                    setSelectedCard(card);
                   }
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                  return;
-                }
-                if (card.id.includes('professor') || card.title.toLowerCase().includes('professor')) {
-                  setCurrentView('admin-professores');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                  return;
-                }
-                if (card.id.includes('aluno') || card.title.toLowerCase().includes('aluno')) {
-                  setCurrentView('admin-alunos');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
                   return;
                 }
               }
               if (activeRole === 'diretor') {
+                let targetDirectorView: string | null = null;
                 if (card.id.includes('1') || card.title.toLowerCase().includes('salas')) {
-                  setCurrentView('diretor-salas');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                  return;
+                  targetDirectorView = 'diretor-salas';
+                } else if (card.id.includes('2') || card.title.toLowerCase().includes('professores')) {
+                  targetDirectorView = 'diretor-professores';
+                } else if (card.id.includes('3') || card.title.toLowerCase().includes('alunos')) {
+                  targetDirectorView = 'diretor-alunos';
+                } else if (card.id.includes('4') || card.title.toLowerCase().includes('desempenho')) {
+                  targetDirectorView = 'diretor-estatisticas';
                 }
-                if (card.id.includes('2') || card.title.toLowerCase().includes('professores')) {
-                  setCurrentView('diretor-professores');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                  return;
-                }
-                if (card.id.includes('3') || card.title.toLowerCase().includes('alunos')) {
-                  setCurrentView('diretor-alunos');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                  return;
-                }
-                if (card.id.includes('4') || card.title.toLowerCase().includes('desempenho')) {
-                  setCurrentView('diretor-estatisticas');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                if (targetDirectorView) {
+                  if (canUserAccessView(currentUser ?? null, targetDirectorView).allowed) {
+                    setCurrentView(targetDirectorView);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  } else {
+                    setSelectedCard(card);
+                  }
                   return;
                 }
               }
@@ -4523,6 +4723,64 @@ export default function App() {
             }}
           />
 
+          {/* Painel Operacional Exclusivo por Cargo da Direcção Municipal da Educação (DME) */}
+          {isSessionStarted && activeRole === 'admin' && currentUser && (() => {
+            const adminCargo = getAdminCargoProfile(currentUser);
+            const quickActions: Array<{ view: string; label: string; primary?: boolean }> = [
+              { view: 'admin-aprovacoes', label: 'Homologações & Cargos', primary: true },
+              { view: 'declaracao-efectividade', label: 'Declarações de Efectividade', primary: !hasCargoCapability(currentUser, 'canApproveAccounts') },
+              { view: 'admin-estatisticas', label: 'Estatísticas & Censo SIGE', primary: adminCargo.id === 'tecnico_estatistica' },
+              { view: 'admin-escolas', label: 'Escolas da Rede' },
+              { view: 'admin-directores', label: 'Corpo Directivo' },
+              { view: 'admin-professores', label: 'Quadro Docente' },
+              { view: 'admin-alunos', label: 'Censo de Alunos' },
+              { view: 'ficha-avaliacao', label: 'Ficha de Avaliação Docente' },
+              { view: 'cadastro-docente', label: 'Vagas Docentes' },
+              { view: 'admin-anuncios', label: 'Demandas & Editais' },
+              { view: 'admin-servicos-rapidos', label: 'Serviços Rápidos DME' },
+              { view: 'admin-perfil', label: 'Perfil & Quadro DME' },
+            ].filter((item) => canUserAccessView(currentUser, item.view).allowed);
+
+            return (
+              <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
+                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 sm:p-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+                    <div>
+                      <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 text-[11px] font-bold uppercase tracking-wider mb-1.5">
+                        <span>{adminCargo.badge} • {adminCargo.department}</span>
+                      </div>
+                      <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                        {currentUser.cargoTitle || adminCargo.label}
+                      </h2>
+                      <p className="text-xs sm:text-sm text-slate-500">
+                        Competências ativas para este cargo: {adminCargo.allowedActions.slice(0, 2).join(' • ')}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {quickActions.map((act) => (
+                      <button
+                        key={act.view}
+                        type="button"
+                        onClick={() => {
+                          setCurrentView(act.view);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                          act.primary
+                            ? 'bg-[#002133] hover:bg-slate-800 text-white'
+                            : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200'
+                        }`}
+                      >
+                        {act.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            );
+          })()}
+
           {/* Painel Operacional Exclusivo por Função da Direcção Escolar */}
           {isSessionStarted && activeRole === 'diretor' && currentUser && (() => {
             const canPresenca = canUserAccessView(currentUser, 'diretor-presenca').allowed;
@@ -4557,6 +4815,8 @@ export default function App() {
                             ? 'Subdirecção Pedagógica'
                             : currentUser.schoolRole === 'secretario_escolar'
                             ? 'Secretaria Escolar'
+                            : currentUser.schoolRole === 'coordenador_pedagogico'
+                            ? 'Coordenação Pedagógica'
                             : 'Direcção Geral da Unidade Escolar'}
                         </span>
                       </div>
@@ -4567,6 +4827,8 @@ export default function App() {
                           ? 'Central de Operações da Secretaria Escolar'
                           : currentUser.schoolRole === 'subdiretor_administrativo'
                           ? 'Central de Operações do Subdirector Administrativo'
+                          : currentUser.schoolRole === 'coordenador_pedagogico'
+                          ? 'Central de Operações da Coordenação Pedagógica'
                           : 'Central de Operações da Direcção Escolar'}
                       </h2>
                       <p className="text-xs sm:text-sm text-slate-500">

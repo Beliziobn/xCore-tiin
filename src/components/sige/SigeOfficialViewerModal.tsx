@@ -21,6 +21,7 @@ import {
 } from '../../utils/sigeAggregation';
 import type { SigeAggregatedReport } from '../../utils/sigeAggregation';
 import { getActiveDirectorSchool } from '../../utils/studentStorage';
+import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 
 interface SigeOfficialViewerModalProps {
   isOpen: boolean;
@@ -241,17 +242,18 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
     }
   };
 
-  const handleExportHtml = () => {
+  const handleExportHtml = async () => {
     setIsExportingHtml(true);
-    setTimeout(() => {
+    try {
       const htmlName = getOfficialSigeFileName(dataset, {
         isSchoolDirector,
         schoolName: resolvedSchoolName,
         extension: 'html',
       });
-      exportStandaloneSigeHtml(dataset, htmlName);
+      await exportStandaloneSigeHtml(dataset, htmlName);
+    } finally {
       setIsExportingHtml(false);
-    }, 250);
+    }
   };
 
   const handlePrint = () => {
@@ -410,14 +412,22 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/80 backdrop-blur-xs animate-in fade-in duration-200 print:p-0 print:bg-white print:static">
       <div
-        className="bg-[#f4f6f9] w-full max-w-[1400px] h-[94vh] rounded-2xl shadow-2xl border border-slate-300 flex flex-col overflow-hidden text-slate-900 animate-in zoom-in-95 duration-200"
+        id="sige-official-print-root"
+        className="bg-[#f4f6f9] w-full max-w-[1400px] h-[94vh] rounded-2xl shadow-2xl border border-slate-300 flex flex-col overflow-hidden text-slate-900 animate-in zoom-in-95 duration-200 print:h-auto print:max-w-none print:rounded-none print:border-0 print:shadow-none print:bg-white print:overflow-visible"
         onClick={e => e.stopPropagation()}
       >
         {/* ── TOP BAR INSTITUCIONAL SIGE ── */}
-        <header className="bg-gradient-to-r from-[#0b3d5c] via-[#0b3d5c] to-[#0e7490] text-white px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 flex-wrap shrink-0 shadow-md">
+        <header className="no-print print:hidden bg-gradient-to-r from-[#0b3d5c] via-[#0b3d5c] to-[#0e7490] text-white px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4 flex-wrap shrink-0 shadow-md">
           <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-lg bg-white p-1 flex items-center justify-center shrink-0">
+              <img
+                src={emblemAngolaImg}
+                alt="Insígnia da República de Angola"
+                className="w-full h-full object-contain"
+              />
+            </div>
             <div className="w-10 h-10 rounded-lg bg-white/15 border border-white/25 flex items-center justify-center font-bold text-sm text-white tracking-wider">
               SIGE
             </div>
@@ -482,7 +492,7 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
         </header>
 
         {/* ── TABS NAVEGAÇÃO ── */}
-        <nav className="bg-white border-b border-slate-200 shrink-0 sticky top-0 z-20 px-3 overflow-x-auto scrollbar-thin shadow-2xs">
+        <nav className="no-print print:hidden bg-white border-b border-slate-200 shrink-0 sticky top-0 z-20 px-3 overflow-x-auto scrollbar-thin shadow-2xs">
           <div className="flex gap-1 min-w-max">
             {[
               { id: 'capa', label: 'CAPA' },
@@ -512,10 +522,43 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
         </nav>
 
         {/* ── CONTEÚDO PRINCIPAL (SCROLLÁVEL) ── */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 print:overflow-visible print:p-0">
+          {/* Cabeçalho Oficial de Impressão com Insígnia da República de Angola */}
+          <div className="hidden print:flex flex-col items-center text-center mb-4 pb-3 border-b border-slate-300">
+            <img
+              src={emblemAngolaImg}
+              alt="Insígnia da República de Angola"
+              className="w-14 h-14 object-contain mb-1.5"
+            />
+            <p className="text-xs font-bold uppercase text-black">REPÚBLICA DE ANGOLA</p>
+            <p className="text-[11px] font-bold uppercase text-black">
+              {report.meta.ministerio} · {report.meta.direccao}
+            </p>
+            <p className="text-[10px] font-semibold uppercase text-slate-700">
+              Província de {report.meta.provincia} · Município de {report.meta.municipio} · Instrumento Complementar {report.meta.anoLectivo}
+            </p>
+          </div>
+
           {/* ════ ABA 1: CAPA ════ */}
           {activeTab === 'capa' && (
             <div className="space-y-6 animate-in fade-in duration-200">
+              {/* Cabeçalho Institucional da República de Angola */}
+              <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-4 shadow-2xs print:hidden">
+                <img
+                  src={emblemAngolaImg}
+                  alt="Insígnia da República de Angola"
+                  className="w-12 h-12 object-contain shrink-0"
+                />
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#0b3d5c]">
+                    República de Angola · {report.meta.ministerio}
+                  </p>
+                  <p className="text-sm font-bold text-slate-900">
+                    {report.meta.direccao} — Município de {report.meta.municipio} ({report.meta.provincia})
+                  </p>
+                </div>
+              </div>
+
               {/* Informações Institucionais */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 <div className="bg-white border border-slate-200 rounded-lg p-3 shadow-2xs">

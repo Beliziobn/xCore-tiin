@@ -17,6 +17,7 @@ import {
   isSameCanonicalTeacher,
 } from './teacherStorage';
 import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from './authApprovalStorage';
+import { getAngolaEmblemPngDataUrl } from './angolaEmblem';
 
 export type ClassGradingScaleType = 'qualitativo' | 'escala_0_10' | 'escala_0_20';
 
@@ -1594,7 +1595,10 @@ export async function exportConsolidatedPautaToPDF(options: {
     return val.toFixed(1);
   };
 
-  const Ctor = await getJsPDFCtor();
+  const [Ctor, emblemData] = await Promise.all([
+    getJsPDFCtor(),
+    getAngolaEmblemPngDataUrl(),
+  ]);
   const pdf = new Ctor({
     orientation: 'landscape',
     unit: 'mm',
@@ -1603,24 +1607,40 @@ export async function exportConsolidatedPautaToPDF(options: {
   });
 
   const pageWidth = 297;
+  const pageHeight = 210;
   const marginX = 8;
   const contentWidth = pageWidth - marginX * 2;
+
+  let headerY = 9.5;
+  if (emblemData) {
+    const emblemH = 12;
+    const emblemW = emblemH * emblemData.ratio;
+    pdf.addImage(
+      emblemData.dataUrl,
+      'PNG',
+      pageWidth / 2 - emblemW / 2,
+      4.5,
+      emblemW,
+      emblemH
+    );
+    headerY = 19.5;
+  }
 
   // Header (Standardized Hierarchy & Rules)
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8.5);
   pdf.setTextColor(15, 23, 42);
-  pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, 9.5, { align: 'center' });
+  pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, headerY, { align: 'center' });
   pdf.setFontSize(8);
-  pdf.text('GOVERNO PROVINCIAL DE MALANJE', pageWidth / 2, 13.2, { align: 'center' });
+  pdf.text('GOVERNO PROVINCIAL DE MALANJE', pageWidth / 2, headerY + 3.7, { align: 'center' });
   pdf.text(
     'ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO',
     pageWidth / 2,
-    16.9,
+    headerY + 7.4,
     { align: 'center' }
   );
   pdf.setFontSize(9.2);
-  pdf.text((consolidated.schoolName || 'UNIDADE ESCOLAR').toUpperCase(), pageWidth / 2, 21.2, { align: 'center' });
+  pdf.text((consolidated.schoolName || 'UNIDADE ESCOLAR').toUpperCase(), pageWidth / 2, headerY + 11.7, { align: 'center' });
 
   let docTitle = '';
   if (isSingleDiscipline) {
@@ -1638,10 +1658,10 @@ export async function exportConsolidatedPautaToPDF(options: {
   }
 
   pdf.setFillColor(0, 33, 51);
-  pdf.rect(marginX, 23.5, contentWidth, 6, 'F');
+  pdf.rect(marginX, headerY + 14, contentWidth, 6, 'F');
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(7.9);
-  pdf.text(docTitle, pageWidth / 2, 27.6, { align: 'center' });
+  pdf.text(docTitle, pageWidth / 2, headerY + 18.1, { align: 'center' });
 
   // Complete Metadata bar (Professor, Disciplina, Período, Escala, Classe, Turma, Sala, Turno, Ano Lectivo)
   pdf.setTextColor(15, 23, 42);
@@ -1661,10 +1681,10 @@ export async function exportConsolidatedPautaToPDF(options: {
   pdf.text(
     `PROFESSOR(ES): ${profLabel.slice(0, 38)}  |  ${discHeaderInfo}  |  PERÍODO: ${periodoLabel}  |  ESCALA: ${consolidated.gradingScale.shortScaleLabel.toUpperCase()}  |  ${consolidated.classe.toUpperCase()} · ${consolidated.turma.toUpperCase()} · ${consolidated.sala.toUpperCase()} · TURNO: ${(consolidated.turno || 'Manhã').toUpperCase()} · ANO LECTIVO: ${consolidated.anoLectivo}`,
     marginX,
-    33.6
+    headerY + 24.1
   );
 
-  let y = 36.5;
+  let y = headerY + 27;
   const rowH = 6.2;
 
   if (isSingleDiscipline && resolvedPeriodo !== 'FINAL') {
@@ -2085,7 +2105,12 @@ export async function exportConsolidatedPautaToPDF(options: {
     );
   }
 
-  const sigY = Math.min(195, y + 13);
+  if (y + 24 > pageHeight - 6) {
+    pdf.addPage();
+    y = 14;
+  }
+
+  const sigY = Math.min(192, y + 11);
   const leftSigX = pageWidth * 0.28;
   const rightSigX = pageWidth * 0.72;
   const isMiniPautaDisciplina = isSingleDiscipline && resolvedPeriodo !== 'FINAL';

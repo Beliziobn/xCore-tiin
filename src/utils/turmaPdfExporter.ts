@@ -1,5 +1,7 @@
-import emblemAngolaImg from '../assets/images/Emblem_of_Angola.svg.webp';
-import { loadEmblemPngDataUrl } from './declaracaoPdfGenerator';
+import {
+  ANGOLA_EMBLEM_ASSET_URL as emblemAngolaImg,
+  loadEmblemPngDataUrl,
+} from './angolaEmblem';
 import type { TurmaStudentListResult, TurmaStudentItem } from './turmaStudentsService';
 
 /**
