@@ -66,25 +66,27 @@ export const Hero: React.FC<HeroProps> = React.memo(({
     return (
       <section
         id="ucore-hero-section"
-        className={`relative w-full bg-gradient-to-br from-[#f75142] via-[#e54536] to-[#c9372a] rounded-b-[28px] shadow-[0_24px_60px_-20px_rgba(247,81,66,0.45)] px-4 sm:px-8 lg:px-16 overflow-hidden ${
+        className={`relative w-full bg-[#f75142] border-b border-[#e04436] px-4 sm:px-8 lg:px-16 overflow-hidden ${
           compact === 'ultra'
-            ? 'pt-3.5 sm:pt-4 pb-4 sm:pb-5 min-h-[115px] sm:min-h-[125px]'
+            ? 'pt-3.5 sm:pt-4 pb-4 sm:pb-5 min-h-[108px]'
             : compact
-            ? 'pt-5 sm:pt-6 pb-7 sm:pb-9 min-h-[155px]'
-            : 'pt-8 sm:pt-12 pb-10 sm:pb-14'
+            ? 'pt-5 sm:pt-6 pb-6 sm:pb-8 min-h-[140px]'
+            : 'pt-8 sm:pt-10 pb-8 sm:pb-12'
         }`}
       >
         <div className="max-w-6xl mx-auto relative z-10 text-white">
-          {/* Breadcrumb Trail & Optional Role Badge */}
           {(badge || (breadcrumbs && breadcrumbs.length > 0)) && (
-            <div className={`flex flex-wrap items-center gap-2.5 ${compact ? 'mb-2' : 'mb-3'}`}>
+            <div className={`flex flex-wrap items-center gap-3 ${compact ? 'mb-2' : 'mb-3'}`}>
               {badge && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/20 backdrop-blur-xs text-white text-[11px] font-black uppercase tracking-wider">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-white/90">
                   {badge}
                 </span>
               )}
+              {badge && breadcrumbs && breadcrumbs.length > 0 && (
+                <span className="text-white/40 text-xs">•</span>
+              )}
               {breadcrumbs && breadcrumbs.length > 0 && (
-                <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-semibold text-white/80 flex-wrap">
+                <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-medium text-white/80 flex-wrap">
                   {breadcrumbs.map((crumb, i) => (
                     <React.Fragment key={i}>
                       {i > 0 && <span className="opacity-50">/</span>}
@@ -97,7 +99,7 @@ export const Hero: React.FC<HeroProps> = React.memo(({
                           {crumb.label}
                         </button>
                       ) : (
-                        <span className="text-white font-bold">{crumb.label}</span>
+                        <span className="text-white font-semibold">{crumb.label}</span>
                       )}
                     </React.Fragment>
                   ))}
@@ -106,14 +108,14 @@ export const Hero: React.FC<HeroProps> = React.memo(({
             </div>
           )}
 
-          <h1 className={`font-black tracking-tight leading-[1.1] ${
-            compact ? 'text-2xl sm:text-3xl lg:text-3xl' : 'text-3xl sm:text-4xl lg:text-5xl'
+          <h1 className={`font-bold tracking-tight leading-tight text-white ${
+            compact ? 'text-2xl sm:text-3xl' : 'text-3xl sm:text-4xl'
           }`}>
             {customTitle}
           </h1>
           {customSubtitle && (
-            <p className={`font-medium text-white/90 leading-relaxed max-w-2xl ${
-              compact ? 'mt-1.5 text-xs sm:text-sm' : 'mt-3 text-sm sm:text-base'
+            <p className={`font-normal text-white/85 leading-relaxed max-w-2xl ${
+              compact ? 'mt-1 text-xs sm:text-sm' : 'mt-2 text-sm sm:text-base'
             }`}>
               {customSubtitle}
             </p>

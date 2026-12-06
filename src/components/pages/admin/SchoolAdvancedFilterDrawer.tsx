@@ -84,17 +84,14 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
               <SlidersHorizontal className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-black text-slate-900 tracking-tight">
+              <h2 className="text-base sm:text-lg font-semibold text-[#002133] tracking-tight">
                 Filtros Avançados de Escolas
               </h2>
-              <p className="text-xs text-slate-500 font-medium">
-                Gestão operacional, acompanhamento e diagnóstico de rede
-              </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-slate-500 hover:text-[#002133] flex items-center justify-center transition-colors cursor-pointer"
             title="Fechar"
           >
             <X className="w-4 h-4" />
@@ -106,8 +103,8 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
           {/* Grupo 1: Identificação */}
           <div className="space-y-3">
             <div className="flex items-center gap-2">
-              <Search className="w-4 h-4 text-[#f75142]" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-600">
+              <Search className="w-4 h-4 text-[#002133]" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                 Identificação da Instituição
               </h3>
             </div>
@@ -145,8 +142,8 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
           {/* Grupo 2: Localização & Região */}
           <div className="space-y-3 pt-4 border-t border-slate-100">
             <div className="flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-blue-600" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-600">
+              <MapPin className="w-4 h-4 text-slate-500" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                 Localização / Zona de Quêssua
               </h3>
             </div>
@@ -154,9 +151,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
               <button
                 type="button"
                 onClick={() => updateField('zone', 'all')}
-                className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer text-center ${
+                className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-center ${
                   filters.zone === 'all'
-                    ? 'bg-slate-900 text-white border-slate-900 shadow-2xs'
+                    ? 'bg-[#002133] text-white border-[#002133]'
                     : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
@@ -167,9 +164,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                   key={z}
                   type="button"
                   onClick={() => updateField('zone', z)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer text-center truncate ${
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-center truncate ${
                     filters.zone === z
-                      ? 'bg-[#f75142] text-white border-[#f75142] shadow-2xs'
+                      ? 'bg-[#f75142] text-white border-[#f75142]'
                       : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                   title={z}
@@ -183,8 +180,8 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
           {/* Grupo 3: Natureza da Escola */}
           <div className="space-y-3 pt-4 border-t border-slate-100">
             <div className="flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-emerald-600" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-600">
+              <Building2 className="w-4 h-4 text-slate-500" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                 Natureza da Instituição
               </h3>
             </div>
@@ -200,9 +197,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                   key={item.id}
                   type="button"
                   onClick={() => updateField('natureza', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer text-left ${
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
                     filters.natureza === item.id
-                      ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                      ? 'bg-[#002133] text-white border-[#002133]'
                       : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
@@ -215,8 +212,8 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
           {/* Grupo 4: Complexo Escolar & Tipo de Instituição */}
           <div className="space-y-3 pt-4 border-t border-slate-100">
             <div className="flex items-center gap-2">
-              <School className="w-4 h-4 text-amber-600" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-600">
+              <School className="w-4 h-4 text-slate-500" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                 Tipo & Complexidade
               </h3>
             </div>
@@ -230,9 +227,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                   key={item.id}
                   type="button"
                   onClick={() => updateField('isComplexo', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer text-center ${
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-center ${
                     filters.isComplexo === item.id
-                      ? 'bg-amber-600 text-white border-amber-600 shadow-2xs'
+                      ? 'bg-[#002133] text-white border-[#002133]'
                       : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
@@ -251,9 +248,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                   key={item.id}
                   type="button"
                   onClick={() => updateField('institutionType', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer text-left ${
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
                     filters.institutionType === item.id
-                      ? 'bg-slate-800 text-white border-slate-800 shadow-2xs'
+                      ? 'bg-[#002133] text-white border-[#002133]'
                       : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
@@ -266,8 +263,8 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
           {/* Grupo 5: Desempenho Escolar */}
           <div className="space-y-3 pt-4 border-t border-slate-100">
             <div className="flex items-center gap-2">
-              <Award className="w-4 h-4 text-purple-600" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-600">
+              <Award className="w-4 h-4 text-slate-500" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                 Faixas de Desempenho Escolar
               </h3>
             </div>
@@ -284,9 +281,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                   key={item.id}
                   type="button"
                   onClick={() => updateField('performanceRange', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer text-left ${
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
                     filters.performanceRange === item.id
-                      ? 'bg-purple-700 text-white border-purple-700 shadow-2xs'
+                      ? 'bg-[#002133] text-white border-[#002133]'
                       : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
@@ -299,8 +296,8 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
           {/* Grupo 6: Dimensão da Escola & Alunos */}
           <div className="space-y-3 pt-4 border-t border-slate-100">
             <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-indigo-600" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-600">
+              <Users className="w-4 h-4 text-slate-500" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                 Dimensão da Escola (População Discente)
               </h3>
             </div>
@@ -316,9 +313,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                   key={item.id}
                   type="button"
                   onClick={() => updateField('dimension', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer text-left ${
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
                     filters.dimension === item.id
-                      ? 'bg-indigo-700 text-white border-indigo-700 shadow-2xs'
+                      ? 'bg-[#002133] text-white border-[#002133]'
                       : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
@@ -331,8 +328,8 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
           {/* Grupo 7: Documentação & Registo Civil */}
           <div className="space-y-3 pt-4 border-t border-slate-100">
             <div className="flex items-center gap-2">
-              <FileCheck className="w-4 h-4 text-teal-600" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-600">
+              <FileCheck className="w-4 h-4 text-slate-500" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                 Regularização Documental
               </h3>
             </div>
@@ -347,9 +344,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                   key={item.id}
                   type="button"
                   onClick={() => updateField('documentStatus', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer text-left ${
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
                     filters.documentStatus === item.id
-                      ? 'bg-teal-700 text-white border-teal-700 shadow-2xs'
+                      ? 'bg-[#002133] text-white border-[#002133]'
                       : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
@@ -362,8 +359,8 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
           {/* Grupo 8: Frequência Escolar */}
           <div className="space-y-3 pt-4 border-t border-slate-100">
             <div className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-rose-600" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-600">
+              <Activity className="w-4 h-4 text-slate-500" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                 Taxa de Frequência / Assiduidade
               </h3>
             </div>
@@ -378,9 +375,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                   key={item.id}
                   type="button"
                   onClick={() => updateField('attendanceRange', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer text-left ${
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
                     filters.attendanceRange === item.id
-                      ? 'bg-rose-700 text-white border-rose-700 shadow-2xs'
+                      ? 'bg-[#002133] text-white border-[#002133]'
                       : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
@@ -393,8 +390,8 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
           {/* Grupo 9: Estado da Rede */}
           <div className="space-y-3 pt-4 border-t border-slate-100">
             <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-cyan-700" />
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-600">
+              <Layers className="w-4 h-4 text-slate-500" />
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
                 Estado da Rede & Atualização
               </h3>
             </div>
@@ -409,9 +406,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                   key={item.id}
                   type="button"
                   onClick={() => updateField('networkStatus', item.id as any)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer text-left ${
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer text-left ${
                     filters.networkStatus === item.id
-                      ? 'bg-cyan-800 text-white border-cyan-800 shadow-2xs'
+                      ? 'bg-[#002133] text-white border-[#002133]'
                       : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >

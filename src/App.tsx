@@ -4762,19 +4762,14 @@ export default function App() {
 
             return (
               <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
-                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 sm:p-6">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
-                    <div>
-                      <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 text-[11px] font-bold uppercase tracking-wider mb-1.5">
-                        <span>{adminCargo.badge} • {adminCargo.department}</span>
-                      </div>
-                      <h2 className="text-lg sm:text-xl font-bold text-slate-900">
-                        {currentUser.cargoTitle || adminCargo.label}
-                      </h2>
-                      <p className="text-xs sm:text-sm text-slate-500">
-                        Competências ativas para este cargo: {adminCargo.allowedActions.slice(0, 2).join(' • ')}
-                      </p>
-                    </div>
+                <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6">
+                  <div className="pb-4 mb-5 border-b border-slate-200">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      {adminCargo.badge} • {adminCargo.department}
+                    </span>
+                    <h2 className="mt-1 text-lg sm:text-xl font-semibold text-[#002133]">
+                      {currentUser.cargoTitle || adminCargo.label}
+                    </h2>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {quickActions.map((act) => (
@@ -4823,23 +4818,21 @@ export default function App() {
 
             return (
               <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
-                <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs p-5 sm:p-6">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
+                <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6">
+                  <div className="pb-4 mb-5 border-b border-slate-200 flex flex-wrap items-baseline justify-between gap-2">
                     <div>
-                      <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md bg-slate-100 text-slate-800 text-[11px] font-bold uppercase tracking-wider mb-1.5">
-                        <span>
-                          {currentUser.schoolRole === 'subdiretor_administrativo'
-                            ? 'Subdirecção Administrativa & Financeira'
-                            : currentUser.schoolRole === 'subdiretor_pedagogico'
-                            ? 'Subdirecção Pedagógica'
-                            : currentUser.schoolRole === 'secretario_escolar'
-                            ? 'Secretaria Escolar'
-                            : currentUser.schoolRole === 'coordenador_pedagogico'
-                            ? 'Coordenação Pedagógica'
-                            : 'Direcção Geral da Unidade Escolar'}
-                        </span>
-                      </div>
-                      <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                        {currentUser.schoolRole === 'subdiretor_administrativo'
+                          ? 'Subdirecção Administrativa & Financeira'
+                          : currentUser.schoolRole === 'subdiretor_pedagogico'
+                          ? 'Subdirecção Pedagógica'
+                          : currentUser.schoolRole === 'secretario_escolar'
+                          ? 'Secretaria Escolar'
+                          : currentUser.schoolRole === 'coordenador_pedagogico'
+                          ? 'Coordenação Pedagógica'
+                          : 'Direcção Geral da Unidade Escolar'}
+                      </span>
+                      <h2 className="mt-1 text-lg sm:text-xl font-semibold text-[#002133]">
                         {currentUser.schoolRole === 'subdiretor_pedagogico'
                           ? 'Central de Operações Pedagógicas'
                           : currentUser.schoolRole === 'secretario_escolar'
@@ -4850,36 +4843,26 @@ export default function App() {
                           ? 'Central de Operações da Coordenação Pedagógica'
                           : 'Central de Operações da Direcção Escolar'}
                       </h2>
-                      <p className="text-xs sm:text-sm text-slate-500">
-                        Acesso exclusivo aos módulos autorizados para a sua função em{' '}
-                        <strong className="text-slate-700">{currentUser.schoolName || 'sua escola'}</strong>
-                      </p>
                     </div>
+                    {currentUser.schoolName && (
+                      <span className="text-xs font-medium text-slate-500">{currentUser.schoolName}</span>
+                    )}
                   </div>
 
                   <div
-                    className={`grid grid-cols-1 ${
+                    className={`grid grid-cols-1 divide-y md:divide-y-0 md:divide-x divide-slate-200 ${
                       visiblePillarsCount === 3
                         ? 'md:grid-cols-3'
                         : visiblePillarsCount === 2
                         ? 'md:grid-cols-2'
                         : 'md:grid-cols-1'
-                    } gap-4`}
+                    }`}
                   >
-                    {/* Pilar 1: Recursos Humanos e Assiduidade Local */}
                     {showPilar1 && (
-                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
-                        <div>
-                          <div className="text-[11px] font-black uppercase tracking-wider text-amber-700 mb-1">
-                            Recursos Humanos & Assiduidade
-                          </div>
-                          <h3 className="text-sm font-bold text-slate-900 mb-1">
-                            Quadro Docente & Livro de Ponto
-                          </h3>
-                          <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-                            Controlo diário de presenças, faltas justificadas/injustificadas e acompanhamento do corpo docente da escola.
-                          </p>
-                        </div>
+                      <div className="py-4 md:py-0 md:pr-5 flex flex-col justify-between gap-4">
+                        <h3 className="text-sm font-semibold text-[#002133]">
+                          Quadro Docente & Livro de Ponto
+                        </h3>
                         <div className="flex flex-wrap gap-2">
                           {canPresenca && (
                             <button
@@ -4888,7 +4871,7 @@ export default function App() {
                                 setCurrentView('diretor-presenca');
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                              className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
                             >
                               Livro de Ponto Diário
                             </button>
@@ -4900,7 +4883,7 @@ export default function App() {
                                 setCurrentView('diretor-professores');
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#002133] border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
                             >
                               Quadro Docente
                             </button>
@@ -4912,7 +4895,7 @@ export default function App() {
                                 setCurrentView('diretor-aprovacoes');
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#002133] border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
                             >
                               Homologar Equipa
                             </button>
@@ -4921,20 +4904,11 @@ export default function App() {
                       </div>
                     )}
 
-                    {/* Pilar 2: Secretaria Escolar, Matrículas e Processos */}
                     {showPilar2 && (
-                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
-                        <div>
-                          <div className="text-[11px] font-black uppercase tracking-wider text-emerald-700 mb-1">
-                            Secretaria Escolar & Expediente
-                          </div>
-                          <h3 className="text-sm font-bold text-slate-900 mb-1">
-                            Matrículas, Processos & Documentos Escolares
-                          </h3>
-                          <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-                            Cadastramento e matrículas de alunos, emissão de Boletins de Matrícula, Declarações de Matrícula e Guias de Transferência Escolar.
-                          </p>
-                        </div>
+                      <div className={`py-4 md:py-0 ${showPilar1 ? 'md:px-5' : 'md:pr-5'} flex flex-col justify-between gap-4`}>
+                        <h3 className="text-sm font-semibold text-[#002133]">
+                          Matrículas & Documentos Escolares
+                        </h3>
                         <div className="flex flex-wrap gap-2">
                           {canAlunos && (
                             <button
@@ -4943,7 +4917,7 @@ export default function App() {
                                 setCurrentView('diretor-alunos');
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                              className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
                             >
                               Matrículas & Alunos
                             </button>
@@ -4955,7 +4929,7 @@ export default function App() {
                                 setCurrentView('diretor-servicos-rapidos');
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#002133] border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
                             >
                               Atendimento Escolar
                             </button>
@@ -4967,7 +4941,7 @@ export default function App() {
                                 setCurrentView('diretor-pautas');
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#002133] border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
                             >
                               Pautas & Boletins
                             </button>
@@ -4976,20 +4950,11 @@ export default function App() {
                       </div>
                     )}
 
-                    {/* Pilar 3: Património, Turmas e Estatísticas */}
                     {showPilar3 && (
-                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
-                        <div>
-                          <div className="text-[11px] font-black uppercase tracking-wider text-blue-700 mb-1">
-                            Organização Escolar & Indicadores
-                          </div>
-                          <h3 className="text-sm font-bold text-slate-900 mb-1">
-                            Salas de Aula, Turnos & Estatísticas
-                          </h3>
-                          <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-                            Organização das salas físicas, turnos (Manhã, Tarde e Noite), classes e indicadores estatísticos da escola.
-                          </p>
-                        </div>
+                      <div className={`py-4 md:py-0 ${showPilar1 || showPilar2 ? 'md:pl-5' : ''} flex flex-col justify-between gap-4`}>
+                        <h3 className="text-sm font-semibold text-[#002133]">
+                          Salas de Aula, Turnos & Estatísticas
+                        </h3>
                         <div className="flex flex-wrap gap-2">
                           {canSalas && (
                             <button
@@ -4998,7 +4963,7 @@ export default function App() {
                                 setCurrentView('diretor-salas');
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-bold transition-colors cursor-pointer"
+                              className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
                             >
                               Património & Salas
                             </button>
@@ -5010,7 +4975,7 @@ export default function App() {
                                 setCurrentView('diretor-classes');
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#002133] border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
                             >
                               Classes & Turnos
                             </button>
@@ -5022,7 +4987,7 @@ export default function App() {
                                 setCurrentView('diretor-estatisticas');
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#002133] border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
                             >
                               Estatísticas
                             </button>
@@ -5116,9 +5081,9 @@ export default function App() {
                         setRagInitialQuery('Consultar base normativa e regulamentar oficial');
                         setIsRagModalOpen(true);
                       }}
-                      className="text-xs font-semibold text-[#0071E3] hover:underline flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-semibold text-[#002133] hover:underline flex items-center gap-1 cursor-pointer"
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-[#0071E3]" />
+                      <Sparkles className="w-3.5 h-3.5 text-[#002133]" />
                       <span>Abrir Parecer RAG →</span>
                     </button>
                   </div>
@@ -5141,7 +5106,6 @@ export default function App() {
               <SchoolTeamSection
                 members={schoolMembers}
                 title="Professores Cadastrados no Sistema"
-                subtitle="Corpo docente oficial registado na rede escolar do município de Quêssua."
               />
             </Suspense>
           )}
@@ -5153,14 +5117,14 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#FAFAFA] text-[#1D1D1F] flex flex-col font-sans selection:bg-[#1D1D1F] selection:text-white relative">
       {gmpQuotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
+        <div className="bg-slate-100 border-b border-slate-200 text-slate-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50">
           <span>
             Google Maps Platform quota reached. If you are the app owner, visit{' '}
             <a
               href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
               target="_blank"
               rel="noopener noreferrer"
-              className="underline font-semibold text-amber-950 hover:text-amber-800"
+              className="underline font-semibold text-[#002133] hover:text-slate-700"
             >
               maps developer site
             </a>{' '}

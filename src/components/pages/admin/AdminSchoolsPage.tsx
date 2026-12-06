@@ -340,7 +340,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                 <SlidersHorizontal className="w-4 h-4 text-[#f75142] group-hover:rotate-12 transition-transform" />
                 <span>Filtros avançados</span>
                 {filterResult.activeFilterCount > 0 && (
-                  <span className="w-5 h-5 rounded-full bg-[#f75142] text-white text-[10px] font-black flex items-center justify-center">
+                  <span className="w-5 h-5 rounded-md bg-[#f75142] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
                     {filterResult.activeFilterCount}
                   </span>
                 )}
@@ -412,7 +412,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                     Busca: &quot;{advancedFilters.search}&quot;
                     <button
                       onClick={() => setAdvancedFilters((prev) => ({ ...prev, search: '' }))}
-                      className="hover:text-red-600 cursor-pointer"
+                      className="hover:text-rose-700 cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -426,7 +426,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                     <span>{chip.displayValue}</span>
                     <button
                       onClick={() => handleRemoveFilterChip(chip.key)}
-                      className="hover:text-red-700 cursor-pointer p-0.5"
+                      className="hover:text-rose-700 cursor-pointer p-0.5"
                       title="Remover filtro"
                     >
                       <X className="w-3 h-3" />
@@ -438,7 +438,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                     <span>Escola Selecionada</span>
                     <button
                       onClick={() => setSelectedSchoolId(null)}
-                      className="hover:text-red-700 cursor-pointer"
+                      className="hover:text-rose-700 cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -472,12 +472,12 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
         </div>
 
         {/* 1. Overview (Hero): Bloco compacto com mapa à esquerda e métricas da Rede Central / filtros à direita */}
-        <div id="admin-overview-section" className="reveal-up bg-white rounded-3xl border border-slate-200/80 shadow-2xs p-6 sm:p-7 mb-8">
+        <div id="admin-overview-section" className="reveal-up bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 mb-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
             {/* Left Column: Mapa Interativo */}
             <div className="lg:col-span-7 flex flex-col items-center justify-center">
               <div className="w-full flex items-center justify-between mb-3 px-1">
-                <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-[#f75142]" />
                   Georreferenciação Municipal
                 </span>
@@ -507,7 +507,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                   <MapPin className="w-3.5 h-3.5 text-[#f75142]" />
                   <span>{selectedMunicipality === 'Todas as Escolas' ? 'Toda a Rede Central' : `Zona de ${selectedMunicipality}`}</span>
                 </div>
-                <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight leading-tight">
+                <h2 className="text-2xl sm:text-3xl font-bold text-[#002133] tracking-tight leading-tight">
                   {displayValues.name}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 font-medium mt-1">
@@ -516,12 +516,12 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
               </div>
 
               {/* Indicadores Principais de Escolas e Directores */}
-              <div className="grid grid-cols-2 gap-4 pt-4 border-t border-slate-100">
-                <div className="bg-slate-50/70 rounded-2xl p-4 border border-slate-200/60">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">
+              <div className="grid grid-cols-2 divide-x divide-slate-200 pt-4 border-t border-slate-200">
+                <div className="pr-4">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-1">
                     Nº Escolas
                   </span>
-                  <span className="text-3xl sm:text-4xl font-black text-slate-900 font-display block leading-none">
+                  <span className="text-3xl sm:text-4xl font-bold text-[#002133] font-display block leading-none tabular-nums">
                     {displayValues.schoolsCount}
                   </span>
                   <span className="text-[11px] text-slate-500 mt-1.5 font-medium block">
@@ -529,11 +529,11 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                   </span>
                 </div>
 
-                <div className="bg-slate-50/70 rounded-2xl p-4 border border-slate-200/60">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">
+                <div className="pl-4">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-1">
                     Nº Directores
                   </span>
-                  <span className="text-3xl sm:text-4xl font-black text-slate-900 font-display block leading-none">
+                  <span className="text-3xl sm:text-4xl font-bold text-[#002133] font-display block leading-none tabular-nums">
                     {displayValues.directorsCount}
                   </span>
                   <span className="text-[11px] text-slate-500 mt-1.5 font-medium block truncate" title={activeSchool ? 'Director Titular' : 'Directores Homologados'}>
@@ -547,14 +547,14 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                 {activeSchool ? (
                   <button
                     onClick={() => setSelectedSchoolId(null)}
-                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition-all cursor-pointer shadow-2xs"
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#002133] hover:bg-[#003049] text-white transition-colors cursor-pointer"
                   >
-                    <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                    <RotateCcw className="w-3.5 h-3.5 text-slate-300" />
                     Voltar à Zona de {selectedMunicipality}
                   </button>
                 ) : (
                   <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-2">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-2">
                       Seleção Rápida de Zona
                     </span>
                     <div className="flex flex-wrap gap-1.5">
@@ -565,10 +565,10 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                             setSelectedMunicipality(zone);
                             setAdvancedFilters((prev) => ({ ...prev, zone }));
                           }}
-                          className={`text-xs px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer border ${
+                          className={`text-xs px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer border ${
                             selectedMunicipality === zone
-                              ? 'bg-[#f75142] text-white border-[#f75142] shadow-2xs'
-                              : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200/70'
+                              ? 'bg-[#f75142] text-white border-[#f75142]'
+                              : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border-slate-200'
                           }`}
                         >
                           {zone}
@@ -583,19 +583,19 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
         </div>
 
         {/* 2. Metrics Strip: Faixa horizontal para 5–6 métricas-chave com divisores subtis */}
-        <div id="admin-metrics-strip" className="reveal-up bg-white rounded-2xl border border-slate-200/80 shadow-2xs mb-8 overflow-hidden">
+        <div id="admin-metrics-strip" className="reveal-up bg-white rounded-2xl border border-slate-200 mb-8 overflow-hidden">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
             {/* 1. Classes */}
             <div className="p-4 sm:p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between text-slate-400 mb-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Classes</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Classes</span>
                 <SchoolIcon className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div>
-                <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight block">
+                <span className="text-2xl sm:text-3xl font-bold text-[#002133] tracking-tight block tabular-nums">
                   {displayValues.classesCount}
                 </span>
-                <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
+                <span className="text-[11px] text-slate-500 font-medium block mt-0.5 tabular-nums">
                   {displayValues.isIndividualSchool && displayValues.declaredClassesCount > 0
                     ? `Activas (Oferta: ${displayValues.declaredClassesCount})`
                     : 'Níveis Activos'}
@@ -608,17 +608,17 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
               onClick={() => {
                 document.getElementById('admin-schools-explorer')?.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="p-4 sm:p-5 flex flex-col justify-between hover:bg-[#fef2f1]/40 transition-colors cursor-pointer group"
+              className="p-4 sm:p-5 flex flex-col justify-between hover:bg-slate-50 transition-colors cursor-pointer group"
             >
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 group-hover:text-[#f75142] transition-colors">Docentes</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 group-hover:text-[#f75142] transition-colors">Docentes</span>
                 <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#f75142] transition-colors" />
               </div>
               <div>
-                <span className="text-2xl sm:text-3xl font-black text-slate-900 group-hover:text-[#f75142] tracking-tight block transition-colors">
+                <span className="text-2xl sm:text-3xl font-bold text-[#002133] group-hover:text-[#f75142] tracking-tight block transition-colors tabular-nums">
                   {displayValues.teachersCount}
                 </span>
-                <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
+                <span className="text-[11px] text-slate-500 font-medium block mt-0.5 tabular-nums">
                   {displayValues.declaredTeachersCount > 0
                     ? `Cadastrados (SIGE: ${displayValues.declaredTeachersCount})`
                     : 'Corpo Activo'}
@@ -629,11 +629,11 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
             {/* 3. Salas */}
             <div className="p-4 sm:p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between text-slate-400 mb-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Salas</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Salas</span>
                 <Layers className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div>
-                <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight block">
+                <span className="text-2xl sm:text-3xl font-bold text-[#002133] tracking-tight block tabular-nums">
                   {displayValues.roomsCount}
                 </span>
                 <span className="text-[11px] text-slate-500 font-medium block mt-0.5">Espaços Físicos</span>
@@ -643,14 +643,14 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
             {/* 4. Turmas */}
             <div className="p-4 sm:p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between text-slate-400 mb-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Turmas</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Turmas</span>
                 <UserCheck className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div>
-                <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight block">
+                <span className="text-2xl sm:text-3xl font-bold text-[#002133] tracking-tight block tabular-nums">
                   {displayValues.turmasCount}
                 </span>
-                <span className="text-[11px] text-slate-500 font-medium block mt-0.5">
+                <span className="text-[11px] text-slate-500 font-medium block mt-0.5 tabular-nums">
                   {displayValues.declaredTurmasCount > 0
                     ? `Activas (SIGE: ${displayValues.declaredTurmasCount})`
                     : 'Activas'}
@@ -661,11 +661,11 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
             {/* 5. Região */}
             <div className="p-4 sm:p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between text-slate-400 mb-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Região</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Região</span>
                 <MapPin className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div>
-                <span className="text-xl sm:text-2xl font-black text-slate-900 truncate tracking-tight block" title={displayValues.location}>
+                <span className="text-xl sm:text-2xl font-bold text-[#002133] truncate tracking-tight block" title={displayValues.location}>
                   {displayValues.location.split(',')[0] || 'Quêssua'}
                 </span>
                 <span className="text-[11px] text-slate-500 font-medium block mt-0.5">Zona Ativa</span>
@@ -675,11 +675,11 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
             {/* 6. Desempenho */}
             <div className="p-4 sm:p-5 flex flex-col justify-between">
               <div className="flex items-center justify-between mb-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Aproveitamento</span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Aproveitamento</span>
                 <Award className="w-3.5 h-3.5 text-slate-400" />
               </div>
               <div>
-                <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight block numeric">
+                <span className="text-2xl sm:text-3xl font-bold text-[#002133] tracking-tight block tabular-nums">
                   {displayValues.performanceRate}
                 </span>
                 <span className="text-[11px] text-slate-500 font-medium block mt-0.5">Média Geral</span>
@@ -699,15 +699,15 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
               <span className="text-xs font-medium text-[#52606d]">
                 Total: <strong className="text-[#002133]">{docsStats.total.toLocaleString('pt-AO')} alunos</strong>
               </span>
-              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-slate-100 text-[#002133] border border-slate-200">
                 {docsStats.rate}% Regularizados
               </span>
             </div>
           </div>
 
-          {/* Solid Progress Bar (--ink on --track, 6px height, zero gradients) */}
+          {/* Solid Progress Bar */}
           <div className="mb-5">
-            <div className="w-full h-1.5 rounded-full bg-[#ececee] overflow-hidden">
+            <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
               <div
                 style={{ width: `${docsStats.rate}%` }}
                 className="h-full bg-[#002133] rounded-full transition-all duration-500"
@@ -716,60 +716,59 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
             </div>
           </div>
 
-          {/* 3 Flat Metric Divisions (Zero nested colored boxes or Unicode dingbats) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 pt-1 divide-y sm:divide-y-0 sm:divide-x divide-[#e8e8ea]">
+          {/* 3 Flat Metric Divisions */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 pt-1 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
             <div className="pt-2 sm:pt-0">
-              <span className="text-xs font-medium text-[#52606d] block mb-1">
+              <span className="text-xs font-medium text-slate-500 block mb-1">
                 Alunos com Documentos
               </span>
-              <div className="flex items-baseline gap-2 numeric">
+              <div className="flex items-baseline gap-2 tabular-nums">
                 <span className="text-2xl font-bold text-[#002133] tracking-tight">
                   {displayValues.studentsWithDocs}
                 </span>
-                <span className="text-xs text-[#0b7a54] font-semibold">({docsStats.rate}%)</span>
+                <span className="text-xs text-[#002133] font-semibold">({docsStats.rate}%)</span>
               </div>
-              <span className="text-xs text-[#52606d] mt-0.5 block">Certidão ou B.I. homologado</span>
+              <span className="text-xs text-slate-500 mt-0.5 block">Certidão ou B.I. homologado</span>
             </div>
 
             <div className="pt-3 sm:pt-0 sm:pl-6">
-              <span className="text-xs font-medium text-[#52606d] block mb-1">
+              <span className="text-xs font-medium text-slate-500 block mb-1">
                 Alunos sem Documentos
               </span>
-              <div className="flex items-baseline gap-2 numeric">
+              <div className="flex items-baseline gap-2 tabular-nums">
                 <span className="text-2xl font-bold text-[#002133] tracking-tight">
                   {displayValues.studentsWithoutDocs}
                 </span>
-                <span className="text-xs text-[#a34a08] font-semibold">({100 - docsStats.rate}%)</span>
+                <span className="text-xs text-slate-600 font-semibold">({100 - docsStats.rate}%)</span>
               </div>
-              <span className="text-xs text-[#52606d] mt-0.5 block">Em trâmite na brigada civil</span>
+              <span className="text-xs text-slate-500 mt-0.5 block">Em trâmite na brigada civil</span>
             </div>
 
             <div className="pt-3 sm:pt-0 sm:pl-6">
-              <span className="text-xs font-medium text-[#52606d] block mb-1">
+              <span className="text-xs font-medium text-slate-500 block mb-1">
                 Frequência Escolar
               </span>
-              <div className="flex items-baseline gap-2 numeric">
+              <div className="flex items-baseline gap-2 tabular-nums">
                 <span className="text-2xl font-bold text-[#002133] tracking-tight">
                   {displayValues.attendanceRate}
                 </span>
-                <span className="text-xs text-[#52606d] font-medium">assiduidade</span>
+                <span className="text-xs text-slate-500 font-medium">assiduidade</span>
               </div>
-              <span className="text-xs text-[#52606d] mt-0.5 block">Média consolidada em sala</span>
+              <span className="text-xs text-slate-500 mt-0.5 block">Média consolidada em sala</span>
             </div>
           </div>
         </div>
 
-        {/* 4. Rede de Escolas — Interface minimalista Apple HIG / Dieter Rams */}
-        <div id="admin-schools-explorer" className="mt-10 pt-8 border-t border-[#E5E5EA]">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-5 mb-8 border-b border-[#E5E5EA]">
-            <div>
-              <h3 className="text-[26px] sm:text-[28px] font-semibold text-[#1D1D1F] tracking-[-0.02em] leading-tight">
+        {/* 4. Rede de Escolas */}
+        <div id="admin-schools-explorer" className="mt-10 pt-8 border-t border-slate-200">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-5 mb-8 border-b border-slate-200">
+            <div className="flex items-baseline gap-3">
+              <h3 className="text-2xl font-semibold text-[#002133] tracking-tight leading-tight">
                 Rede de Escolas
               </h3>
-              <p className="text-[14px] text-[#6E6E73] mt-1">
-                SIGRE Angola · {processedSchools.length} {processedSchools.length === 1 ? 'instituição registada' : 'instituições registadas'}
-                {selectedMunicipality !== 'Todas as Escolas' ? ` · ${selectedMunicipality}` : ''}
-              </p>
+              <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                {processedSchools.length}
+              </span>
             </div>
 
             {/* Minimalist Controls Bar: Search, Nature filter, Sort dropdown, and Grid/List toggle */}
@@ -857,7 +856,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedSchoolId(null)}
-                  className="text-[13px] font-medium text-[#0071E3] hover:underline flex items-center gap-1 cursor-pointer pl-1"
+                  className="text-[13px] font-medium text-[#002133] hover:underline flex items-center gap-1 cursor-pointer pl-1"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Ver Média</span>
@@ -867,12 +866,9 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
           </div>
 
           {processedSchools.length === 0 ? (
-            <div className="bg-white rounded-[14px] p-12 text-center border border-[#E5E5EA]">
-              <p className="text-[15px] font-semibold text-[#1D1D1F]">
+            <div className="bg-white rounded-[14px] p-12 text-center border border-slate-200">
+              <p className="text-[15px] font-semibold text-[#002133]">
                 Nenhuma escola encontrada para os filtros atuais.
-              </p>
-              <p className="text-[13px] text-[#6E6E73] mt-1">
-                Experimente ajustar a pesquisa ou selecionar outra zona.
               </p>
               <button
                 type="button"
@@ -881,13 +877,13 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                   setQuickNatureFilter('all');
                   handleClearAllFilters();
                 }}
-                className="mt-5 px-4 py-2 text-[#0071E3] hover:underline text-[13px] font-medium cursor-pointer"
+                className="mt-4 px-4 py-2 text-[#002133] hover:underline text-[13px] font-medium cursor-pointer"
               >
                 Limpar todos os filtros
               </button>
             </div>
           ) : viewMode === 'grid' ? (
-            /* Minimalist Apple HIG / Dieter Rams Grid View */
+            /* Minimalist Grid View */
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {paginatedSchools.map((school) => {
                 const isSelected = school.id === selectedSchoolId;
@@ -911,20 +907,20 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                     }}
                     className={`rounded-[14px] border p-6 flex flex-col justify-between transition-colors duration-200 cursor-pointer ${
                       isSelected
-                        ? 'bg-[#FBFBFD] border-[#0071E3] ring-1 ring-[#0071E3]/25'
-                        : 'bg-white border-[#E5E5EA] hover:border-[#C7C7CC] hover:bg-[#FBFBFD]'
+                        ? 'bg-slate-50 border-[#002133] ring-1 ring-[#002133]/20'
+                        : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/50'
                     }`}
                   >
                     <div>
                       {/* Top unboxed metadata row */}
-                      <div className="flex items-center justify-between gap-3 text-[12px] text-[#86868B] tracking-[0.02em] mb-3">
-                        <span className="uppercase font-semibold text-[#6E6E73] truncate">
+                      <div className="flex items-center justify-between gap-3 text-[12px] text-slate-500 tracking-[0.02em] mb-3">
+                        <span className="uppercase font-semibold text-slate-600 truncate">
                           {regData.natureza}
                           {regimeText ? ` · ${regimeText}` : ''}
                         </span>
                         <span
                           className={`font-semibold tabular-nums shrink-0 ${
-                            perfHigh ? 'text-[#248A3D]' : 'text-[#86868B]'
+                            perfHigh ? 'text-[#002133]' : 'text-slate-500'
                           }`}
                         >
                           {school.performanceRate}% Desempenho
@@ -1011,7 +1007,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                             e.stopPropagation();
                             setDetailSchool(school);
                           }}
-                          className="text-[#0071E3] font-medium hover:underline cursor-pointer bg-transparent border-0 p-0"
+                          className="text-[#002133] font-medium hover:underline cursor-pointer bg-transparent border-0 p-0"
                         >
                           Ficha SIGE →
                         </button>
@@ -1023,7 +1019,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                               e.stopPropagation();
                               setEditingSchool(school);
                             }}
-                            className="bg-transparent border-0 p-0 text-[13px] text-[#6E6E73] hover:text-[#1D1D1F] transition-colors cursor-pointer"
+                            className="bg-transparent border-0 p-0 text-[13px] text-slate-500 hover:text-[#002133] transition-colors cursor-pointer"
                             title="Editar Cadastro da Escola"
                           >
                             Editar
@@ -1034,7 +1030,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                               e.stopPropagation();
                               setSchoolToDelete({ id: school.id, name: school.name });
                             }}
-                            className="bg-transparent border-0 p-0 text-[13px] text-[#6E6E73] hover:text-[#D70015] transition-colors cursor-pointer"
+                            className="bg-transparent border-0 p-0 text-[13px] text-slate-500 hover:text-rose-700 transition-colors cursor-pointer"
                             title="Apagar escola e todos os dados relacionados"
                           >
                             Apagar
@@ -1047,8 +1043,8 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
               })}
             </div>
           ) : (
-            /* Minimalist List View (Consistent Apple HIG / Dieter Rams Aesthetic) */
-            <div className="bg-white rounded-[14px] border border-[#E5E5EA] overflow-hidden divide-y divide-[#E5E5EA]">
+            /* Minimalist List View */
+            <div className="bg-white rounded-[14px] border border-slate-200 overflow-hidden divide-y divide-slate-200">
               {paginatedSchools.map((school) => {
                 const isSelected = school.id === selectedSchoolId;
                 const regData = getSchoolRegistrationData(school);
@@ -1071,29 +1067,29 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                     }}
                     className={`px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-[#FBFBFD] ring-1 ring-inset ring-[#0071E3]/40'
-                        : 'hover:bg-[#FBFBFD]'
+                        ? 'bg-slate-50 ring-1 ring-inset ring-[#002133]/30'
+                        : 'hover:bg-slate-50/70'
                     }`}
                   >
                     {/* Left: Identity */}
                     <div className="flex items-center gap-3.5 min-w-0 md:w-5/12">
                       {school.logoSvg && (
                         <div
-                          className="w-9 h-9 shrink-0 rounded-[9px] p-0.5 bg-[#FBFBFD] border border-[#E5E5EA] flex items-center justify-center overflow-hidden"
+                          className="w-9 h-9 shrink-0 rounded-[9px] p-0.5 bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden"
                           dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(school.logoSvg) }}
                         />
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="text-[11px] uppercase font-semibold tracking-[0.02em] text-[#6E6E73] mb-0.5 truncate">
+                        <div className="text-[11px] uppercase font-semibold tracking-[0.02em] text-slate-500 mb-0.5 truncate">
                           {regData.natureza}
                           {regimeText ? ` · ${regimeText}` : ''}
                           {regData.codigoSIGE ? ` · SIGE ${regData.codigoSIGE}` : ''}
                         </div>
-                        <h4 className="text-[15px] font-semibold text-[#1D1D1F] tracking-[-0.01em] truncate" title={school.name}>
+                        <h4 className="text-[15px] font-semibold text-[#002133] tracking-[-0.01em] truncate" title={school.name}>
                           {school.name}
                         </h4>
-                        <div className="text-[12px] text-[#6E6E73] mt-0.5 truncate">
-                          Director: <strong className="font-medium text-[#1D1D1F]">{school.directorName}</strong> · {school.location}
+                        <div className="text-[12px] text-slate-500 mt-0.5 truncate">
+                          Director: <strong className="font-medium text-[#002133]">{school.directorName}</strong> · {school.location}
                         </div>
                       </div>
                     </div>
@@ -1101,31 +1097,31 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                     {/* Middle: Tabular Metrics */}
                     <div className="grid grid-cols-4 gap-4 md:w-4/12 text-left md:text-center">
                       <div>
-                        <div className="text-[10px] uppercase tracking-[0.04em] text-[#86868B]">Docentes</div>
-                        <div className="text-[14px] font-semibold tabular-nums text-[#1D1D1F]">
+                        <div className="text-[11px] uppercase tracking-[0.04em] text-slate-500">Docentes</div>
+                        <div className="text-[14px] font-semibold tabular-nums text-[#002133]">
                           {q.registeredCount}/{q.declaredTotal}
                         </div>
-                        <div className="text-[11px] text-[#86868B] tabular-nums">{q.pendingCount} pend.</div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">{q.pendingCount} pend.</div>
                       </div>
                       <div title={`Turmas Activas: ${schoolRealTurmasMap.get(school.id) ?? 0} / Previstas SIGE: ${school.turmasCount || 0}`}>
-                        <div className="text-[10px] uppercase tracking-[0.04em] text-[#86868B]">Turmas</div>
-                        <div className="text-[14px] font-semibold tabular-nums text-[#1D1D1F]">
+                        <div className="text-[11px] uppercase tracking-[0.04em] text-slate-500">Turmas</div>
+                        <div className="text-[14px] font-semibold tabular-nums text-[#002133]">
                           {schoolRealTurmasMap.get(school.id) ?? 0}/{school.turmasCount || 0}
                         </div>
-                        <div className="text-[11px] text-[#86868B] tabular-nums">
+                        <div className="text-[11px] text-slate-500 tabular-nums">
                           {Math.max(0, (school.turmasCount || 0) - (schoolRealTurmasMap.get(school.id) ?? 0))} pend.
                         </div>
                       </div>
                       <div title={`F: ${sq.registeredFemaleCount} | M: ${sq.registeredMaleCount}`}>
-                        <div className="text-[10px] uppercase tracking-[0.04em] text-[#86868B]">Alunos</div>
-                        <div className="text-[14px] font-semibold tabular-nums text-[#1D1D1F]">
+                        <div className="text-[11px] uppercase tracking-[0.04em] text-slate-500">Alunos</div>
+                        <div className="text-[14px] font-semibold tabular-nums text-[#002133]">
                           {sq.registeredCount}/{sq.declaredTotal}
                         </div>
-                        <div className="text-[11px] text-[#86868B] tabular-nums">{sq.pendingCount} pend.</div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">{sq.pendingCount} pend.</div>
                       </div>
                       <div>
-                        <div className="text-[10px] uppercase tracking-[0.04em] text-[#86868B]">Desempenho</div>
-                        <div className={`text-[14px] font-semibold tabular-nums ${perfHigh ? 'text-[#248A3D]' : 'text-[#86868B]'}`}>
+                        <div className="text-[11px] uppercase tracking-[0.04em] text-slate-500">Desempenho</div>
+                        <div className={`text-[14px] font-semibold tabular-nums ${perfHigh ? 'text-[#002133]' : 'text-slate-500'}`}>
                           {school.performanceRate}%
                         </div>
                       </div>
@@ -1139,7 +1135,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                           e.stopPropagation();
                           setDetailSchool(school);
                         }}
-                        className="text-[#0071E3] font-medium hover:underline cursor-pointer bg-transparent border-0 p-0 whitespace-nowrap"
+                        className="text-[#002133] font-medium hover:underline cursor-pointer bg-transparent border-0 p-0 whitespace-nowrap"
                       >
                         Ficha SIGE →
                       </button>
@@ -1149,7 +1145,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                           e.stopPropagation();
                           setEditingSchool(school);
                         }}
-                        className="text-[#6E6E73] hover:text-[#1D1D1F] transition-colors cursor-pointer bg-transparent border-0 p-0"
+                        className="text-slate-500 hover:text-[#002133] transition-colors cursor-pointer bg-transparent border-0 p-0"
                         title="Editar Cadastro da Escola"
                       >
                         Editar
@@ -1160,7 +1156,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                           e.stopPropagation();
                           setSchoolToDelete({ id: school.id, name: school.name });
                         }}
-                        className="text-[#6E6E73] hover:text-[#D70015] transition-colors cursor-pointer bg-transparent border-0 p-0"
+                        className="text-slate-500 hover:text-rose-700 transition-colors cursor-pointer bg-transparent border-0 p-0"
                         title="Apagar escola e todos os dados relacionados"
                       >
                         Apagar
@@ -1212,14 +1208,13 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
       {/* Modal de Confirmação para Apagar Escola e Todos os Dados Relacionados */}
       {schoolToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4">
+          <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-lg p-6 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-base font-black text-slate-900">Apagar Escola e Dados Relacionados</h3>
-                <p className="text-xs text-slate-500">Esta ação remove a escola e todos os registos vinculados a ela.</p>
+                <h3 className="text-base font-semibold text-[#002133]">Apagar Escola e Dados Relacionados</h3>
               </div>
             </div>
             <p className="text-xs text-slate-700 leading-relaxed bg-rose-50 p-3 rounded-xl border border-rose-200">

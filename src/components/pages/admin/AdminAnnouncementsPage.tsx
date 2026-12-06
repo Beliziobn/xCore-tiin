@@ -188,7 +188,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
   };
 
   return (
-    <div id="admin-announcements-page" className="w-full min-h-screen bg-[#f7f3f3]">
+    <div id="admin-announcements-page" className="w-full min-h-screen bg-[#f8f9fb]">
       {/* Harmonious Hero Header */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -197,40 +197,31 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
         customSubtitle=""
       />
 
-      {/* Main Container - 1160px max-width, 24px consistent vertical rhythm (space-y-6) */}
       <div className="max-w-[1160px] mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        
-        {/* 1. ABERTURA MAIS FUNCIONAL */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[#002133]">
-              Acompanhe as publicações oficiais
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1">
-              Consulte os prazos e as orientações para as escolas da rede municipal.
-            </p>
-          </div>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#002133]">
+            Publicações Oficiais
+          </h1>
 
-          {/* Botão Principal Objetivo */}
           <button
             id="admin-btn-novo-edital"
             onClick={() => {
               setEditingAnnouncement(null);
               setIsCreateModalOpen(true);
             }}
-            className="inline-flex items-center justify-center gap-2 bg-[#f75142] hover:bg-[#e04436] text-white text-xs sm:text-sm font-bold px-4 sm:px-5 py-2.5 rounded-xl shadow-xs hover:shadow-md transition-all cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto active:scale-98"
+            className="inline-flex items-center justify-center gap-2 bg-[#f75142] hover:bg-[#e04436] text-white text-xs sm:text-sm font-semibold px-4 sm:px-5 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Publicar edital</span>
+            <span>Publicar edital</span>
           </button>
         </div>
 
         {/* Banner Discreto de Regra: Bloqueio Automático */}
-        <div className="p-3 sm:py-2.5 sm:px-4 bg-amber-50/70 border border-amber-200/70 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900 shadow-2xs">
+        <div className="p-3 sm:py-2.5 sm:px-4 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-700">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Lock className="w-4 h-4 text-amber-600 shrink-0" />
-            <p className="text-[11px] sm:text-xs text-amber-800 leading-snug">
-              <strong className="font-semibold text-amber-900">Bloqueio automático:</strong> O sistema suspende o lançamento de notas ou matrículas nas 31 escolas assim que o prazo oficial expira.
+            <Lock className="w-4 h-4 text-[#002133] shrink-0" />
+            <p className="text-xs text-slate-600 leading-snug">
+              <strong className="font-semibold text-[#002133]">Bloqueio automático:</strong> O sistema suspende o lançamento de notas ou matrículas nas 31 escolas quando o prazo expira.
             </p>
           </div>
 
@@ -238,39 +229,39 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
             {onNavigateToGrades && (
               <button
                 onClick={onNavigateToGrades}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white hover:bg-amber-100/60 text-amber-900 rounded-lg text-[11px] font-semibold border border-amber-200/80 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 hover:bg-slate-100 text-[#002133] rounded-lg text-[11px] font-semibold border border-slate-200 transition-colors cursor-pointer"
                 title="Acessar pauta de notas para testar o bloqueio"
               >
-                <FileSpreadsheet className="w-3 h-3 text-blue-600" />
+                <FileSpreadsheet className="w-3 h-3 text-slate-600" />
                 <span>Pauta de Notas</span>
               </button>
             )}
             {onNavigateToMatriculas && (
               <button
                 onClick={onNavigateToMatriculas}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white hover:bg-amber-100/60 text-amber-900 rounded-lg text-[11px] font-semibold border border-amber-200/80 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 hover:bg-slate-100 text-[#002133] rounded-lg text-[11px] font-semibold border border-slate-200 transition-colors cursor-pointer"
                 title="Acessar formulário de matrículas para testar o bloqueio"
               >
-                <UserCheck className="w-3 h-3 text-emerald-600" />
+                <UserCheck className="w-3 h-3 text-slate-600" />
                 <span>Matrículas</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* 2. INDICADORES COM MENOS PESO (Linha única compacta) */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-4 py-2.5 px-3.5 sm:px-4 bg-white border border-slate-200/80 rounded-xl text-xs text-slate-600 shadow-2xs">
+        {/* Indicadores em linha única compacta */}
+        <div className="flex flex-wrap items-center gap-2 sm:gap-4 py-2.5 px-3.5 sm:px-4 bg-white border border-slate-200 rounded-xl text-xs text-slate-600">
           <div className="flex items-center gap-1.5 font-medium">
             <span className="text-slate-500">Total:</span>
-            <strong className="text-[#002133] font-bold">{totalCount}</strong>
+            <strong className="text-[#002133] font-semibold tabular-nums">{totalCount}</strong>
           </div>
-          
+
           <span className="text-slate-300">|</span>
 
           <div className="flex items-center gap-1.5 font-medium">
-            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span className="w-2 h-2 rounded-full bg-[#002133]"></span>
             <span className="text-slate-500">Em andamento:</span>
-            <strong className="text-emerald-700 font-bold">{activeCount}</strong>
+            <strong className="text-[#002133] font-semibold tabular-nums">{activeCount}</strong>
           </div>
 
           <span className="text-slate-300">|</span>
@@ -278,7 +269,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
           <div className="flex items-center gap-1.5 font-medium">
             <span className="w-2 h-2 rounded-full bg-slate-400"></span>
             <span className="text-slate-500">Encerrados:</span>
-            <strong className="text-slate-700 font-bold">{expiredCount}</strong>
+            <strong className="text-slate-700 font-semibold tabular-nums">{expiredCount}</strong>
           </div>
 
           <span className="text-slate-300">|</span>
@@ -286,13 +277,12 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
           <div className="flex items-center gap-1.5 font-medium">
             <School className="w-3.5 h-3.5 text-slate-400" />
             <span className="text-slate-500">Escolas:</span>
-            <strong className="text-[#002133] font-bold">31</strong>
+            <strong className="text-[#002133] font-semibold tabular-nums">31</strong>
           </div>
         </div>
 
-        {/* 3. BUSCA E FILTROS SEPARADOS DA AÇÃO PRINCIPAL (2 Níveis) */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-3.5">
-          {/* Nível 1: Campo de busca com ordenação ao lado */}
+        {/* Busca e Filtros */}
+        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div className="relative flex-1">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
@@ -301,7 +291,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Pesquisar por título, escolas ou tema..."
-                className="w-full pl-10 pr-9 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs sm:text-sm font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142] transition-all"
+                className="w-full pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm font-medium text-[#002133] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 focus:border-[#002133] transition-all"
               />
               {searchTerm && (
                 <button
@@ -315,16 +305,15 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
               )}
             </div>
 
-            {/* Ordenação ao lado */}
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs font-semibold text-slate-500 hidden sm:inline-flex items-center gap-1">
+              <span className="text-xs font-medium text-slate-500 hidden sm:inline-flex items-center gap-1">
                 <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
                 <span>Ordenar:</span>
               </span>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
-                className="bg-slate-50/70 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142] cursor-pointer"
+                className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 focus:border-[#002133] cursor-pointer"
               >
                 <option value="recent">Mais recentes</option>
                 <option value="deadline">Prazo mais próximo</option>
@@ -333,19 +322,17 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
             </div>
           </div>
 
-          {/* Nível 2: Pílulas de filtro agrupadas por critério */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-slate-100">
             <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-              {/* Grupo: Por estado */}
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">
-                  Por estado:
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1">
+                  Estado:
                 </span>
                 <button
                   onClick={() => setStatusFilter('all')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer tabular-nums ${
                     statusFilter === 'all'
-                      ? 'bg-[#002133] text-white shadow-2xs'
+                      ? 'bg-[#002133] text-white'
                       : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -353,9 +340,9 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
                 </button>
                 <button
                   onClick={() => setStatusFilter('active')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer tabular-nums ${
                     statusFilter === 'active'
-                      ? 'bg-emerald-700 text-white shadow-2xs'
+                      ? 'bg-[#002133] text-white'
                       : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -363,9 +350,9 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
                 </button>
                 <button
                   onClick={() => setStatusFilter('expired')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer tabular-nums ${
                     statusFilter === 'expired'
-                      ? 'bg-amber-700 text-white shadow-2xs'
+                      ? 'bg-[#002133] text-white'
                       : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -373,19 +360,17 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
                 </button>
               </div>
 
-              {/* Divisor */}
               <div className="hidden sm:block h-4 w-px bg-slate-200" />
 
-              {/* Grupo: Por categoria */}
               <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">
-                  Por categoria:
+                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1">
+                  Categoria:
                 </span>
                 <button
                   onClick={() => setCategoryFilter('all')}
                   className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
                     categoryFilter === 'all'
-                      ? 'bg-[#002133] text-white shadow-2xs'
+                      ? 'bg-[#002133] text-white'
                       : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -393,9 +378,9 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
                 </button>
                 <button
                   onClick={() => setCategoryFilter('notas')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer tabular-nums ${
                     categoryFilter === 'notas'
-                      ? 'bg-blue-700 text-white shadow-2xs'
+                      ? 'bg-[#002133] text-white'
                       : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -403,9 +388,9 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
                 </button>
                 <button
                   onClick={() => setCategoryFilter('matriculas')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer tabular-nums ${
                     categoryFilter === 'matriculas'
-                      ? 'bg-emerald-800 text-white shadow-2xs'
+                      ? 'bg-[#002133] text-white'
                       : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
                   }`}
                 >
@@ -414,7 +399,6 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
               </div>
             </div>
 
-            {/* Reset filters button if active */}
             {(searchTerm || statusFilter !== 'all' || categoryFilter !== 'all' || sortBy !== 'recent') && (
               <button
                 onClick={() => {

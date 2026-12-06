@@ -482,7 +482,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
   };
 
   return (
-    <div id="admin-statistics-page" className="w-full min-h-screen bg-[#f7f3f3]">
+    <div id="admin-statistics-page" className="w-full min-h-screen bg-[#f8f9fb]">
       {/* Interactive Chart Drill-Down Modal */}
       <ChartDrillDownModal
         isOpen={isDrillDownOpen}
@@ -511,17 +511,14 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
         >
           {/* Tier 1: Main Header & Primary SIGE Actions */}
           <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-            <div className="flex items-start gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#002133] text-white flex items-center justify-center shrink-0 mt-0.5">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-[#002133] text-white flex items-center justify-center shrink-0">
                 <ShieldCheck className="w-5 h-5" />
               </div>
-              <div className="space-y-1 min-w-0">
-                <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight">
+              <div className="min-w-0">
+                <h3 className="text-base sm:text-lg font-semibold text-[#002133] tracking-tight">
                   Matriz Oficial de Consolidação Estatística SIGE 2026/2027
                 </h3>
-                <p className="text-xs text-slate-500">
-                  Rede Municipal de Quêssua · {filterStats.contextLabel}
-                </p>
               </div>
             </div>
 
@@ -596,10 +593,10 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenGoogleSheets}
-                  className="h-8 px-3 rounded-lg bg-emerald-50/80 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   title="Sincronizar com Google Sheets"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#002133] shrink-0" />
                   <span>Google Sheets</span>
                 </button>
               )}
@@ -840,7 +837,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                   value={schoolTableSearch}
                   onChange={(e) => setSchoolTableSearch(e.target.value)}
                   placeholder="Filtrar escola na tabela..."
-                  className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                  className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
                 />
               </div>
               {!filters.schools.includes('all') && (
@@ -896,7 +893,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                       <tr
                         key={row.school.id}
                         className={`transition-colors ${
-                          isFocused ? 'bg-blue-50/60' : 'hover:bg-slate-50/80'
+                          isFocused ? 'bg-slate-100/80' : 'hover:bg-slate-50/80'
                         }`}
                       >
                         <td className="py-3.5 px-4 max-w-xs">
@@ -915,25 +912,25 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                             </div>
                           </div>
                         </td>
-                        <td className="py-3.5 px-3 text-center">
-                          <span className="font-bold text-slate-900">{row.studentsCount}</span>
+                        <td className="py-3.5 px-3 text-center tabular-nums">
+                          <span className="font-bold text-[#002133]">{row.studentsCount}</span>
                           <span className="text-slate-400 mx-1">/</span>
-                          <span className="text-violet-700 font-semibold" title="Alunas (Feminino)">
+                          <span className="text-slate-700 font-semibold" title="Alunas (Feminino)">
                             {row.femaleCount} F
                           </span>
                         </td>
-                        <td className="py-3.5 px-3 text-center">
+                        <td className="py-3.5 px-3 text-center tabular-nums">
                           <span
-                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-bold text-[11px]"
+                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-[#002133] font-semibold text-[11px]"
                             title="Com documento civil"
                           >
                             {row.withDocs}
                           </span>
                           <span className="text-slate-300 mx-1">/</span>
                           <span
-                            className={`inline-flex items-center px-1.5 py-0.5 rounded font-bold text-[11px] ${
+                            className={`inline-flex items-center px-1.5 py-0.5 rounded font-semibold text-[11px] ${
                               row.withoutDocs > 0
-                                ? 'bg-amber-50 text-amber-700'
+                                ? 'bg-slate-100 text-slate-700'
                                 : 'bg-slate-50 text-slate-400'
                             }`}
                             title="Sem documento civil"
@@ -942,7 +939,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                           </span>
                         </td>
                         <td
-                          className="py-3.5 px-3 text-center font-bold text-slate-800"
+                          className="py-3.5 px-3 text-center font-bold text-slate-800 tabular-nums"
                           title={`Turmas activas: ${row.turmasCount} | Previstas na ficha SIGE: ${row.declaredTurmasCount}`}
                         >
                           <span>{row.turmasCount}</span>
@@ -952,26 +949,24 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                             </span>
                           )}
                         </td>
-                        <td className="py-3.5 px-3 text-center font-medium text-slate-600">
+                        <td className="py-3.5 px-3 text-center font-medium text-slate-600 tabular-nums">
                           {row.roomsCount}
                         </td>
-                        <td className="py-3.5 px-3 text-center font-bold text-slate-800">
+                        <td className="py-3.5 px-3 text-center font-bold text-slate-800 tabular-nums">
                           {row.teachersCount}
                         </td>
                         <td className="py-3.5 px-3 text-center tabular-nums">
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold ${
-                              row.approvalPct >= 75
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : row.approvalPct >= 50
-                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                : 'bg-rose-50 text-rose-700 border border-rose-200'
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                              row.approvalPct >= 50
+                                ? 'bg-slate-100 text-[#002133] border-slate-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
                             }`}
                           >
                             {row.approvalPct}%
                           </span>
                         </td>
-                        <td className="py-3.5 px-3 text-center font-semibold text-slate-700">
+                        <td className="py-3.5 px-3 text-center font-semibold text-slate-700 tabular-nums">
                           {row.attendancePct}%
                         </td>
                         <td className="py-3.5 px-4 text-right">
@@ -994,9 +989,9 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                                 }));
                               }
                             }}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer ${
                               isFocused
-                                ? 'bg-[#f75142] text-white shadow-2xs'
+                                ? 'bg-[#f75142] text-white'
                                 : 'bg-slate-100 hover:bg-[#002133] text-slate-700 hover:text-white'
                             }`}
                           >
@@ -1020,16 +1015,16 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               </tbody>
               {schoolComparativeRows.length > 0 && (
                 <tfoot>
-                  <tr className="bg-slate-100/90 border-t-2 border-slate-200 text-xs font-bold text-slate-900">
+                  <tr className="bg-slate-100/90 border-t-2 border-slate-200 text-xs font-bold text-[#002133] tabular-nums">
                     <td className="py-3.5 px-4">
                       TOTAL CONSOLIDADO ({schoolComparativeRows.length} Escolas)
                     </td>
                     <td className="py-3.5 px-3 text-center">
-                      {totalStudents} / <span className="text-violet-700">{femaleStudentsCount} F</span>
+                      {totalStudents} / <span className="text-slate-700">{femaleStudentsCount} F</span>
                     </td>
                     <td className="py-3.5 px-3 text-center">
-                      <span className="text-emerald-700">{totalStudentsWithDocs}</span> /{' '}
-                      <span className="text-amber-700">{totalStudentsWithoutDocs}</span>
+                      <span className="text-[#002133]">{totalStudentsWithDocs}</span> /{' '}
+                      <span className="text-slate-600">{totalStudentsWithoutDocs}</span>
                     </td>
                     <td className="py-3.5 px-3 text-center">{uniqueTurmas}</td>
                     <td className="py-3.5 px-3 text-center">
@@ -1042,7 +1037,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsSigeViewerOpen(true)}
-                        className="text-[11px] font-bold text-[#0891b2] hover:underline cursor-pointer"
+                        className="text-[11px] font-semibold text-[#002133] hover:underline cursor-pointer"
                       >
                         Abrir Matriz SIGE →
                       </button>

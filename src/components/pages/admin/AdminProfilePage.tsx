@@ -546,7 +546,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
       .toUpperCase() || 'AG';
 
   return (
-    <div id="admin-profile-page" className="w-full min-h-screen bg-[#f8f9fa]">
+    <div id="admin-profile-page" className="w-full min-h-screen bg-[#f8f9fb]">
       <main className="w-full max-w-6xl mx-auto px-4 sm:px-8 lg:px-12 py-8 sm:py-10 space-y-6">
         {/* Top Navigation & Sub-View Switcher (Clean, uncluttered toolbar matching TeacherProfilePage) */}
         <div className="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-gray-200">
@@ -764,16 +764,9 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                 className="bg-white rounded-xl border border-gray-200 overflow-hidden"
               >
                 <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-                  <div>
-                    <h2 className="text-base font-bold text-[#002133]">
-                      Dados Institucionais & Governação
-                    </h2>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      {isMasterAdminUser
-                        ? 'Credenciais oficiais do Administrador Geral na Direcção Municipal'
-                        : `Credenciais funcionais de ${adminData.roleTitle} na Direcção Municipal`}
-                    </p>
-                  </div>
+                  <h2 className="text-base font-semibold text-[#002133]">
+                    Dados Institucionais & Governação
+                  </h2>
                   <Landmark className="w-4 h-4 text-gray-400" />
                 </div>
 
@@ -821,14 +814,9 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                 className="bg-white rounded-xl border border-gray-200 overflow-hidden"
               >
                 <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-base font-bold text-[#002133]">
-                      Quadro da Direcção Municipal (DME)
-                    </h2>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      Inspectores, chefes de repartição e técnicos vinculados ao gabinete
-                    </p>
-                  </div>
+                  <h2 className="text-base font-semibold text-[#002133]">
+                    Quadro da Direcção Municipal (DME)
+                  </h2>
 
                   {canManageDmeStaff && (
                     <button
@@ -879,16 +867,16 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                                 setEditMemberRole(member.role || 'chefe_reparticao');
                               }}
                               title="Atribuir / alterar cargo deste funcionário"
-                              className="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-900 hover:bg-indigo-100 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[#002133] hover:bg-slate-100 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                             >
-                              <Briefcase className="w-3.5 h-3.5 text-indigo-700" />
+                              <Briefcase className="w-3.5 h-3.5 text-slate-600" />
                               <span>Alterar Cargo</span>
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteStaff(member)}
                               title="Remover funcionário e revogar acesso DME"
-                              className="p-1.5 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                              className="p-1.5 rounded-lg text-gray-400 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
                             >
                               <X className="w-4 h-4" />
                             </button>
@@ -905,12 +893,9 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
             <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-20">
               <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
                 <div className="px-5 py-4 border-b border-gray-100">
-                  <h2 className="text-sm font-bold text-[#002133]">
+                  <h2 className="text-sm font-semibold text-[#002133]">
                     Conta & Configurações
                   </h2>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    Opções do perfil e ferramentas do Administrador Geral
-                  </p>
                 </div>
 
                 <div className="divide-y divide-gray-100">
@@ -1076,14 +1061,9 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
           /* Full-width Settings View when "Configurações" tab is selected */
           <div id="zona-dados-senha" className="scroll-mt-24 bg-white rounded-xl border border-gray-200 p-6 sm:p-8">
             <div className="pb-4 mb-6 border-b border-gray-100 flex items-center justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-[#002133]">
-                  Configurações da Conta & Segurança
-                </h2>
-                <p className="text-xs text-gray-500 mt-0.5">
-                  Edite os dados oficiais do Administrador Geral, contactos e palavra-passe de acesso.
-                </p>
-              </div>
+              <h2 className="text-lg font-semibold text-[#002133]">
+                Configurações da Conta & Segurança
+              </h2>
               <button
                 type="button"
                 onClick={() => setActiveTab('visao-geral')}
@@ -1149,7 +1129,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
 
             <form onSubmit={handleAddStaff} className="p-6 space-y-4">
               {staffModalError && (
-                <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
                   {staffModalError}
                 </div>
               )}

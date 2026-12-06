@@ -587,13 +587,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                             onSelectPage('diretor-presenca');
                             setShowPagesDropdown(false);
                           }}
-                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-[#f75142] transition-colors uppercase tracking-wider font-bold cursor-pointer flex items-center justify-between"
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center justify-between"
                         >
                           <span className="flex items-center gap-2.5">
                             <ClipboardCheck className="w-4 h-4 text-slate-500" strokeWidth={2} />
                             <span>Presença Professores (Ponto)</span>
                           </span>
-                          <span className="text-[9px] bg-amber-100 text-amber-800 font-black px-1.5 py-0.5 rounded">Diário</span>
+                          <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">Diário</span>
                         </button>
                       )}
                       {canUserAccessView(currentUser ?? null, 'diretor-alunos').allowed && (
@@ -625,7 +625,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             <FileText className="w-4 h-4 text-slate-500" strokeWidth={2} />
                             <span>Expediente & Declarações</span>
                           </span>
-                          <span className="text-[9px] bg-emerald-100 text-emerald-800 font-black px-1.5 py-0.5 rounded">Docs</span>
+                          <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">Docs</span>
                         </button>
                       )}
                       {canUserAccessView(currentUser ?? null, 'diretor-salas').allowed && (
@@ -662,13 +662,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                             onSelectPage('diretor-pautas');
                             setShowPagesDropdown(false);
                           }}
-                          className="w-full text-left px-4 py-2 text-xs text-[#f75142] bg-rose-50/60 hover:bg-rose-50 transition-colors uppercase tracking-wider font-black cursor-pointer flex items-center justify-between"
+                          className="w-full text-left px-4 py-2 text-xs text-[#002133] bg-slate-50 hover:bg-slate-100 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center justify-between"
                         >
                           <span className="flex items-center gap-2.5">
-                            <ClipboardCheck className="w-4 h-4 text-[#f75142]" strokeWidth={2} />
+                            <ClipboardCheck className="w-4 h-4 text-[#002133]" strokeWidth={2} />
                             <span>Mini-Pautas & Pauta Final</span>
                           </span>
-                          <span className="text-[9px] bg-[#002133] text-white font-black px-1.5 py-0.5 rounded">Turmas</span>
+                          <span className="text-[10px] bg-[#002133] text-white font-semibold px-1.5 py-0.5 rounded">Turmas</span>
                         </button>
                       )}
 
@@ -724,13 +724,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                           onSelectPage('professor-presenca');
                           setShowPagesDropdown(false);
                         }}
-                        className="w-full text-left px-4 py-2.5 text-xs text-slate-700 hover:bg-slate-50 hover:text-[#f75142] transition-colors uppercase tracking-wider font-bold cursor-pointer flex items-center justify-between"
+                        className="w-full text-left px-4 py-2.5 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors uppercase tracking-wider font-semibold cursor-pointer flex items-center justify-between"
                       >
                         <span className="flex items-center gap-2.5">
                           <ClipboardCheck className="w-4 h-4 text-slate-500" strokeWidth={2} />
                           <span>Presença dos Alunos (Chamada)</span>
                         </span>
-                        <span className="text-[9px] bg-amber-100 text-amber-800 font-black px-1.5 py-0.5 rounded">Diário</span>
+                        <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">Diário</span>
                       </button>
                       <button
                         onClick={() => {
@@ -796,10 +796,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                         onSelectPage('cadastro-docente');
                         setShowPagesDropdown(false);
                       }}
-                      className="w-full text-left px-4 py-2.5 text-xs text-[#0d1c4d] hover:bg-indigo-50 transition-colors border-t border-slate-100 mt-1 uppercase tracking-wider font-black cursor-pointer flex items-center justify-between"
+                      className="w-full text-left px-4 py-2.5 text-xs text-[#002133] hover:bg-slate-50 transition-colors border-t border-slate-100 mt-1 uppercase tracking-wider font-semibold cursor-pointer flex items-center justify-between"
                     >
                       <span className="flex items-center gap-2">
-                        <UserCheck className="w-3.5 h-3.5 text-[#0d1c4d]" />
+                        <UserCheck className="w-3.5 h-3.5 text-[#002133]" />
                         <span>
                           {activeRole === 'professor'
                             ? 'Pedido de Vaga Docente'
@@ -810,11 +810,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                       </span>
                       <span className="flex items-center gap-1">
                         {vagasBadgeCount > 0 && (
-                          <span className="text-[9px] bg-[#f75142] text-white font-black px-1.5 py-0.5 rounded-full animate-pulse">
+                          <span className="text-[10px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded tabular-nums">
                             {vagasBadgeCount}
                           </span>
                         )}
-                        <span className="text-[9px] bg-amber-300 text-slate-950 font-black px-1.5 py-0.5 rounded">
+                        <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">
                           Vagas
                         </span>
                       </span>
@@ -832,19 +832,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                           onSelectPage('declaracao-efectividade');
                           setShowPagesDropdown(false);
                         }}
-                        className="w-full text-left px-4 py-2.5 text-xs text-slate-900 hover:bg-emerald-50 hover:text-emerald-950 transition-colors border-t border-slate-100 mt-1 uppercase tracking-wider font-bold cursor-pointer flex items-center justify-between"
+                        className="w-full text-left px-4 py-2.5 text-xs text-slate-800 hover:bg-slate-50 transition-colors border-t border-slate-100 mt-1 uppercase tracking-wider font-semibold cursor-pointer flex items-center justify-between"
                       >
                         <span className="flex items-center gap-2">
-                          <FileText className="w-3.5 h-3.5 text-emerald-600" />
+                          <FileText className="w-3.5 h-3.5 text-slate-600" />
                           <span>Serviços SIGRE</span>
                         </span>
                         <span className="flex items-center gap-1">
                           {pendingQuickRequestsCount > 0 && (
-                            <span className="text-[9px] bg-amber-500 text-slate-950 font-black px-1.5 py-0.5 rounded-full animate-pulse">
+                            <span className="text-[10px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded tabular-nums">
                               {pendingQuickRequestsCount}
                             </span>
                           )}
-                          <span className="text-[9px] bg-emerald-100 text-emerald-900 font-bold px-1.5 py-0.5 rounded">Oficial</span>
+                          <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">Oficial</span>
                         </span>
                       </button>
                     )}
@@ -861,13 +861,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                           onSelectPage('ficha-avaliacao');
                           setShowPagesDropdown(false);
                         }}
-                        className="w-full text-left px-4 py-2.5 text-xs text-slate-900 hover:bg-emerald-50 hover:text-emerald-950 transition-colors border-t border-slate-100 mt-1 uppercase tracking-wider font-bold cursor-pointer flex items-center justify-between"
+                        className="w-full text-left px-4 py-2.5 text-xs text-slate-800 hover:bg-slate-50 transition-colors border-t border-slate-100 mt-1 uppercase tracking-wider font-semibold cursor-pointer flex items-center justify-between"
                       >
                         <span className="flex items-center gap-2">
-                          <ClipboardCheck className="w-3.5 h-3.5 text-emerald-600" />
+                          <ClipboardCheck className="w-3.5 h-3.5 text-slate-600" />
                           <span>Ficha de Avaliação</span>
                         </span>
-                        <span className="text-[9px] bg-emerald-100 text-emerald-900 font-bold px-1.5 py-0.5 rounded">
+                        <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">
                           SIGRE
                         </span>
                       </button>
@@ -881,19 +881,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                         onSelectPage(activeRole === 'diretor' ? 'diretor-servicos-rapidos' : 'servicos-rapidos');
                         setShowPagesDropdown(false);
                       }}
-                      className="w-full text-left px-4 py-2.5 text-xs text-slate-900 hover:bg-amber-50 hover:text-amber-950 transition-colors border-t border-slate-100 mt-1 uppercase tracking-wider font-black cursor-pointer flex items-center justify-between"
+                      className="w-full text-left px-4 py-2.5 text-xs text-slate-800 hover:bg-slate-50 transition-colors border-t border-slate-100 mt-1 uppercase tracking-wider font-semibold cursor-pointer flex items-center justify-between"
                     >
                       <span className="flex items-center gap-2">
-                        <Zap className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
+                        <Zap className="w-3.5 h-3.5 text-slate-600" />
                         <span>Serviços Rápidos</span>
                       </span>
                       <span className="flex items-center gap-1">
                         {currentUser && activeRole === 'diretor' && pendingQuickRequestsCount > 0 && (
-                          <span className="text-[9px] bg-amber-500 text-slate-950 font-black px-1.5 py-0.5 rounded-full animate-pulse">
+                          <span className="text-[10px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded tabular-nums">
                             {pendingQuickRequestsCount}
                           </span>
                         )}
-                        <span className="text-[9px] bg-emerald-100 text-emerald-900 font-bold px-1.5 py-0.5 rounded">
+                        <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">
                           {currentUser ? 'Escola' : 'Sem login'}
                         </span>
                       </span>
@@ -916,17 +916,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <button
                       id="navbar-director-quick-approvals-btn"
                       onClick={() => onSelectPage('diretor-aprovacoes')}
-                      className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs ${
+                      className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                         currentView === 'diretor-aprovacoes' || currentView === 'diretor-inscricoes'
-                          ? 'bg-white text-[#002133] ring-2 ring-white/40 shadow-sm'
+                          ? 'bg-white text-[#002133]'
                           : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
                       }`}
                       title="Aprovação de Inscrições da Escola"
                     >
-                      <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
+                      <ShieldCheck className="w-3.5 h-3.5" />
                       <span>Inscrições</span>
                       {pendingAppsCount.director > 0 && (
-                        <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full animate-pulse">
+                        <span className="bg-[#002133] text-white text-[10px] font-semibold px-1.5 py-0.2 rounded tabular-nums">
                           {pendingAppsCount.director}
                         </span>
                       )}
@@ -937,14 +937,14 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <button
                       id="navbar-director-quick-services-btn"
                       onClick={() => onSelectPage('diretor-servicos-rapidos')}
-                      className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs ${
+                      className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                         currentView === 'diretor-servicos-rapidos'
-                          ? 'bg-white text-[#002133] ring-2 ring-white/40 shadow-sm'
+                          ? 'bg-white text-[#002133]'
                           : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
                       }`}
                       title="Serviços Rápidos: Boletins de Notas, Matrículas, Frequências e Transferências"
                     >
-                      <Zap className="w-3.5 h-3.5 text-amber-300" />
+                      <Zap className="w-3.5 h-3.5" />
                       <span>Serviços Rápidos</span>
                     </button>
                   )}
@@ -957,17 +957,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     id="navbar-admin-quick-approvals-btn"
                     onClick={() => onSelectPage('admin-aprovacoes')}
-                    className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-xs ${
+                    className={`hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                       currentView === 'admin-aprovacoes' || currentView === 'admin-inscricoes'
-                        ? 'bg-white text-[#002133] ring-2 ring-white/40 shadow-sm'
+                        ? 'bg-white text-[#002133]'
                         : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
                     }`}
                     title={`Central de Homologações — Todas as aprovações (${OFFICIAL_DME_ADMIN_EMAIL})`}
                   >
-                    <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
+                    <ShieldCheck className="w-3.5 h-3.5" />
                     <span>Homologações</span>
                     {pendingAppsCount.admin > 0 && (
-                      <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 py-0.2 rounded-full animate-pulse">
+                      <span className="bg-[#002133] text-white text-[10px] font-semibold px-1.5 py-0.2 rounded tabular-nums">
                         {pendingAppsCount.admin}
                       </span>
                     )}
@@ -1323,10 +1323,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                       onSelectPage('diretor-presenca');
                       setMobileMenuOpen(false);
                     }}
-                    className="text-left py-2 px-3 text-[#f75142] bg-rose-50/50 hover:bg-rose-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer flex items-center justify-between"
                   >
                     <span>Presença Professores (Ponto)</span>
-                    <span className="text-[9px] bg-amber-100 text-amber-800 font-black px-1.5 py-0.5 rounded">Diário</span>
+                    <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">Diário</span>
                   </button>
                 )}
                 {canUserAccessView(currentUser ?? null, 'diretor-alunos').allowed && (
@@ -1335,7 +1335,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       onSelectPage('diretor-alunos');
                       setMobileMenuOpen(false);
                     }}
-                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer"
                   >
                     {currentUser?.schoolRole === 'subdiretor_administrativo' ||
                     currentUser?.schoolRole === 'secretario_escolar'
@@ -1349,7 +1349,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       onSelectPage('diretor-salas');
                       setMobileMenuOpen(false);
                     }}
-                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer"
                   >
                     {currentUser?.schoolRole === 'subdiretor_administrativo'
                       ? 'Património & Salas'
@@ -1362,7 +1362,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       onSelectPage('diretor-classes');
                       setMobileMenuOpen(false);
                     }}
-                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                    className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer"
                   >
                     Minhas Classes
                   </button>
@@ -1371,12 +1371,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   <button
                     onClick={() => {
                       onSelectPage('diretor-pautas');
+                      setShowPagesDropdown(false);
                       setMobileMenuOpen(false);
                     }}
-                    className="text-left py-2 px-3 text-[#f75142] bg-rose-50/60 hover:bg-rose-50 rounded-lg text-xs font-black uppercase tracking-wider cursor-pointer flex items-center justify-between"
+                    className="text-left py-2 px-3 text-[#002133] bg-slate-50 hover:bg-slate-100 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer flex items-center justify-between"
                   >
                     <span>Mini-Pautas & Pauta Final</span>
-                    <span className="text-[9px] bg-[#002133] text-white font-black px-1.5 py-0.5 rounded">Turmas</span>
+                    <span className="text-[10px] bg-[#002133] text-white font-semibold px-1.5 py-0.5 rounded">Turmas</span>
                   </button>
                 )}
                 <button
@@ -1384,7 +1385,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onSelectPage('diretor-perfil');
                     setMobileMenuOpen(false);
                   }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer"
                 >
                   {currentUser?.schoolRole === 'subdiretor_administrativo'
                     ? 'Perfil do Director Administrativo'
@@ -1404,7 +1405,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onSelectPage('estatisticas');
                     setMobileMenuOpen(false);
                   }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer"
                 >
                   Analisa suas estatísticas
                 </button>
@@ -1413,7 +1414,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onSelectPage('minha-turma');
                     setMobileMenuOpen(false);
                   }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer"
                 >
                   {currentUser?.assignedClasse
                     ? `Minha Turma (${currentUser.assignedClasse})`
@@ -1424,17 +1425,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onSelectPage('professor-presenca');
                     setMobileMenuOpen(false);
                   }}
-                  className="text-left py-2 px-3 text-[#f75142] bg-rose-50/50 hover:bg-rose-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
+                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer flex items-center justify-between"
                 >
                   <span>Presença dos Alunos (Chamada)</span>
-                  <span className="text-[9px] bg-amber-100 text-amber-800 font-black px-1.5 py-0.5 rounded">Diário</span>
+                  <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">Diário</span>
                 </button>
                 <button
                   onClick={() => {
                     onSelectPage('perfil-professor');
                     setMobileMenuOpen(false);
                   }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer"
                 >
                   Meu Perfil de Docente
                 </button>
@@ -1446,7 +1447,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onSelectPage('escolas');
                     setMobileMenuOpen(false);
                   }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer"
                 >
                   Páginas: Gestão de Escolas
                 </button>
@@ -1455,7 +1456,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onSelectPage('professores');
                     setMobileMenuOpen(false);
                   }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer"
                 >
                   Páginas: Gestão de Professores
                 </button>
@@ -1464,7 +1465,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     onSelectPage('alunos');
                     setMobileMenuOpen(false);
                   }}
-                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+                  className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer"
                 >
                   Páginas: Gestão de Alunos
                 </button>
@@ -1480,9 +1481,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 el.scrollIntoView({ behavior: 'smooth' });
               }
             }}
-            className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center gap-2"
+            className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer flex items-center gap-2"
           >
-            <GraduationCap className="w-4 h-4 text-[#f75142]" />
+            <GraduationCap className="w-4 h-4 text-slate-600" />
             <span>Nossa Equipa Escolar</span>
           </button>
           {currentUser && (
@@ -1491,7 +1492,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onOpenProfile();
                 setMobileMenuOpen(false);
               }}
-              className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+              className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer"
             >
               Meu Perfil
             </button>
@@ -1502,9 +1503,9 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onOpenSettings();
                 setMobileMenuOpen(false);
               }}
-              className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center gap-2"
+              className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer flex items-center gap-2"
             >
-              <Settings className="w-4 h-4 text-[#f75142]" />
+              <Settings className="w-4 h-4 text-slate-600" />
               <span>Configurações & Palavra-passe</span>
             </button>
           )}
@@ -1515,10 +1516,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onSelectPage('cadastro-docente');
                 setMobileMenuOpen(false);
               }}
-              className="text-left py-2 px-3 text-[#0d1c4d] bg-indigo-50/70 hover:bg-indigo-100 rounded-lg text-xs font-black uppercase tracking-wider cursor-pointer flex items-center justify-between"
+              className="text-left py-2 px-3 text-[#002133] bg-slate-50 hover:bg-slate-100 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer flex items-center justify-between"
             >
               <div className="flex items-center gap-2">
-                <UserCheck className="w-4 h-4 text-[#0d1c4d]" />
+                <UserCheck className="w-4 h-4 text-[#002133]" />
                 <span>
                   {activeRole === 'professor'
                     ? 'Pedido de Vaga Docente'
@@ -1529,11 +1530,11 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
               <div className="flex items-center gap-1">
                 {vagasBadgeCount > 0 && (
-                  <span className="text-[9px] bg-[#f75142] text-white font-black px-1.5 py-0.5 rounded-full animate-pulse">
+                  <span className="text-[10px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded tabular-nums">
                     {vagasBadgeCount}
                   </span>
                 )}
-                <span className="text-[9px] bg-amber-300 text-slate-950 font-black px-1.5 py-0.5 rounded">Vagas</span>
+                <span className="text-[10px] bg-slate-200 text-slate-800 font-semibold px-1.5 py-0.5 rounded">Vagas</span>
               </div>
             </button>
           )}
@@ -1547,19 +1548,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onSelectPage('declaracao-efectividade');
                   setMobileMenuOpen(false);
                 }}
-                className="text-left py-2 px-3 text-slate-800 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
+                className="text-left py-2 px-3 text-slate-800 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer flex items-center justify-between"
               >
                 <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-[#f75142]" />
+                  <FileText className="w-4 h-4 text-slate-600" />
                   <span>Serviços SIGRE</span>
                 </div>
                 <div className="flex items-center gap-1">
                   {pendingQuickRequestsCount > 0 && (
-                    <span className="text-[9px] bg-amber-600 text-white font-black px-1.5 py-0.5 rounded-full animate-pulse">
+                    <span className="text-[10px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded tabular-nums">
                       {pendingQuickRequestsCount}
                     </span>
                   )}
-                  <span className="text-[9px] bg-amber-100 text-amber-900 font-bold px-1.5 py-0.5 rounded">Oficial</span>
+                  <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">Oficial</span>
                 </div>
               </button>
             )}
@@ -1574,13 +1575,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onSelectPage('ficha-avaliacao');
                   setMobileMenuOpen(false);
                 }}
-                className="text-left py-2 px-3 text-slate-800 hover:bg-emerald-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
+                className="text-left py-2 px-3 text-slate-800 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer flex items-center justify-between"
               >
                 <div className="flex items-center gap-2">
-                  <ClipboardCheck className="w-4 h-4 text-emerald-600" />
+                  <ClipboardCheck className="w-4 h-4 text-slate-600" />
                   <span>Ficha de Avaliação</span>
                 </div>
-                <span className="text-[9px] bg-emerald-100 text-emerald-900 font-bold px-1.5 py-0.5 rounded">
+                <span className="text-[10px] bg-slate-100 text-slate-700 font-semibold px-1.5 py-0.5 rounded">
                   SIGRE
                 </span>
               </button>
@@ -1593,19 +1594,19 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onSelectPage(activeRole === 'diretor' ? 'diretor-servicos-rapidos' : 'servicos-rapidos');
                 setMobileMenuOpen(false);
               }}
-              className="text-left py-2 px-3 text-amber-950 bg-amber-50 hover:bg-amber-100 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
+              className="text-left py-2 px-3 text-slate-800 bg-slate-50 hover:bg-slate-100 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer flex items-center justify-between"
             >
               <div className="flex items-center gap-2">
-                <Zap className="w-4 h-4 text-amber-600 fill-amber-600" />
+                <Zap className="w-4 h-4 text-slate-600" />
                 <span>Serviços Rápidos</span>
               </div>
               <div className="flex items-center gap-1">
                 {currentUser && activeRole === 'diretor' && pendingQuickRequestsCount > 0 && (
-                  <span className="text-[9px] bg-amber-600 text-white font-black px-1.5 py-0.5 rounded-full animate-pulse">
+                  <span className="text-[10px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded tabular-nums">
                     {pendingQuickRequestsCount}
                   </span>
                 )}
-                <span className="text-[9px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded border border-emerald-200">
+                <span className="text-[10px] bg-white text-slate-700 font-semibold px-1.5 py-0.5 rounded border border-slate-200">
                   {currentUser ? 'Escola' : 'Acesso Livre'}
                 </span>
               </div>
@@ -1617,13 +1618,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onOpenChat();
                 setMobileMenuOpen(false);
               }}
-              className="text-left py-2 px-3 bg-[#f75142]/10 text-[#f75142] rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer flex items-center justify-between"
+              className="text-left py-2 px-3 bg-slate-50 text-[#002133] hover:bg-slate-100 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer flex items-center justify-between"
             >
               <div className="flex items-center gap-2">
                 <MessageSquare className="w-4 h-4 text-[#f75142]" />
                 <span>Chat de Suporte & Ajuda</span>
               </div>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="w-2 h-2 rounded-full bg-[#f75142]" />
             </button>
           )}
           <button
@@ -1631,7 +1632,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onOpenSupport();
               setMobileMenuOpen(false);
             }}
-            className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-bold uppercase tracking-wider cursor-pointer"
+            className="text-left py-2 px-3 text-slate-700 hover:bg-slate-50 rounded-lg text-xs font-semibold uppercase tracking-wider cursor-pointer"
           >
             Suporte e Contato
           </button>
@@ -1642,7 +1643,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onLogout?.();
                   setMobileMenuOpen(false);
                 }}
-                className="w-full bg-red-50 hover:bg-red-100 text-red-700 font-bold uppercase tracking-[0.2em] text-xs py-3 rounded-full text-center transition-colors cursor-pointer flex items-center justify-center gap-2"
+                className="w-full bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold uppercase tracking-wider text-xs py-3 rounded-lg text-center transition-colors cursor-pointer flex items-center justify-center gap-2"
               >
                 <LogOut className="w-4 h-4" />
                 Sair da Conta ({currentUser.firstName})

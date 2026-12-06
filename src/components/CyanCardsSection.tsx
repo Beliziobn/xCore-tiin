@@ -139,16 +139,13 @@ export const CyanCardsSection: React.FC<CyanCardsSectionProps> = ({
               </div>
 
               <div>
-                <p className="rams-badge-clean block mb-1">
-                  {module.subtitle}
-                </p>
                 <h3
                   style={{ letterSpacing: '-0.02em' }}
-                  className="font-bold text-base text-[#1D1D1F] tracking-[-0.02em] leading-snug"
+                  className="font-semibold text-base text-[#002133] tracking-[-0.02em] leading-snug"
                 >
                   {module.title}
                 </h3>
-                <p className="text-xs text-[#6E6E73] mt-2 leading-relaxed">
+                <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
                   {module.description}
                 </p>
                 <details

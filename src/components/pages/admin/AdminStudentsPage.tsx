@@ -267,12 +267,9 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
         <div className="mb-10">
           <div className="flex flex-wrap items-end justify-between gap-6 mb-7">
             <div>
-              <h1 className="text-[26px] font-semibold tracking-[-0.02em] text-[#1D1D1F] leading-tight">
-                Quantidades de Alunos por Escola
+              <h1 className="text-[26px] font-semibold tracking-[-0.02em] text-[#002133] leading-tight">
+                Quantidades de Alunos por Escola — 2026/2027
               </h1>
-              <p className="text-[13px] text-[#6E6E73] mt-1">
-                Instrumento Complementar 2026/2027
-              </p>
             </div>
             <input
               id="q"
@@ -407,7 +404,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                                   setActiveDirectorSchoolId(school.id);
                                   onSwitchToDirectorStudents(school.id, school.name);
                                 }}
-                                className="text-[#0071E3] hover:underline font-medium cursor-pointer"
+                                className="text-[#002133] hover:underline font-medium cursor-pointer"
                                 title="Abrir painel do Director desta Escola"
                               >
                                 Painel →
@@ -490,13 +487,13 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
         </div>
 
         {/* Selected Student Quick Bar */}
-        <div className="mb-6 flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-            Aluno Selecionado no Painel:
+        <div className="mb-4 flex items-center justify-between">
+          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
+            Aluno Selecionado
           </span>
           {activeStudent && (
-            <span className="text-xs font-bold text-[#f75142] bg-[#fef2f1] px-3 py-1 rounded-full border border-[#fee4e2] flex items-center gap-1.5">
-              <School className="w-3.5 h-3.5" />
+            <span className="text-xs font-medium text-[#002133] bg-slate-100 px-3 py-1 rounded-md border border-slate-200 flex items-center gap-1.5">
+              <School className="w-3.5 h-3.5 text-slate-500" />
               {activeStudent.schoolName}
             </span>
           )}
@@ -504,53 +501,52 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
 
         {activeStudent && (
           <div className="space-y-6 mb-10">
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
-            {/* Header: Student Identity & School */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-5 border-b border-slate-100">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-5 border-b border-slate-200">
               <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-xl bg-[#fef2f1] text-[#f75142] flex items-center justify-center shrink-0 shadow-2xs font-bold">
+                <div className="w-11 h-11 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center shrink-0">
                   <UserCheck className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-base font-bold text-slate-900 leading-tight">
+                    <h3 className="text-base font-semibold text-[#002133] leading-tight">
                       {activeStudent.name}
                     </h3>
-                    <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-[#002133] border border-slate-200">
                       Matrícula Regular
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                    <span className="font-semibold text-slate-700">{activeStudent.gradeClass} • {activeStudent.turma}</span>
+                    <span className="font-medium text-slate-700">{activeStudent.gradeClass} • {activeStudent.turma}</span>
                     <span>•</span>
                     <span>{activeStudent.schoolName}</span>
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 text-xs text-slate-500 flex-wrap">
+              <div className="flex items-center gap-2 text-xs text-slate-600 flex-wrap">
                 <button
                   type="button"
                   onClick={() => setIsDetailModalOpen(true)}
-                  className="bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 shadow-2xs cursor-pointer transition-colors"
+                  className="bg-[#002133] hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
-                  <FileText className="w-3.5 h-3.5 text-[#f75142]" />
+                  <FileText className="w-3.5 h-3.5" />
                   <span>Ficha Oficial</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setStudentToDelete({ id: activeStudent.id, name: activeStudent.name })}
-                  className="bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 border border-rose-200 cursor-pointer transition-colors"
+                  className="bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 border border-rose-200 cursor-pointer transition-colors"
                   title="Apagar cadastro deste aluno"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Apagar</span>
                 </button>
-                <span className="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200/80 flex items-center gap-1.5 font-medium">
-                  <School className="w-3.5 h-3.5 text-[#f75142]" />
+                <span className="bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 flex items-center gap-1.5 font-medium">
+                  <School className="w-3.5 h-3.5 text-slate-500" />
                   {activeStudent.location}
                 </span>
-                <span className="bg-emerald-50 text-emerald-800 px-3 py-1.5 rounded-xl border border-emerald-200/70 font-bold">
+                <span className="bg-slate-100 text-[#002133] px-3 py-1.5 rounded-lg border border-slate-200 font-semibold tabular-nums">
                   Presença: {activeStudent.presenceRate}%
                 </span>
               </div>
@@ -604,131 +600,78 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
 
               {/* 5. Documentação */}
               <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 mb-1">
                   Documentação
                 </span>
-                <span className={`text-sm font-bold leading-snug ${activeStudent.hasDocuments ? 'text-emerald-700' : 'text-amber-700'}`}>
+                <span className={`text-sm font-semibold leading-snug ${activeStudent.hasDocuments ? 'text-[#002133]' : 'text-rose-700'}`}>
                   {activeStudent.hasDocuments ? 'Completa (B.I./Cédula)' : 'Pendente de Entrega'}
                 </span>
-                <span className="text-[11px] text-slate-500 mt-0.5">Registo Civil</span>
               </div>
 
               {/* 6. Assiduidade */}
               <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 mb-1">
                   Taxa de Presença
                 </span>
-                <span className="text-sm font-bold text-slate-900 leading-snug">
+                <span className="text-sm font-semibold text-[#002133] tabular-nums leading-snug">
                   {activeStudent.presenceRate}%
                 </span>
-                <span className="text-[11px] text-emerald-600 font-semibold mt-0.5">Assíduo às Aulas</span>
               </div>
             </div>
           </div>
 
-            {/* Bottom Section: Indicadores da Unidade e Rendimento - Layout limpo e organizado sem cards pesados */}
-            <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-100">
-                <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                    Métricas de Documentação & Desempenho na Unidade
-                  </h4>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Dados consolidados da escola {activeStudent.schoolName}
-                  </p>
-                </div>
-                <span className="text-[10px] font-semibold bg-slate-50 text-slate-500 px-2.5 py-1 rounded-lg border border-slate-200/70">
-                  Visão Consolidada
-                </span>
+            {/* Indicadores da Unidade */}
+            <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200">
+                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Métricas de Documentação & Desempenho — {activeStudent.schoolName}
+                </h4>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-                {/* 1. Alunos com Documentos */}
-                <div className="flex flex-col justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 block">
-                      Alunos com Documentos
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
+                <div className="sm:pr-4">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 block">
+                    Com Documentos
+                  </span>
+                  <div className="flex items-baseline gap-1.5 mt-1">
+                    <span className="text-2xl font-bold text-[#002133] tabular-nums">
+                      {totalWithDocsInScope.toLocaleString()}
                     </span>
-                    <div className="flex items-baseline gap-1 mt-0.5">
-                      <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                        {totalWithDocsInScope.toLocaleString()}
-                      </span>
-                      <span className="text-xs text-slate-500 font-medium">alunos</span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">Regularizados no sistema</p>
-                  </div>
-                  <div className="mt-3">
-                    <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80">
-                      Certidão / B.I. Válido
-                    </span>
+                    <span className="text-xs text-slate-500">alunos</span>
                   </div>
                 </div>
 
-                {/* 2. Alunos sem Documentos */}
-                <div className="flex flex-col justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 block">
-                      Alunos sem Documentos
+                <div className="pt-3 sm:pt-0 sm:px-4">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 block">
+                    Sem Documentos
+                  </span>
+                  <div className="flex items-baseline gap-1.5 mt-1">
+                    <span className="text-2xl font-bold text-[#002133] tabular-nums">
+                      {totalWithoutDocsInScope.toLocaleString()}
                     </span>
-                    <div className="flex items-baseline gap-1 mt-0.5">
-                      <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                        {totalWithoutDocsInScope.toLocaleString()}
-                      </span>
-                      <span className="text-xs text-slate-500 font-medium">pendentes</span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">Pendentes de registo civil</p>
-                  </div>
-                  <div className="mt-3">
-                    <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200/80">
-                      Ação Social Prioritária
-                    </span>
+                    <span className="text-xs text-slate-500">pendentes</span>
                   </div>
                 </div>
 
-                {/* 3. Desempenho do Aluno */}
-                <div className="flex flex-col justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 block">
-                      Desempenho do Aluno
+                <div className="pt-3 sm:pt-0 sm:px-4">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 block">
+                    Desempenho do Aluno
+                  </span>
+                  <div className="flex items-baseline gap-1.5 mt-1">
+                    <span className="text-2xl font-bold text-[#002133] tabular-nums">
+                      {activeStudent.performanceScore.toFixed(1)}
                     </span>
-                    <div className="flex items-baseline gap-1 mt-0.5">
-                      <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                        {activeStudent.performanceScore.toFixed(1)}
-                      </span>
-                      <span className="text-xs text-slate-400 font-bold">/ 10</span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">Média ponderada do período</p>
-                  </div>
-                  <div className="mt-3">
-                    <span
-                      className={`inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                        activeStudent.performanceScore >= 7
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
-                          : 'bg-rose-50 text-rose-700 border-rose-200/80'
-                      }`}
-                    >
-                      {activeStudent.performanceScore >= 7 ? 'Bom Aproveitamento' : 'Apoio Pedagógico'}
-                    </span>
+                    <span className="text-xs text-slate-500 font-medium">/ 10</span>
                   </div>
                 </div>
 
-                {/* 4. Presença Média Global */}
-                <div className="flex flex-col justify-between">
-                  <div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1 block">
-                      Presença Média na Unidade
-                    </span>
-                    <div className="flex items-baseline gap-1 mt-0.5">
-                      <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                        {avgPresenceInScope}%
-                      </span>
-                      <span className="text-xs text-slate-500 font-medium">global</span>
-                    </div>
-                    <p className="text-[11px] text-slate-500 mt-1">Média de frequência escolar</p>
-                  </div>
-                  <div className="mt-3">
-                    <span className="inline-flex items-center text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80">
-                      Assiduidade Coletiva
+                <div className="pt-3 sm:pt-0 sm:pl-4">
+                  <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 block">
+                    Presença Média
+                  </span>
+                  <div className="flex items-baseline gap-1.5 mt-1">
+                    <span className="text-2xl font-bold text-[#002133] tabular-nums">
+                      {avgPresenceInScope}%
                     </span>
                   </div>
                 </div>
@@ -738,21 +681,16 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
         )}
 
         {/* Complete Students Table */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
-          <div className="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h4 className="text-sm font-bold text-slate-800">
-                Registros de Alunos da Rede Sigre ({filteredStudents.length})
-              </h4>
-              <span className="text-xs text-slate-500 font-medium">
-                Clique em qualquer aluno para atualizar os cartões e métricas
-              </span>
-            </div>
+        <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+          <div className="p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <h4 className="text-sm font-semibold text-[#002133]">
+              Registros de Alunos da Rede Sigre ({filteredStudents.length})
+            </h4>
             {students.length > 0 && (
               <button
                 type="button"
                 onClick={() => setIsConfirmClearAllOpen(true)}
-                className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
                 title="Apagar todos os cadastros de alunos"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -803,21 +741,21 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                       <td className="p-3.5 text-slate-600 max-w-xs truncate">{st.guardianName}</td>
                       <td className="p-3.5">
                         {st.hasDocuments ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-100">
-                            <CheckCircle className="w-3 h-3" />
+                          <span className="inline-flex items-center gap-1 text-[#002133] font-medium bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                            <CheckCircle className="w-3 h-3 text-slate-600" />
                             {st.documentType || 'Regularizado'}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-rose-700 font-semibold bg-rose-50 px-2 py-0.5 rounded-md border border-rose-100">
+                          <span className="inline-flex items-center gap-1 text-rose-700 font-medium bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
                             <AlertCircle className="w-3 h-3" />
                             {st.documentType || 'Pendente'}
                           </span>
                         )}
                       </td>
-                      <td className="p-3.5 text-center font-bold text-slate-900">
+                      <td className="p-3.5 text-center font-semibold text-[#002133] tabular-nums">
                         {st.performanceScore.toFixed(1)}
                       </td>
-                      <td className="p-3.5 text-center font-semibold text-emerald-700">
+                      <td className="p-3.5 text-center font-medium text-[#002133] tabular-nums">
                         {st.presenceRate}%
                       </td>
                       <td className="p-3.5 text-right">
@@ -828,10 +766,10 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                               e.stopPropagation();
                               setBoletimStudent(getRegistrationDataFromAdminStudent(st));
                             }}
-                            className="px-2 py-1 bg-[#0b3d5c]/10 hover:bg-[#0b3d5c]/20 text-[#0b3d5c] rounded-lg font-bold text-[11px] cursor-pointer transition-colors flex items-center gap-1"
+                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-[#002133] rounded-md font-semibold text-[11px] cursor-pointer transition-colors flex items-center gap-1"
                             title="Gerar Boletim Oficial de Matrícula"
                           >
-                            <FileCheck className="w-3 h-3 text-[#0b3d5c]" />
+                            <FileCheck className="w-3 h-3 text-[#002133]" />
                             <span className="hidden sm:inline">Boletim</span>
                           </button>
                           <button

@@ -297,38 +297,28 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
       <div 
-        className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
+        className="bg-white w-full max-w-2xl rounded-2xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="bg-[#f75142] px-6 py-5 flex items-center justify-between text-white">
+        <div className="bg-[#f75142] px-6 py-4 flex items-center justify-between text-white">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center border border-white/20">
+            <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center border border-white/20">
               {type === 'school' && <School className="w-5 h-5 text-white" />}
               {type === 'teacher' && <User className="w-5 h-5 text-white" />}
               {type === 'student' && <Users className="w-5 h-5 text-white" />}
               {type === 'director' && <User className="w-5 h-5 text-white" />}
             </div>
-            <div>
-              <h3 className="text-lg font-bold flex items-center gap-2">
-                <span>
-                  {type === 'school' && 'Cadastrar Nova Escola na Rede'}
-                  {type === 'teacher' && 'Cadastrar Novo Professor'}
-                  {type === 'student' && 'Matricular / Cadastrar Novo Aluno'}
-                  {type === 'director' && 'Homologar Novo Diretor Escolar'}
-                </span>
-                <span className="text-[10px] bg-white/20 text-white px-2 py-0.5 rounded-full font-semibold">
-                  Sincronizado c/ Excel
-                </span>
-              </h3>
-              <p className="text-xs text-white/80">
-                Os dados inseridos são organizados em planilhas Excel (.xlsx) separadas e consolidadas para exportação do Administrador.
-              </p>
-            </div>
+            <h3 className="text-base font-semibold">
+              {type === 'school' && 'Cadastrar Nova Escola na Rede'}
+              {type === 'teacher' && 'Cadastrar Novo Professor'}
+              {type === 'student' && 'Matricular / Cadastrar Novo Aluno'}
+              {type === 'director' && 'Homologar Novo Diretor Escolar'}
+            </h3>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -540,11 +530,11 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
           {/* TEACHER FORM */}
           {type === 'teacher' && (
             <form onSubmit={handleSubmitTeacher} className="space-y-4">
-              <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-amber-900">
-                <ShieldAlert className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-slate-700">
+                <ShieldAlert className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-bold block">Homologação Administrativa de Docente:</span>
-                  Na hierarquia Sigre, o cadastro presencial de professores é de competência do Diretor de cada Escola. Este registro pelo Admin será processado como homologação extraordinária de rede vinculada à Direção da escola designada.
+                  <span className="font-semibold text-[#002133] block">Homologação Administrativa de Docente:</span>
+                  Este registo administrativo é vinculado diretamente à Direção da escola designada.
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
