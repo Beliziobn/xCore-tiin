@@ -567,6 +567,10 @@ export function generateBoletimHTML(
         <span class="info-label">Ensino Inclusivo / NEE</span>
         <div class="info-value">${student.temNecessidadesEspeciais || student.isEnsinoEspecial ? 'Sim - ' + (student.tiposDeficiencia?.join(', ') || 'NEE') : 'Não'}</div>
       </div>
+      <div class="info-item">
+        <span class="info-label">Albinismo</span>
+        <div class="info-value">${student.albinismo ? 'Sim' : 'Não'}</div>
+      </div>
     </div>
 
     <!-- 4. Componentes Curriculares -->

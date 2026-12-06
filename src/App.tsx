@@ -4037,6 +4037,7 @@ export default function App() {
                   numeroDocumento: savedTeacherStudent.numeroDocumento,
                   dataNascimento: savedTeacherStudent.dataNascimento,
                   idade: savedTeacherStudent.idade,
+                  albinismo: Boolean(savedTeacherStudent.albinismo),
                   condicaoMatricula: savedTeacherStudent.condicaoMatricula,
                   foto: savedTeacherStudent.foto,
                   anexoDocumentoNome: savedTeacherStudent.anexoDocumentoNome,

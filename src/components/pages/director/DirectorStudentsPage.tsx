@@ -70,7 +70,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
   });
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id || 'std-1');
   const [searchQuery, setSearchQuery] = useState('');
-  const [docFilter, setDocFilter] = useState<'all' | 'with-docs' | 'without-docs'>('all');
+  const [docFilter, setDocFilter] = useState<'all' | 'with-docs' | 'without-docs' | 'albino'>('all');
   const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isTurmaPdfModalOpen, setIsTurmaPdfModalOpen] = useState(false);
@@ -198,6 +198,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
         registeredCount: 0,
         registeredFemaleCount: 0,
         registeredMaleCount: 0,
+        registeredAlbinoCount: 0,
         pendingCount: 0,
         progressPercent: 0,
       };
@@ -221,6 +222,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       name: st.name,
       nomeCompleto: st.name,
       genero: 'F',
+      albinismo: Boolean(st.albinismo || st.registrationData?.albinismo),
       dataNascimento: st.dataNascimento || '2016-05-10',
       idade: st.idade || 9,
       faixaEtariaCalculada: `${st.idade || 9} anos`,
@@ -318,6 +320,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
           numeroDocumento: ds.numeroDocumento,
           dataNascimento: ds.dataNascimento,
           idade: ds.idadeCalculada ?? ds.idade,
+          albinismo: Boolean(ds.albinismo),
           condicaoMatricula: ds.condicaoMatricula,
           foto: ds.foto,
           anexoDocumentoNome: ds.anexoDocumentoNome,
@@ -354,6 +357,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
           numeroDocumento: ast.numeroDocumento || ast.registrationData?.numeroDocumento,
           dataNascimento: ast.dataNascimento || ast.registrationData?.dataNascimento,
           idade: ast.idade ?? ast.registrationData?.idade,
+          albinismo: Boolean(ast.albinismo || ast.registrationData?.albinismo),
           condicaoMatricula: ast.condicaoMatricula || ast.registrationData?.condicaoMatricula,
           foto: ast.foto || ast.registrationData?.foto,
           anexoDocumentoNome: ast.anexoDocumentoNome || ast.registrationData?.anexoDocumentoNome,
@@ -377,10 +381,12 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
         s.guardianName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         s.teacherName.toLowerCase().includes(searchQuery.toLowerCase());
 
+      const isAlbino = Boolean(s.albinismo || s.registrationData?.albinismo);
       const matchesDoc =
         docFilter === 'all' ||
         (docFilter === 'with-docs' && s.hasDocuments) ||
-        (docFilter === 'without-docs' && !s.hasDocuments);
+        (docFilter === 'without-docs' && !s.hasDocuments) ||
+        (docFilter === 'albino' && isAlbino);
 
       return matchesSearch && matchesDoc;
     });
@@ -490,6 +496,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       numeroDocumento: savedReg.numeroDocumento,
       dataNascimento: savedReg.dataNascimento,
       idade: savedReg.idade,
+      albinismo: Boolean(savedReg.albinismo),
       condicaoMatricula: savedReg.condicaoMatricula,
       foto: savedReg.foto,
       anexoDocumentoNome: savedReg.anexoDocumentoNome,
@@ -526,6 +533,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
         numeroDocumento: formatted.numeroDocumento,
         dataNascimento: formatted.dataNascimento,
         idade: formatted.idade,
+        albinismo: Boolean(savedReg.albinismo),
         condicaoMatricula: formatted.condicaoMatricula,
         foto: formatted.foto,
         anexoDocumentoNome: formatted.anexoDocumentoNome,
@@ -601,6 +609,10 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                 <span className="text-sm font-bold text-slate-900 tabular-nums">{directorSchoolQuota.registeredMaleCount}</span>
               </div>
               <div className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-center">
+                <span className="block text-[9px] font-semibold uppercase text-slate-500">Albinismo</span>
+                <span className="text-sm font-bold text-slate-900 tabular-nums">{directorSchoolQuota.registeredAlbinoCount}</span>
+              </div>
+              <div className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-center">
                 <span className="block text-[9px] font-semibold uppercase text-slate-500">Pendentes</span>
                 <span className="text-sm font-bold text-slate-900 tabular-nums">{directorSchoolQuota.pendingCount}</span>
               </div>
@@ -618,7 +630,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
             >
               <Filter className="w-3.5 h-3.5 text-[#f75142]" />
               <span>
-                Filtro: {docFilter === 'all' ? 'Alunos' : docFilter === 'with-docs' ? 'Com Documentos' : 'Sem Documentos'}
+                Filtro: {docFilter === 'all' ? 'Alunos' : docFilter === 'with-docs' ? 'Com Documentos' : docFilter === 'without-docs' ? 'Sem Documentos' : 'Com Albinismo'}
               </span>
               <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
             </button>
@@ -653,6 +665,18 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                 >
                   <span>Sem Documentos</span>
                   <span className="text-xs text-slate-500 font-semibold tabular-nums">{schoolScopedStudents.filter((s) => !s.hasDocuments).length}</span>
+                </button>
+                <button
+                  onClick={() => {
+                    setDocFilter('albino');
+                    setFilterDropdownOpen(false);
+                  }}
+                  className="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 text-slate-700 flex items-center justify-between"
+                >
+                  <span>Com Albinismo</span>
+                  <span className="text-xs text-slate-500 font-semibold tabular-nums">
+                    {schoolScopedStudents.filter((s) => Boolean(s.albinismo || s.registrationData?.albinismo)).length}
+                  </span>
                 </button>
               </div>
             )}
@@ -759,8 +783,8 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
             </div>
           ) : (
             <>
-              {/* Grid de Informações: 7 colunas organizadas sem cartões pesados */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-y-4 gap-x-6">
+              {/* Grid de Informações: 8 colunas organizadas sem cartões pesados */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-y-4 gap-x-5">
                 {/* 1. Nome */}
                 <div className="flex flex-col">
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
@@ -790,6 +814,16 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                       </span>
                     )}
                   </div>
+                </div>
+
+                {/* 2. Albinismo */}
+                <div className="flex flex-col">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                    Albinismo
+                  </span>
+                  <span className="text-sm font-black text-slate-900">
+                    {currentStudent.albinismo || currentStudent.registrationData?.albinismo ? 'Sim' : 'Não'}
+                  </span>
                 </div>
 
                 {/* 2. Classe */}
@@ -1000,6 +1034,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                     <th className="py-3 px-4">Aluno(a)</th>
                     <th className="py-3 px-4">Classe & Turma</th>
                     <th className="py-3 px-4">Sala</th>
+                    <th className="py-3 px-4">Albinismo</th>
                     <th className="py-3 px-4">Encarregado</th>
                     <th className="py-3 px-4">Documentação</th>
                     <th className="py-3 px-4 text-right">Ações</th>
@@ -1008,6 +1043,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                 <tbody className="divide-y divide-slate-100">
                   {filteredStudents.map((st) => {
                     const isSelected = currentStudent?.id === st.id;
+                    const isAlbino = Boolean(st.albinismo || st.registrationData?.albinismo);
                     return (
                       <tr
                         key={st.id}
@@ -1044,6 +1080,17 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                         </td>
                         <td className="py-3 px-4 font-semibold text-slate-700">
                           {st.room || 'Sala 01'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
+                              isAlbino
+                                ? 'bg-[#002133] text-white border-[#002133]'
+                                : 'bg-slate-50 text-slate-600 border-slate-200'
+                            }`}
+                          >
+                            {isAlbino ? 'Sim' : 'Não'}
+                          </span>
                         </td>
                         <td className="py-3 px-4 text-slate-700 font-medium">
                           {st.guardianName || '---'}

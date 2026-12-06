@@ -115,6 +115,10 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
     () => schoolStudentQuotaList.reduce((acc, item) => acc + item.quota.pendingCount, 0),
     [schoolStudentQuotaList]
   );
+  const totalAlbinoAllSchools = useMemo(
+    () => schoolStudentQuotaList.reduce((acc, item) => acc + item.quota.registeredAlbinoCount, 0),
+    [schoolStudentQuotaList]
+  );
 
   const handleConfirmDeleteStudent = () => {
     if (!studentToDelete) return;
@@ -145,6 +149,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
       name: st.name,
       nomeCompleto: st.name,
       genero: st.gender || 'F',
+      albinismo: Boolean(st.albinismo || st.registrationData?.albinismo),
       dataNascimento: st.dataNascimento || '2016-05-10',
       idade: st.idade || 9,
       faixaEtariaCalculada: `${st.idade || 9} anos`,
@@ -206,6 +211,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
       }
       if (docFilter === 'with-docs' && !student.hasDocuments) return false;
       if (docFilter === 'without-docs' && student.hasDocuments) return false;
+      if (docFilter === 'albino' && !Boolean(student.albinismo || student.registrationData?.albinismo)) return false;
       return true;
     });
   }, [students, schools, searchTerm, schoolFilter, docFilter]);
@@ -309,6 +315,14 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
             </div>
             <div>
               <div className="text-[11px] uppercase tracking-[0.04em] text-[#86868B] mb-1">
+                Albinismo
+              </div>
+              <div className="text-[22px] font-semibold tabular-nums tracking-[-0.02em] text-[#1D1D1F]">
+                {totalAlbinoAllSchools.toLocaleString('pt-AO')}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] uppercase tracking-[0.04em] text-[#86868B] mb-1">
                 Quota Declarada
               </div>
               <div className="text-[22px] font-semibold tabular-nums tracking-[-0.02em] text-[#1D1D1F]">
@@ -340,6 +354,9 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                     </th>
                     <th className="text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[#86868B] py-3 px-3.5 border-b border-[#E5E5EA] tabular-nums">
                       Alunos (F / M)
+                    </th>
+                    <th className="text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[#86868B] py-3 px-3.5 border-b border-[#E5E5EA] tabular-nums">
+                      Albinismo
                     </th>
                     <th className="text-right text-[11px] font-semibold uppercase tracking-[0.04em] text-[#86868B] py-3 px-3.5 border-b border-[#E5E5EA] tabular-nums">
                       Quota
@@ -375,6 +392,9 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                           <div className="text-[12px] text-[#6E6E73]">
                             F: {quota.registeredFemaleCount} · M: {quota.registeredMaleCount}
                           </div>
+                        </td>
+                        <td className="py-4 px-3.5 border-b border-[#E5E5EA] align-middle text-right tabular-nums text-[#1D1D1F]">
+                          {quota.registeredAlbinoCount.toLocaleString('pt-AO')}
                         </td>
                         <td className="py-4 px-3.5 border-b border-[#E5E5EA] align-middle text-right tabular-nums text-[#1D1D1F]">
                           {quota.declaredTotal.toLocaleString('pt-AO')}
@@ -435,6 +455,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                 <option value="all">Todos os Alunos</option>
                 <option value="with-docs">Com Documentos (Regular)</option>
                 <option value="without-docs">Sem Documentos (Pendente)</option>
+                <option value="albino">Alunos com Albinismo</option>
               </select>
               <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-slate-500">
                 ▼
@@ -553,7 +574,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
             </div>
 
             {/* Organized Content Layout for Optimal Reading - No cramped card boxes */}
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-y-5 gap-x-6 pt-5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-y-5 gap-x-5 pt-5">
               {/* 1. Género */}
               <div className="flex flex-col">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
@@ -562,7 +583,16 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                 <span className="text-sm font-bold text-slate-900 leading-snug">
                   {activeStudent.gender === 'F' ? 'Feminino' : 'Masculino'}
                 </span>
-                <span className="text-[11px] text-slate-500 mt-0.5">Identificação</span>
+              </div>
+
+              {/* 2. Albinismo */}
+              <div className="flex flex-col">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  Albinismo
+                </span>
+                <span className="text-sm font-bold text-slate-900 leading-snug">
+                  {activeStudent.albinismo || activeStudent.registrationData?.albinismo ? 'Sim' : 'Não'}
+                </span>
               </div>
 
               {/* 2. Sala & Espaço */}
@@ -705,6 +735,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                 <tr>
                   <th className="p-3.5">Aluno</th>
                   <th className="p-3.5">Gênero</th>
+                  <th className="p-3.5">Albinismo</th>
                   <th className="p-3.5">Escola</th>
                   <th className="p-3.5">Classe</th>
                   <th className="p-3.5">Sala & Turma</th>
@@ -718,6 +749,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
               <tbody className="divide-y divide-slate-100">
                 {filteredStudents.map((st) => {
                   const isSelected = st.id === activeStudent?.id;
+                  const isAlbino = Boolean(st.albinismo || st.registrationData?.albinismo);
                   return (
                     <tr
                       key={st.id}
@@ -732,6 +764,17 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                       </td>
                       <td className="p-3.5 text-slate-600 font-medium">
                         {st.gender === 'F' ? 'Feminino' : 'Masculino'}
+                      </td>
+                      <td className="p-3.5">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                            isAlbino
+                              ? 'bg-[#002133] text-white border-[#002133]'
+                              : 'bg-slate-50 text-slate-600 border-slate-200'
+                          }`}
+                        >
+                          {isAlbino ? 'Sim' : 'Não'}
+                        </span>
                       </td>
                       <td className="p-3.5 text-slate-700 font-medium">{st.schoolName}</td>
                       <td className="p-3.5 font-semibold text-slate-800">{st.gradeClass}</td>

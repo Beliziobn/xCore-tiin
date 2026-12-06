@@ -199,6 +199,15 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                     <HeartHandshake className="w-3 h-3" /> Ensino Especial
                   </span>
                 )}
+                <span
+                  className={`text-[11px] px-2.5 py-0.5 rounded-md font-bold ${
+                    student.albinismo
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white text-slate-700 border border-slate-200'
+                  }`}
+                >
+                  Albinismo: {student.albinismo ? 'Sim' : 'Não'}
+                </span>
               </div>
             </div>
           </div>

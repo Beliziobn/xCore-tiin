@@ -72,6 +72,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
   const [sDocType, setSDocType] = useState('BI Regularizado');
   const [sSchool, setSSchool] = useState(availableSchools[0] || '');
   const [sScore, setSScore] = useState('0');
+  const [sAlbinismo, setSAlbinismo] = useState(false);
 
   // Director Form State
   const [dName, setDName] = useState('');
@@ -119,6 +120,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
             numeroDocumento: regData.numeroDocumento,
             dataNascimento: regData.dataNascimento,
             idade: regData.idade,
+            albinismo: Boolean(regData.albinismo),
             condicaoMatricula: regData.condicaoMatricula,
             foto: regData.foto,
             anexoDocumentoNome: regData.anexoDocumentoNome,
@@ -267,6 +269,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
       presenceRate: 97.5,
       hasDocuments: sHasDocs,
       documentType: sHasDocs ? sDocType : 'Sem Registro Civil',
+      albinismo: sAlbinismo,
       performanceScore: parseFloat(sScore) || 8.0,
       schoolName: sSchool,
     };
@@ -707,6 +710,32 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                       Masculino (M)
                     </label>
                   </div>
+                </div>
+              </div>
+
+              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  O aluno é albino (albinismo)?
+                </label>
+                <div className="flex items-center gap-4">
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="sAlbinismo"
+                      checked={!sAlbinismo}
+                      onChange={() => setSAlbinismo(false)}
+                    />
+                    Não
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="radio"
+                      name="sAlbinismo"
+                      checked={sAlbinismo}
+                      onChange={() => setSAlbinismo(true)}
+                    />
+                    Sim
+                  </label>
                 </div>
               </div>
 

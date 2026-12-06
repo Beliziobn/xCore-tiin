@@ -204,6 +204,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
   const [tipoDocumento, setTipoDocumento] = useState<StudentDocumentType>(initialData?.tipoDocumento || 'BI');
   const [numeroDocumento, setNumeroDocumento] = useState(initialData?.numeroDocumento || '');
   const [genero, setGenero] = useState<'M' | 'F' | 'Outro'>(initialData?.genero || 'F');
+  const [albinismo, setAlbinismo] = useState<boolean>(Boolean(initialData?.albinismo));
   const [dataNascimento, setDataNascimento] = useState(initialData?.dataNascimento || '');
   const [encarregado, setEncarregado] = useState(initialData?.encarregado || '');
   const [parentescoEncarregado, setParentescoEncarregado] = useState(initialData?.parentescoEncarregado || 'Mãe');
@@ -397,6 +398,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       setTipoDocumento(initialData.tipoDocumento || 'BI');
       setNumeroDocumento(initialData.numeroDocumento || '');
       setGenero(initialData.genero || 'F');
+      setAlbinismo(Boolean(initialData.albinismo));
       setDataNascimento(initialData.dataNascimento || '');
       setEncarregado(initialData.encarregado || '');
       setParentescoEncarregado(initialData.parentescoEncarregado || 'Mãe');
@@ -449,6 +451,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
             if (d.tipoDocumento) setTipoDocumento(d.tipoDocumento);
             if (d.numeroDocumento !== undefined) setNumeroDocumento(d.numeroDocumento);
             if (d.genero) setGenero(d.genero);
+            if (typeof d.albinismo === 'boolean') setAlbinismo(d.albinismo);
             if (d.dataNascimento) setDataNascimento(d.dataNascimento);
             if (d.encarregado !== undefined) setEncarregado(d.encarregado);
             if (d.parentescoEncarregado) setParentescoEncarregado(d.parentescoEncarregado);
@@ -494,6 +497,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         tipoDocumento,
         numeroDocumento,
         genero,
+        albinismo,
         dataNascimento,
         encarregado,
         parentescoEncarregado,
@@ -528,6 +532,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     setTipoDocumento('BI');
     setNumeroDocumento('');
     setGenero('F');
+    setAlbinismo(false);
     setDataNascimento('');
     setEncarregado('');
     setParentescoEncarregado('Mãe');
@@ -876,6 +881,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       name: nomeCompleto.trim(),
       nomeCompleto: nomeCompleto.trim(),
       genero,
+      albinismo,
       dataNascimento,
       idade: calculatedAgeData.age,
       faixaEtariaCalculada: calculatedAgeData.suggestedFaixa,
@@ -1281,6 +1287,36 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                           }}
                           className="w-full h-[43px] px-3.5 rounded-[6px] border border-[#cfd8e3] bg-white text-[#26364d] text-sm"
                         />
+                      </div>
+
+                      <div className="sm:col-span-2 flex flex-col gap-[7px]">
+                        <label className="text-[13px] font-bold text-[#132238]">
+                          O aluno é albino (albinismo)? <span className="text-[#b42318]">*</span>
+                        </label>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setAlbinismo(false)}
+                            className={`min-h-[43px] px-3 py-2.5 rounded-[6px] border text-[13px] font-bold transition cursor-pointer ${
+                              !albinismo
+                                ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                : 'border-[#cfd8e3] bg-white text-[#26364d]'
+                            }`}
+                          >
+                            Não
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setAlbinismo(true)}
+                            className={`min-h-[43px] px-3 py-2.5 rounded-[6px] border text-[13px] font-bold transition cursor-pointer ${
+                              albinismo
+                                ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                : 'border-[#cfd8e3] bg-white text-[#26364d]'
+                            }`}
+                          >
+                            Sim
+                          </button>
+                        </div>
                       </div>
                     </div>
 
@@ -2113,7 +2149,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                             Aluno
                           </small>
                           <strong className="text-sm font-bold text-[#132238]">
-                            {nomeCompleto || '—'} ({calculatedAgeData.ageLabel})
+                            {nomeCompleto || '—'} ({calculatedAgeData.ageLabel}) · Albinismo: {albinismo ? 'Sim' : 'Não'}
                           </strong>
                         </div>
                         <div className="p-3.5 rounded-[6px] bg-[#f8fafc] border border-[#dce3ec]">
@@ -2209,6 +2245,15 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                     {nomeCompleto.trim()
                       ? `${nomeCompleto} (${calculatedAgeData.ageLabel})`
                       : 'Não preenchido'}
+                  </dd>
+                </div>
+
+                <div className="pb-3 border-b border-[#dce3ec]">
+                  <dt className="text-[11px] font-bold uppercase tracking-[0.05em] text-[#6d7c91] mb-1">
+                    Albinismo
+                  </dt>
+                  <dd className="m-0 text-[13px] font-bold text-[#132238] leading-[1.4]">
+                    {albinismo ? 'Sim' : 'Não'}
                   </dd>
                 </div>
 

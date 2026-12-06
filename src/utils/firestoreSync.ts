@@ -4663,6 +4663,13 @@ export function initViewScopedRealtimeSync(
               const idade = Number(item.idade ?? item.age ?? item.registrationData?.idade ?? prevReg?.idade ?? 9);
 
               const flatStudentBase = extractFlatRegistrationData(item) || {};
+              const albinismoResolved = Boolean(
+                typeof item.albinismo === 'boolean'
+                  ? item.albinismo
+                  : typeof item.registrationData?.albinismo === 'boolean'
+                  ? item.registrationData.albinismo
+                  : prevReg?.albinismo ?? prevAdmin?.albinismo ?? false
+              );
               const regObj: StudentRegistrationData = {
                 ...(prevReg || {}),
                 ...flatStudentBase,
@@ -4670,6 +4677,7 @@ export function initViewScopedRealtimeSync(
                 name,
                 nomeCompleto: name,
                 genero,
+                albinismo: albinismoResolved,
                 dataNascimento,
                 idade,
                 tipoDocumento: tipoDoc as any,
@@ -4724,6 +4732,7 @@ export function initViewScopedRealtimeSync(
                 numeroDocumento: regObj.numeroDocumento,
                 dataNascimento,
                 idade,
+                albinismo: albinismoResolved,
                 condicaoMatricula: regObj.condicaoMatricula,
                 foto: item.foto || regObj.foto || prevAdmin?.foto,
                 anexoDocumentoNome: item.anexoDocumentoNome || regObj.anexoDocumentoNome || prevAdmin?.anexoDocumentoNome,
@@ -4754,6 +4763,7 @@ export function initViewScopedRealtimeSync(
                 numeroDocumento: regObj.numeroDocumento,
                 dataNascimento,
                 idade,
+                albinismo: albinismoResolved,
                 condicaoMatricula: regObj.condicaoMatricula,
                 foto: adminObj.foto,
                 anexoDocumentoNome: adminObj.anexoDocumentoNome,

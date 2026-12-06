@@ -293,6 +293,7 @@ export interface StudentRegistrationData {
   name: string;
   nomeCompleto?: string;
   genero: 'M' | 'F' | 'Outro';
+  albinismo?: boolean;
   dataNascimento: string;
   idade: number;
   faixaEtariaCalculada?: string;
@@ -373,6 +374,7 @@ export interface DirectorStudent {
   numeroDocumento?: string;
   dataNascimento?: string;
   idade?: number;
+  albinismo?: boolean;
   condicaoMatricula?: 'primeira_vez' | 'repetente';
   foto?: string;
   anexoDocumentoNome?: string;
@@ -656,6 +658,7 @@ export interface AdminStudent {
   dataNascimento?: string;
   idade?: number;
   age?: number;
+  albinismo?: boolean;
   condicaoMatricula?: 'primeira_vez' | 'repetente';
   foto?: string;
   anexoDocumentoNome?: string;

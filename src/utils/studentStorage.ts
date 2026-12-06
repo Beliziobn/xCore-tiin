@@ -739,6 +739,7 @@ export interface SchoolStudentQuotaStatus {
   registeredMaleCount: number;
   registeredWithDocs: number;
   registeredWithoutDocs: number;
+  registeredAlbinoCount: number;
   pendingCount: number;
   progressPercent: number;
   registeredStudents: StudentRegistrationData[];
@@ -866,6 +867,7 @@ export function getSchoolStudentQuotaStatus(
                 name: ast.name,
                 nomeCompleto: ast.name,
                 genero: ast.gender === 'M' ? 'M' : 'F',
+                albinismo: Boolean(ast.albinismo),
                 dataNascimento: ast.dataNascimento || '2016-05-10',
                 idade: ast.idade || ast.age || 9,
                 tipoDocumento: (ast.documentType as any) || (ast.hasDocuments ? 'BI' : 'sem Documento'),
@@ -909,6 +911,7 @@ export function getSchoolStudentQuotaStatus(
   const registeredMaleCount = Math.max(0, registeredCount - registeredFemaleCount);
   const registeredWithDocs = registeredStudents.filter((s) => s.tipoDocumento !== 'sem Documento').length;
   const registeredWithoutDocs = Math.max(0, registeredCount - registeredWithDocs);
+  const registeredAlbinoCount = registeredStudents.filter((s) => Boolean(s.albinismo)).length;
 
   const progressPercent =
     declaredTotal > 0
@@ -926,6 +929,7 @@ export function getSchoolStudentQuotaStatus(
     registeredMaleCount,
     registeredWithDocs,
     registeredWithoutDocs,
+    registeredAlbinoCount,
     pendingCount,
     progressPercent,
     registeredStudents,
@@ -1045,6 +1049,7 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
     numeroDocumento: ensuredData.numeroDocumento,
     dataNascimento: ensuredData.dataNascimento,
     idade: ensuredData.idade,
+    albinismo: Boolean(ensuredData.albinismo),
     condicaoMatricula: ensuredData.condicaoMatricula,
     foto: ensuredData.foto,
     anexoDocumentoNome: ensuredData.anexoDocumentoNome,
@@ -1109,6 +1114,7 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
         documentType: syncedAdminStudent.documentType,
         numeroDocumento: syncedAdminStudent.numeroDocumento,
         dataNascimento: syncedAdminStudent.dataNascimento,
+        albinismo: Boolean(ensuredData.albinismo),
         condicaoMatricula: syncedAdminStudent.condicaoMatricula,
         foto: syncedAdminStudent.foto,
         anexoDocumentoNome: syncedAdminStudent.anexoDocumentoNome,
@@ -1167,6 +1173,7 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
         genero: ensuredData.genero === 'M' ? 'M' : 'F',
         idade: ensuredData.idade || 10,
         dataNascimento: ensuredData.dataNascimento,
+        albinismo: Boolean(ensuredData.albinismo),
         condicaoMatricula: ensuredData.condicaoMatricula,
         foto: syncedAdminStudent.foto,
         tipoDocumento: syncedAdminStudent.documentType,
@@ -1460,6 +1467,8 @@ export function generateStudentAnalyticalMatrix(students: StudentRegistrationDat
     (s) => s.isEnsinoEspecial || s.temNecessidadesEspeciais || (s.tiposDeficiencia && s.tiposDeficiencia.length > 0)
   ).length;
 
+  const totalAlbinoStudents = students.filter((s) => Boolean(s.albinismo)).length;
+
   // 4. Age groups overall
   const ageDistribution = {
     ate5: students.filter((s) => s.idade <= 5).length,
@@ -1476,6 +1485,7 @@ export function generateStudentAnalyticalMatrix(students: StudentRegistrationDat
     byGender,
     specialNeedsCounts,
     totalSpecialNeedsStudents,
+    totalAlbinoStudents,
     ageDistribution,
   };
 }
@@ -1488,6 +1498,7 @@ export function generateStudentsCSV(students: StudentRegistrationData[]): string
     'Código Matrícula',
     'Nome Completo',
     'Sexo',
+    'Albinismo',
     'Data de Nascimento',
     'Idade',
     'Faixa Etária Oficial',
@@ -1513,6 +1524,7 @@ export function generateStudentsCSV(students: StudentRegistrationData[]): string
     `"${s.codigoMatricula || ''}"`,
     `"${s.nomeCompleto || s.name || ''}"`,
     `"${s.genero || ''}"`,
+    `"${s.albinismo ? 'Sim' : 'Não'}"`,
     `"${s.dataNascimento || ''}"`,
     `"${s.idade ?? ''}"`,
     `"${s.faixaEtariaCalculada || s.idadeEspecificaNivel || ''}"`,

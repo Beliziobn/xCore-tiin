@@ -235,6 +235,19 @@ export const StudentAnalyticalMatrixModal: React.FC<StudentAnalyticalMatrixModal
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="p-4 bg-slate-900 text-white border border-slate-900 rounded-2xl flex items-center justify-between">
+                  <div>
+                    <span className="text-xs font-black block">Alunos com Albinismo</span>
+                    <span className="text-[11px] text-slate-300">
+                      {matrix.totalAlbinoStudents === 1
+                        ? '1 aluno matriculado'
+                        : `${matrix.totalAlbinoStudents} alunos matriculados`}
+                    </span>
+                  </div>
+                  <span className="text-lg font-black font-mono text-slate-900 bg-white px-3 py-1 rounded-xl">
+                    {matrix.totalAlbinoStudents}
+                  </span>
+                </div>
                 {Object.entries(matrix.specialNeedsCounts).map(([disability, count]) => (
                   <div
                     key={disability}

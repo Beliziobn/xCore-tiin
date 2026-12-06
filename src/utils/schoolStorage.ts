@@ -2713,6 +2713,13 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
           const idade = Number(item.idade ?? item.age ?? item.registrationData?.idade ?? prevReg?.idade ?? 9);
 
           const flatBase = extractFlatRegistrationData(item) || {};
+          const albinismoResolved = Boolean(
+            typeof item.albinismo === 'boolean'
+              ? item.albinismo
+              : typeof item.registrationData?.albinismo === 'boolean'
+              ? item.registrationData.albinismo
+              : prevReg?.albinismo ?? prevAdmin?.albinismo ?? false
+          );
           const regObj = {
             ...(prevReg || {}),
             ...flatBase,
@@ -2720,6 +2727,7 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             name,
             nomeCompleto: name,
             genero,
+            albinismo: albinismoResolved,
             dataNascimento,
             idade,
             tipoDocumento: tipoDoc,
@@ -2760,6 +2768,7 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             numeroDocumento: regObj.numeroDocumento,
             dataNascimento,
             idade,
+            albinismo: albinismoResolved,
             condicaoMatricula: regObj.condicaoMatricula,
             foto: item.foto || regObj.foto,
             anexoDocumentoNome: item.anexoDocumentoNome || regObj.anexoDocumentoNome,
@@ -2789,6 +2798,7 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             numeroDocumento: regObj.numeroDocumento,
             dataNascimento,
             idade,
+            albinismo: albinismoResolved,
             condicaoMatricula: regObj.condicaoMatricula,
             foto: adminObj.foto,
             anexoDocumentoNome: adminObj.anexoDocumentoNome,
@@ -2810,6 +2820,7 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             turma,
             classe,
             genero,
+            albinismo: albinismoResolved,
             idade,
             dataNascimento,
             ...(maxStudentTs > 0 ? { _updatedAt: maxStudentTs } : {}),

@@ -384,6 +384,12 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
                       <strong className="font-bold">{student.necessidadesEspeciais}</strong>
                     </>
                   ) : null}
+                  {student.albinismo ? (
+                    <>
+                      , registando-se condição de <strong className="font-bold">albinismo</strong> para
+                      acompanhamento escolar adequado
+                    </>
+                  ) : null}
                   .
                 </p>
 
