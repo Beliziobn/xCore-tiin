@@ -365,6 +365,13 @@ export function isPassingGradeForClass(score: number, classe: string): boolean {
   return score >= scale.passingScore;
 }
 
+export function formatNumericScoreClean(score: number): string {
+  const num = Number(score || 0);
+  if (!Number.isFinite(num)) return '0';
+  const rounded = Math.round(num * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
 export function formatGradeForClass(
   score: number,
   classe: string,
@@ -378,7 +385,7 @@ export function formatGradeForClass(
     }
     return label;
   }
-  return Number(score || 0).toFixed(1);
+  return formatNumericScoreClean(score);
 }
 
 export function clampScoreForClass(score: number, classe: string): number {
@@ -1731,7 +1738,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     if (isQual) {
       return compact ? numericToQualitativeSigla(val) : numericToQualitativeLabel(val);
     }
-    return val.toFixed(1);
+    return formatNumericScoreClean(val);
   };
 
   const [Ctor, emblemData] = await Promise.all([
@@ -1771,15 +1778,21 @@ export async function exportConsolidatedPautaToPDF(options: {
   pdf.setTextColor(15, 23, 42);
   pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, headerY, { align: 'center' });
   pdf.setFontSize(8);
-  pdf.text('GOVERNO PROVINCIAL DE MALANJE', pageWidth / 2, headerY + 3.7, { align: 'center' });
+  pdf.text('GOVERNO PROVINCIAL DE MALANJE', pageWidth / 2, headerY + 3.5, { align: 'center' });
   pdf.text(
-    'ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO',
+    'ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA',
     pageWidth / 2,
-    headerY + 7.4,
+    headerY + 7.0,
+    { align: 'center' }
+  );
+  pdf.text(
+    'DIRECÇÃO MUNICIPAL DA EDUCAÇÃO',
+    pageWidth / 2,
+    headerY + 10.5,
     { align: 'center' }
   );
   pdf.setFontSize(9.2);
-  pdf.text((consolidated.schoolName || 'UNIDADE ESCOLAR').toUpperCase(), pageWidth / 2, headerY + 11.7, { align: 'center' });
+  pdf.text((consolidated.schoolName || 'UNIDADE ESCOLAR').toUpperCase(), pageWidth / 2, headerY + 14.5, { align: 'center' });
 
   let docTitle = '';
   if (isSingleDiscipline) {
@@ -1795,10 +1808,10 @@ export async function exportConsolidatedPautaToPDF(options: {
   }
 
   pdf.setFillColor(24, 24, 27);
-  pdf.rect(marginX, headerY + 14, contentWidth, 6, 'F');
+  pdf.rect(marginX, headerY + 16.5, contentWidth, 6, 'F');
   pdf.setTextColor(255, 255, 255);
   pdf.setFontSize(8.2);
-  pdf.text(docTitle, pageWidth / 2, headerY + 18.1, { align: 'center' });
+  pdf.text(docTitle, pageWidth / 2, headerY + 20.6, { align: 'center' });
 
   const profLabel = isSingleDiscipline
     ? consolidated.teachersByDiscipline[targetDisciplina] ||
@@ -1809,37 +1822,29 @@ export async function exportConsolidatedPautaToPDF(options: {
     ? consolidated.contributingTeachers.map((t) => t.teacherName).join(' · ')
     : consolidated.responsibleTeacherName || 'Sem docente atribuído';
 
-  // Quadro Estruturado MED Angola (2 linhas x células delimitadas)
-  const metaBoxY = headerY + 21;
-  const metaRowH = 5.4;
+  // Quadro Estruturado MED Angola (1 linha limpa x 6 células delimitadas, sem Escala e sem Professor)
+  const metaBoxY = headerY + 23.5;
+  const metaRowH = 5.6;
   pdf.setDrawColor(24, 24, 27);
   pdf.setLineWidth(0.25);
-  pdf.rect(marginX, metaBoxY, contentWidth, metaRowH * 2, 'D');
-  pdf.line(marginX, metaBoxY + metaRowH, marginX + contentWidth, metaBoxY + metaRowH);
+  pdf.rect(marginX, metaBoxY, contentWidth, metaRowH, 'D');
 
-  const col5W = contentWidth / 5;
-  for (let i = 1; i < 5; i++) {
-    pdf.line(marginX + col5W * i, metaBoxY, marginX + col5W * i, metaBoxY + metaRowH);
+  const col6W = contentWidth / 6;
+  for (let i = 1; i < 6; i++) {
+    pdf.line(marginX + col6W * i, metaBoxY, marginX + col6W * i, metaBoxY + metaRowH);
   }
-  const col3W = contentWidth / 3;
-  for (let i = 1; i < 3; i++) {
-    pdf.line(marginX + col3W * i, metaBoxY + metaRowH, marginX + col3W * i, metaBoxY + metaRowH * 2);
-  }
-
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(7.1);
-  pdf.text(`CLASSE: ${consolidated.classe}`, marginX + 2, metaBoxY + 3.7);
-  pdf.text(`TURMA: ${consolidated.turma.replace(/^Turma\s+/i, '')}`, marginX + col5W + 2, metaBoxY + 3.7);
-  pdf.text(`SALA: ${consolidated.sala}`, marginX + col5W * 2 + 2, metaBoxY + 3.7);
-  pdf.text(`TURNO: ${consolidated.turno || 'Manhã'}`, marginX + col5W * 3 + 2, metaBoxY + 3.7);
-  pdf.text(`ANO LECTIVO: ${consolidated.anoLectivo}`, marginX + col5W * 4 + 2, metaBoxY + 3.7);
 
   const discDisplay = isSingleDiscipline ? targetDisciplina : 'Todas as Disciplinas';
-  pdf.text(`DISCIPLINA(S): ${discDisplay.slice(0, 34)}`, marginX + 2, metaBoxY + metaRowH + 3.7);
-  pdf.text(`ESCALA: ${consolidated.gradingScale.shortScaleLabel}`, marginX + col3W + 2, metaBoxY + metaRowH + 3.7);
-  pdf.text(`PROFESSOR(A): ${profLabel.slice(0, 38)}`, marginX + col3W * 2 + 2, metaBoxY + metaRowH + 3.7);
+  pdf.setTextColor(15, 23, 42);
+  pdf.setFontSize(7.1);
+  pdf.text(`CLASSE: ${consolidated.classe}`, marginX + 2, metaBoxY + 3.8);
+  pdf.text(`TURMA: ${consolidated.turma.replace(/^Turma\s+/i, '')}`, marginX + col6W + 2, metaBoxY + 3.8);
+  pdf.text(`SALA: ${consolidated.sala}`, marginX + col6W * 2 + 2, metaBoxY + 3.8);
+  pdf.text(`TURNO: ${consolidated.turno || 'Manhã'}`, marginX + col6W * 3 + 2, metaBoxY + 3.8);
+  pdf.text(`ANO LECTIVO: ${consolidated.anoLectivo}`, marginX + col6W * 4 + 2, metaBoxY + 3.8);
+  pdf.text(`DISCIPLINA: ${discDisplay.slice(0, 22)}`, marginX + col6W * 5 + 2, metaBoxY + 3.8);
 
-  let y = metaBoxY + metaRowH * 2 + 2.5;
+  let y = metaBoxY + metaRowH + 2.5;
   const rowH = 6.2;
 
   if (isSingleDiscipline && resolvedPeriodo !== 'FINAL') {
@@ -1852,11 +1857,11 @@ export async function exportConsolidatedPautaToPDF(options: {
       { label: 'CÓDIGO', w: 22 },
       { label: 'NOME COMPLETO DO ALUNO', w: 95 },
       { label: 'GÉN.', w: 16 },
-      { label: `MAC (${resolvedPeriodo}º TRIM.)`, w: 26 },
-      { label: `NPP (${resolvedPeriodo}º TRIM.)`, w: 26 },
-      { label: `NPT (${resolvedPeriodo}º TRIM.)`, w: 26 },
-      { label: `${mtLabel} (${resolvedPeriodo}º TRIM.)`, w: 26 },
-      { label: `OBSERVAÇÃO (${resolvedPeriodo}º TRIM.)`, w: 30 },
+      { label: 'MAC', w: 26 },
+      { label: 'NPP', w: 26 },
+      { label: 'NPT', w: 26 },
+      { label: mtLabel, w: 26 },
+      { label: 'OBSERVAÇÃO', w: 30 },
     ];
     let x = marginX;
     pdf.setFillColor(235, 235, 235);
@@ -2274,25 +2279,21 @@ export async function exportConsolidatedPautaToPDF(options: {
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(7.8);
 
-  if (isSingleDiscipline) {
-    const col1X = pageWidth * 0.19;
-    const col2X = pageWidth * 0.50;
-    const col3X = pageWidth * 0.81;
+  if (isSingleDiscipline && resolvedPeriodo !== 'FINAL') {
+    const leftSigX = pageWidth * 0.28;
+    const rightSigX = pageWidth * 0.72;
 
-    pdf.text('O(A) PROFESSOR(A)', col1X, sigY, { align: 'center' });
-    pdf.text('VISTO: O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)', col2X, sigY, { align: 'center' });
-    pdf.text('VISTO: O(A) DIRECTOR(A) DA ESCOLA', col3X, sigY, { align: 'center' });
+    pdf.text('O(A) PROFESSOR(A)', leftSigX, sigY, { align: 'center' });
+    pdf.text('O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)', rightSigX, sigY, { align: 'center' });
 
     pdf.setDrawColor(0, 0, 0);
     pdf.setLineWidth(0.45);
-    pdf.line(col1X - 32, sigY + 12, col1X + 32, sigY + 12);
-    pdf.line(col2X - 32, sigY + 12, col2X + 32, sigY + 12);
-    pdf.line(col3X - 32, sigY + 12, col3X + 32, sigY + 12);
+    pdf.line(leftSigX - 38, sigY + 12, leftSigX + 38, sigY + 12);
+    pdf.line(rightSigX - 38, sigY + 12, rightSigX + 38, sigY + 12);
 
     pdf.setFont('helvetica', 'bold');
-    pdf.text(profLabel.slice(0, 36), col1X, sigY + 16.5, { align: 'center' });
-    pdf.text(resolvedSubDirector.slice(0, 36), col2X, sigY + 16.5, { align: 'center' });
-    pdf.text(resolvedSchoolDirector.slice(0, 36), col3X, sigY + 16.5, { align: 'center' });
+    pdf.text(profLabel.slice(0, 42), leftSigX, sigY + 16.5, { align: 'center' });
+    pdf.text(resolvedSubDirector.slice(0, 42), rightSigX, sigY + 16.5, { align: 'center' });
   } else {
     const leftSigX = pageWidth * 0.28;
     const rightSigX = pageWidth * 0.72;

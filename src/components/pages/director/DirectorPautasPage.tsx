@@ -12,6 +12,7 @@ import {
   consolidateTurmaPauta,
   exportConsolidatedPautaToPDF,
   formatGradeForClass,
+  formatNumericScoreClean,
   getStoredMiniPautas,
   isPassingGradeForClass,
   numericToQualitativeLabel,
@@ -268,7 +269,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
         ? '—'
         : isQualScale
         ? numericToQualitativeLabel(avgNumeric)
-        : avgNumeric.toFixed(1);
+        : formatNumericScoreClean(avgNumeric);
     const taxaAprovacao = evalCount > 0 ? Math.round((aprovados / evalCount) * 100) : 0;
 
     return {
@@ -625,7 +626,10 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                   GOVERNO PROVINCIAL DE MALANJE
                 </div>
                 <div className="text-[11px] font-normal uppercase text-neutral-800">
-                  ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO
+                  ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA
+                </div>
+                <div className="text-[11px] font-normal uppercase text-neutral-800">
+                  DIRECÇÃO MUNICIPAL DA EDUCAÇÃO
                 </div>
                 <div className="text-xs sm:text-sm font-bold uppercase text-black pt-0.5">
                   {(consolidated.schoolName || effectiveSchoolName || 'UNIDADE ESCOLAR').toUpperCase()}
@@ -643,9 +647,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                 </div>
               </div>
 
-              {/* Quadro Estruturado de Identificação Oficial */}
+              {/* Quadro Estruturado de Identificação Oficial (Sem Escala e sem Professor) */}
               <div className="border border-neutral-900 text-[11px] font-serif text-black">
-                <div className="grid grid-cols-2 sm:grid-cols-5 border-b border-neutral-900 divide-y sm:divide-y-0 sm:divide-x divide-neutral-900">
+                <div className="grid grid-cols-2 sm:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-neutral-900">
                   <div className="px-2.5 py-1.5">
                     <span className="font-bold uppercase">Classe: </span>
                     <span>{consolidated.classe}</span>
@@ -666,23 +670,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                     <span className="font-bold uppercase">Ano Lectivo: </span>
                     <span className="font-bold">{consolidated.anoLectivo}</span>
                   </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-neutral-900">
                   <div className="px-2.5 py-1.5">
-                    <span className="font-bold uppercase">Disciplina(s): </span>
+                    <span className="font-bold uppercase">Disciplina: </span>
                     <span>
                       {isSingleDisciplineSelected ? selectedDisciplinaFilter : 'Todas as Disciplinas'}
                     </span>
-                  </div>
-                  <div className="px-2.5 py-1.5">
-                    <span className="font-bold uppercase">Escala: </span>
-                    <span>{currentScale.shortScaleLabel}</span>
-                  </div>
-                  <div className="px-2.5 py-1.5">
-                    <span className="font-bold uppercase">
-                      {isSingleDisciplineSelected ? 'Professor(a): ' : 'Docente(s): '}
-                    </span>
-                    <span className="font-semibold">{activeResponsibleTeacher}</span>
                   </div>
                 </div>
               </div>
@@ -713,24 +705,24 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         colSpan={4}
                         className="border border-neutral-300 px-3 py-2 text-center bg-neutral-200/70 text-neutral-950"
                       >
-                        {selectedDisciplinaFilter} — Avaliações do {selectedPeriodo}º Trimestre
+                        {selectedDisciplinaFilter}
                       </th>
                       <th rowSpan={2} className="border border-neutral-300 px-4 py-2 text-center w-36 bg-neutral-100">
-                        Observação ({selectedPeriodo}º Trim.)
+                        Observação
                       </th>
                     </tr>
                     <tr className="bg-neutral-50 text-neutral-800 font-black text-[11px] uppercase border-b border-neutral-300">
                       <th className="border border-neutral-300 px-3 py-1.5 text-center">
-                        MAC ({selectedPeriodo}º Trim.)
+                        MAC
                       </th>
                       <th className="border border-neutral-300 px-3 py-1.5 text-center">
-                        NPP ({selectedPeriodo}º Trim.)
+                        NPP
                       </th>
                       <th className="border border-neutral-300 px-3 py-1.5 text-center">
-                        NPT ({selectedPeriodo}º Trim.)
+                        NPT
                       </th>
                       <th className="border border-neutral-300 px-3 py-1.5 text-center bg-neutral-200 text-neutral-950">
-                        MT{selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'} (Média {selectedPeriodo}º Trim.)
+                        MT{selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'}
                       </th>
                     </tr>
                   </thead>
@@ -888,19 +880,19 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         Gén.
                       </th>
                       <th colSpan={4} className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/60">
-                        {selectedDisciplinaFilter} • Iº Trimestre
+                        Iº Trimestre
                       </th>
                       <th colSpan={4} className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/60">
-                        {selectedDisciplinaFilter} • IIº Trimestre
+                        IIº Trimestre
                       </th>
                       <th colSpan={4} className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/60">
-                        {selectedDisciplinaFilter} • IIIº Trimestre
+                        IIIº Trimestre
                       </th>
                       <th rowSpan={2} className="border border-neutral-300 px-2.5 py-2 text-center bg-neutral-200">
-                        MFD ({selectedDisciplinaFilter})
+                        MFD
                       </th>
                       <th rowSpan={2} className="border border-neutral-300 px-3 py-2 text-center bg-neutral-100">
-                        Observação Final
+                        Observação
                       </th>
                     </tr>
                     <tr className="bg-neutral-50 text-neutral-800 font-black text-[10px] uppercase border-b border-neutral-300">
@@ -1091,15 +1083,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                           colSpan={4}
                           className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/70 text-neutral-950"
                         >
-                          <div>
-                            {disc}{' '}
-                            <span className="text-[9px] font-black text-neutral-700">
-                              ({selectedPeriodo === 'FINAL' ? 'Anual' : `${selectedPeriodo}º Trim.`})
-                            </span>
-                          </div>
-                          <div className="text-[9px] font-semibold text-neutral-600 truncate max-w-[140px] mx-auto">
-                            {consolidated.teachersByDiscipline[disc]}
-                          </div>
+                          {disc}
                         </th>
                       ))}
                       <th
@@ -1118,7 +1102,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         rowSpan={2}
                         className="border border-neutral-300 px-2.5 py-2 text-center bg-neutral-100 min-w-[95px]"
                       >
-                        Observação ({selectedPeriodo === 'FINAL' ? 'Final' : `${selectedPeriodo}º Trim.`})
+                        Observação
                       </th>
                     </tr>
                     <tr className="bg-neutral-50 text-neutral-700 font-black text-[10px] uppercase">
@@ -1250,7 +1234,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                                     title={
                                       isQualScale
                                         ? `${numericToQualitativeLabel(v)}`
-                                        : `${v.toFixed(1)}`
+                                        : `${formatNumericScoreClean(v)}`
                                     }
                                     className={`border border-neutral-300 px-1.5 py-1.5 text-center ${
                                       vIdx === 3 ? 'bg-neutral-100 font-black' : ''
@@ -1264,7 +1248,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                                       ? vIdx === 3
                                         ? numericToQualitativeLabel(v)
                                         : numericToQualitativeSigla(v)
-                                      : v.toFixed(1)}
+                                      : formatNumericScoreClean(v)}
                                   </td>
                                 );
                               });
@@ -1273,7 +1257,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             <td className="border border-neutral-300 px-2 py-1.5 text-center font-black bg-neutral-200/60 text-neutral-950 whitespace-nowrap">
                               {isQualScale
                                 ? numericToQualitativeLabel(overallVal)
-                                : overallVal.toFixed(1)}
+                                : formatNumericScoreClean(overallVal)}
                             </td>
                             <td className="border border-neutral-300 px-2.5 py-1.5 text-center font-bold">
                               <span
@@ -1296,71 +1280,83 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
             </div>
 
             {/* Rodapé Oficial de Assinaturas (Ministério da Educação — Dados Reais do Sistema) */}
-            <div
-              className={`p-5 bg-white border-t border-neutral-900 grid gap-6 text-center font-serif text-xs text-black ${
-                isSingleDisciplineSelected ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'
-              }`}
-            >
-              {isSingleDisciplineSelected && (
-                <div>
-                  <div className="font-bold uppercase text-black">
-                    O(A) PROFESSOR(A)
+            <div className="p-5 bg-white border-t border-neutral-900 grid grid-cols-1 sm:grid-cols-2 gap-6 text-center font-serif text-xs text-black">
+              {isSingleDisciplineSelected && selectedPeriodo !== 'FINAL' ? (
+                <>
+                  <div>
+                    <div className="font-bold uppercase text-black">
+                      O(A) PROFESSOR(A)
+                    </div>
+                    <div
+                      style={{
+                        width: '215px',
+                        maxWidth: '100%',
+                        borderBottom: '1.5px solid #000000',
+                        margin: '36px auto 6px auto',
+                        height: '2px',
+                      }}
+                    />
+                    <div className="text-[11px] font-bold text-black">
+                      {activeResponsibleTeacher}
+                    </div>
                   </div>
-                  <div
-                    style={{
-                      width: '215px',
-                      maxWidth: '100%',
-                      borderBottom: '1.5px solid #000000',
-                      margin: '36px auto 6px auto',
-                      height: '2px',
-                    }}
-                  />
-                  <div className="text-[11px] font-bold text-black">
-                    {activeResponsibleTeacher}
+                  <div>
+                    <div className="font-bold uppercase text-black">
+                      O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)
+                    </div>
+                    <div
+                      style={{
+                        width: '215px',
+                        maxWidth: '100%',
+                        borderBottom: '1.5px solid #000000',
+                        margin: '36px auto 6px auto',
+                        height: '2px',
+                      }}
+                    />
+                    <div className="text-[11px] font-bold text-black">
+                      {resolvedSubDirectorName}
+                    </div>
                   </div>
-                </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <div className="font-bold uppercase text-black">
+                      O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)
+                    </div>
+                    <div
+                      style={{
+                        width: '215px',
+                        maxWidth: '100%',
+                        borderBottom: '1.5px solid #000000',
+                        margin: '36px auto 6px auto',
+                        height: '2px',
+                      }}
+                    />
+                    <div className="text-[11px] font-bold text-black">
+                      {resolvedSubDirectorName}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-bold uppercase text-black">
+                      O(A) DIRECTOR(A) DA ESCOLA
+                    </div>
+                    <div
+                      style={{
+                        width: '215px',
+                        maxWidth: '100%',
+                        borderBottom: '1.5px solid #000000',
+                        margin: '36px auto 6px auto',
+                        height: '2px',
+                      }}
+                    />
+                    <div className="text-[11px] font-bold text-black">
+                      {resolvedDirectorName}
+                      {isCurrentTurmaHomologated ? ' (Homologado)' : ''}
+                    </div>
+                  </div>
+                </>
               )}
-
-              <div>
-                <div className="font-bold uppercase text-black">
-                  {isSingleDisciplineSelected
-                    ? 'VISTO: O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)'
-                    : 'O(A) SUBDIRECTOR(A) PEDAGÓGICO(A)'}
-                </div>
-                <div
-                  style={{
-                    width: '215px',
-                    maxWidth: '100%',
-                    borderBottom: '1.5px solid #000000',
-                    margin: '36px auto 6px auto',
-                    height: '2px',
-                  }}
-                />
-                <div className="text-[11px] font-bold text-black">
-                  {resolvedSubDirectorName}
-                </div>
-              </div>
-
-              <div>
-                <div className="font-bold uppercase text-black">
-                  {isSingleDisciplineSelected
-                    ? 'VISTO: O(A) DIRECTOR(A) DA ESCOLA'
-                    : 'O(A) DIRECTOR(A) DA ESCOLA'}
-                </div>
-                <div
-                  style={{
-                    width: '215px',
-                    maxWidth: '100%',
-                    borderBottom: '1.5px solid #000000',
-                    margin: '36px auto 6px auto',
-                    height: '2px',
-                  }}
-                />
-                <div className="text-[11px] font-bold text-black">
-                  {resolvedDirectorName}
-                  {isCurrentTurmaHomologated ? ' (Homologado)' : ''}
-                </div>
-              </div>
             </div>
           </div>
         </section>

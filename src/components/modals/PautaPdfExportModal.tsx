@@ -703,7 +703,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                 GOVERNO PROVINCIAL DE MALANJE
               </p>
               <p className="text-[11px] sm:text-xs font-normal uppercase tracking-wide text-black">
-                ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO
+                ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA
+              </p>
+              <p className="text-[11px] sm:text-xs font-normal uppercase tracking-wide text-black">
+                DIRECÇÃO MUNICIPAL DA EDUCAÇÃO
               </p>
               <p className="text-xs sm:text-sm font-bold uppercase tracking-wide text-black pt-0.5">
                 {resolvedSchoolName.toUpperCase()}
@@ -721,9 +724,9 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
               </div>
             </div>
 
-            {/* Quadro Estruturado de Identificação Oficial MED */}
+            {/* Quadro Estruturado de Identificação Oficial MED (Sem Escala e sem Professor) */}
             <div className="border border-black font-serif text-[10px] sm:text-[11px] text-black mb-2">
-              <div className="grid grid-cols-2 sm:grid-cols-5 border-b border-black divide-y sm:divide-y-0 sm:divide-x divide-black">
+              <div className="grid grid-cols-2 sm:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-black">
                 <div className="px-2 py-1">
                   <span className="font-bold uppercase">Classe: </span>
                   <span>{selectedClasse}</span>
@@ -744,19 +747,9 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                   <span className="font-bold uppercase">Ano Lectivo: </span>
                   <span className="font-bold">{resolvedAnoLectivo}</span>
                 </div>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-black">
                 <div className="px-2 py-1">
-                  <span className="font-bold uppercase">Disciplina(s): </span>
+                  <span className="font-bold uppercase">Disciplina: </span>
                   <span>{isAllDisciplines ? 'Todas as Disciplinas' : selectedDisciplineFilter}</span>
-                </div>
-                <div className="px-2 py-1">
-                  <span className="font-bold uppercase">Escala: </span>
-                  <span>{classScale.shortScaleLabel}</span>
-                </div>
-                <div className="px-2 py-1">
-                  <span className="font-bold uppercase">Professor(a): </span>
-                  <span>{resolvedProfessorName || 'Sem docente atribuído'}</span>
                 </div>
               </div>
             </div>
@@ -806,11 +799,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                           colSpan={4}
                           className="border border-black py-1 px-1 text-center w-[36%] bg-neutral-100"
                         >
-                          {selectedPeriodo === 'I'
-                            ? '1º TRIMESTRE'
-                            : selectedPeriodo === 'II'
-                            ? '2º TRIMESTRE'
-                            : '3º TRIMESTRE'}
+                          {selectedDisciplineFilter}
                         </th>
                         <th
                           rowSpan={2}
@@ -1066,62 +1055,74 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
             </div>
 
             {/* Rodapé Oficial de Assinaturas (Ministério da Educação — Dados Reais do Sistema) */}
-            <div
-              className={`pt-7 pb-2 grid gap-6 text-center font-serif text-xs text-black ${
-                !isAllDisciplines ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-1 sm:grid-cols-2'
-              }`}
-            >
-              {!isAllDisciplines && (
-                <div>
-                  <p className="font-bold uppercase" style={{ marginBottom: '36px' }}>O(A) Professor(a)</p>
-                  <div
-                    style={{
-                      width: '215px',
-                      maxWidth: '100%',
-                      borderBottom: '1.5px solid #000000',
-                      margin: '0 auto 6px auto',
-                      height: '2px',
-                    }}
-                  />
-                  <p className="font-bold text-[11px]">
-                    {resolvedProfessorName || 'Sem docente atribuído'}
-                  </p>
-                </div>
+            <div className="pt-7 pb-2 grid grid-cols-1 sm:grid-cols-2 gap-6 text-center font-serif text-xs text-black">
+              {!isAllDisciplines && !isFinal ? (
+                <>
+                  <div>
+                    <p className="font-bold uppercase" style={{ marginBottom: '36px' }}>O(A) Professor(a)</p>
+                    <div
+                      style={{
+                        width: '215px',
+                        maxWidth: '100%',
+                        borderBottom: '1.5px solid #000000',
+                        margin: '0 auto 6px auto',
+                        height: '2px',
+                      }}
+                    />
+                    <p className="font-bold text-[11px]">
+                      {resolvedProfessorName || 'Sem docente atribuído'}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="font-bold uppercase" style={{ marginBottom: '36px' }}>
+                      O(A) Subdirector(a) Pedagógico(a)
+                    </p>
+                    <div
+                      style={{
+                        width: '215px',
+                        maxWidth: '100%',
+                        borderBottom: '1.5px solid #000000',
+                        margin: '0 auto 6px auto',
+                        height: '2px',
+                      }}
+                    />
+                    <p className="font-bold text-[11px]">{resolvedSubDirectorName}</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <p className="font-bold uppercase" style={{ marginBottom: '36px' }}>
+                      O(A) Subdirector(a) Pedagógico(a)
+                    </p>
+                    <div
+                      style={{
+                        width: '215px',
+                        maxWidth: '100%',
+                        borderBottom: '1.5px solid #000000',
+                        margin: '0 auto 6px auto',
+                        height: '2px',
+                      }}
+                    />
+                    <p className="font-bold text-[11px]">{resolvedSubDirectorName}</p>
+                  </div>
+                  <div>
+                    <p className="font-bold uppercase" style={{ marginBottom: '36px' }}>
+                      O(A) Director(a) da Escola
+                    </p>
+                    <div
+                      style={{
+                        width: '215px',
+                        maxWidth: '100%',
+                        borderBottom: '1.5px solid #000000',
+                        margin: '0 auto 6px auto',
+                        height: '2px',
+                      }}
+                    />
+                    <p className="font-bold text-[11px]">{resolvedDirectorName}</p>
+                  </div>
+                </>
               )}
-              <div>
-                <p className="font-bold uppercase" style={{ marginBottom: '36px' }}>
-                  {!isAllDisciplines
-                    ? 'Visto: O(A) Subdirector(a) Pedagógico(a)'
-                    : 'O(A) Subdirector(a) Pedagógico(a)'}
-                </p>
-                <div
-                  style={{
-                    width: '215px',
-                    maxWidth: '100%',
-                    borderBottom: '1.5px solid #000000',
-                    margin: '0 auto 6px auto',
-                    height: '2px',
-                  }}
-                />
-                <p className="font-bold text-[11px]">{resolvedSubDirectorName}</p>
-              </div>
-              <div>
-                <p className="font-bold uppercase" style={{ marginBottom: '36px' }}>
-                  {!isAllDisciplines
-                    ? 'Visto: O(A) Director(a) da Escola'
-                    : 'O(A) Director(a) da Escola'}
-                </p>
-                <div
-                  style={{
-                    width: '215px',
-                    maxWidth: '100%',
-                    borderBottom: '1.5px solid #000000',
-                    margin: '0 auto 6px auto',
-                    height: '2px',
-                  }}
-                />
-                <p className="font-bold text-[11px]">{resolvedDirectorName}</p>
-              </div>
             </div>
           </div>
         </div>
