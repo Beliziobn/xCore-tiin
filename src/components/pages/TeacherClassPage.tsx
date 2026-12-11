@@ -35,6 +35,16 @@ import {
   buildCanonicalMiniPautaId,
   calcMT,
   calcMFD,
+  calcMACFromEvaluations,
+  calcOfficialMT3ExamClass,
+  calcOfficialMFED,
+  calcOfficialMEC,
+  calcOfficialMFDCombined,
+  applySpecialExamOverride,
+  isNationalExamClass,
+  isTwelfthGradeExamClass,
+  isArt35NegativeMention,
+  roundOfficialUnit,
   getGradingScaleForClass,
   getDisciplinasForClass,
   getAssignedDisciplinasForTeacherTurma,
@@ -204,7 +214,27 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
   const [selectedMiniPautaSala, setSelectedMiniPautaSala] = useState<string>('Todas as Salas');
   const [selectedTrimestre, setSelectedTrimestre] = useState<'I' | 'II' | 'III'>('I');
   const [selectedDiscipline, setSelectedDiscipline] = useState('Língua Portuguesa');
-  const [gradeInputs, setGradeInputs] = useState<Record<string, { mac: number; npp: number; npt: number }>>({});
+  const [gradeInputs, setGradeInputs] = useState<
+    Record<string, { mac: number; nt: number; faltasInjustificadas?: number }>
+  >({});
+  const [extraExamInputs, setExtraExamInputs] = useState<
+    Record<
+      string,
+      {
+        exameNacional?: number | null;
+        isExameCombinado?: boolean;
+        notaCombinada1?: number | null;
+        notaCombinada2?: number | null;
+        exameRecurso?: number | null;
+        exameExtraordinario?: number | null;
+        exameMelhoria?: number | null;
+        apreciacaoDescritiva?: string;
+      }
+    >
+  >({});
+  const [showSpecialExamsPanel, setShowSpecialExamsPanel] = useState(false);
+  const [macCalcRowKey, setMacCalcRowKey] = useState<string | null>(null);
+  const [macCalcRaw, setMacCalcRaw] = useState('');
   const [rawGradeStrings, setRawGradeStrings] = useState<Record<string, string>>({});
   const [gradeSaveNotification, setGradeSaveNotification] = useState<string | null>(null);
   const [studentToDelete, setStudentToDelete] = useState<{ id: string; name: string } | null>(null);
@@ -621,57 +651,52 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
 
     if (scale.scaleType === 'qualitativo') {
       const qualLabel = numericToQualitativeLabel(mediaNum, 10);
-      const isPass = isPassingGradeForClass(mediaNum, classeName);
-      if (!isPass) {
+      const isPass = mediaNum <= 0 || isPassingGradeForClass(mediaNum, classeName);
+      if (mediaNum > 0 && !isPass) {
         return {
           status: 'reprovado' as const,
-          label: `Aproveitamento ${qualLabel} (Não Transita)`,
+          label: `${qualLabel} (Retido)`,
           shortLabel: qualLabel,
-          badgeClass: 'bg-rose-50 text-rose-700 border-rose-200/80',
+          badgeClass: 'bg-red-50/60 text-red-700 font-bold border-red-200',
           icon: AlertCircle,
         };
       }
       return {
         status: 'aprovado' as const,
-        label: `Aproveitamento ${qualLabel}`,
-        shortLabel: qualLabel,
-        badgeClass:
-          qualLabel === 'Muito Bom'
-            ? 'bg-purple-50 text-purple-700 border-purple-200/80'
-            : 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
-        icon: qualLabel === 'Muito Bom' ? Award : CheckCircle2,
+        label: mediaNum > 0 ? qualLabel : 'Em Avaliação',
+        shortLabel: mediaNum > 0 ? qualLabel : '—',
+        badgeClass: 'bg-neutral-100 text-neutral-800 border-neutral-300',
+        icon: qualLabel === 'Excelente' ? Award : CheckCircle2,
       };
     }
 
-    const minPass = scale.minPassNumeric; // 5 para 3ª-6ª/PRAEER, 10 para 7ª-9ª/Módulos
-    const honraCut = scale.maxNumeric === 10 ? 8 : 16;
-    const riscoCut = scale.maxNumeric === 10 ? 5.4 : 10.5;
+    const minPass = scale.minPassNumeric; // 5 para 5ª-6ª/PRAEER 3, 10 para 7ª-12ª/Módulos
+    const honraCut = scale.maxNumeric === 10 ? 9 : 17;
+    const riscoCut = scale.maxNumeric === 10 ? 6 : 11;
 
-    if (mediaNum < minPass) {
+    if (mediaNum > 0 && mediaNum < minPass) {
       return {
         status: 'reprovado' as const,
-        label: `Abaixo da Média (< ${minPass} / ${scale.maxNumeric})`,
-        shortLabel: 'Abaixo',
-        badgeClass: 'bg-rose-50 text-rose-700 border-rose-200/80',
+        label: `Negativa (< ${minPass} / ${scale.maxNumeric})`,
+        shortLabel: 'Negativa',
+        badgeClass: 'bg-red-50/60 text-red-700 font-bold border-red-200',
         icon: AlertCircle,
       };
     }
-    if (mediaNum < riscoCut || presenca < 75) {
+    if ((mediaNum > 0 && mediaNum < riscoCut) || presenca < 67) {
       return {
         status: 'risco' as const,
-        label: presenca < 75 ? 'Risco por faltas (< 75%)' : 'Em Risco / Apoio Pedagógico',
-        shortLabel: 'Em Risco',
-        badgeClass: 'bg-amber-50 text-amber-700 border-amber-200/80',
+        label: presenca < 67 ? 'Risco por faltas (< 2/3)' : 'Apoio Pedagógico',
+        shortLabel: 'Atenção',
+        badgeClass: 'bg-neutral-100 text-neutral-800 border-neutral-300',
         icon: AlertTriangle,
       };
     }
     return {
       status: 'aprovado' as const,
-      label: mediaNum >= honraCut ? `Quadro de Honra (≥ ${honraCut}/${scale.maxNumeric})` : `Aprovado (≥ ${minPass}/${scale.maxNumeric})`,
-      shortLabel: mediaNum >= honraCut ? 'Honra' : 'Aprovado',
-      badgeClass: mediaNum >= honraCut 
-        ? 'bg-purple-50 text-purple-700 border-purple-200/80' 
-        : 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+      label: mediaNum >= honraCut ? `Excelente (≥ ${honraCut}/${scale.maxNumeric})` : `Positiva (≥ ${minPass}/${scale.maxNumeric})`,
+      shortLabel: mediaNum >= honraCut ? 'Excelente' : 'Positiva',
+      badgeClass: 'bg-neutral-100 text-neutral-800 border-neutral-300',
       icon: mediaNum >= honraCut ? Award : CheckCircle2,
     };
   };
@@ -701,9 +726,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       const p = s.presencaPercent ?? 0;
 
       const minPass = scale.minPassNumeric;
-      const honraCut = scale.maxNumeric === 10 ? 8 : 16;
+      const honraCut = scale.maxNumeric === 10 ? 9 : 17;
       const bomCut = scale.maxNumeric === 10 ? 7 : 14;
-      const riscoCut = scale.maxNumeric === 10 ? 5.4 : 10.5;
+      const riscoCut = scale.maxNumeric === 10 ? 6 : 11;
 
       // Faixas de média
       if (m >= honraCut) excelenteCount++;
@@ -2011,18 +2036,45 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             </div>
           </div>
 
-          {/* Banner informativo da escala da classe selecionada e regra MED */}
+          {/* Barra normativa Decreto Executivo n.º 424/25 */}
           {(() => {
             const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
+            const examClassActive = isNationalExamClass(selectedMiniPautaClasse);
+            const isExamThirdTrim = examClassActive && selectedTrimestre === 'III';
+            const isTwelfth = isTwelfthGradeExamClass(selectedMiniPautaClasse);
             return (
-              <div className="px-5 py-2.5 bg-neutral-100 border-b border-neutral-200 text-[11px] font-bold text-neutral-700 flex flex-wrap items-center justify-between gap-2">
+              <div className="px-5 py-2.5 bg-neutral-100 border-b border-neutral-200 text-[11px] font-semibold text-neutral-700 flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  Escala ({selectedMiniPautaClasse}):{' '}
-                  <strong className="text-neutral-900">{modalScale.badgeLabel}</strong>
+                  {selectedMiniPautaClasse} ·{' '}
+                  <strong className="text-neutral-900">{modalScale.badgeText}</strong>
                 </span>
-                <span className="text-neutral-600">
-                  Cálculo Oficial MED: <strong>MT = (MAC + NPP + NPT) ÷ 3</strong>
-                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="text-neutral-700">
+                    {isExamThirdTrim ? (
+                      <>
+                        Anexo III (Classe de Exame):{' '}
+                        <strong>
+                          MT3 = (MT1 + MT2 + MAC3) ÷ 3 · MFED = {isTwelfth ? '50% MT3 + 50% EN' : '60% MT3 + 40% EN'}
+                        </strong>
+                      </>
+                    ) : (
+                      <>
+                        Decreto 424/25: <strong>MT = (MAC + NPT) ÷ 2</strong> (arredondamento às unidades)
+                      </>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowSpecialExamsPanel((v) => !v)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                      showSpecialExamsPanel
+                        ? 'bg-neutral-900 text-white border-neutral-900'
+                        : 'bg-white text-neutral-800 border-neutral-300 hover:bg-neutral-50'
+                    }`}
+                  >
+                    {showSpecialExamsPanel ? 'Ocultar Época Especial' : 'Época Especial & Apreciação'}
+                  </button>
+                </div>
               </div>
             );
           })()}
@@ -2032,7 +2084,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
               <Lock className="w-4 h-4 shrink-0 text-neutral-700" />
               <span>
                 {!isOwnMiniPauta && existingMiniPautaForTarget
-                  ? `Edição bloqueada: esta mini-pauta pertence ao(à) professor(a) ${existingMiniPautaForTarget.teacherName}. Apenas o docente titular pode editar as suas próprias notas.`
+                  ? `Edição bloqueada: esta mini-pauta pertence ao(à) professor(a) ${existingMiniPautaForTarget.teacherName}.`
                   : 'Apenas o professor titular atribuído a esta turma e disciplina pode lançar ou editar estas notas.'}
               </span>
             </div>
@@ -2046,134 +2098,206 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           )}
 
           {/* Lista de Alunos Matriculados para Lançamento de Notas */}
-          <div className="p-4 sm:p-5 overflow-x-auto">
+          <div className="p-4 sm:p-5 overflow-x-auto space-y-4">
             {activeConsolidatedPauta.students.length === 0 ? (
               <div className="text-center py-10 px-4 bg-neutral-50 rounded-xl border border-dashed border-neutral-300">
                 <Users className="w-8 h-8 text-neutral-400 mx-auto mb-2" />
                 <h4 className="text-sm font-bold text-neutral-800 mb-1">
                   Nenhum aluno matriculado em {selectedMiniPautaClasse} · {selectedMiniPautaTurma}
                 </h4>
-                <p className="text-xs text-neutral-500 max-w-md mx-auto">
-                  Os nomes dos alunos aparecem aqui automaticamente assim que forem matriculados nesta Classe e Turma pela Direção ou Secretaria.
-                </p>
               </div>
-            ) : (
-              <div className="border border-neutral-300 rounded-xl overflow-hidden">
-                <table className="w-full text-left border-collapse text-xs tabular-nums">
-                  <thead className="bg-neutral-100 text-neutral-800 border-b border-neutral-300 font-black uppercase text-[11px]">
-                    <tr>
-                      <th className="py-2.5 px-3 text-center w-12">Nº</th>
-                      <th className="py-2.5 px-3">Aluno Matriculado</th>
-                      <th className="py-2.5 px-2 text-center w-28" title="Média de Avaliação Contínua">MAC ({selectedTrimestre}ºT)</th>
-                      <th className="py-2.5 px-2 text-center w-28" title="Nota da Prova do Professor">NPP ({selectedTrimestre}ºT)</th>
-                      <th className="py-2.5 px-2 text-center w-28" title="Nota da Prova Trimestral">NPT ({selectedTrimestre}ºT)</th>
-                      <th className="py-2.5 px-3 text-center w-24 bg-neutral-200/80">MT{selectedTrimestre === 'I' ? '1' : selectedTrimestre === 'II' ? '2' : '3'}</th>
-                      <th className="py-2.5 px-3 text-center w-28">Situação</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-neutral-200">
-                    {activeConsolidatedPauta.students.map((stu, idx) => {
-                      const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
-                      const trimKey = selectedTrimestre === 'I' ? 't1' : selectedTrimestre === 'II' ? 't2' : 't3';
-                      const existingDisc = stu.byDiscipline[selectedDiscipline];
-                      const savedTrim = existingDisc?.[trimKey] || { mac: 0, npp: 0, npt: 0, mt: 0 };
+            ) : (() => {
+              const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
+              const examClassActive = isNationalExamClass(selectedMiniPautaClasse);
+              const isExamThirdTrim = examClassActive && selectedTrimestre === 'III';
 
-                      const inputKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}::${selectedTrimestre}`;
-                      const currentEntry = gradeInputs[inputKey] ?? {
-                        mac: savedTrim.mac,
-                        npp: savedTrim.npp,
-                        npt: savedTrim.npt,
-                      };
+              return (
+                <>
+                  <div className="border border-neutral-300 rounded-xl overflow-hidden">
+                    <table className="w-full text-left border-collapse text-xs tabular-nums">
+                      <thead className="bg-neutral-100 text-neutral-800 border-b border-neutral-300 font-black uppercase text-[11px]">
+                        <tr>
+                          <th className="py-2.5 px-3 text-center w-10">Nº</th>
+                          <th className="py-2.5 px-3">Aluno Matriculado</th>
+                          <th className="py-2.5 px-2 text-center w-32" title="Média das Avaliações Contínuas (Anexo III)">
+                            MAC ({selectedTrimestre}ºT)
+                          </th>
+                          {isExamThirdTrim ? (
+                            <>
+                              <th className="py-2.5 px-2 text-center w-20 bg-neutral-200/70" title="MT3 = (MT1 + MT2 + MACT3) / 3">
+                                MT3
+                              </th>
+                              <th className="py-2.5 px-2 text-center w-28" title="Nota do Exame Nacional (Anexo III)">
+                                EN (Exame)
+                              </th>
+                              <th className="py-2.5 px-2 text-center w-24 bg-neutral-200/80" title="Média Final de Exame na Disciplina">
+                                MFED
+                              </th>
+                            </>
+                          ) : (
+                            <>
+                              <th className="py-2.5 px-2 text-center w-28" title="Nota da Prova Trimestral (Anexo III)">
+                                NPT ({selectedTrimestre}ºT)
+                              </th>
+                              <th className="py-2.5 px-3 text-center w-24 bg-neutral-200/80">
+                                MT{selectedTrimestre === 'I' ? '1' : selectedTrimestre === 'II' ? '2' : '3'}
+                              </th>
+                            </>
+                          )}
+                          <th className="py-2.5 px-2 text-center w-20" title="Faltas injustificadas no trimestre (Art. 25.º)">
+                            Faltas
+                          </th>
+                          <th className="py-2.5 px-3 text-center w-28">Situação</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-200">
+                        {activeConsolidatedPauta.students.map((stu, idx) => {
+                          const trimKey = selectedTrimestre === 'I' ? 't1' : selectedTrimestre === 'II' ? 't2' : 't3';
+                          const existingDisc = stu.byDiscipline[selectedDiscipline];
+                          const savedTrim = existingDisc?.[trimKey] || { mac: 0, nt: 0, npt: 0, mt: 0 };
 
-                      const liveMt = calcMT(currentEntry.mac, currentEntry.npp, currentEntry.npt);
-                      const isPassed = isPassingGradeForClass(liveMt, selectedMiniPautaClasse);
-                      const isDirtyRow = Boolean(gradeInputs[inputKey]);
+                          const inputKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}::${selectedTrimestre}`;
+                          const examKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
 
-                      const updateScore = (field: 'mac' | 'npp' | 'npt', rawStr: string) => {
-                        const fieldKey = `${inputKey}::${field}`;
-                        setRawGradeStrings((prev) => ({ ...prev, [fieldKey]: rawStr }));
-                        if (rawStr.trim() === '') {
-                          setGradeInputs((prev) => ({
-                            ...prev,
-                            [inputKey]: {
-                              ...currentEntry,
-                              [field]: 0,
-                            },
-                          }));
-                          return;
-                        }
-                        const parsed = parseFloat(rawStr.replace(',', '.'));
-                        if (!Number.isFinite(parsed)) return;
-                        const clamped = Math.max(0, Math.min(modalScale.maxNumeric, Math.round(parsed * 10) / 10));
-                        setGradeInputs((prev) => ({
-                          ...prev,
-                          [inputKey]: {
-                            ...currentEntry,
-                            [field]: clamped,
-                          },
-                        }));
-                      };
+                          const currentEntry = gradeInputs[inputKey] ?? {
+                            mac: savedTrim.mac,
+                            nt: savedTrim.npt ?? savedTrim.nt ?? 0,
+                            faltasInjustificadas: savedTrim.faltasInjustificadas ?? 0,
+                          };
+                          const currentExam = extraExamInputs[examKey] ?? {
+                            exameNacional: existingDisc?.exameNacional ?? null,
+                            isExameCombinado: Boolean(existingDisc?.isExameCombinado),
+                            notaCombinada1: existingDisc?.notaCombinada1 ?? null,
+                            notaCombinada2: existingDisc?.notaCombinada2 ?? null,
+                            exameRecurso: existingDisc?.exameRecurso ?? null,
+                            exameExtraordinario: existingDisc?.exameExtraordinario ?? null,
+                            exameMelhoria: existingDisc?.exameMelhoria ?? null,
+                            apreciacaoDescritiva: existingDisc?.apreciacaoDescritiva ?? '',
+                          };
 
-                      return (
-                        <tr key={stu.studentId || idx} className={`hover:bg-neutral-50 ${isDirtyRow ? 'bg-neutral-100/70' : ''}`}>
-                          <td className="py-2.5 px-3 text-center font-black text-neutral-600">
-                            {idx + 1}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <div className="font-bold text-neutral-900 text-xs flex items-center gap-1.5">
-                              <span>{stu.nomeCompleto}</span>
-                              {isDirtyRow ? (
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-neutral-200 text-neutral-800 border border-neutral-300">
-                                  Editado
-                                </span>
-                              ) : existingDisc?.trimestresSubmetidos?.includes(selectedTrimestre) ? (
-                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-700 border border-neutral-300">
-                                  Guardado ✓
-                                </span>
-                              ) : null}
-                            </div>
-                            <div className="text-[10px] text-neutral-500 font-semibold flex items-center gap-2 mt-0.5">
-                              <span>Cód: {stu.codigo}</span>
-                              <span>·</span>
-                              <span className="text-neutral-900 font-bold">{stu.sala || activeTurmaInfo.sala}</span>
-                              {existingDisc && (
-                                <>
-                                  <span>·</span>
-                                  <span className="text-neutral-700 font-bold">
-                                    MFD: {formatGradeForClass(existingDisc.mfd, selectedMiniPautaClasse)}
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </td>
+                          const mt1Val = existingDisc?.t1?.mt ?? 0;
+                          const mt2Val = existingDisc?.t2?.mt ?? 0;
+                          const liveMt = isExamThirdTrim
+                            ? calcOfficialMT3ExamClass(mt1Val, mt2Val, currentEntry.mac)
+                            : calcMT(currentEntry.mac, currentEntry.nt);
+                          const liveMfed =
+                            isExamThirdTrim && (currentExam.exameNacional ?? 0) > 0
+                              ? calcOfficialMFED(liveMt, currentExam.exameNacional ?? 0, selectedMiniPautaClasse)
+                              : liveMt;
+                          const evalScore = isExamThirdTrim ? liveMfed : liveMt;
+                          const isEvaluated = evalScore > 0;
+                          const isPassed = !isEvaluated || isPassingGradeForClass(evalScore, selectedMiniPautaClasse);
+                          const isDirtyRow = Boolean(gradeInputs[inputKey] || extraExamInputs[examKey]);
 
-                          {(['mac', 'npp', 'npt'] as const).map((field) => {
+                          const updateScore = (field: 'mac' | 'nt', rawStr: string) => {
                             const fieldKey = `${inputKey}::${field}`;
-                            const displayStr =
-                              fieldKey in rawGradeStrings
-                                ? rawGradeStrings[fieldKey]
-                                : String(currentEntry[field]);
-                            return (
-                              <td key={field} className="py-2 px-2 text-center">
+                            setRawGradeStrings((prev) => ({ ...prev, [fieldKey]: rawStr }));
+                            if (rawStr.trim() === '') {
+                              setGradeInputs((prev) => ({
+                                ...prev,
+                                [inputKey]: {
+                                  ...currentEntry,
+                                  [field]: 0,
+                                },
+                              }));
+                              return;
+                            }
+                            const parsed = parseFloat(rawStr.replace(',', '.'));
+                            if (!Number.isFinite(parsed)) return;
+                            const clamped = Math.max(0, Math.min(modalScale.maxNumeric, roundOfficialUnit(parsed)));
+                            setGradeInputs((prev) => ({
+                              ...prev,
+                              [inputKey]: {
+                                ...currentEntry,
+                                [field]: clamped,
+                              },
+                            }));
+                          };
+
+                          const updateExamNumber = (
+                            field: 'exameNacional' | 'notaCombinada1' | 'notaCombinada2' | 'exameRecurso' | 'exameExtraordinario' | 'exameMelhoria',
+                            rawStr: string
+                          ) => {
+                            const trimmed = rawStr.trim();
+                            if (trimmed === '') {
+                              setExtraExamInputs((prev) => ({
+                                ...prev,
+                                [examKey]: { ...currentExam, [field]: null },
+                              }));
+                              return;
+                            }
+                            const parsed = parseFloat(trimmed.replace(',', '.'));
+                            if (!Number.isFinite(parsed)) return;
+                            const clamped = Math.max(0, Math.min(modalScale.maxNumeric, roundOfficialUnit(parsed)));
+                            setExtraExamInputs((prev) => ({
+                              ...prev,
+                              [examKey]: { ...currentExam, [field]: clamped },
+                            }));
+                          };
+
+                          const isMacCalcOpen = macCalcRowKey === inputKey;
+
+                          return (
+                            <tr key={stu.studentId || idx} className={`hover:bg-neutral-50 ${isDirtyRow ? 'bg-neutral-100/70' : ''}`}>
+                              <td className="py-2.5 px-3 text-center font-black text-neutral-600">
+                                {idx + 1}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <div className="font-bold text-neutral-900 text-xs flex items-center gap-1.5">
+                                  <span>{stu.nomeCompleto}</span>
+                                  {isDirtyRow ? (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-neutral-200 text-neutral-800 border border-neutral-300">
+                                      Editado
+                                    </span>
+                                  ) : existingDisc?.trimestresSubmetidos?.includes(selectedTrimestre) ? (
+                                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-neutral-100 text-neutral-700 border border-neutral-300">
+                                      Guardado ✓
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <div className="text-[10px] text-neutral-500 font-semibold flex items-center gap-2 mt-0.5">
+                                  <span>Cód: {stu.codigo}</span>
+                                  <span>·</span>
+                                  <span className="text-neutral-900 font-bold">{stu.sala || activeTurmaInfo.sala}</span>
+                                  {existingDisc && existingDisc.mfd > 0 && (
+                                    <>
+                                      <span>·</span>
+                                      <span
+                                        className={
+                                          !isPassingGradeForClass(existingDisc.mfd, selectedMiniPautaClasse)
+                                            ? 'text-red-700 font-bold'
+                                            : 'text-neutral-700 font-bold'
+                                        }
+                                      >
+                                        {examClassActive ? 'MFED' : 'MFD'}:{' '}
+                                        {formatGradeForClass(existingDisc.mfd, selectedMiniPautaClasse)}
+                                      </span>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+
+                              {/* Coluna MAC (com calculadora opcional de avaliações contínuas) */}
+                              <td className="py-2 px-2 text-center">
                                 {modalScale.scaleType === 'qualitativo' ? (
                                   <select
                                     disabled={!canEditCurrentMiniPauta}
-                                    value={numericToQualitativeLabel(currentEntry[field], 5)}
+                                    value={numericToQualitativeLabel(currentEntry.mac || 5, 10)}
                                     onChange={(e) => {
                                       if (!canEditCurrentMiniPauta) return;
                                       const num = qualitativeLabelToNumeric(
                                         e.target.value as QualitativeRatingLabel,
-                                        5
+                                        10
                                       );
                                       setGradeInputs((prev) => ({
                                         ...prev,
                                         [inputKey]: {
                                           ...currentEntry,
-                                          [field]: num,
+                                          mac: num,
                                         },
                                       }));
                                     }}
-                                    className="w-full px-2 py-1.5 bg-white border border-neutral-300 rounded-lg text-[11px] font-bold text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-400 disabled:cursor-not-allowed"
+                                    className="w-full px-2 py-1.5 bg-white border border-neutral-300 rounded-lg text-[11px] font-bold text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-400"
                                   >
                                     {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
                                       <option key={opt.label} value={opt.label}>
@@ -2182,54 +2306,410 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                                     ))}
                                   </select>
                                 ) : (
-                                  <input
-                                    type="number"
-                                    min="0"
-                                    max={modalScale.maxNumeric}
-                                    step="0.5"
-                                    disabled={!canEditCurrentMiniPauta}
-                                    value={displayStr}
-                                    onChange={(e) => {
-                                      if (!canEditCurrentMiniPauta) return;
-                                      updateScore(field, e.target.value);
-                                    }}
-                                    onBlur={() => {
-                                      setRawGradeStrings((prev) => {
-                                        if (!(fieldKey in prev)) return prev;
-                                        const copy = { ...prev };
-                                        delete copy[fieldKey];
-                                        return copy;
-                                      });
-                                    }}
-                                    className="w-20 px-2 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs font-bold text-center text-neutral-900 focus:outline-none focus:ring-2 focus:ring-neutral-900/20 focus:border-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-400 disabled:cursor-not-allowed"
-                                  />
+                                  <div className="inline-flex flex-col items-center gap-1">
+                                    <div className="flex items-center gap-1">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        max={modalScale.maxNumeric}
+                                        step="1"
+                                        disabled={!canEditCurrentMiniPauta}
+                                        value={
+                                          `${inputKey}::mac` in rawGradeStrings
+                                            ? rawGradeStrings[`${inputKey}::mac`]
+                                            : String(currentEntry.mac)
+                                        }
+                                        onChange={(e) => {
+                                          if (!canEditCurrentMiniPauta) return;
+                                          updateScore('mac', e.target.value);
+                                        }}
+                                        onBlur={() => {
+                                          setRawGradeStrings((prev) => {
+                                            const fk = `${inputKey}::mac`;
+                                            if (!(fk in prev)) return prev;
+                                            const copy = { ...prev };
+                                            delete copy[fk];
+                                            return copy;
+                                          });
+                                        }}
+                                        className={`w-16 px-2 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-neutral-900/20 disabled:bg-neutral-100 ${
+                                          currentEntry.mac > 0 && !isPassingGradeForClass(currentEntry.mac, selectedMiniPautaClasse)
+                                            ? 'text-red-700'
+                                            : 'text-neutral-900'
+                                        }`}
+                                      />
+                                      {canEditCurrentMiniPauta && (
+                                        <button
+                                          type="button"
+                                          title="Calcular MAC a partir de várias avaliações contínuas (ex: 12, 14, 15)"
+                                          onClick={() => {
+                                            setMacCalcRowKey(isMacCalcOpen ? null : inputKey);
+                                            setMacCalcRaw('');
+                                          }}
+                                          className="px-1.5 py-1 rounded border border-neutral-300 bg-neutral-50 hover:bg-neutral-100 text-[10px] font-bold text-neutral-700 cursor-pointer"
+                                        >
+                                          Σ
+                                        </button>
+                                      )}
+                                    </div>
+                                    {isMacCalcOpen && (
+                                      <div className="flex items-center gap-1 mt-0.5">
+                                        <input
+                                          type="text"
+                                          placeholder="12, 14, 15"
+                                          value={macCalcRaw}
+                                          onChange={(e) => setMacCalcRaw(e.target.value)}
+                                          className="w-24 px-1.5 py-1 text-[10px] bg-white border border-neutral-400 rounded text-neutral-900"
+                                        />
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const nums = macCalcRaw
+                                              .split(/[;,\s]+/)
+                                              .map((x) => parseFloat(x.replace(',', '.')))
+                                              .filter((n) => Number.isFinite(n) && n >= 0 && n <= modalScale.maxNumeric);
+                                            if (nums.length > 0) {
+                                              const computedMac = calcMACFromEvaluations(nums);
+                                              setGradeInputs((prev) => ({
+                                                ...prev,
+                                                [inputKey]: { ...currentEntry, mac: computedMac },
+                                              }));
+                                            }
+                                            setMacCalcRowKey(null);
+                                            setMacCalcRaw('');
+                                          }}
+                                          className="px-1.5 py-1 rounded bg-neutral-900 text-white text-[10px] font-bold cursor-pointer"
+                                        >
+                                          OK
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
                                 )}
                               </td>
-                            );
-                          })}
 
-                          <td className="py-2.5 px-3 text-center font-black text-neutral-900 bg-neutral-100">
-                            {formatGradeForClass(liveMt, selectedMiniPautaClasse)}
-                          </td>
+                              {/* Coluna NPT (Transição / I e II Trim) OU MT3 + EN + MFED (III Trim de Exame Nacional) */}
+                              {isExamThirdTrim ? (
+                                <>
+                                  <td
+                                    className={`py-2.5 px-2 text-center font-bold bg-neutral-100/80 ${
+                                      liveMt > 0 && !isPassingGradeForClass(liveMt, selectedMiniPautaClasse)
+                                        ? 'text-red-700'
+                                        : 'text-neutral-900'
+                                    }`}
+                                  >
+                                    {formatGradeForClass(liveMt, selectedMiniPautaClasse)}
+                                  </td>
+                                  <td className="py-2 px-2 text-center">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max={modalScale.maxNumeric}
+                                      step="1"
+                                      disabled={!canEditCurrentMiniPauta}
+                                      value={currentExam.exameNacional ?? ''}
+                                      placeholder="EN"
+                                      onChange={(e) => {
+                                        if (!canEditCurrentMiniPauta) return;
+                                        updateExamNumber('exameNacional', e.target.value);
+                                      }}
+                                      className={`w-16 px-2 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-neutral-900/20 disabled:bg-neutral-100 ${
+                                        (currentExam.exameNacional ?? 0) > 0 &&
+                                        !isPassingGradeForClass(currentExam.exameNacional ?? 0, selectedMiniPautaClasse)
+                                          ? 'text-red-700'
+                                          : 'text-neutral-900'
+                                      }`}
+                                    />
+                                  </td>
+                                  <td
+                                    className={`py-2.5 px-2 text-center font-black bg-neutral-100 ${
+                                      isEvaluated && !isPassed ? 'text-red-700' : 'text-neutral-900'
+                                    }`}
+                                  >
+                                    {formatGradeForClass(liveMfed, selectedMiniPautaClasse)}
+                                  </td>
+                                </>
+                              ) : (
+                                <>
+                                  <td className="py-2 px-2 text-center">
+                                    {modalScale.scaleType === 'qualitativo' ? (
+                                      <select
+                                        disabled={!canEditCurrentMiniPauta}
+                                        value={numericToQualitativeLabel(currentEntry.nt || 5, 10)}
+                                        onChange={(e) => {
+                                          if (!canEditCurrentMiniPauta) return;
+                                          const num = qualitativeLabelToNumeric(
+                                            e.target.value as QualitativeRatingLabel,
+                                            10
+                                          );
+                                          setGradeInputs((prev) => ({
+                                            ...prev,
+                                            [inputKey]: {
+                                              ...currentEntry,
+                                              nt: num,
+                                            },
+                                          }));
+                                        }}
+                                        className="w-full px-2 py-1.5 bg-white border border-neutral-300 rounded-lg text-[11px] font-bold text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-400"
+                                      >
+                                        {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
+                                          <option key={opt.label} value={opt.label}>
+                                            {opt.shortLabel} - {opt.label}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    ) : (
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        max={modalScale.maxNumeric}
+                                        step="1"
+                                        disabled={!canEditCurrentMiniPauta}
+                                        value={
+                                          `${inputKey}::nt` in rawGradeStrings
+                                            ? rawGradeStrings[`${inputKey}::nt`]
+                                            : String(currentEntry.nt)
+                                        }
+                                        onChange={(e) => {
+                                          if (!canEditCurrentMiniPauta) return;
+                                          updateScore('nt', e.target.value);
+                                        }}
+                                        onBlur={() => {
+                                          setRawGradeStrings((prev) => {
+                                            const fk = `${inputKey}::nt`;
+                                            if (!(fk in prev)) return prev;
+                                            const copy = { ...prev };
+                                            delete copy[fk];
+                                            return copy;
+                                          });
+                                        }}
+                                        className={`w-16 px-2 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs font-bold text-center focus:outline-none focus:ring-2 focus:ring-neutral-900/20 disabled:bg-neutral-100 ${
+                                          currentEntry.nt > 0 && !isPassingGradeForClass(currentEntry.nt, selectedMiniPautaClasse)
+                                            ? 'text-red-700'
+                                            : 'text-neutral-900'
+                                        }`}
+                                      />
+                                    )}
+                                  </td>
 
-                          <td className="py-2.5 px-3 text-center">
-                            <span
-                              className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold border ${
-                                isPassed
-                                  ? 'bg-neutral-100 text-neutral-900 border-neutral-300'
-                                  : 'bg-neutral-900 text-white border-neutral-900'
-                              }`}
-                            >
-                              {isPassed ? 'Positiva' : 'Negativa'}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                                  <td
+                                    className={`py-2.5 px-3 text-center font-black bg-neutral-100 ${
+                                      isEvaluated && !isPassed ? 'text-red-700' : 'text-neutral-900'
+                                    }`}
+                                  >
+                                    {formatGradeForClass(liveMt, selectedMiniPautaClasse)}
+                                  </td>
+                                </>
+                              )}
+
+                              {/* Faltas Injustificadas no Trimestre (Art. 25.º) */}
+                              <td className="py-2 px-2 text-center">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max="60"
+                                  step="1"
+                                  disabled={!canEditCurrentMiniPauta}
+                                  value={currentEntry.faltasInjustificadas ?? 0}
+                                  onChange={(e) => {
+                                    if (!canEditCurrentMiniPauta) return;
+                                    const val = Math.max(0, Math.min(60, parseInt(e.target.value || '0', 10) || 0));
+                                    setGradeInputs((prev) => ({
+                                      ...prev,
+                                      [inputKey]: { ...currentEntry, faltasInjustificadas: val },
+                                    }));
+                                  }}
+                                  className="w-14 px-1.5 py-1.5 bg-white border border-neutral-300 rounded-lg text-xs font-bold text-center text-neutral-900 disabled:bg-neutral-100"
+                                />
+                              </td>
+
+                              <td className="py-2.5 px-3 text-center">
+                                {(() => {
+                                  const label = !isEvaluated
+                                    ? 'Em Avaliação'
+                                    : isPassed
+                                    ? 'Positiva'
+                                    : 'Negativa';
+                                  const redNeg = isArt35NegativeMention(label);
+                                  return (
+                                    <span
+                                      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] border ${
+                                        redNeg
+                                          ? 'bg-red-50/70 text-red-700 font-bold border-red-200'
+                                          : 'bg-neutral-100 text-neutral-900 font-semibold border-neutral-300'
+                                      }`}
+                                    >
+                                      {label}
+                                    </span>
+                                  );
+                                })()}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Painel Opcional de Época Especial (Arts. 31.º–34.º), Exame Combinado (MEC) e Apreciação Descritiva (Art. 16.º n.º 3) */}
+                  {showSpecialExamsPanel && (
+                    <div className="border border-neutral-300 rounded-xl overflow-hidden bg-white">
+                      <div className="px-4 py-2.5 bg-neutral-100 border-b border-neutral-300 flex items-center justify-between">
+                        <span className="text-xs font-black uppercase tracking-wider text-neutral-900">
+                          Época Especial, Exames Combinados (MEC) e Apreciação Descritiva · {selectedDiscipline}
+                        </span>
+                      </div>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse text-xs tabular-nums">
+                          <thead className="bg-neutral-50 border-b border-neutral-200 text-[10px] font-black uppercase text-neutral-700">
+                            <tr>
+                              <th className="py-2 px-3">Aluno</th>
+                              <th className="py-2 px-2 text-center w-24" title="Art. 31.º — Substitui nota anterior">
+                                Recurso
+                              </th>
+                              <th className="py-2 px-2 text-center w-24" title="Art. 32.º — Substitui nota anterior">
+                                Extraord.
+                              </th>
+                              <th className="py-2 px-2 text-center w-24" title="Art. 34.º — Prevalece a nota mais alta">
+                                Melhoria
+                              </th>
+                              <th className="py-2 px-2 text-center w-44" title="Exame Combinado: MEC = (N1 + N2) / 2">
+                                Combinado (N1 / N2)
+                              </th>
+                              <th className="py-2 px-3">Apreciação Descritiva (Art. 16.º)</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-neutral-200">
+                            {activeConsolidatedPauta.students.map((stu, idx) => {
+                              const existingDisc = stu.byDiscipline[selectedDiscipline];
+                              const examKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
+                              const currentExam = extraExamInputs[examKey] ?? {
+                                exameNacional: existingDisc?.exameNacional ?? null,
+                                isExameCombinado: Boolean(existingDisc?.isExameCombinado),
+                                notaCombinada1: existingDisc?.notaCombinada1 ?? null,
+                                notaCombinada2: existingDisc?.notaCombinada2 ?? null,
+                                exameRecurso: existingDisc?.exameRecurso ?? null,
+                                exameExtraordinario: existingDisc?.exameExtraordinario ?? null,
+                                exameMelhoria: existingDisc?.exameMelhoria ?? null,
+                                apreciacaoDescritiva: existingDisc?.apreciacaoDescritiva ?? '',
+                              };
+
+                              const setNum = (
+                                field: 'exameRecurso' | 'exameExtraordinario' | 'exameMelhoria' | 'notaCombinada1' | 'notaCombinada2',
+                                raw: string
+                              ) => {
+                                const trimmed = raw.trim();
+                                const val =
+                                  trimmed === ''
+                                    ? null
+                                    : Math.max(0, Math.min(modalScale.maxNumeric, roundOfficialUnit(parseFloat(trimmed.replace(',', '.')) || 0)));
+                                setExtraExamInputs((prev) => ({
+                                  ...prev,
+                                  [examKey]: {
+                                    ...currentExam,
+                                    [field]: val,
+                                    ...(field === 'notaCombinada1' || field === 'notaCombinada2'
+                                      ? { isExameCombinado: true }
+                                      : {}),
+                                  },
+                                }));
+                              };
+
+                              return (
+                                <tr key={stu.studentId || idx} className="hover:bg-neutral-50">
+                                  <td className="py-2 px-3 font-bold text-neutral-900 whitespace-nowrap">
+                                    {idx + 1}. {stu.nomeCompleto}
+                                  </td>
+                                  <td className="py-1.5 px-2 text-center">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max={modalScale.maxNumeric}
+                                      disabled={!canEditCurrentMiniPauta}
+                                      value={currentExam.exameRecurso ?? ''}
+                                      placeholder="—"
+                                      onChange={(e) => setNum('exameRecurso', e.target.value)}
+                                      className="w-16 px-1.5 py-1 bg-white border border-neutral-300 rounded text-xs font-bold text-center text-neutral-900"
+                                    />
+                                  </td>
+                                  <td className="py-1.5 px-2 text-center">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max={modalScale.maxNumeric}
+                                      disabled={!canEditCurrentMiniPauta}
+                                      value={currentExam.exameExtraordinario ?? ''}
+                                      placeholder="—"
+                                      onChange={(e) => setNum('exameExtraordinario', e.target.value)}
+                                      className="w-16 px-1.5 py-1 bg-white border border-neutral-300 rounded text-xs font-bold text-center text-neutral-900"
+                                    />
+                                  </td>
+                                  <td className="py-1.5 px-2 text-center">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max={modalScale.maxNumeric}
+                                      disabled={!canEditCurrentMiniPauta}
+                                      value={currentExam.exameMelhoria ?? ''}
+                                      placeholder="—"
+                                      onChange={(e) => setNum('exameMelhoria', e.target.value)}
+                                      className="w-16 px-1.5 py-1 bg-white border border-neutral-300 rounded text-xs font-bold text-center text-neutral-900"
+                                    />
+                                  </td>
+                                  <td className="py-1.5 px-2 text-center">
+                                    <div className="flex items-center justify-center gap-1">
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        max={modalScale.maxNumeric}
+                                        disabled={!canEditCurrentMiniPauta}
+                                        value={currentExam.notaCombinada1 ?? ''}
+                                        placeholder="N1"
+                                        onChange={(e) => setNum('notaCombinada1', e.target.value)}
+                                        className="w-14 px-1 py-1 bg-white border border-neutral-300 rounded text-xs font-bold text-center text-neutral-900"
+                                      />
+                                      <span className="text-neutral-400">/</span>
+                                      <input
+                                        type="number"
+                                        min="0"
+                                        max={modalScale.maxNumeric}
+                                        disabled={!canEditCurrentMiniPauta}
+                                        value={currentExam.notaCombinada2 ?? ''}
+                                        placeholder="N2"
+                                        onChange={(e) => setNum('notaCombinada2', e.target.value)}
+                                        className="w-14 px-1 py-1 bg-white border border-neutral-300 rounded text-xs font-bold text-center text-neutral-900"
+                                      />
+                                    </div>
+                                  </td>
+                                  <td className="py-1.5 px-3">
+                                    <input
+                                      type="text"
+                                      disabled={!canEditCurrentMiniPauta}
+                                      value={currentExam.apreciacaoDescritiva ?? ''}
+                                      placeholder="Observação pedagógica qualitativa..."
+                                      onChange={(e) => {
+                                        setExtraExamInputs((prev) => ({
+                                          ...prev,
+                                          [examKey]: {
+                                            ...currentExam,
+                                            apreciacaoDescritiva: e.target.value,
+                                          },
+                                        }));
+                                      }}
+                                      className="w-full min-w-[200px] px-2 py-1 bg-white border border-neutral-300 rounded text-xs text-neutral-900"
+                                    />
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
           </div>
 
           {/* Rodapé com Acções de Gravação e Sincronização */}
@@ -2251,6 +2731,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                 onClick={() => {
                   if (!canEditCurrentMiniPauta || activeConsolidatedPauta.students.length === 0) return;
                   const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
+                  const examClassActive = isNationalExamClass(selectedMiniPautaClasse);
                   const resolvedSchoolName =
                     effectiveSchoolName ||
                     activeConsolidatedPauta.schoolName ||
@@ -2258,11 +2739,32 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
 
                   const rows = activeConsolidatedPauta.students.map((stu, idx) => {
                     const existingDisc = stu.byDiscipline[selectedDiscipline];
-                    const prevT1 = existingDisc?.t1 || { mac: 0, npp: 0, npt: 0, mt: 0 };
-                    const prevT2 = existingDisc?.t2 || { mac: 0, npp: 0, npt: 0, mt: 0 };
-                    const prevT3 = existingDisc?.t3 || { mac: 0, npp: 0, npt: 0, mt: 0 };
+                    const prevT1 = existingDisc?.t1
+                      ? {
+                          mac: existingDisc.t1.mac,
+                          nt: existingDisc.t1.npt ?? existingDisc.t1.nt ?? 0,
+                          faltasInjustificadas: existingDisc.t1.faltasInjustificadas ?? 0,
+                        }
+                      : { mac: 0, nt: 0, faltasInjustificadas: 0 };
+                    const prevT2 = existingDisc?.t2
+                      ? {
+                          mac: existingDisc.t2.mac,
+                          nt: existingDisc.t2.npt ?? existingDisc.t2.nt ?? 0,
+                          faltasInjustificadas: existingDisc.t2.faltasInjustificadas ?? 0,
+                        }
+                      : { mac: 0, nt: 0, faltasInjustificadas: 0 };
+                    const prevT3 = existingDisc?.t3
+                      ? {
+                          mac: existingDisc.t3.mac,
+                          nt: existingDisc.t3.npt ?? existingDisc.t3.nt ?? 0,
+                          faltasInjustificadas: existingDisc.t3.faltasInjustificadas ?? 0,
+                        }
+                      : { mac: 0, nt: 0, faltasInjustificadas: 0 };
 
-                    const getTrimInput = (trim: 'I' | 'II' | 'III', fallback: { mac: number; npp: number; npt: number }) => {
+                    const getTrimInput = (
+                      trim: 'I' | 'II' | 'III',
+                      fallback: { mac: number; nt: number; faltasInjustificadas?: number }
+                    ) => {
                       const key = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}::${trim}`;
                       return gradeInputs[key] ?? fallback;
                     };
@@ -2271,16 +2773,54 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                     const t2Input = getTrimInput('II', prevT2);
                     const t3Input = getTrimInput('III', prevT3);
 
-                    const mt1 = calcMT(t1Input.mac, t1Input.npp, t1Input.npt);
-                    const mt2 = calcMT(t2Input.mac, t2Input.npp, t2Input.npt);
-                    const mt3 = calcMT(t3Input.mac, t3Input.npp, t3Input.npt);
+                    const examKey = `${stu.studentId || stu.nomeCompleto}::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
+                    const examState = extraExamInputs[examKey] ?? {
+                      exameNacional: existingDisc?.exameNacional ?? null,
+                      isExameCombinado: Boolean(existingDisc?.isExameCombinado),
+                      notaCombinada1: existingDisc?.notaCombinada1 ?? null,
+                      notaCombinada2: existingDisc?.notaCombinada2 ?? null,
+                      exameRecurso: existingDisc?.exameRecurso ?? null,
+                      exameExtraordinario: existingDisc?.exameExtraordinario ?? null,
+                      exameMelhoria: existingDisc?.exameMelhoria ?? null,
+                      apreciacaoDescritiva: existingDisc?.apreciacaoDescritiva ?? '',
+                    };
+
+                    const mt1 = calcMT(t1Input.mac, t1Input.nt);
+                    const mt2 = calcMT(t2Input.mac, t2Input.nt);
+                    const mt3 =
+                      examClassActive && t3Input.nt <= 0
+                        ? calcOfficialMT3ExamClass(mt1, mt2, t3Input.mac)
+                        : calcMT(t3Input.mac, t3Input.nt);
+
                     const submittedSet = Array.from(
                       new Set<'I' | 'II' | 'III'>([
                         ...(existingDisc?.trimestresSubmetidos || []),
                         selectedTrimestre,
                       ])
                     );
-                    const mfd = calcMFD(mt1, mt2, mt3, submittedSet);
+
+                    const hasComb =
+                      Boolean(examState.isExameCombinado) &&
+                      ((examState.notaCombinada1 ?? 0) > 0 || (examState.notaCombinada2 ?? 0) > 0);
+                    const mecVal = hasComb
+                      ? calcOfficialMEC(examState.notaCombinada1 ?? 0, examState.notaCombinada2 ?? 0)
+                      : null;
+                    const mfedVal =
+                      examClassActive && (examState.exameNacional ?? 0) > 0
+                        ? calcOfficialMFED(mt3, examState.exameNacional ?? 0, selectedMiniPautaClasse)
+                        : null;
+
+                    const baseFinal = hasComb && mecVal
+                      ? calcOfficialMFDCombined(t1Input.mac, t2Input.mac, t3Input.mac, mecVal)
+                      : mfedVal
+                      ? mfedVal
+                      : calcMFD(mt1, mt2, mt3, submittedSet);
+
+                    const mfd = applySpecialExamOverride(baseFinal, {
+                      exameRecurso: examState.exameRecurso,
+                      exameExtraordinario: examState.exameExtraordinario,
+                      exameMelhoria: examState.exameMelhoria,
+                    });
                     const passed = isPassingGradeForClass(mfd, selectedMiniPautaClasse);
 
                     return {
@@ -2290,15 +2830,43 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                       nomeCompleto: stu.nomeCompleto,
                       genero: stu.genero,
                       sala: stu.sala || activeTurmaInfo.sala,
-                      t1: { mac: t1Input.mac, npp: t1Input.npp, npt: t1Input.npt, mt: mt1 },
-                      t2: { mac: t2Input.mac, npp: t2Input.npp, npt: t2Input.npt, mt: mt2 },
-                      t3: { mac: t3Input.mac, npp: t3Input.npp, npt: t3Input.npt, mt: mt3 },
+                      t1: {
+                        mac: t1Input.mac,
+                        nt: t1Input.nt,
+                        npt: t1Input.nt,
+                        mt: mt1,
+                        faltasInjustificadas: t1Input.faltasInjustificadas ?? 0,
+                      },
+                      t2: {
+                        mac: t2Input.mac,
+                        nt: t2Input.nt,
+                        npt: t2Input.nt,
+                        mt: mt2,
+                        faltasInjustificadas: t2Input.faltasInjustificadas ?? 0,
+                      },
+                      t3: {
+                        mac: t3Input.mac,
+                        nt: t3Input.nt,
+                        npt: t3Input.nt,
+                        mt: mt3,
+                        faltasInjustificadas: t3Input.faltasInjustificadas ?? 0,
+                      },
+                      exameNacional: examState.exameNacional ?? null,
+                      isExameCombinado: hasComb,
+                      notaCombinada1: examState.notaCombinada1 ?? null,
+                      notaCombinada2: examState.notaCombinada2 ?? null,
+                      mec: mecVal,
+                      mfed: mfedVal,
+                      exameRecurso: examState.exameRecurso ?? null,
+                      exameExtraordinario: examState.exameExtraordinario ?? null,
+                      exameMelhoria: examState.exameMelhoria ?? null,
+                      apreciacaoDescritiva: examState.apreciacaoDescritiva || undefined,
                       mfd,
-                      observacao: (passed ? 'Transita' : 'Não Transita') as 'Transita' | 'Não Transita',
+                      observacao: mfd <= 0 ? 'Em Avaliação' : passed ? 'Transita' : 'Não Transita',
                     };
                   });
 
-                  const targetPrefix = `::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}::`;
+                  const targetPrefix = `::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
                   saveTeacherMiniPauta(
                     {
                       id: buildCanonicalMiniPautaId(
@@ -2344,20 +2912,27 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                   setGradeInputs((prev) => {
                     const next: typeof prev = {};
                     Object.entries(prev).forEach(([k, val]) => {
-                      if (!k.includes(targetPrefix)) next[k] = val;
+                      if (!k.includes(`${targetPrefix}::`)) next[k] = val;
+                    });
+                    return next;
+                  });
+                  setExtraExamInputs((prev) => {
+                    const next: typeof prev = {};
+                    Object.entries(prev).forEach(([k, val]) => {
+                      if (!k.endsWith(targetPrefix)) next[k] = val;
                     });
                     return next;
                   });
                   setRawGradeStrings((prev) => {
                     const next: typeof prev = {};
                     Object.entries(prev).forEach(([k, val]) => {
-                      if (!k.includes(targetPrefix)) next[k] = val;
+                      if (!k.includes(`${targetPrefix}::`)) next[k] = val;
                     });
                     return next;
                   });
                   setMiniPautasVersion((v) => v + 1);
                   setGradeSaveNotification(
-                    `Notas do ${selectedTrimestre}º Trimestre de ${selectedDiscipline} (${selectedMiniPautaClasse} · ${selectedMiniPautaTurma} · ${modalScale.badgeText}) guardadas e sincronizadas em tempo real!`
+                    `Notas do ${selectedTrimestre}º Trimestre de ${selectedDiscipline} (${selectedMiniPautaClasse} · ${selectedMiniPautaTurma} · ${modalScale.badgeText}) guardadas e sincronizadas!`
                   );
                   setTimeout(() => {
                     setGradeSaveNotification(null);

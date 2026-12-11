@@ -8,6 +8,10 @@ import {
   isPassingGradeForClass,
   calculateTrimesterAverage,
   normalizeGradeForClassScale,
+  evaluateStudentDecretoOutcome,
+  isArt35NegativeMention,
+  isNationalExamClass,
+  roundOfficialUnit,
 } from './miniPautaStorage';
 import { resolveSchoolLeadership } from './authApprovalStorage';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
@@ -110,13 +114,13 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
   const marginX = 10;
   const contentWidth = pageWidth - marginX * 2; // 277mm for landscape, 190mm for portrait
 
-  // Monochromatic scale colors
+  // Monochromatic scale colors + Art. 35.º n.º 2 (red bold strictly for negative outcomes/grades)
   const COLOR_PRIMARY = [15, 15, 15];
   const COLOR_TEXT = [20, 20, 20];
   const COLOR_MUTED = [110, 110, 110];
   const COLOR_BORDER = [190, 190, 190];
   const COLOR_ROW_ALT = [247, 247, 247];
-  const COLOR_DANGER = [20, 20, 20];
+  const COLOR_DANGER = [185, 28, 28];
   const COLOR_HONOR = [15, 15, 15];
   const COLOR_SUCCESS = [20, 20, 20];
 
@@ -228,14 +232,13 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       };
     }
     const baseMac = normValForClass(g.p1);
-    const baseNpp = normValForClass(g.p2);
-    const baseNpt = normValForClass(g.trabalho);
-    const mt1 = calculateTrimesterAverage(baseMac, baseNpp, baseNpt);
+    const baseNt = normValForClass(g.trabalho);
+    const mt1 = calculateTrimesterAverage(baseMac, baseNt);
 
     return {
-      t1: { mac: baseMac, npp: baseNpp, npt: baseNpt, mt: mt1 },
-      t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
-      t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+      t1: { mac: baseMac, nt: baseNt, npt: baseNt, mt: mt1 },
+      t2: { mac: 0, nt: 0, npt: 0, mt: 0 },
+      t3: { mac: 0, nt: 0, npt: 0, mt: 0 },
       mfd: mt1,
     };
   };
@@ -386,39 +389,42 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
     { key: 'resultado', title: 'OBSERVAÇÃO', width: fixedObsW, align: 'center' as const },
   ];
 
+  const isExamClass = isNationalExamClass(defaultMeta.classe);
+
   // Columns definition for Single Discipline - Single Trimester (Portrait Sum = 190mm)
   // ONLY shows the selected trimester!
   const columnsSingleDisciplineTrimester: TableColumn[] = [
     { key: 'num', title: 'Nº', width: 10, align: 'center' },
-    { key: 'nome', title: 'Nome Completo do Aluno', width: 72, align: 'left' },
+    { key: 'nome', title: 'Nome Completo do Aluno', width: 80, align: 'left' },
     { key: 'sexo', title: 'Sexo', width: 12, align: 'center' },
-    { key: 'p1', title: 'MAC', width: 17, align: 'center' },
-    { key: 'p2', title: 'NPP', width: 17, align: 'center' },
-    { key: 'trabalho', title: 'NPT', width: 17, align: 'center' },
-    { key: 'media', title: `MT${periodo === 'I' ? '1' : periodo === 'II' ? '2' : '3'}`, width: 18, align: 'center' },
-    { key: 'resultado', title: 'OBSERVAÇÃO', width: 27, align: 'center' },
+    { key: 'p1', title: 'MAC', width: 20, align: 'center' },
+    { key: 'trabalho', title: isExamClass && periodo === 'III' ? 'EN' : 'NPT', width: 20, align: 'center' },
+    {
+      key: 'media',
+      title: isExamClass && periodo === 'III' ? 'MFED' : `MT${periodo === 'I' ? '1' : periodo === 'II' ? '2' : '3'}`,
+      width: 20,
+      align: 'center',
+    },
+    { key: 'resultado', title: 'OBSERVAÇÃO', width: 28, align: 'center' },
   ];
 
   // Columns definition for Single Discipline - Pauta Final (Landscape Sum = 277mm)
-  // Shows Iº Trimestre, IIº Trimestre, IIIº Trimestre and MFD for ONLY the chosen discipline!
+  // Shows Iº Trimestre, IIº Trimestre, IIIº Trimestre and MFD/MFED for ONLY the chosen discipline!
   const columnsSingleDisciplineFinal: TableColumn[] = [
     { key: 'num', title: 'Nº', width: 9, align: 'center' },
-    { key: 'nome', title: 'Nome Completo do Aluno', width: 58, align: 'left' },
+    { key: 'nome', title: 'Nome Completo do Aluno', width: 67, align: 'left' },
     { key: 'sexo', title: 'Sexo', width: 10, align: 'center' },
-    { key: 't1_mac', title: 'T1 MAC', width: 13, align: 'center' },
-    { key: 't1_npp', title: 'T1 NPP', width: 13, align: 'center' },
-    { key: 't1_npt', title: 'T1 NPT', width: 13, align: 'center' },
-    { key: 't1_mt', title: 'MT1', width: 14, align: 'center' },
-    { key: 't2_mac', title: 'T2 MAC', width: 13, align: 'center' },
-    { key: 't2_npp', title: 'T2 NPP', width: 13, align: 'center' },
-    { key: 't2_npt', title: 'T2 NPT', width: 13, align: 'center' },
-    { key: 't2_mt', title: 'MT2', width: 14, align: 'center' },
-    { key: 't3_mac', title: 'T3 MAC', width: 13, align: 'center' },
-    { key: 't3_npp', title: 'T3 NPP', width: 13, align: 'center' },
-    { key: 't3_npt', title: 'T3 NPT', width: 13, align: 'center' },
-    { key: 't3_mt', title: 'MT3', width: 14, align: 'center' },
-    { key: 'mfd', title: 'MFD', width: 15, align: 'center' },
-    { key: 'resultado', title: 'OBS.', width: 26, align: 'center' },
+    { key: 't1_mac', title: 'T1 MAC', width: 16, align: 'center' },
+    { key: 't1_nt', title: 'T1 NPT', width: 16, align: 'center' },
+    { key: 't1_mt', title: 'MT1', width: 16, align: 'center' },
+    { key: 't2_mac', title: 'T2 MAC', width: 16, align: 'center' },
+    { key: 't2_nt', title: 'T2 NPT', width: 16, align: 'center' },
+    { key: 't2_mt', title: 'MT2', width: 16, align: 'center' },
+    { key: 't3_mac', title: 'T3 MAC', width: 16, align: 'center' },
+    { key: 't3_nt', title: isExamClass ? 'EN' : 'T3 NPT', width: 16, align: 'center' },
+    { key: 't3_mt', title: 'MT3', width: 16, align: 'center' },
+    { key: 'mfd', title: isExamClass ? 'MFED' : 'MFD', width: 19, align: 'center' },
+    { key: 'resultado', title: 'OBS.', width: 28, align: 'center' },
   ];
 
   const columns = isAllDisciplines
@@ -685,9 +691,27 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
         colX += fixedMediaW;
         pdf.text('—', colX + fixedObsW / 2, currentY + 4.2, { align: 'center' });
       } else {
-        const avgVal = Number((sumSubj / validSubjCount).toFixed(1));
+        const avgVal = roundOfficialUnit(sumSubj / validSubjCount);
         const avgStr = formatGradeForClass(avgVal, defaultMeta.classe, 'compact');
         const passed = isPassingGradeForClass(avgVal, defaultMeta.classe);
+
+        const subjectScoreList = classDisciplinas
+          .map((subj) => ({ subject: subj, finalScore: getActivePeriodScore(student, subj) }))
+          .filter((x): x is { subject: string; finalScore: number } => x.finalScore !== null);
+
+        const finalOutcome = isFinal
+          ? evaluateStudentDecretoOutcome({
+              classe: defaultMeta.classe,
+              subjectScores: subjectScoreList,
+            })
+          : null;
+
+        const obsLabel = isFinal && finalOutcome
+          ? finalOutcome.status.toUpperCase()
+          : passed
+          ? 'POSITIVA'
+          : 'NEGATIVA';
+        const isObsRed = isArt35NegativeMention(obsLabel);
 
         pdf.setFont('helvetica', 'bold');
         pdf.setFontSize(isManySubjects ? 6.2 : 7);
@@ -700,17 +724,16 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
         colX += fixedMediaW;
 
         pdf.setFont('helvetica', 'bold');
-        pdf.setFontSize(isManySubjects ? 5.8 : 6.5);
-        if (passed) {
-          pdf.setTextColor(COLOR_SUCCESS[0], COLOR_SUCCESS[1], COLOR_SUCCESS[2]);
-        } else {
+        pdf.setFontSize(isManySubjects ? 5.5 : 6.2);
+        if (isObsRed) {
           pdf.setTextColor(COLOR_DANGER[0], COLOR_DANGER[1], COLOR_DANGER[2]);
+        } else {
+          pdf.setTextColor(COLOR_PRIMARY[0], COLOR_PRIMARY[1], COLOR_PRIMARY[2]);
         }
-        const obsLabel = isFinal ? (passed ? 'TRANSITA' : 'NÃO TRANSITA') : (passed ? 'POSITIVA' : 'NEGATIVA');
-        pdf.text(obsLabel, colX + fixedObsW / 2, currentY + 4.2, { align: 'center' });
+        pdf.text(obsLabel.slice(0, 20), colX + fixedObsW / 2, currentY + 4.2, { align: 'center' });
       }
     } else if (!isFinal) {
-      // Single Discipline + Single Trimester (I, II, or III): ONLY that trimester's MAC, NPP, NPT, MT
+      // Single Discipline + Single Trimester (I, II, or III): ONLY that trimester's MAC, NT, MT
       const m = getStudentDisciplineMetrics(student, selectedDiscipline);
 
       pdf.setFont('helvetica', 'bold');
@@ -723,7 +746,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       pdf.setFontSize(7);
       pdf.setTextColor(COLOR_TEXT[0], COLOR_TEXT[1], COLOR_TEXT[2]);
       pdf.text(student.name, colX + 2, currentY + 4.2);
-      colX += 72;
+      colX += 80;
 
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(7);
@@ -734,30 +757,26 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       if (!m) {
         pdf.setFont('helvetica', 'normal');
         pdf.setTextColor(COLOR_MUTED[0], COLOR_MUTED[1], COLOR_MUTED[2]);
-        pdf.text('—', colX + 8.5, currentY + 4.2, { align: 'center' });
-        colX += 17;
-        pdf.text('—', colX + 8.5, currentY + 4.2, { align: 'center' });
-        colX += 17;
-        pdf.text('—', colX + 8.5, currentY + 4.2, { align: 'center' });
-        colX += 17;
-        pdf.text('—', colX + 9, currentY + 4.2, { align: 'center' });
-        colX += 18;
-        pdf.text('—', colX + 13.5, currentY + 4.2, { align: 'center' });
+        pdf.text('—', colX + 10, currentY + 4.2, { align: 'center' });
+        colX += 20;
+        pdf.text('—', colX + 10, currentY + 4.2, { align: 'center' });
+        colX += 20;
+        pdf.text('—', colX + 10, currentY + 4.2, { align: 'center' });
+        colX += 20;
+        pdf.text('—', colX + 14, currentY + 4.2, { align: 'center' });
       } else {
         const triObj = periodo === 'I' ? m.t1 : periodo === 'II' ? m.t2 : m.t3;
+        const triNt = triObj.nt ?? triObj.npt ?? 0;
         const passed = isPassingGradeForClass(triObj.mt, defaultMeta.classe);
 
         pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(7);
         pdf.setTextColor(COLOR_TEXT[0], COLOR_TEXT[1], COLOR_TEXT[2]);
-        pdf.text(formatGradeForClass(triObj.mac, defaultMeta.classe, 'compact'), colX + 8.5, currentY + 4.2, { align: 'center' });
-        colX += 17;
+        pdf.text(formatGradeForClass(triObj.mac, defaultMeta.classe, 'compact'), colX + 10, currentY + 4.2, { align: 'center' });
+        colX += 20;
 
-        pdf.text(formatGradeForClass(triObj.npp, defaultMeta.classe, 'compact'), colX + 8.5, currentY + 4.2, { align: 'center' });
-        colX += 17;
-
-        pdf.text(formatGradeForClass(triObj.npt, defaultMeta.classe, 'compact'), colX + 8.5, currentY + 4.2, { align: 'center' });
-        colX += 17;
+        pdf.text(formatGradeForClass(triNt, defaultMeta.classe, 'compact'), colX + 10, currentY + 4.2, { align: 'center' });
+        colX += 20;
 
         pdf.setFont('helvetica', 'bold');
         if (!passed) {
@@ -765,11 +784,11 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
         } else {
           pdf.setTextColor(COLOR_SUCCESS[0], COLOR_SUCCESS[1], COLOR_SUCCESS[2]);
         }
-        pdf.text(formatGradeForClass(triObj.mt, defaultMeta.classe, 'compact'), colX + 9, currentY + 4.2, { align: 'center' });
-        colX += 18;
+        pdf.text(formatGradeForClass(triObj.mt, defaultMeta.classe, 'compact'), colX + 10, currentY + 4.2, { align: 'center' });
+        colX += 20;
 
         const sitLabel = passed ? 'POSITIVA' : 'NEGATIVA';
-        pdf.text(sitLabel, colX + 13.5, currentY + 4.2, { align: 'center' });
+        pdf.text(sitLabel, colX + 14, currentY + 4.2, { align: 'center' });
       }
     } else {
       // Single Discipline + Pauta Final: Iº, IIº, IIIº Trimestre + MFD of ONLY selectedDiscipline
@@ -784,9 +803,9 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(6.8);
       pdf.setTextColor(COLOR_TEXT[0], COLOR_TEXT[1], COLOR_TEXT[2]);
-      const truncatedName = student.name.length > 34 ? student.name.substring(0, 32) + '…' : student.name;
+      const truncatedName = student.name.length > 38 ? student.name.substring(0, 36) + '…' : student.name;
       pdf.text(truncatedName, colX + 1.5, currentY + 4.2);
-      colX += 58;
+      colX += 67;
 
       pdf.setFont('helvetica', 'normal');
       pdf.setFontSize(6.5);
@@ -799,31 +818,28 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
         pdf.setFontSize(6.2);
         pdf.setTextColor(COLOR_MUTED[0], COLOR_MUTED[1], COLOR_MUTED[2]);
         for (let b = 0; b < 3; b++) {
-          pdf.text('—', colX + 6.5, currentY + 4.2, { align: 'center' });
-          colX += 13;
-          pdf.text('—', colX + 6.5, currentY + 4.2, { align: 'center' });
-          colX += 13;
-          pdf.text('—', colX + 6.5, currentY + 4.2, { align: 'center' });
-          colX += 13;
-          pdf.text('—', colX + 7, currentY + 4.2, { align: 'center' });
-          colX += 14;
+          pdf.text('—', colX + 8, currentY + 4.2, { align: 'center' });
+          colX += 16;
+          pdf.text('—', colX + 8, currentY + 4.2, { align: 'center' });
+          colX += 16;
+          pdf.text('—', colX + 8, currentY + 4.2, { align: 'center' });
+          colX += 16;
         }
-        pdf.text('—', colX + 7.5, currentY + 4.2, { align: 'center' });
-        colX += 15;
-        pdf.text('—', colX + 13, currentY + 4.2, { align: 'center' });
+        pdf.text('—', colX + 9.5, currentY + 4.2, { align: 'center' });
+        colX += 19;
+        pdf.text('—', colX + 14, currentY + 4.2, { align: 'center' });
       } else {
         const passed = isPassingGradeForClass(m.mfd, defaultMeta.classe);
 
-        const drawTriBlock = (tri: { mac: number; npp: number; npt: number; mt: number }) => {
+        const drawTriBlock = (tri: { mac: number; nt?: number; npt?: number; mt: number }) => {
+          const triNt = tri.nt ?? tri.npt ?? 0;
           pdf.setFont('helvetica', 'normal');
           pdf.setFontSize(6.2);
           pdf.setTextColor(COLOR_TEXT[0], COLOR_TEXT[1], COLOR_TEXT[2]);
-          pdf.text(formatGradeForClass(tri.mac, defaultMeta.classe, 'compact'), colX + 6.5, currentY + 4.2, { align: 'center' });
-          colX += 13;
-          pdf.text(formatGradeForClass(tri.npp, defaultMeta.classe, 'compact'), colX + 6.5, currentY + 4.2, { align: 'center' });
-          colX += 13;
-          pdf.text(formatGradeForClass(tri.npt, defaultMeta.classe, 'compact'), colX + 6.5, currentY + 4.2, { align: 'center' });
-          colX += 13;
+          pdf.text(formatGradeForClass(tri.mac, defaultMeta.classe, 'compact'), colX + 8, currentY + 4.2, { align: 'center' });
+          colX += 16;
+          pdf.text(formatGradeForClass(triNt, defaultMeta.classe, 'compact'), colX + 8, currentY + 4.2, { align: 'center' });
+          colX += 16;
 
           pdf.setFont('helvetica', 'bold');
           const triPass = isPassingGradeForClass(tri.mt, defaultMeta.classe);
@@ -832,8 +848,8 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
             triPass ? COLOR_PRIMARY[1] : COLOR_DANGER[1],
             triPass ? COLOR_PRIMARY[2] : COLOR_DANGER[2]
           );
-          pdf.text(formatGradeForClass(tri.mt, defaultMeta.classe, 'compact'), colX + 7, currentY + 4.2, { align: 'center' });
-          colX += 14;
+          pdf.text(formatGradeForClass(tri.mt, defaultMeta.classe, 'compact'), colX + 8, currentY + 4.2, { align: 'center' });
+          colX += 16;
         };
 
         drawTriBlock(m.t1);
@@ -847,11 +863,11 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
           passed ? COLOR_SUCCESS[1] : COLOR_DANGER[1],
           passed ? COLOR_SUCCESS[2] : COLOR_DANGER[2]
         );
-        pdf.text(formatGradeForClass(m.mfd, defaultMeta.classe, 'compact'), colX + 7.5, currentY + 4.2, { align: 'center' });
-        colX += 15;
+        pdf.text(formatGradeForClass(m.mfd, defaultMeta.classe, 'compact'), colX + 9.5, currentY + 4.2, { align: 'center' });
+        colX += 19;
 
         pdf.setFontSize(6.2);
-        pdf.text(passed ? 'TRANSITA' : 'NÃO TRANSITA', colX + 13, currentY + 4.2, { align: 'center' });
+        pdf.text(passed ? 'TRANSITA' : 'NÃO TRANSITA', colX + 14, currentY + 4.2, { align: 'center' });
       }
     }
 

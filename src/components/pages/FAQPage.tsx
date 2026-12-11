@@ -50,18 +50,18 @@ export const FAQ_QUESTIONS: FAQItem[] = [
   {
     id: 'pautas-medias',
     category: 'Avaliação & Pautas Oficiais',
-    categoryIcon: <Calculator className="w-4 h-4 text-emerald-600" />,
+    categoryIcon: <Calculator className="w-4 h-4 text-neutral-700" />,
     question: '2. Como funciona o cálculo automático de médias trimestrais e exportação das pautas oficiais?',
-    summary: 'Automação matemática rigorosa das fórmulas MAC, NPP, NPT, MT e MF com exportação homologada.',
+    summary: 'Automação rigorosa do Decreto Executivo n.º 424/25: escalas oficiais, MAC, NPT, MT, MFD, MFED e RDEC/RDEA.',
     answer: [
-      'O motor de cálculo do Sigre opera em estrita conformidade com o Regulamento Geral de Avaliação de Angola. À medida que o professor insere a Média de Avaliação Contínua (MAC), a Nota da Prova do Professor (NPP) e a Nota da Prova Trimestral (NPT), o sistema calcula instantaneamente a Média Trimestral (MT): [MT = (MAC + NPP + NPT) / 3].',
-      'No encerramento do ano letivo, o sistema processa automaticamente a Média Final (MF), termos de exame de recurso e pautas gerais de afixação para publicação no átrio escolar e arquivamento oficial.',
-      'As pautas podem ser exportadas em PDF de alta qualidade para impressão com cabeçalho oficial da República de Angola ou descarregadas em folhas de cálculo Excel compatíveis com o Instrumento Complementar SIGE do Ministério.'
+      'O motor de cálculo do Sigre opera em estrita conformidade com o Decreto Executivo n.º 424/25, de 18 de Junho de 2025 (Regulamento da Avaliação das Aprendizagens — RAA). A avaliação na Pré-Escolar e 1.ª à 4.ª Classe é qualitativa (Anexo I: Excelente, Bom, Suficiente, Insuficiente), na 5.ª e 6.ª Classe é mista de 1 a 10 valores e no Secundário (7.ª à 13.ª) é de 0 a 20 valores, com arredondamento oficial às unidades (Art. 16.º, n.º 2).',
+      'Em cada trimestre o professor lança a Média das Avaliações Contínuas (MAC) e a Nota da Prova Trimestral (NPT), apurando automaticamente MT = (MAC + NPT) / 2. Nas classes de Exame Nacional (6.ª, 9.ª e 12.ª), o sistema aplica MT3 = MAC e calcula a MFED (60/40 na 6.ª/9.ª e 50/50 na 12.ª), bem como Exames Combinados, Recurso, Extraordinário e Melhoria de Nota.',
+      'As mini-pautas, pautas finais (com destaque a vermelho e negrito exclusivo para negativas — Art. 35.º, n.º 2) e relatórios oficiais (RDEC, RDEA e Relatório de Avaliação, incluindo adaptações do Art. 29.º para Albinismo e NEE) são exportados em PDF e Excel compatíveis com o SIGE.'
     ],
     keyHighlights: [
-      'Zero discrepâncias de arredondamento ou erros de fórmula manual',
-      'Exportação para o Instrumento Complementar SIGE oficial (XLSX / PDF)',
-      'Histórico de alterações e auditoria de lançamento de notas'
+      'Conformidade integral com o Decreto Executivo n.º 424/25 (RAA — MED Angola)',
+      'Emissão automática de Mini-Pautas, Pautas Finais, RDEC, RDEA e Relatórios de Avaliação',
+      'Exportação oficial em PDF e Excel compatível com o Instrumento Complementar SIGE'
     ]
   },
   {

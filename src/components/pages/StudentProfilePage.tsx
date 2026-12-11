@@ -42,11 +42,15 @@ import {
   getAssignedDisciplinasForTeacherTurma,
   getDisciplinasForClass,
   getGradingScaleForClass,
+  getOfficialQualitativeLabel,
+  getOfficialReportMetadata,
+  getSpecialEvaluationAccommodations,
   getStoredMiniPautas,
   normalizeGradeForClassScale,
   numericToQualitativeLabel,
   qualitativeLabelToNumeric,
   QualitativeRatingLabel,
+  roundOfficialUnit,
   saveTeacherMiniPauta,
 } from '../../utils/miniPautaStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
@@ -55,7 +59,7 @@ import { exportStudentBoletimNotasToPDF } from '../../utils/boletimPdfExporter';
 
 export type EducationalRegime = 'iniciacao' | 'primario_1_6' | 'secundario_7_9';
 
-export type QualitativeGrade = 'Muito Bom' | 'Bom' | 'Suficiente' | 'Mau' | 'Péssimo';
+export type QualitativeGrade = QualitativeRatingLabel;
 
 export const QUALITATIVE_RATINGS: {
   label: QualitativeGrade;
@@ -63,11 +67,10 @@ export const QUALITATIVE_RATINGS: {
   score: number;
   badgeClass: string;
 }[] = [
-  { label: 'Muito Bom', sigla: 'MB', score: 5, badgeClass: 'bg-neutral-200 text-neutral-900 border-neutral-400' },
-  { label: 'Bom', sigla: 'B', score: 4, badgeClass: 'bg-neutral-100 text-neutral-900 border-neutral-300' },
-  { label: 'Suficiente', sigla: 'S', score: 3, badgeClass: 'bg-neutral-100 text-neutral-800 border-neutral-300' },
-  { label: 'Mau', sigla: 'M', score: 2, badgeClass: 'bg-neutral-800 text-white border-neutral-800' },
-  { label: 'Péssimo', sigla: 'P', score: 1, badgeClass: 'bg-neutral-900 text-white border-neutral-900' },
+  { label: 'Excelente', sigla: 'E', score: 9, badgeClass: 'bg-neutral-100 text-neutral-900 border-neutral-300' },
+  { label: 'Bom', sigla: 'B', score: 7, badgeClass: 'bg-neutral-100 text-neutral-900 border-neutral-300' },
+  { label: 'Suficiente', sigla: 'S', score: 5, badgeClass: 'bg-neutral-100 text-neutral-800 border-neutral-300' },
+  { label: 'Insuficiente', sigla: 'I', score: 3, badgeClass: 'bg-white text-red-700 border-red-300 font-bold' },
 ];
 
 export function getRegimeForClass(classeStr: string = ''): EducationalRegime {
@@ -78,31 +81,15 @@ export function getRegimeForClass(classeStr: string = ''): EducationalRegime {
 }
 
 export function scoreToQualitativeRating(score: number): QualitativeGrade {
-  if (score >= 4.4) return 'Muito Bom';
-  if (score >= 3.4) return 'Bom';
-  if (score >= 2.4) return 'Suficiente';
-  if (score >= 1.4) return 'Mau';
-  return 'Péssimo';
+  return numericToQualitativeLabel(score, 10);
 }
 
 export function numberToQualitativeGrade(val: number, maxScale: 10 | 20 = 10): QualitativeGrade {
-  const pct = val / maxScale;
-  if (pct >= 0.85) return 'Muito Bom';
-  if (pct >= 0.70) return 'Bom';
-  if (pct >= 0.50) return 'Suficiente';
-  if (pct >= 0.30) return 'Mau';
-  return 'Péssimo';
+  return numericToQualitativeLabel(val, maxScale);
 }
 
 export function qualitativeGradeToNumber(val: QualitativeGrade, maxScale: 10 | 20 = 10): number {
-  switch (val) {
-    case 'Muito Bom': return maxScale === 10 ? 9.5 : 19;
-    case 'Bom': return maxScale === 10 ? 7.5 : 15;
-    case 'Suficiente': return maxScale === 10 ? 5.5 : 11;
-    case 'Mau': return maxScale === 10 ? 3.5 : 7;
-    case 'Péssimo': return maxScale === 10 ? 1.5 : 3;
-    default: return maxScale === 10 ? 5 : 10;
-  }
+  return qualitativeLabelToNumeric(val, maxScale);
 }
 
 export type StudentProfileTab = 'resumo' | 'dados-pessoais' | 'desempenho' | 'documentos' | 'avisos';
@@ -157,12 +144,42 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const [grades, setGrades] = useState<StudentGrade[]>(currentStudent.grades);
   const [encarregado, setEncarregado] = useState(currentStudent.encarregado);
   const [telefone, setTelefone] = useState(currentStudent.telefone);
+  const [apreciacaoDescritiva, setApreciacaoDescritiva] = useState(
+    currentStudent.apreciacaoDescritiva || currentStudent.observacoes || ''
+  );
   const [studentPhoto, setStudentPhoto] = useState<string | null>(currentStudent.foto || null);
   const [selectedSubject, setSelectedSubject] = useState<string>(currentStudent.disciplinas[0] || 'Língua Portuguesa');
   const [selectedTrimestre, setSelectedTrimestre] = useState<'I' | 'II' | 'III'>('I');
   const [isSavedRecently, setIsSavedRecently] = useState(false);
   const [isMuralExpanded, setIsMuralExpanded] = useState(false);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<SchoolAnnouncement | null>(null);
+
+  const studentAlbinismo = Boolean(
+    currentStudent.albinismo || (currentStudent as any)?.registrationData?.albinismo
+  );
+  const studentTemNEE = Boolean(
+    currentStudent.temNecessidadesEspeciais ||
+      (currentStudent as any)?.isEnsinoEspecial ||
+      (currentStudent as any)?.registrationData?.temNecessidadesEspeciais
+  );
+  const studentTiposDeficiencia: string[] = Array.isArray(currentStudent.tiposDeficiencia)
+    ? currentStudent.tiposDeficiencia
+    : Array.isArray((currentStudent as any)?.registrationData?.tiposDeficiencia)
+    ? (currentStudent as any).registrationData.tiposDeficiencia
+    : [];
+  const evaluationAccommodations = useMemo(
+    () =>
+      getSpecialEvaluationAccommodations({
+        albinismo: studentAlbinismo,
+        temNecessidadesEspeciais: studentTemNEE,
+        tiposDeficiencia: studentTiposDeficiencia,
+      }),
+    [studentAlbinismo, studentTemNEE, studentTiposDeficiencia]
+  );
+  const officialReportMeta = useMemo(
+    () => getOfficialReportMetadata(currentStudent.classe || ''),
+    [currentStudent.classe]
+  );
 
   // Status oficial de lançamento de notas e permissão exclusiva do professor titular
   const demandStatus = useMemo(() => getDemandStatus('notas'), []);
@@ -376,10 +393,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     setActiveRegime(nextRegime);
     setEncarregado(currentStudent.encarregado);
     setTelefone(currentStudent.telefone);
+    setApreciacaoDescritiva(currentStudent.apreciacaoDescritiva || currentStudent.observacoes || '');
     setStudentPhoto(currentStudent.foto || null);
 
-    const maxScale = nextRegime === 'iniciacao' ? 5 : nextRegime === 'primario_1_6' ? 10 : 20;
-    const passing = nextRegime === 'iniciacao' ? 2.5 : nextRegime === 'primario_1_6' ? 5.0 : 10.0;
+    const maxScale = nextRegime === 'secundario_7_9' ? 20 : 10;
+    const passing = nextRegime === 'secundario_7_9' ? 10 : 5;
     const normClasse = normalizeClasseName(currentStudent.classe || '');
     const normTurma = normalizeTurmaName(currentStudent.turma || '');
     const stuSchool = String((currentStudent as any).escola || (currentStudent as any).schoolName || currentUser?.schoolName || '').trim();
@@ -433,25 +451,30 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           (r.nomeCompleto || '').trim().toLowerCase() === (currentStudent.name || '').trim().toLowerCase()
       );
       const trimGrades = matchedRow ? matchedRow[trimKey] : undefined;
+      const trimNt = trimGrades ? (trimGrades.nt ?? trimGrades.npt ?? 0) : 0;
       const hasStoredTrim = Boolean(
         matchedRow &&
           (matchedPauta?.trimestresSubmetidos?.includes(selectedTrimestre) ||
-            (trimGrades && (trimGrades.mac > 0 || trimGrades.npp > 0 || trimGrades.npt > 0 || trimGrades.mt > 0)))
+            (trimGrades && (trimGrades.mac > 0 || trimNt > 0 || trimGrades.mt > 0)))
       );
 
       const rawP1 = hasStoredTrim ? (trimGrades?.mac ?? 0) : selectedTrimestre === 'I' ? (g.p1 ?? 0) : 0;
-      const rawP2 = hasStoredTrim ? (trimGrades?.npp ?? 0) : selectedTrimestre === 'I' ? (g.p2 ?? 0) : 0;
-      const rawTrab = hasStoredTrim ? (trimGrades?.npt ?? 0) : selectedTrimestre === 'I' ? (g.trabalho ?? 0) : 0;
+      const rawTrab = hasStoredTrim ? trimNt : selectedTrimestre === 'I' ? (g.trabalho ?? 0) : 0;
 
-      const p1 = nextRegime === 'iniciacao' ? Math.max(1, Math.min(5, Number(rawP1) || 3)) : normalizeGradeForClassScale(rawP1, maxScale);
-      const p2 = nextRegime === 'iniciacao' ? Math.max(1, Math.min(5, Number(rawP2) || 3)) : normalizeGradeForClassScale(rawP2, maxScale);
-      const trabalho = nextRegime === 'iniciacao' ? Math.max(1, Math.min(5, Number(rawTrab) || 3)) : normalizeGradeForClassScale(rawTrab, maxScale);
-      const media = calculateTrimesterAverage(p1, p2, trabalho);
+      const p1 =
+        nextRegime === 'iniciacao'
+          ? Math.max(0, Math.min(10, roundOfficialUnit(Number(rawP1) || 5)))
+          : normalizeGradeForClassScale(rawP1, maxScale);
+      const trabalho =
+        nextRegime === 'iniciacao'
+          ? Math.max(0, Math.min(10, roundOfficialUnit(Number(rawTrab) || 5)))
+          : normalizeGradeForClassScale(rawTrab, maxScale);
+      const media = calculateTrimesterAverage(p1, trabalho);
       return {
         ...g,
         subject: subj,
         p1,
-        p2,
+        p2: 0,
         trabalho,
         media,
         status: (media >= passing ? 'Aprovado' : 'Recuperação') as 'Aprovado' | 'Recuperação',
@@ -460,16 +483,16 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     setGrades(hydrated);
   }, [currentStudent.id, currentStudent.classe, currentStudent.turma, selectedTrimestre, miniPautasVersion]);
 
-  // Média Geral calculada
+  // Média Geral calculada (arredondamento oficial às unidades — Art. 16.º, n.º 2)
   const overallAverage = useMemo(() => {
     if (!grades || grades.length === 0) return 0;
     const sum = grades.reduce((acc, g) => acc + g.media, 0);
-    return Number((sum / grades.length).toFixed(1));
+    return roundOfficialUnit(sum / grades.length);
   }, [grades]);
 
   // Situação Geral do Aluno
   const overallApproved = useMemo(() => {
-    const threshold = activeRegime === 'iniciacao' ? 2.5 : activeRegime === 'primario_1_6' ? 5.0 : 10.0;
+    const threshold = activeRegime === 'secundario_7_9' ? 10 : 5;
     return overallAverage >= threshold;
   }, [overallAverage, activeRegime]);
 
@@ -481,13 +504,12 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       if (newRegime === 'primario_1_6') {
         return prev.map((g) => {
           const p1 = normalizeGradeForClassScale(g.p1, 10);
-          const p2 = normalizeGradeForClassScale(g.p2, 10);
           const trabalho = normalizeGradeForClassScale(g.trabalho, 10);
-          const media = calculateTrimesterAverage(p1, p2, trabalho);
+          const media = calculateTrimesterAverage(p1, trabalho);
           return {
             ...g,
             p1,
-            p2,
+            p2: 0,
             trabalho,
             media,
             status: media >= 5.0 ? 'Aprovado' : 'Recuperação',
@@ -496,13 +518,12 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       } else if (newRegime === 'secundario_7_9') {
         return prev.map((g) => {
           const p1 = normalizeGradeForClassScale(g.p1, 20);
-          const p2 = normalizeGradeForClassScale(g.p2, 20);
           const trabalho = normalizeGradeForClassScale(g.trabalho, 20);
-          const media = calculateTrimesterAverage(p1, p2, trabalho);
+          const media = calculateTrimesterAverage(p1, trabalho);
           return {
             ...g,
             p1,
-            p2,
+            p2: 0,
             trabalho,
             media,
             status: media >= 10.0 ? 'Aprovado' : 'Recuperação',
@@ -513,19 +534,19 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     });
   };
 
-  // Edição numérica de notas (fórmula oficial MED Angola: MT = (MAC + NPP + NPT) / 3)
-  const handleNumericGradeChange = (index: number, field: 'p1' | 'p2' | 'trabalho', rawValue: number) => {
+  // Edição numérica de notas (fórmula oficial Decreto 424/25: MT = (MAC + NPT) / 2, arredondado às unidades)
+  const handleNumericGradeChange = (index: number, field: 'p1' | 'trabalho', rawValue: number) => {
     const targetSubject = grades[index]?.subject || '';
     if (!canEditSubjectGrade(targetSubject)) return;
 
     const maxLimit = activeRegime === 'primario_1_6' ? 10 : 20;
-    const passingThreshold = activeRegime === 'primario_1_6' ? 5.0 : 10.0;
-    const clampedVal = Math.min(maxLimit, Math.max(0, isNaN(rawValue) ? 0 : rawValue));
+    const passingThreshold = activeRegime === 'primario_1_6' ? 5 : 10;
+    const clampedVal = roundOfficialUnit(Math.min(maxLimit, Math.max(0, isNaN(rawValue) ? 0 : rawValue)));
 
     setGrades((prev) => {
       const copy = [...prev];
-      const current = { ...copy[index], [field]: clampedVal };
-      const media = calculateTrimesterAverage(current.p1, current.p2, current.trabalho);
+      const current = { ...copy[index], [field]: clampedVal, p2: 0 };
+      const media = calculateTrimesterAverage(current.p1, current.trabalho);
       current.media = media;
       current.status = media >= passingThreshold ? 'Aprovado' : 'Recuperação';
       copy[index] = current;
@@ -533,21 +554,21 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     });
   };
 
-  // Edição qualitativa para Iniciação / 1ª / 2ª Classe (escala oficial 1..5 alinhada com Mini-Pauta)
-  const handleQualitativeGradeChange = (index: number, field: 'p1' | 'p2' | 'trabalho', qualVal: QualitativeGrade) => {
+  // Edição qualitativa para Pré-Escolar e 1ª a 4ª Classe (Anexo I Decreto 424/25: E, B, S, I na âncora 1–10)
+  const handleQualitativeGradeChange = (index: number, field: 'p1' | 'trabalho', qualVal: QualitativeGrade) => {
     const targetSubject = grades[index]?.subject || '';
     if (!canEditSubjectGrade(targetSubject)) return;
 
-    const numScore = qualitativeLabelToNumeric(qualVal as QualitativeRatingLabel, 5);
+    const numScore = qualitativeLabelToNumeric(qualVal, 10);
 
     setGrades((prev) => {
       const copy = [...prev];
-      const current = { ...copy[index], [field]: numScore };
-      const media = calculateTrimesterAverage(current.p1, current.p2, current.trabalho);
-      const calculatedRating = numericToQualitativeLabel(media, 5);
+      const current = { ...copy[index], [field]: numScore, p2: 0 };
+      const media = calculateTrimesterAverage(current.p1, current.trabalho);
+      const calculatedRating = numericToQualitativeLabel(media, 10);
       current.media = media;
       current.status =
-        calculatedRating === 'Muito Bom' ||
+        calculatedRating === 'Excelente' ||
         calculatedRating === 'Bom' ||
         calculatedRating === 'Suficiente'
           ? 'Aprovado'
@@ -564,6 +585,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       ...currentStudent,
       encarregado,
       telefone,
+      apreciacaoDescritiva: apreciacaoDescritiva.trim() || undefined,
+      observacoes: apreciacaoDescritiva.trim() || currentStudent.observacoes,
       grades: updatedGrades,
       foto: studentPhoto || undefined,
     };
@@ -597,9 +620,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
       updatedGrades.forEach((g) => {
         if (!canEditSubjectGrade(g.subject)) return;
-        const mt = calculateTrimesterAverage(g.p1, g.p2, g.trabalho);
-        const zeroTrim = { mac: 0, npp: 0, npt: 0, mt: 0 };
-        const activeTrimPayload = { mac: g.p1, npp: g.p2, npt: g.trabalho, mt };
+        const mt = calculateTrimesterAverage(g.p1, g.trabalho);
+        const zeroTrim = { mac: 0, nt: 0, npt: 0, mt: 0 };
+        const activeTrimPayload = { mac: g.p1, nt: g.trabalho, npt: g.trabalho, mt };
         saveTeacherMiniPauta(
           {
             id: buildCanonicalMiniPautaId(resolvedSchool, normClasse, normTurma, g.subject),
@@ -666,7 +689,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         grades: grades.map((g) => ({
           subject: g.subject,
           mac: g.p1,
-          npp: g.p2,
+          nt: g.trabalho,
           npt: g.trabalho,
           media: g.media,
           status: g.status,
@@ -677,6 +700,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         maxScale: scaleCfg.maxNumeric,
         directorName,
         teacherName: teacherDisplayName,
+        apreciacaoDescritiva: apreciacaoDescritiva.trim() || undefined,
+        albinismo: studentAlbinismo,
+        temNecessidadesEspeciais: studentTemNEE,
+        tiposDeficiencia: studentTiposDeficiencia,
+        attendancePercent: currentStudent.presencaPercent,
       });
     } finally {
       setIsExportingBoletim(false);
@@ -1054,6 +1082,20 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         </div>
       )}
 
+      {/* Adaptações de Avaliação (Art. 29.º — Albinismo / NEE) */}
+      {evaluationAccommodations.length > 0 && (activeTab === 'resumo' || activeTab === 'desempenho') && (
+        <div className="mb-6 p-4 rounded-xl bg-white border border-neutral-300 text-xs text-neutral-800">
+          <div className="font-bold text-neutral-900 uppercase tracking-wider text-[11px] mb-1.5">
+            Adaptações de Avaliação — Art. 29.º ({studentAlbinismo ? 'Albinismo' : 'Educação Especial'})
+          </div>
+          <ul className="space-y-1 text-neutral-700 list-disc pl-4">
+            {evaluationAccommodations.map((item, i) => (
+              <li key={i}>{item}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* ABA: RESUMO ou DESEMPENHO */}
       {(activeTab === 'resumo' || activeTab === 'desempenho') && (
         <div className="space-y-8">
@@ -1077,9 +1119,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   Pauta de Avaliação Curricular
                 </span>
                 <span className="text-[10px] font-bold text-neutral-700 bg-white border border-neutral-300 px-2 py-0.5 rounded-md">
-                  {activeRegime === 'primario_1_6' && '3ª, 4ª, 5ª, 6ª Classe & PRAEER Etapa 1, 2, 3 • Escala 0 a 10 (Aprovação ≥ 5.0)'}
-                  {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe & Módulo 1, 2, 3 • Escala 0 a 20 (Aprovação ≥ 10.0)'}
-                  {activeRegime === 'iniciacao' && 'Iniciação, 1ª e 2ª Classe • Muito Bom, Bom, Suficiente, Mau, Péssimo'}
+                  {activeRegime === 'primario_1_6' && '5ª e 6ª Classe • Escala 1 a 10 (Positiva ≥ 5)'}
+                  {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe • Escala 0 a 20 (Positiva ≥ 10)'}
+                  {activeRegime === 'iniciacao' && 'Pré-Escolar e 1ª a 4ª Classe • Qualitativa (Anexo I)'}
                 </span>
               </div>
 
@@ -1112,9 +1154,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     className="text-xs font-bold text-neutral-900 bg-transparent border-none focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 py-0.5 pr-1"
                     title="Alterar regime avaliativo"
                   >
-                    <option value="iniciacao">Iniciação, 1ª e 2ª Classe (Muito Bom a Péssimo)</option>
-                    <option value="primario_1_6">3ª, 4ª, 5ª, 6ª e PRAEER Etapa 1, 2, 3 (0 a 10)</option>
-                    <option value="secundario_7_9">7ª a 13ª Classe e Módulo 1, 2, 3 (0 a 20)</option>
+                    <option value="iniciacao">Pré-Escolar e 1ª a 4ª Classe (Qualitativa Anexo I)</option>
+                    <option value="primario_1_6">5ª e 6ª Classe / PRAEER Etapa 3 (1 a 10)</option>
+                    <option value="secundario_7_9">7ª a 13ª Classe e Módulos 1 a 3 (0 a 20)</option>
                   </select>
                 </div>
               </div>
@@ -1129,17 +1171,16 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     {activeRegime === 'iniciacao' ? (
                       <>
                         <th className="text-center">MAC ({selectedTrimestre}ºT)</th>
-                        <th className="text-center">NPP ({selectedTrimestre}ºT)</th>
                         <th className="text-center">NPT ({selectedTrimestre}ºT)</th>
-                        <th className="text-center">Aproveitamento (MT)</th>
+                        <th className="text-center">Menção (MT)</th>
                         <th className="text-center">Situação</th>
                       </>
                     ) : (
                       <>
-                        <th className="text-center" title="Média de Avaliação Contínua">MAC ({selectedTrimestre}ºT)</th>
-                        <th className="text-center" title="Nota da Prova do Professor">NPP ({selectedTrimestre}ºT)</th>
+                        <th className="text-center" title="Média das Avaliações Contínuas">MAC ({selectedTrimestre}ºT)</th>
                         <th className="text-center" title="Nota da Prova Trimestral">NPT ({selectedTrimestre}ºT)</th>
-                        <th className="text-center" title="(MAC + NPP + NPT) / 3">Média (MT)</th>
+                        <th className="text-center" title="(MAC + NPT) / 2">MT</th>
+                        <th className="text-center">Menção</th>
                         <th className="text-center">Situação</th>
                       </>
                     )}
@@ -1149,16 +1190,16 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   {grades.map((grade, idx) => {
                     const isSelected = grade.subject === selectedSubject;
                     const maxVal = activeRegime === 'primario_1_6' ? 10 : 20;
-                    const passingThreshold = activeRegime === 'primario_1_6' ? 5.0 : 10.0;
-                    const isApproved = grade.media >= passingThreshold;
+                    const passingThreshold = activeRegime === 'primario_1_6' ? 5 : 10;
+                    const roundedMedia = roundOfficialUnit(grade.media);
+                    const isApproved = roundedMedia >= passingThreshold;
 
                     if (activeRegime === 'iniciacao') {
-                      const qP1 = numericToQualitativeLabel(grade.p1, 5) as QualitativeGrade;
-                      const qP2 = numericToQualitativeLabel(grade.p2, 5) as QualitativeGrade;
-                      const qTrab = numericToQualitativeLabel(grade.trabalho, 5) as QualitativeGrade;
+                      const qP1 = numericToQualitativeLabel(grade.p1, 10);
+                      const qTrab = numericToQualitativeLabel(grade.trabalho, 10);
 
-                      const qFinal = numericToQualitativeLabel(grade.media, 5) as QualitativeGrade;
-                      const isQualApproved = qFinal === 'Muito Bom' || qFinal === 'Bom' || qFinal === 'Suficiente';
+                      const qFinal = numericToQualitativeLabel(roundedMedia, 10);
+                      const isQualApproved = qFinal === 'Excelente' || qFinal === 'Bom' || qFinal === 'Suficiente';
                       const ratingConfig = QUALITATIVE_RATINGS.find((r) => r.label === qFinal);
 
                       return (
@@ -1182,19 +1223,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                               value={qP1}
                               disabled={!canEditSubjectGrade(grade.subject)}
                               onChange={(e) => handleQualitativeGradeChange(idx, 'p1', e.target.value as QualitativeGrade)}
-                              className="text-xs font-bold py-1 px-2 rounded-lg border border-neutral-300 bg-white text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed cursor-pointer"
-                            >
-                              {QUALITATIVE_RATINGS.map((item) => (
-                                <option key={item.label} value={item.label}>{item.label}</option>
-                              ))}
-                            </select>
-                          </td>
-                          <td className="py-2.5 px-3 text-center">
-                            <select
-                              value={qP2}
-                              disabled={!canEditSubjectGrade(grade.subject)}
-                              onChange={(e) => handleQualitativeGradeChange(idx, 'p2', e.target.value as QualitativeGrade)}
-                              className="text-xs font-bold py-1 px-2 rounded-lg border border-neutral-300 bg-white text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed cursor-pointer"
+                              className={`text-xs font-bold py-1 px-2 rounded-lg border border-neutral-300 bg-white focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed cursor-pointer ${
+                                qP1 === 'Insuficiente' ? 'text-red-700' : 'text-neutral-900'
+                              }`}
                             >
                               {QUALITATIVE_RATINGS.map((item) => (
                                 <option key={item.label} value={item.label}>{item.label}</option>
@@ -1206,7 +1237,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                               value={qTrab}
                               disabled={!canEditSubjectGrade(grade.subject)}
                               onChange={(e) => handleQualitativeGradeChange(idx, 'trabalho', e.target.value as QualitativeGrade)}
-                              className="text-xs font-bold py-1 px-2 rounded-lg border border-neutral-300 bg-white text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed cursor-pointer"
+                              className={`text-xs font-bold py-1 px-2 rounded-lg border border-neutral-300 bg-white focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed cursor-pointer ${
+                                qTrab === 'Insuficiente' ? 'text-red-700' : 'text-neutral-900'
+                              }`}
                             >
                               {QUALITATIVE_RATINGS.map((item) => (
                                 <option key={item.label} value={item.label}>{item.label}</option>
@@ -1221,17 +1254,21 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             </span>
                           </td>
                           <td className="py-2.5 px-3 text-center">
-                            <span className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border ${
+                            <span className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${
                               isQualApproved
                                 ? 'bg-neutral-100 text-neutral-900 border-neutral-300'
-                                : 'bg-neutral-900 text-white border-neutral-900'
+                                : 'bg-white text-red-700 border-red-300'
                             }`}>
-                              {isQualApproved ? 'Aprovado' : 'Apoio'}
+                              {isQualApproved ? 'Positiva' : 'Negativa'}
                             </span>
                           </td>
                         </tr>
                       );
                     }
+
+                    const officialMention = getOfficialQualitativeLabel(roundedMedia, currentStudent.classe);
+                    const isMacNeg = grade.p1 > 0 && roundOfficialUnit(grade.p1) < passingThreshold;
+                    const isNptNeg = grade.trabalho > 0 && roundOfficialUnit(grade.trabalho) < passingThreshold;
 
                     return (
                       <tr
@@ -1254,11 +1291,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             type="number"
                             min="0"
                             max={maxVal}
-                            step="0.1"
-                            value={grade.p1}
+                            step="1"
+                            value={roundOfficialUnit(grade.p1)}
                             disabled={!canEditSubjectGrade(grade.subject)}
                             onChange={(e) => handleNumericGradeChange(idx, 'p1', parseFloat(e.target.value))}
-                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-neutral-300 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed transition-colors"
+                            className={`w-16 text-center font-bold py-1 px-1.5 rounded-md border border-neutral-300 text-xs focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:cursor-not-allowed transition-colors ${
+                              isMacNeg ? 'text-red-700' : 'text-neutral-900'
+                            }`}
                           />
                         </td>
                         <td className="py-2.5 px-3 text-center">
@@ -1266,37 +1305,36 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             type="number"
                             min="0"
                             max={maxVal}
-                            step="0.1"
-                            value={grade.p2}
-                            disabled={!canEditSubjectGrade(grade.subject)}
-                            onChange={(e) => handleNumericGradeChange(idx, 'p2', parseFloat(e.target.value))}
-                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-neutral-300 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed transition-colors"
-                          />
-                        </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <input
-                            type="number"
-                            min="0"
-                            max={maxVal}
-                            step="0.1"
-                            value={grade.trabalho}
+                            step="1"
+                            value={roundOfficialUnit(grade.trabalho)}
                             disabled={!canEditSubjectGrade(grade.subject)}
                             onChange={(e) => handleNumericGradeChange(idx, 'trabalho', parseFloat(e.target.value))}
-                            className="w-16 text-center font-bold py-1 px-1.5 rounded-md border border-neutral-300 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed transition-colors"
+                            className={`w-16 text-center font-bold py-1 px-1.5 rounded-md border border-neutral-300 text-xs focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-100 disabled:cursor-not-allowed transition-colors ${
+                              isNptNeg ? 'text-red-700' : 'text-neutral-900'
+                            }`}
                           />
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          <span className="font-bold text-xs text-neutral-900 bg-neutral-100 border border-neutral-200 px-2.5 py-1 rounded-md">
-                            {grade.media.toFixed(1).replace('.', ',')} val
+                          <span className={`font-bold text-xs px-2.5 py-1 rounded-md border ${
+                            !isApproved && roundedMedia > 0
+                              ? 'bg-white text-red-700 border-red-300'
+                              : 'bg-neutral-100 text-neutral-900 border-neutral-200'
+                          }`}>
+                            {roundedMedia}
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          <span className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border ${
+                          <span className={`text-xs ${!isApproved && roundedMedia > 0 ? 'font-bold text-red-700' : 'font-medium text-neutral-700'}`}>
+                            {roundedMedia > 0 ? officialMention : '—'}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <span className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${
                             isApproved
                               ? 'bg-neutral-100 text-neutral-900 border-neutral-300'
-                              : 'bg-neutral-900 text-white border-neutral-900'
+                              : 'bg-white text-red-700 border-red-300'
                           }`}>
-                            {isApproved ? 'Aprovado' : 'Recuperação'}
+                            {isApproved ? 'Positiva' : 'Negativa'}
                           </span>
                         </td>
                       </tr>
@@ -1306,16 +1344,31 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               </table>
             </div>
 
+            {/* Apreciação Pedagógica Descritiva (Art. 16.º, n.º 3) */}
+            <div className="px-5 py-3.5 border-t border-neutral-200 bg-white">
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-neutral-700 mb-1.5">
+                Apreciação Pedagógica Descritiva (Art. 16.º, n.º 3)
+              </label>
+              <textarea
+                rows={2}
+                value={apreciacaoDescritiva}
+                disabled={!canEditAnyGrade}
+                onChange={(e) => setApreciacaoDescritiva(e.target.value)}
+                placeholder="Registe a apreciação qualitativa descritiva sobre o aproveitamento e comportamento do aluno..."
+                className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-xs text-neutral-900 focus:outline-none focus:ring-1 focus:ring-neutral-900 disabled:bg-neutral-50 disabled:text-neutral-600"
+              />
+            </div>
+
             {/* Rodapé da Pauta de Notas com Média Geral e Botão Salvar */}
             <div className="px-5 py-4 bg-neutral-50 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-4 text-xs">
                 <span className="text-neutral-600">Total: <strong className="text-neutral-900">{grades.length}</strong> disciplinas</span>
                 <span className="text-neutral-600">
                   Média Geral:{' '}
-                  <strong className="text-neutral-900 text-sm">
+                  <strong className={`text-sm ${!overallApproved && overallAverage > 0 ? 'text-red-700 font-bold' : 'text-neutral-900'}`}>
                     {activeRegime === 'iniciacao'
-                      ? numericToQualitativeLabel(overallAverage, 5)
-                      : `${overallAverage.toFixed(1).replace('.', ',')} / ${activeRegime === 'primario_1_6' ? '10' : '20'} val`}
+                      ? numericToQualitativeLabel(overallAverage, 10)
+                      : `${overallAverage} / ${activeRegime === 'primario_1_6' ? '10' : '20'} (${getOfficialQualitativeLabel(overallAverage, currentStudent.classe)})`}
                   </strong>
                 </span>
               </div>
@@ -1334,7 +1387,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   className="px-4 py-2 rounded-lg text-xs font-bold flex items-center gap-2 transition-all border border-neutral-300 bg-white hover:bg-neutral-100 text-neutral-900 cursor-pointer active:scale-95 disabled:opacity-60"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{isExportingBoletim ? 'A gerar PDF...' : 'Boletim de Notas (PDF)'}</span>
+                  <span>{isExportingBoletim ? 'A gerar PDF...' : officialReportMeta.shortTitle}</span>
                 </button>
                 {canEditAnyGrade ? (
                   <button

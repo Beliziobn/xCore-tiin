@@ -1491,11 +1491,11 @@ export async function downloadQuickServiceDocumentPdf(
     y += 3;
 
     // Draw grades table
-    const colWidths = [86, 20, 20, 20, 24];
+    const colWidths = isFinalBoletim ? [86, 20, 20, 20, 24] : [100, 23, 23, 24];
     const rowH = 6.2;
     const headers = isFinalBoletim
       ? ['Disciplina Curricular', 'MT1', 'MT2', 'MT3', 'MFD']
-      : ['Disciplina Curricular', 'MAC', 'NPP', 'NPT', 'Média (MT)'];
+      : ['Disciplina Curricular', 'MAC', 'NT', 'Média (MT)'];
 
     doc.setFont('times', 'bold');
     doc.setFontSize(10.5);
@@ -1517,20 +1517,19 @@ export async function downloadQuickServiceDocumentPdf(
         ? [
             row.subject,
             String(row.mt1 ?? row.mac),
-            String(row.mt2 ?? row.npp),
-            String(row.mt3 ?? row.npt),
+            String(row.mt2 ?? '—'),
+            String(row.mt3 ?? row.nt ?? row.npt ?? '—'),
             String(row.mfd ?? row.mt),
           ]
         : [
             row.subject,
             String(row.mac),
-            String(row.npp),
-            String(row.npt),
+            String(row.nt ?? row.npt ?? '—'),
             String(row.mt),
           ];
       for (let i = 0; i < vals.length; i++) {
         doc.rect(cx, y, colWidths[i], rowH);
-        doc.setFont('times', i === 0 || i === 4 ? 'bold' : 'normal');
+        doc.setFont('times', i === 0 || i === vals.length - 1 ? 'bold' : 'normal');
         doc.text(vals[i], i === 0 ? cx + 2 : cx + colWidths[i] / 2, y + 4.3, {
           align: i === 0 ? 'left' : 'center',
         });
@@ -1540,13 +1539,15 @@ export async function downloadQuickServiceDocumentPdf(
     }
 
     // Footer row
+    const labelW = colWidths.slice(0, -1).reduce((acc, w) => acc + w, 0);
+    const avgW = colWidths[colWidths.length - 1];
     doc.setFont('times', 'bold');
-    doc.rect(marginX, y, colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3], rowH);
+    doc.rect(marginX, y, labelW, rowH);
     doc.text('MÉDIA GERAL APURADA NAS PAUTAS', marginX + 2, y + 4.3);
-    doc.rect(marginX + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3], y, colWidths[4], rowH);
+    doc.rect(marginX + labelW, y, avgW, rowH);
     doc.text(
       String(overallAvg),
-      marginX + colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3] + colWidths[4] / 2,
+      marginX + labelW + avgW / 2,
       y + 4.3,
       { align: 'center' }
     );

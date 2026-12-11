@@ -18,15 +18,78 @@ import {
 } from './teacherStorage';
 import { resolveSchoolDirectorName, resolveSchoolSubdirectorPedagogicoName } from './authApprovalStorage';
 import { getAngolaEmblemPngDataUrl } from './angolaEmblem';
+import {
+  roundOfficialUnit,
+  getDecretoCycleLevel,
+  isNationalExamClass,
+  isTwelfthGradeExamClass,
+  isExclusivelyQualitativeClass,
+  isNoRetentionClass,
+  calcMACFromEvaluations,
+  calcOfficialMT,
+  calcOfficialMT3ExamClass,
+  calcOfficialMFD,
+  calcOfficialMFED,
+  calcOfficialMEC,
+  calcOfficialMFDCombined,
+  applySpecialExamOverride,
+  getOfficialQualitativeLabel,
+  getOfficialQualitativeSigla,
+  getMaxUnjustifiedAbsencesPerTrimester,
+  evaluateStudentDecretoOutcome,
+  isArt35NegativeMention,
+  getOfficialReportMetadata,
+  getSpecialEvaluationAccommodations,
+  type DecretoCycleLevel,
+  type AnexoIQualitativeLabel,
+  type AnexoIIQualitativeLabel,
+  type OfficialQualitativeLabel,
+  type OfficialOutcomeStatus,
+  type SpecialExamScores,
+  type StudentOutcomeEvaluation,
+  type OfficialReportMetadata,
+} from './decreto424Engine';
+
+export {
+  roundOfficialUnit,
+  getDecretoCycleLevel,
+  isNationalExamClass,
+  isTwelfthGradeExamClass,
+  isExclusivelyQualitativeClass,
+  isNoRetentionClass,
+  calcMACFromEvaluations,
+  calcOfficialMT,
+  calcOfficialMT3ExamClass,
+  calcOfficialMFD,
+  calcOfficialMFED,
+  calcOfficialMEC,
+  calcOfficialMFDCombined,
+  applySpecialExamOverride,
+  getOfficialQualitativeLabel,
+  getOfficialQualitativeSigla,
+  getMaxUnjustifiedAbsencesPerTrimester,
+  evaluateStudentDecretoOutcome,
+  isArt35NegativeMention,
+  getOfficialReportMetadata,
+  getSpecialEvaluationAccommodations,
+  type DecretoCycleLevel,
+  type AnexoIQualitativeLabel,
+  type AnexoIIQualitativeLabel,
+  type OfficialQualitativeLabel,
+  type OfficialOutcomeStatus,
+  type SpecialExamScores,
+  type StudentOutcomeEvaluation,
+  type OfficialReportMetadata,
+};
 
 export type ClassGradingScaleType = 'qualitativo' | 'escala_0_10' | 'escala_0_20';
 
 export type QualitativeRatingLabel =
-  | 'Muito Bom'
+  | 'Excelente'
   | 'Bom'
   | 'Suficiente'
-  | 'Mau'
-  | 'Péssimo';
+  | 'Insuficiente'
+  | 'Mau';
 
 export interface ClassGradingScaleConfig {
   type: ClassGradingScaleType;
@@ -43,18 +106,21 @@ export interface ClassGradingScaleConfig {
   description: string;
 }
 
+/**
+ * Anexo I — Decreto Executivo n.º 424/25 (4 níveis qualitativos para Pré-Escolar e Ensino Primário)
+ * Valores numéricos ancorados na escala oficial 1–10 (E: 9–10, B: 7–8, S: 5–6, I: 1–4).
+ */
 export const QUALITATIVE_SCALE_OPTIONS: {
-  label: QualitativeRatingLabel;
-  sigla: 'MB' | 'B' | 'S' | 'M' | 'P';
-  shortLabel: 'MB' | 'B' | 'S' | 'M' | 'P';
+  label: AnexoIQualitativeLabel;
+  sigla: 'E' | 'B' | 'S' | 'I';
+  shortLabel: 'E' | 'B' | 'S' | 'I';
   score: number;
   isPositive: boolean;
 }[] = [
-  { label: 'Muito Bom', sigla: 'MB', shortLabel: 'MB', score: 5, isPositive: true },
-  { label: 'Bom', sigla: 'B', shortLabel: 'B', score: 4, isPositive: true },
-  { label: 'Suficiente', sigla: 'S', shortLabel: 'S', score: 3, isPositive: true },
-  { label: 'Mau', sigla: 'M', shortLabel: 'M', score: 2, isPositive: false },
-  { label: 'Péssimo', sigla: 'P', shortLabel: 'P', score: 1, isPositive: false },
+  { label: 'Excelente', sigla: 'E', shortLabel: 'E', score: 9, isPositive: true },
+  { label: 'Bom', sigla: 'B', shortLabel: 'B', score: 7, isPositive: true },
+  { label: 'Suficiente', sigla: 'S', shortLabel: 'S', score: 5, isPositive: true },
+  { label: 'Insuficiente', sigla: 'I', shortLabel: 'I', score: 3, isPositive: false },
 ];
 
 /**
@@ -217,31 +283,16 @@ export function getDisciplinasForClass(classe: string = ''): string[] {
 }
 
 /**
- * Regras oficiais de avaliação por classe:
- * - Iniciação, 1ª Classe, 2ª Classe -> Qualitativo: Muito Bom, Bom, Suficiente, Mau, Péssimo
- * - 3ª, 4ª, 5ª, 6ª Classe e PRAEER Etapa 1, 2, 3 -> Quantitativo de 0 até 10 (Positiva >= 5)
- * - 7ª, 8ª, 9ª Classe e Módulo 1, 2, 3 -> Quantitativo de 0 até 20 (Positiva >= 10)
+ * Regras oficiais de avaliação por classe — Art. 16.º e Anexos I–II do Decreto Executivo n.º 424/25:
+ * - Pré-Escolar (Iniciação) e 1.ª–4.ª Classe (e PRAEER Etapas 1–2) -> Exclusivamente Qualitativa (Anexo I: Excelente, Bom, Suficiente, Insuficiente)
+ * - 5.ª e 6.ª Classe (e PRAEER Etapa 3) -> Mista Qualitativa + Quantitativa de 1 a 10 (Positiva ≥ 5)
+ * - 7.ª a 13.ª Classe e Módulos 1, 2, 3 -> Quantitativa de 0 a 20 + Qualitativa Anexo II (Positiva ≥ 10)
  */
 export function getGradingScaleForClass(classe: string = ''): ClassGradingScaleConfig {
-  const norm = classe
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
+  const level = getDecretoCycleLevel(classe);
 
-  // 1. 7ª à 13ª Classe (I e II Ciclo do Ensino Secundário) e Módulos 1, 2, 3 -> 0 a 20 valores
-  if (
-    norm.startsWith('10') ||
-    norm.startsWith('11') ||
-    norm.startsWith('12') ||
-    norm.startsWith('13') ||
-    norm.startsWith('7') ||
-    norm.startsWith('8') ||
-    norm.startsWith('9') ||
-    norm.includes('modulo') ||
-    norm.includes('ii ciclo') ||
-    norm.includes('secundario')
-  ) {
+  // 1. 7ª à 13ª Classe (I e II Ciclo do Ensino Secundário) e Módulos 1, 2, 3 -> 0 a 20 valores (Anexo II)
+  if (level === 'secundario_i_ciclo' || level === 'secundario_ii_ciclo') {
     return {
       type: 'escala_0_20',
       scaleType: 'escala_0_20',
@@ -250,44 +301,33 @@ export function getGradingScaleForClass(classe: string = ''): ClassGradingScaleC
       maxNumeric: 20,
       passingScore: 10,
       minPassNumeric: 10,
-      honorScore: 16,
-      badgeLabel: 'Escala de 0 a 20 Valores (Positiva ≥ 10)',
+      honorScore: 17,
+      badgeLabel: 'Escala de 0 a 20 Valores (Positiva ≥ 10 · Anexo II)',
       badgeText: '0 a 20 valores',
       shortScaleLabel: '0 a 20 valores',
-      description: '7ª a 12ª Classe e Módulos 1, 2, 3 · Positiva ≥ 10',
+      description: '7ª a 12ª Classe e Módulos 1–3 · Positiva ≥ 10',
     };
   }
 
-  // 2. Iniciação, 1ª Classe, 2ª Classe -> Muito Bom, Bom, Suficiente, Mau, Péssimo
-  if (
-    norm.includes('iniciacao') ||
-    norm.includes('pre-escolar') ||
-    norm.startsWith('1ª') ||
-    norm.startsWith('1a') ||
-    norm === '1' ||
-    norm === '1 classe' ||
-    norm.startsWith('2ª') ||
-    norm.startsWith('2a') ||
-    norm === '2' ||
-    norm === '2 classe'
-  ) {
+  // 2. Iniciação (Pré-Escolar) e 1ª–4ª Classe (PRAEER Etapas 1–2) -> Exclusivamente Qualitativa (Anexo I)
+  if (level === 'pre_escolar' || level === 'primario_ciclo_1_2') {
     return {
       type: 'qualitativo',
       scaleType: 'qualitativo',
-      min: 1,
-      max: 5,
+      min: 0,
+      max: 10,
       maxNumeric: 10,
-      passingScore: 2.5,
+      passingScore: 5,
       minPassNumeric: 5,
-      honorScore: 4.5,
-      badgeLabel: 'Avaliação Qualitativa (Muito Bom, Bom, Suficiente, Mau, Péssimo)',
-      badgeText: 'Muito Bom a Péssimo',
-      shortScaleLabel: 'Muito Bom a Péssimo',
-      description: 'Iniciação, 1ª e 2ª Classe · Qualitativa',
+      honorScore: 9,
+      badgeLabel: 'Avaliação Qualitativa — Anexo I (Excelente, Bom, Suficiente, Insuficiente)',
+      badgeText: 'Excelente a Insuficiente',
+      shortScaleLabel: 'Qualitativa (Anexo I)',
+      description: 'Iniciação e 1ª a 4ª Classe · Qualitativa (4 níveis)',
     };
   }
 
-  // 3. 3ª, 4ª, 5ª, 6ª Classe e PRAEER Etapa 1, 2, 3 -> 0 até 10 valores
+  // 3. 5ª e 6ª Classe e PRAEER Etapa 3 -> Mista Qualitativa + Quantitativa de 1 a 10 valores (Anexo I)
   return {
     type: 'escala_0_10',
     scaleType: 'escala_0_10',
@@ -296,80 +336,107 @@ export function getGradingScaleForClass(classe: string = ''): ClassGradingScaleC
     maxNumeric: 10,
     passingScore: 5,
     minPassNumeric: 5,
-    honorScore: 8,
-    badgeLabel: 'Escala de 0 a 10 Valores (Positiva ≥ 5)',
-    badgeText: '0 a 10 valores',
-    shortScaleLabel: '0 a 10 valores',
-    description: '3ª a 6ª Classe e PRAEER Etapas 1, 2, 3 · Positiva ≥ 5',
+    honorScore: 9,
+    badgeLabel: 'Escala Mista 1 a 10 Valores + Qualitativa (Positiva ≥ 5 · Anexo I)',
+    badgeText: '1 a 10 valores',
+    shortScaleLabel: '1 a 10 valores',
+    description: '5ª e 6ª Classe e PRAEER Etapa 3 · Positiva ≥ 5',
   };
 }
 
 /**
- * Fórmula oficial do MED Angola para Média Trimestral (MT): (MAC + NPP + NPT) / 3.
+ * Fórmula oficial — Anexo III do Decreto Executivo n.º 424/25:
+ * MT = (MAC + NPT) / 2, arredondada às unidades mais próximas (Art. 16.º n.º 2).
  */
-export function calculateTrimesterAverage(mac: number, npp: number, npt: number): number {
-  const safeMac = Number.isFinite(mac) ? mac : 0;
-  const safeNpp = Number.isFinite(npp) ? npp : 0;
-  const safeNpt = Number.isFinite(npt) ? npt : 0;
-  return Number(((safeMac + safeNpp + safeNpt) / 3).toFixed(1));
+export function calculateTrimesterAverage(mac: number, npt: number): number {
+  return calcOfficialMT(mac, npt);
 }
 
 /**
- * Normaliza uma nota para o limite da escala da classe sem nunca duplicar notas negativas (0-20).
+ * Normaliza uma nota para o limite da escala da classe com arredondamento oficial às unidades.
  */
 export function normalizeGradeForClassScale(raw: number, maxNumeric: number): number {
   const safeRaw = Number.isFinite(raw) ? raw : 0;
   if (safeRaw <= 0) return 0;
   if (maxNumeric === 10 && safeRaw > 10 && safeRaw <= 20) {
-    return Number((safeRaw / 2).toFixed(1));
+    return roundOfficialUnit(safeRaw / 2);
   }
-  return Number(Math.min(maxNumeric, Math.max(0, safeRaw)).toFixed(1));
+  return roundOfficialUnit(Math.min(maxNumeric, Math.max(0, safeRaw)));
 }
 
-export function numericToQualitativeLabel(score: number, scaleMax = 5): QualitativeRatingLabel {
-  const normalized =
-    scaleMax === 10
-      ? score / 2
-      : scaleMax === 20
-      ? score / 4
-      : score > 5
-      ? score <= 10
-        ? score / 2
-        : score / 4
-      : score;
-  if (normalized >= 4.4) return 'Muito Bom';
-  if (normalized >= 3.4) return 'Bom';
-  if (normalized >= 2.5) return 'Suficiente';
-  if (normalized >= 1.6) return 'Mau';
-  return 'Péssimo';
+export function numericToQualitativeLabel(score: number, scaleMax = 10): QualitativeRatingLabel {
+  const safeScore = Number(score) || 0;
+  if (scaleMax === 20 || safeScore > 10) {
+    return getOfficialQualitativeLabel(safeScore, '7ª Classe');
+  }
+  if (scaleMax === 5) {
+    const mapped10 = safeScore * 2;
+    return getOfficialQualitativeLabel(mapped10, '4ª Classe');
+  }
+  return getOfficialQualitativeLabel(safeScore, '4ª Classe');
 }
 
-export function numericToQualitativeSigla(score: number): 'MB' | 'B' | 'S' | 'M' | 'P' {
-  const label = numericToQualitativeLabel(score);
-  return QUALITATIVE_SCALE_OPTIONS.find((o) => o.label === label)?.sigla || 'S';
+export function numericToQualitativeSigla(
+  score: number,
+  scaleMax = 10
+): 'E' | 'B' | 'S' | 'I' | 'M' {
+  const label = numericToQualitativeLabel(score, scaleMax);
+  switch (label) {
+    case 'Excelente':
+      return 'E';
+    case 'Bom':
+      return 'B';
+    case 'Suficiente':
+      return 'S';
+    case 'Insuficiente':
+      return 'I';
+    case 'Mau':
+      return 'M';
+  }
 }
 
-export function qualitativeLabelToNumeric(label: QualitativeRatingLabel, scaleMax = 5): number {
-  const base5 = QUALITATIVE_SCALE_OPTIONS.find((o) => o.label === label)?.score ?? 3;
-  if (scaleMax === 10) return base5 * 2;
-  if (scaleMax === 20) return base5 * 4;
-  return base5;
+export function qualitativeLabelToNumeric(
+  label: QualitativeRatingLabel | 'Muito Bom' | 'Péssimo' | string,
+  scaleMax = 10
+): number {
+  const norm = String(label || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+
+  let base10 = 5;
+  if (norm === 'excelente' || norm === 'muito bom' || norm === 'e' || norm === 'mb') {
+    base10 = 9;
+  } else if (norm === 'bom' || norm === 'b') {
+    base10 = 7;
+  } else if (norm === 'suficiente' || norm === 's') {
+    base10 = 5;
+  } else if (norm === 'insuficiente' || norm === 'i') {
+    base10 = 3;
+  } else if (norm === 'mau' || norm === 'pessimo' || norm === 'm' || norm === 'p') {
+    base10 = 2;
+  }
+
+  if (scaleMax === 20) return base10 * 2;
+  if (scaleMax === 5) return Math.max(1, Math.min(5, Math.round(base10 / 2)));
+  return base10;
 }
 
 export function isPassingGradeForClass(score: number, classe: string): boolean {
   const scale = getGradingScaleForClass(classe);
+  const rounded = roundOfficialUnit(score);
   if (scale.type === 'qualitativo') {
-    const label = numericToQualitativeLabel(score);
-    return label === 'Muito Bom' || label === 'Bom' || label === 'Suficiente';
+    const label = getOfficialQualitativeLabel(rounded, classe);
+    return label === 'Excelente' || label === 'Bom' || label === 'Suficiente';
   }
-  return score >= scale.passingScore;
+  return rounded >= scale.passingScore;
 }
 
 export function formatNumericScoreClean(score: number): string {
   const num = Number(score || 0);
-  if (!Number.isFinite(num)) return '0';
-  const rounded = Math.round(num * 10) / 10;
-  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+  if (!Number.isFinite(num) || num <= 0) return '0';
+  return String(roundOfficialUnit(num));
 }
 
 export function formatGradeForClass(
@@ -379,26 +446,34 @@ export function formatGradeForClass(
 ): string {
   const scale = getGradingScaleForClass(classe);
   if (scale.type === 'qualitativo') {
-    const label = numericToQualitativeLabel(score);
-    if (mode === 'compact') {
-      return label;
-    }
-    return label;
+    if (Number(score) <= 0) return '—';
+    return mode === 'compact'
+      ? getOfficialQualitativeSigla(score, classe)
+      : getOfficialQualitativeLabel(score, classe);
   }
   return formatNumericScoreClean(score);
 }
 
 export function clampScoreForClass(score: number, classe: string): number {
   const scale = getGradingScaleForClass(classe);
-  const clamped = Math.max(scale.min, Math.min(scale.max, Number(score) || 0));
-  return Math.round(clamped * 10) / 10;
+  const num = Number(score);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  const clamped = Math.max(scale.min, Math.min(scale.max, num));
+  return roundOfficialUnit(clamped);
 }
 
 export interface TrimestreGrades {
   mac: number;
-  npp: number;
+  nt?: number;
   npt: number;
+  npp?: number;
   mt: number;
+  continuousEvals?: number[];
+  faltasInjustificadas?: number;
+}
+
+export function getTrimestreNT(t?: Partial<TrimestreGrades> | null): number {
+  return Number(t?.npt ?? t?.nt ?? 0);
 }
 
 export interface StudentMiniPautaRow {
@@ -413,6 +488,16 @@ export interface StudentMiniPautaRow {
   t3: TrimestreGrades;
   mfd: number;
   observacao: string;
+  exameNacional?: number | null;
+  isExameCombinado?: boolean;
+  notaCombinada1?: number | null;
+  notaCombinada2?: number | null;
+  mec?: number | null;
+  mfed?: number | null;
+  exameRecurso?: number | null;
+  exameExtraordinario?: number | null;
+  exameMelhoria?: number | null;
+  apreciacaoDescritiva?: string;
 }
 
 export interface TeacherMiniPautaRecord {
@@ -450,6 +535,17 @@ export interface ConsolidatedStudentRecord {
       mfd: number;
       teacherName: string;
       trimestresSubmetidos?: ('I' | 'II' | 'III')[];
+      exameNacional?: number | null;
+      isExameCombinado?: boolean;
+      notaCombinada1?: number | null;
+      notaCombinada2?: number | null;
+      mec?: number | null;
+      mfed?: number | null;
+      exameRecurso?: number | null;
+      exameExtraordinario?: number | null;
+      exameMelhoria?: number | null;
+      apreciacaoDescritiva?: string;
+      faltasInjustificadasMax?: number;
     }
   >;
   mediaTrimestral: {
@@ -459,7 +555,9 @@ export interface ConsolidatedStudentRecord {
   };
   mediaFinalGeral: number;
   comportamento: string;
-  observacaoFinal: 'Transita' | 'Não Transita';
+  observacaoFinal: OfficialOutcomeStatus;
+  outcome?: StudentOutcomeEvaluation;
+  apreciacaoDescritiva?: string;
 }
 
 export interface ConsolidatedTurmaPauta {
@@ -474,6 +572,7 @@ export interface ConsolidatedTurmaPauta {
   regimeClasse: 'monodocente' | 'pluridocente';
   gradingScale: ClassGradingScaleConfig;
   isAutomaticTransitionClass: boolean;
+  isNationalExamClass: boolean;
   disciplinas: string[];
   teachersByDiscipline: Record<string, string>;
   contributingTeachers: {
@@ -494,8 +593,8 @@ const LEGACY_STORAGE_KEYS = [
   'sigre_teacher_mini_pautas_v4',
 ];
 
-export function calcMT(mac: number, npp: number, npt: number): number {
-  return Math.round(((Number(mac) + Number(npp) + Number(npt)) / 3) * 10) / 10;
+export function calcMT(mac: number, npt: number): number {
+  return calcOfficialMT(mac, npt);
 }
 
 export function calcMFD(
@@ -504,17 +603,7 @@ export function calcMFD(
   mt3: number,
   activeTrimestres?: ('I' | 'II' | 'III')[]
 ): number {
-  if (activeTrimestres && activeTrimestres.length > 0 && activeTrimestres.length < 3) {
-    const activeValues: number[] = [];
-    if (activeTrimestres.includes('I')) activeValues.push(Number(mt1) || 0);
-    if (activeTrimestres.includes('II')) activeValues.push(Number(mt2) || 0);
-    if (activeTrimestres.includes('III')) activeValues.push(Number(mt3) || 0);
-    if (activeValues.length > 0) {
-      const sum = activeValues.reduce((acc, v) => acc + v, 0);
-      return Math.round((sum / activeValues.length) * 10) / 10;
-    }
-  }
-  return Math.round(((Number(mt1) + Number(mt2) + Number(mt3)) / 3) * 10) / 10;
+  return calcOfficialMFD(mt1, mt2, mt3, activeTrimestres);
 }
 
 export function normalizeSalaLabel(rawSala: string = ''): string {
@@ -1052,7 +1141,7 @@ export function saveTeacherMiniPauta(
   }
 
   const hasNonZeroTrimestre = (t?: TrimestreGrades) =>
-    Boolean(t && (Number(t.mac) > 0 || Number(t.npp) > 0 || Number(t.npt) > 0 || Number(t.mt) > 0));
+    Boolean(t && (Number(t.mac) > 0 || Number(t.nt ?? t.npt) > 0 || Number(t.mt) > 0));
 
   const reindexedRows = mergedInputRows
     .sort((a, b) => a.nomeCompleto.localeCompare(b.nomeCompleto, 'pt'))
@@ -1101,39 +1190,95 @@ export function saveTeacherMiniPauta(
       const srcT2 = shouldUpdateT2 ? r.t2 : prevRow!.t2;
       const srcT3 = shouldUpdateT3 ? r.t3 : prevRow!.t3;
 
+      const examClass = isNationalExamClass(normClasse);
+
       const mac1 = clampScoreForClass(srcT1?.mac ?? 0, normClasse);
-      const npp1 = clampScoreForClass(srcT1?.npp ?? 0, normClasse);
-      const npt1 = clampScoreForClass(srcT1?.npt ?? 0, normClasse);
-      const mt1 = calcMT(mac1, npp1, npt1);
+      const nt1 = clampScoreForClass(srcT1?.npt ?? srcT1?.nt ?? 0, normClasse);
+      const mt1 = calcMT(mac1, nt1);
 
       const mac2 = clampScoreForClass(srcT2?.mac ?? 0, normClasse);
-      const npp2 = clampScoreForClass(srcT2?.npp ?? 0, normClasse);
-      const npt2 = clampScoreForClass(srcT2?.npt ?? 0, normClasse);
-      const mt2 = calcMT(mac2, npp2, npt2);
+      const nt2 = clampScoreForClass(srcT2?.npt ?? srcT2?.nt ?? 0, normClasse);
+      const mt2 = calcMT(mac2, nt2);
 
       const mac3 = clampScoreForClass(srcT3?.mac ?? 0, normClasse);
-      const npp3 = clampScoreForClass(srcT3?.npp ?? 0, normClasse);
-      const npt3 = clampScoreForClass(srcT3?.npt ?? 0, normClasse);
-      const mt3 = calcMT(mac3, npp3, npt3);
+      const nt3 = clampScoreForClass(srcT3?.npt ?? srcT3?.nt ?? 0, normClasse);
+      // Anexo III: nas classes de exame (6.ª, 9.ª, 12.ª), no III Trimestre sem NPT, MT3 = (MT1 + MT2 + MACT3) / 3
+      const mt3 =
+        examClass && nt3 <= 0
+          ? mac3 > 0 || mt1 > 0 || mt2 > 0
+            ? calcOfficialMT3ExamClass(mt1, mt2, mac3)
+            : 0
+          : calcMT(mac3, nt3);
 
-      // Calcular MFD considerando os trimestres efetivamente lançados para este aluno
+      const enRaw = r.exameNacional !== undefined ? r.exameNacional : prevRow?.exameNacional;
+      const exameNacional =
+        typeof enRaw === 'number' && enRaw > 0 ? clampScoreForClass(enRaw, normClasse) : null;
+
+      const isExameCombinado =
+        r.isExameCombinado !== undefined ? r.isExameCombinado : Boolean(prevRow?.isExameCombinado);
+      const nc1Raw = r.notaCombinada1 !== undefined ? r.notaCombinada1 : prevRow?.notaCombinada1;
+      const nc2Raw = r.notaCombinada2 !== undefined ? r.notaCombinada2 : prevRow?.notaCombinada2;
+      const notaCombinada1 =
+        typeof nc1Raw === 'number' && nc1Raw > 0 ? clampScoreForClass(nc1Raw, normClasse) : null;
+      const notaCombinada2 =
+        typeof nc2Raw === 'number' && nc2Raw > 0 ? clampScoreForClass(nc2Raw, normClasse) : null;
+      const mec =
+        isExameCombinado && ((notaCombinada1 ?? 0) > 0 || (notaCombinada2 ?? 0) > 0)
+          ? calcOfficialMEC(notaCombinada1 ?? 0, notaCombinada2 ?? 0)
+          : r.mec ?? prevRow?.mec ?? null;
+
+      const recRaw = r.exameRecurso !== undefined ? r.exameRecurso : prevRow?.exameRecurso;
+      const extRaw =
+        r.exameExtraordinario !== undefined ? r.exameExtraordinario : prevRow?.exameExtraordinario;
+      const melRaw = r.exameMelhoria !== undefined ? r.exameMelhoria : prevRow?.exameMelhoria;
+      const exameRecurso =
+        typeof recRaw === 'number' && recRaw > 0 ? clampScoreForClass(recRaw, normClasse) : null;
+      const exameExtraordinario =
+        typeof extRaw === 'number' && extRaw > 0 ? clampScoreForClass(extRaw, normClasse) : null;
+      const exameMelhoria =
+        typeof melRaw === 'number' && melRaw > 0 ? clampScoreForClass(melRaw, normClasse) : null;
+
+      // Calcular MFD/MFED considerando os trimestres efetivamente lançados para este aluno
       const studentActiveTrims: ('I' | 'II' | 'III')[] = [];
-      if (combinedTrimestres.includes('I') && (mac1 > 0 || npp1 > 0 || npt1 > 0)) {
+      if (combinedTrimestres.includes('I') && (mac1 > 0 || nt1 > 0)) {
         studentActiveTrims.push('I');
       }
-      if (combinedTrimestres.includes('II') && (mac2 > 0 || npp2 > 0 || npt2 > 0)) {
+      if (combinedTrimestres.includes('II') && (mac2 > 0 || nt2 > 0)) {
         studentActiveTrims.push('II');
       }
-      if (combinedTrimestres.includes('III') && (mac3 > 0 || npp3 > 0 || npt3 > 0)) {
+      if (combinedTrimestres.includes('III') && (mac3 > 0 || nt3 > 0 || (exameNacional ?? 0) > 0)) {
         studentActiveTrims.push('III');
       }
 
-      const mfd = calcMFD(
-        mt1,
-        mt2,
-        mt3,
-        studentActiveTrims.length > 0 ? studentActiveTrims : combinedTrimestres
-      );
+      let mfed: number | null = null;
+      let baseFinal = 0;
+
+      if (isExameCombinado && mec && mec > 0) {
+        baseFinal = calcOfficialMFDCombined(mac1, mac2, mac3, mec);
+      } else if (examClass && exameNacional && exameNacional > 0) {
+        mfed = calcOfficialMFED(mt3, exameNacional, normClasse);
+        baseFinal = mfed;
+      } else if (examClass && studentActiveTrims.includes('III') && nt3 <= 0) {
+        baseFinal = mt3;
+      } else {
+        baseFinal = calcMFD(
+          mt1,
+          mt2,
+          mt3,
+          studentActiveTrims.length > 0 ? studentActiveTrims : combinedTrimestres
+        );
+      }
+
+      const mfd = applySpecialExamOverride(baseFinal, {
+        exameRecurso,
+        exameExtraordinario,
+        exameMelhoria,
+      });
+
+      const apreciacaoDescritiva =
+        r.apreciacaoDescritiva !== undefined
+          ? r.apreciacaoDescritiva
+          : prevRow?.apreciacaoDescritiva;
 
       return {
         ...prevRow,
@@ -1142,11 +1287,54 @@ export function saveTeacherMiniPauta(
         codigo: r.codigo || prevRow?.codigo || `SIGRE-${String(i + 1).padStart(3, '0')}`,
         sala: normalizeSalaLabel(r.sala || prevRow?.sala || normSala),
         numero: i + 1,
-        t1: { mac: mac1, npp: npp1, npt: npt1, mt: mt1 },
-        t2: { mac: mac2, npp: npp2, npt: npt2, mt: mt2 },
-        t3: { mac: mac3, npp: npp3, npt: npt3, mt: mt3 },
+        t1: {
+          mac: mac1,
+          nt: nt1,
+          npt: nt1,
+          mt: mt1,
+          ...(srcT1?.continuousEvals ? { continuousEvals: srcT1.continuousEvals } : {}),
+          ...(typeof srcT1?.faltasInjustificadas === 'number'
+            ? { faltasInjustificadas: srcT1.faltasInjustificadas }
+            : {}),
+        },
+        t2: {
+          mac: mac2,
+          nt: nt2,
+          npt: nt2,
+          mt: mt2,
+          ...(srcT2?.continuousEvals ? { continuousEvals: srcT2.continuousEvals } : {}),
+          ...(typeof srcT2?.faltasInjustificadas === 'number'
+            ? { faltasInjustificadas: srcT2.faltasInjustificadas }
+            : {}),
+        },
+        t3: {
+          mac: mac3,
+          nt: nt3,
+          npt: nt3,
+          mt: mt3,
+          ...(srcT3?.continuousEvals ? { continuousEvals: srcT3.continuousEvals } : {}),
+          ...(typeof srcT3?.faltasInjustificadas === 'number'
+            ? { faltasInjustificadas: srcT3.faltasInjustificadas }
+            : {}),
+        },
+        exameNacional,
+        isExameCombinado,
+        notaCombinada1,
+        notaCombinada2,
+        mec,
+        mfed,
+        exameRecurso,
+        exameExtraordinario,
+        exameMelhoria,
+        apreciacaoDescritiva,
         mfd,
-        observacao: isPassingGradeForClass(mfd, normClasse) ? 'Transita' : 'Não Transita',
+        observacao: isNoRetentionClass(normClasse)
+          ? 'Transita'
+          : mfd <= 0
+          ? 'Em Avaliação'
+          : isPassingGradeForClass(mfd, normClasse)
+          ? 'Transita'
+          : 'Não Transita',
       };
     });
 
@@ -1242,11 +1430,12 @@ export function saveTeacherMiniPauta(
               changed = true;
               const existingGrades = Array.isArray(st.grades) ? [...st.grades] : [];
               const activeTrimData = matchedRow[activeTrimForProfile];
+              const activeNt = getTrimestreNT(activeTrimData);
               const gradeEntry = {
                 subject: updatedRecord.disciplina,
                 p1: activeTrimData.mac,
-                p2: activeTrimData.npp,
-                trabalho: activeTrimData.npt,
+                p2: 0,
+                trabalho: activeNt,
                 media: matchedRow.mfd,
                 t1: matchedRow.t1,
                 t2: matchedRow.t2,
@@ -1525,9 +1714,9 @@ export function consolidateTurmaPauta(
       sala: normalizeSalaLabel(regStu.sala || rosterInfo.sala),
       byDiscipline: {},
       mediaTrimestral: {
-        t1: { mac: 0, npp: 0, npt: 0, mt: 0 },
-        t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
-        t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+        t1: { mac: 0, nt: 0, npt: 0, mt: 0 },
+        t2: { mac: 0, nt: 0, npt: 0, mt: 0 },
+        t3: { mac: 0, nt: 0, npt: 0, mt: 0 },
       },
       mediaFinalGeral: 0,
       comportamento: 'Bom',
@@ -1539,6 +1728,13 @@ export function consolidateTurmaPauta(
     salaFilter && salaFilter !== 'Todas' && salaFilter !== 'Todas as Salas'
       ? normalizeSalaLabel(salaFilter)
       : '';
+
+  const normalizeRowTrim = (t?: TrimestreGrades): TrimestreGrades => {
+    const mac = Number(t?.mac || 0);
+    const nt = getTrimestreNT(t);
+    const mt = mac > 0 || nt > 0 ? calcMT(mac, nt) : Number(t?.mt || 0);
+    return { mac, nt, npt: nt, mt };
+  };
 
   // 2. Anexar todas as notas lançadas nas Mini-Pautas exclusivamente para os alunos matriculados nesta turma
   finalRecords.forEach((rec) => {
@@ -1574,9 +1770,9 @@ export function consolidateTurmaPauta(
           sala: rowSala,
           byDiscipline: {},
           mediaTrimestral: {
-            t1: { mac: 0, npp: 0, npt: 0, mt: 0 },
-            t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
-            t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+            t1: { mac: 0, nt: 0, npt: 0, mt: 0 },
+            t2: { mac: 0, nt: 0, npt: 0, mt: 0 },
+            t3: { mac: 0, nt: 0, npt: 0, mt: 0 },
           },
           mediaFinalGeral: 0,
           comportamento: 'Bom',
@@ -1587,61 +1783,142 @@ export function consolidateTurmaPauta(
           studentIdToKey.set(row.studentId, key);
         }
       }
+      const normT1 = normalizeRowTrim(row.t1);
+      if (typeof row.t1?.faltasInjustificadas === 'number') {
+        normT1.faltasInjustificadas = row.t1.faltasInjustificadas;
+      }
+      const normT2 = normalizeRowTrim(row.t2);
+      if (typeof row.t2?.faltasInjustificadas === 'number') {
+        normT2.faltasInjustificadas = row.t2.faltasInjustificadas;
+      }
+      const examClass = isNationalExamClass(normClasse);
+      const rawMac3 = Number(row.t3?.mac || 0);
+      const rawNt3 = getTrimestreNT(row.t3);
+      const computedMt3 =
+        examClass && rawNt3 <= 0
+          ? rawMac3 > 0 || normT1.mt > 0 || normT2.mt > 0
+            ? calcOfficialMT3ExamClass(normT1.mt, normT2.mt, rawMac3)
+            : Number(row.t3?.mt || 0)
+          : rawMac3 > 0 || rawNt3 > 0
+          ? calcMT(rawMac3, rawNt3)
+          : Number(row.t3?.mt || 0);
+      const normT3: TrimestreGrades = {
+        mac: rawMac3,
+        nt: rawNt3,
+        npt: rawNt3,
+        mt: computedMt3,
+        ...(typeof row.t3?.faltasInjustificadas === 'number'
+          ? { faltasInjustificadas: row.t3.faltasInjustificadas }
+          : {}),
+      };
+
+      const activeTrimsForMfd: ('I' | 'II' | 'III')[] = [];
+      if (normT1.mac > 0 || normT1.npt > 0) activeTrimsForMfd.push('I');
+      if (normT2.mac > 0 || normT2.npt > 0) activeTrimsForMfd.push('II');
+      if (normT3.mac > 0 || normT3.npt > 0 || (row.exameNacional ?? 0) > 0) activeTrimsForMfd.push('III');
+
+      let mfedVal: number | null = row.mfed ?? null;
+      let baseMfd = 0;
+      if (row.isExameCombinado && row.mec && row.mec > 0) {
+        baseMfd = calcOfficialMFDCombined(normT1.mac, normT2.mac, normT3.mac, row.mec);
+      } else if (examClass && row.exameNacional && row.exameNacional > 0) {
+        mfedVal = calcOfficialMFED(normT3.mt, row.exameNacional, normClasse);
+        baseMfd = mfedVal;
+      } else if (examClass && activeTrimsForMfd.includes('III') && rawNt3 <= 0) {
+        baseMfd = normT3.mt;
+      } else {
+        baseMfd =
+          activeTrimsForMfd.length > 0
+            ? calcMFD(normT1.mt, normT2.mt, normT3.mt, activeTrimsForMfd)
+            : roundOfficialUnit(row.mfd);
+      }
+
+      const recomputedMfd = applySpecialExamOverride(baseMfd, {
+        exameRecurso: row.exameRecurso,
+        exameExtraordinario: row.exameExtraordinario,
+        exameMelhoria: row.exameMelhoria,
+      });
+
+      const maxFaltasInjust = Math.max(
+        Number(normT1.faltasInjustificadas || 0),
+        Number(normT2.faltasInjustificadas || 0),
+        Number(normT3.faltasInjustificadas || 0)
+      );
+
       stu.byDiscipline[rec.disciplina] = {
-        t1: row.t1,
-        t2: row.t2,
-        t3: row.t3,
-        mfd: row.mfd,
+        t1: normT1,
+        t2: normT2,
+        t3: normT3,
+        mfd: recomputedMfd,
         teacherName: rec.teacherName,
         trimestresSubmetidos: rec.trimestresSubmetidos,
+        exameNacional: row.exameNacional ?? null,
+        isExameCombinado: Boolean(row.isExameCombinado),
+        notaCombinada1: row.notaCombinada1 ?? null,
+        notaCombinada2: row.notaCombinada2 ?? null,
+        mec: row.mec ?? null,
+        mfed: mfedVal,
+        exameRecurso: row.exameRecurso ?? null,
+        exameExtraordinario: row.exameExtraordinario ?? null,
+        exameMelhoria: row.exameMelhoria ?? null,
+        apreciacaoDescritiva: row.apreciacaoDescritiva,
+        faltasInjustificadasMax: maxFaltasInjust,
       };
+      if (row.apreciacaoDescritiva && !stu.apreciacaoDescritiva) {
+        stu.apreciacaoDescritiva = row.apreciacaoDescritiva;
+      }
     });
   });
 
   const students = Array.from(studentMap.values())
     .sort((a, b) => a.nomeCompleto.localeCompare(b.nomeCompleto, 'pt'))
     .map((stu, idx) => {
-      const discValues = Object.values(stu.byDiscipline);
+      const discEntries = Object.entries(stu.byDiscipline);
+      const discValues = discEntries.map(([, v]) => v);
       const count = discValues.length || 1;
-      const round1 = (v: number) => Math.round(v * 10) / 10;
 
-      const t1Mac = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t1.mac, 0) / count) : 0;
-      const t1Npp = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t1.npp, 0) / count) : 0;
-      const t1Npt = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t1.npt, 0) / count) : 0;
-      const t1Mt = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t1.mt, 0) / count) : 0;
+      const t1Mac = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.t1.mac, 0) / count) : 0;
+      const t1Nt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + getTrimestreNT(d.t1), 0) / count) : 0;
+      const t1Mt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.t1.mt, 0) / count) : 0;
 
-      const t2Mac = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t2.mac, 0) / count) : 0;
-      const t2Npp = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t2.npp, 0) / count) : 0;
-      const t2Npt = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t2.npt, 0) / count) : 0;
-      const t2Mt = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t2.mt, 0) / count) : 0;
+      const t2Mac = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.t2.mac, 0) / count) : 0;
+      const t2Nt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + getTrimestreNT(d.t2), 0) / count) : 0;
+      const t2Mt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.t2.mt, 0) / count) : 0;
 
-      const t3Mac = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t3.mac, 0) / count) : 0;
-      const t3Npp = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t3.npp, 0) / count) : 0;
-      const t3Npt = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t3.npt, 0) / count) : 0;
-      const t3Mt = discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.t3.mt, 0) / count) : 0;
+      const t3Mac = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.t3.mac, 0) / count) : 0;
+      const t3Nt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + getTrimestreNT(d.t3), 0) / count) : 0;
+      const t3Mt = discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.t3.mt, 0) / count) : 0;
 
       const mediaFinalGeral =
-        discValues.length > 0 ? round1(discValues.reduce((s, d) => s + d.mfd, 0) / count) : 0;
+        discValues.length > 0 ? roundOfficialUnit(discValues.reduce((s, d) => s + d.mfd, 0) / count) : 0;
+
+      const outcome = evaluateStudentDecretoOutcome({
+        classe: normClasse,
+        subjectScores: discEntries.map(([subject, d]) => ({
+          subject,
+          finalScore: d.mfd,
+          unjustifiedAbsencesInTrimester: d.faltasInjustificadasMax || 0,
+        })),
+      });
 
       return {
         ...stu,
         numero: idx + 1,
         mediaTrimestral: {
-          t1: { mac: t1Mac, npp: t1Npp, npt: t1Npt, mt: t1Mt },
-          t2: { mac: t2Mac, npp: t2Npp, npt: t2Npt, mt: t2Mt },
-          t3: { mac: t3Mac, npp: t3Npp, npt: t3Npt, mt: t3Mt },
+          t1: { mac: t1Mac, nt: t1Nt, npt: t1Nt, mt: t1Mt },
+          t2: { mac: t2Mac, nt: t2Nt, npt: t2Nt, mt: t2Mt },
+          t3: { mac: t3Mac, nt: t3Nt, npt: t3Nt, mt: t3Mt },
         },
         mediaFinalGeral,
-        observacaoFinal: (isPassingGradeForClass(mediaFinalGeral, normClasse)
-          ? 'Transita'
-          : 'Não Transita') as 'Transita' | 'Não Transita',
+        outcome,
+        observacaoFinal: outcome.status,
       };
     });
 
   const contributingTeachers = Array.from(teacherMap.values());
-  const isAutomaticTransitionClass = ['Iniciação', '1ª Classe', '3ª Classe', '5ª Classe'].includes(
-    normClasse
-  );
+  // Art. 19.º do Decreto Executivo n.º 424/25: transição automática sem retenção aplica-se exclusivamente à Educação Pré-Escolar
+  const isAutomaticTransitionClass = isNoRetentionClass(normClasse);
+  const examClassFlag = isNationalExamClass(normClasse);
 
   let canonicalSchoolName = '';
   const candidateSchoolNames = [schoolNameFallback, first?.schoolName].filter(
@@ -1680,6 +1957,7 @@ export function consolidateTurmaPauta(
         : first?.regimeClasse || 'monodocente',
     gradingScale,
     isAutomaticTransitionClass,
+    isNationalExamClass: examClassFlag,
     disciplinas,
     teachersByDiscipline,
     contributingTeachers,
@@ -1847,22 +2125,38 @@ export async function exportConsolidatedPautaToPDF(options: {
   let y = metaBoxY + metaRowH + 2.5;
   const rowH = 6.2;
 
+  const isExamTurma = consolidated.isNationalExamClass || isNationalExamClass(consolidated.classe);
+  const isNegativeGrade = (val: number) =>
+    Number(val) > 0 && !isPassingGradeForClass(val, consolidated.classe);
+
   if (isSingleDiscipline && resolvedPeriodo !== 'FINAL') {
     // =========================================================================
-    // CASE 1: SINGLE DISCIPLINE + SPECIFIC TRIMESTER (Iº, IIº, or IIIº ONLY!)
+    // CASE 1: SINGLE DISCIPLINE + SPECIFIC TRIMESTER (MAC, NPT, MT | ou MAC3, MT3, EN, MFED em IIIº Trim Classe de Exame)
     // =========================================================================
+    const isExamThirdTrim = isExamTurma && resolvedPeriodo === 'III';
     const mtLabel = `MT${resolvedPeriodo === 'I' ? '1' : resolvedPeriodo === 'II' ? '2' : '3'}`;
-    const cols = [
-      { label: 'Nº', w: 14 },
-      { label: 'CÓDIGO', w: 22 },
-      { label: 'NOME COMPLETO DO ALUNO', w: 95 },
-      { label: 'GÉN.', w: 16 },
-      { label: 'MAC', w: 26 },
-      { label: 'NPP', w: 26 },
-      { label: 'NPT', w: 26 },
-      { label: mtLabel, w: 26 },
-      { label: 'OBSERVAÇÃO', w: 30 },
-    ];
+    const cols = isExamThirdTrim
+      ? [
+          { label: 'Nº', w: 12 },
+          { label: 'CÓDIGO', w: 22 },
+          { label: 'NOME COMPLETO DO ALUNO', w: 105 },
+          { label: 'GÉN.', w: 14 },
+          { label: 'MAC3', w: 22 },
+          { label: 'MT3', w: 22 },
+          { label: 'EN', w: 22 },
+          { label: 'MFED', w: 24 },
+          { label: 'OBSERVAÇÃO', w: 38 },
+        ]
+      : [
+          { label: 'Nº', w: 14 },
+          { label: 'CÓDIGO', w: 22 },
+          { label: 'NOME COMPLETO DO ALUNO', w: 115 },
+          { label: 'GÉN.', w: 16 },
+          { label: 'MAC', w: 28 },
+          { label: 'NPT', w: 28 },
+          { label: mtLabel, w: 28 },
+          { label: 'OBSERVAÇÃO', w: 30 },
+        ];
     let x = marginX;
     pdf.setFillColor(235, 235, 235);
     pdf.rect(marginX, y, contentWidth, rowH, 'F');
@@ -1893,11 +2187,20 @@ export async function exportConsolidatedPautaToPDF(options: {
         const d = stu.byDiscipline[targetDisciplina];
         if (!d) {
           let cx = marginX;
-          const blankVals = [String(stu.numero), stu.codigo, stu.nomeCompleto, stu.genero, '—', '—', '—', '—', '—'];
-          blankVals.forEach((v, idx) => {
-            const w = cols[idx].w;
+          cols.forEach((c, idx) => {
+            const w = c.w;
             pdf.rect(cx, y, w, rowH, 'S');
             pdf.setTextColor(100, 100, 100);
+            const v =
+              idx === 0
+                ? String(stu.numero)
+                : idx === 1
+                ? stu.codigo
+                : idx === 2
+                ? stu.nomeCompleto
+                : idx === 3
+                ? stu.genero
+                : '—';
             pdf.text(v, idx === 2 ? cx + 2 : cx + w / 2, y + 4.2, { align: idx === 2 ? 'left' : 'center' });
             cx += w;
           });
@@ -1906,29 +2209,58 @@ export async function exportConsolidatedPautaToPDF(options: {
         }
         const tObj =
           resolvedPeriodo === 'I' ? d.t1 : resolvedPeriodo === 'II' ? d.t2 : d.t3;
-        const rawScores = [tObj.mac, tObj.npp, tObj.npt, tObj.mt];
-        const passedTrim = isPassingGradeForClass(tObj.mt, consolidated.classe);
+        const evalScore = isExamThirdTrim ? (d.mfed ?? d.mfd ?? tObj.mt) : tObj.mt;
+        const passedTrim = evalScore <= 0 || isPassingGradeForClass(evalScore, consolidated.classe);
+        const obsLabel =
+          evalScore <= 0 ? 'Em Avaliação' : passedTrim ? 'Transita' : 'Não Transita';
 
-        const vals = [
-          String(stu.numero),
-          stu.codigo,
-          stu.nomeCompleto,
-          stu.genero,
-          ...rawScores.map((s, idx) => formatPdfCell(s, idx < 3)),
-          passedTrim ? 'Transita' : 'Não Transita',
-        ];
+        const numericCheck = isExamThirdTrim
+          ? [tObj.mac, tObj.mt, d.exameNacional ?? 0, d.mfed ?? d.mfd ?? 0]
+          : [tObj.mac, getTrimestreNT(tObj), tObj.mt];
+
+        const vals = isExamThirdTrim
+          ? [
+              String(stu.numero),
+              stu.codigo,
+              stu.nomeCompleto,
+              stu.genero,
+              formatPdfCell(tObj.mac, true),
+              formatPdfCell(tObj.mt, true),
+              d.exameNacional ? formatPdfCell(d.exameNacional, true) : '—',
+              formatPdfCell(d.mfed ?? d.mfd ?? 0, false),
+              obsLabel,
+            ]
+          : [
+              String(stu.numero),
+              stu.codigo,
+              stu.nomeCompleto,
+              stu.genero,
+              formatPdfCell(tObj.mac, true),
+              formatPdfCell(getTrimestreNT(tObj), true),
+              formatPdfCell(tObj.mt, false),
+              obsLabel,
+            ];
 
         let cx = marginX;
+        const summaryStartIdx = isExamThirdTrim ? 7 : 6;
         vals.forEach((v, idx) => {
           const w = cols[idx].w;
-          if (idx === 7 || idx === 8) {
+          const isSummary = idx >= summaryStartIdx;
+          if (isSummary) {
             pdf.setFillColor(245, 245, 245);
             pdf.rect(cx, y, w, rowH, 'FD');
           } else {
             pdf.rect(cx, y, w, rowH, 'S');
           }
-          pdf.setFont('helvetica', idx >= 7 ? 'bold' : 'normal');
-          pdf.setTextColor(15, 23, 42);
+          const isRedNeg =
+            (idx >= 4 && idx < vals.length - 1 && isNegativeGrade(numericCheck[idx - 4])) ||
+            (idx === vals.length - 1 && isArt35NegativeMention(v));
+          pdf.setFont('helvetica', isSummary || isRedNeg ? 'bold' : 'normal');
+          if (isRedNeg) {
+            pdf.setTextColor(185, 28, 28);
+          } else {
+            pdf.setTextColor(15, 23, 42);
+          }
           pdf.text(v, idx === 2 ? cx + 2 : cx + w / 2, y + 4.2, {
             align: idx === 2 ? 'left' : 'center',
           });
@@ -1939,26 +2271,39 @@ export async function exportConsolidatedPautaToPDF(options: {
     }
   } else if (isSingleDiscipline && resolvedPeriodo === 'FINAL') {
     // =========================================================================
-    // CASE 2: SINGLE DISCIPLINE + PAUTA FINAL (Iº, IIº, IIIº Trim + MFD of ONLY that discipline)
+    // CASE 2: SINGLE DISCIPLINE + PAUTA FINAL (Iº, IIº, IIIº Trim MAC/NPT/MT + MFD ou EN/MFED)
     // =========================================================================
-    const cols = [
-      { label: 'Nº', w: 10 },
-      { label: 'NOME COMPLETO', w: 75 },
-      { label: 'MAC1', w: 12 },
-      { label: 'NPP1', w: 12 },
-      { label: 'NPT1', w: 12 },
-      { label: 'MT1', w: 13 },
-      { label: 'MAC2', w: 12 },
-      { label: 'NPP2', w: 12 },
-      { label: 'NPT2', w: 12 },
-      { label: 'MT2', w: 13 },
-      { label: 'MAC3', w: 12 },
-      { label: 'NPP3', w: 12 },
-      { label: 'NPT3', w: 12 },
-      { label: 'MT3', w: 13 },
-      { label: 'MFD', w: 15 },
-      { label: 'OBSERVAÇÃO', w: 32 },
-    ];
+    const cols = isExamTurma
+      ? [
+          { label: 'Nº', w: 9 },
+          { label: 'NOME COMPLETO', w: 74 },
+          { label: 'MAC1', w: 14 },
+          { label: 'NPT1', w: 14 },
+          { label: 'MT1', w: 14 },
+          { label: 'MAC2', w: 14 },
+          { label: 'NPT2', w: 14 },
+          { label: 'MT2', w: 14 },
+          { label: 'MAC3', w: 14 },
+          { label: 'MT3', w: 14 },
+          { label: 'EN', w: 14 },
+          { label: 'MFED', w: 18 },
+          { label: 'OBSERVAÇÃO', w: 54 },
+        ]
+      : [
+          { label: 'Nº', w: 10 },
+          { label: 'NOME COMPLETO', w: 86 },
+          { label: 'MAC1', w: 14 },
+          { label: 'NPT1', w: 14 },
+          { label: 'MT1', w: 15 },
+          { label: 'MAC2', w: 14 },
+          { label: 'NPT2', w: 14 },
+          { label: 'MT2', w: 15 },
+          { label: 'MAC3', w: 14 },
+          { label: 'NPT3', w: 14 },
+          { label: 'MT3', w: 15 },
+          { label: 'MFD', w: 18 },
+          { label: 'OBSERVAÇÃO', w: 38 },
+        ];
     let x = marginX;
     pdf.setFillColor(235, 235, 235);
     pdf.rect(marginX, y, contentWidth, rowH, 'F');
@@ -1998,38 +2343,65 @@ export async function exportConsolidatedPautaToPDF(options: {
           y += rowH;
           return;
         }
-        const rawScores = [
-          d.t1.mac,
-          d.t1.npp,
-          d.t1.npt,
-          d.t1.mt,
-          d.t2.mac,
-          d.t2.npp,
-          d.t2.npt,
-          d.t2.mt,
-          d.t3.mac,
-          d.t3.npp,
-          d.t3.npt,
-          d.t3.mt,
-          d.mfd,
-        ];
+        const rawScores = isExamTurma
+          ? [
+              d.t1.mac,
+              getTrimestreNT(d.t1),
+              d.t1.mt,
+              d.t2.mac,
+              getTrimestreNT(d.t2),
+              d.t2.mt,
+              d.t3.mac,
+              d.t3.mt,
+              d.exameNacional ?? 0,
+              d.mfd,
+            ]
+          : [
+              d.t1.mac,
+              getTrimestreNT(d.t1),
+              d.t1.mt,
+              d.t2.mac,
+              getTrimestreNT(d.t2),
+              d.t2.mt,
+              d.t3.mac,
+              getTrimestreNT(d.t3),
+              d.t3.mt,
+              d.mfd,
+            ];
+        const discObs =
+          d.mfd <= 0
+            ? 'Em Avaliação'
+            : isPassingGradeForClass(d.mfd, consolidated.classe)
+            ? 'Transita'
+            : 'Não Transita';
         const vals = [
           String(stu.numero),
           stu.nomeCompleto,
-          ...rawScores.map((s) => formatPdfCell(s, true)),
-          isPassingGradeForClass(d.mfd, consolidated.classe) ? 'Transita' : 'Não Transita',
+          ...rawScores.map((s, sIdx) =>
+            isExamTurma && sIdx === 8 && s <= 0 ? '—' : formatPdfCell(s, true)
+          ),
+          discObs,
         ];
         vals.forEach((v, idx) => {
           const w = cols[idx].w;
-          const isSummaryCol = idx === 5 || idx === 9 || idx === 13 || idx === 14 || idx === 15;
+          const isSummaryCol = isExamTurma
+            ? idx === 4 || idx === 7 || idx === 9 || idx === 11 || idx === 12
+            : idx === 4 || idx === 7 || idx === 10 || idx === 11 || idx === 12;
           if (isSummaryCol) {
             pdf.setFillColor(245, 245, 245);
             pdf.rect(cx, y, w, rowH, 'FD');
           } else {
             pdf.rect(cx, y, w, rowH, 'S');
           }
-          pdf.setFont('helvetica', isSummaryCol ? 'bold' : 'normal');
-          pdf.setTextColor(15, 23, 42);
+          const isRedNeg =
+            (idx >= 2 && idx <= 11 && isNegativeGrade(rawScores[idx - 2])) ||
+            (idx === 12 && isArt35NegativeMention(v));
+          pdf.setFont('helvetica', isSummaryCol || isRedNeg ? 'bold' : 'normal');
+          if (isRedNeg) {
+            pdf.setTextColor(185, 28, 28);
+          } else {
+            pdf.setTextColor(15, 23, 42);
+          }
           pdf.text(v, idx === 1 ? cx + 2 : cx + w / 2, y + 4, {
             align: idx === 1 ? 'left' : 'center',
           });
@@ -2040,13 +2412,13 @@ export async function exportConsolidatedPautaToPDF(options: {
     }
   } else {
     // =========================================================================
-    // CASE 3 & 4: TODAS AS DISCIPLINAS (for Iº Trimestre only, IIº Trimestre only, IIIº Trimestre only, OR Pauta Final)
+    // CASE 3 & 4: TODAS AS DISCIPLINAS (Trimestral: MAC/NPT/MT, Final: MT1/MT2/MT3/MFD)
     // =========================================================================
     const subjects = consolidated.disciplinas;
     const isManySubjects = subjects.length > 6;
     const fixedLeft = isManySubjects ? 7 + 11 + 42 + 7 : 10 + 14 + 54 + 10;
     const fixedMediaW = isManySubjects ? 13 : 16;
-    const fixedRight = isManySubjects ? 19 : 23;
+    const fixedRight = isManySubjects ? 22 : 26;
     const availForSubjects = contentWidth - fixedLeft - fixedMediaW - fixedRight;
     const subW = availForSubjects / Math.max(1, subjects.length);
 
@@ -2110,13 +2482,18 @@ export async function exportConsolidatedPautaToPDF(options: {
 
     const subCols =
       resolvedPeriodo === 'FINAL'
-        ? ['MT1', 'MT2', 'MT3', 'MFD']
-        : ['MAC', 'NPP', 'NPT', `MT${resolvedPeriodo === 'I' ? '1' : resolvedPeriodo === 'II' ? '2' : '3'}`];
+        ? isExamTurma
+          ? ['MT1', 'MT2', 'MT3', 'MFED']
+          : ['MT1', 'MT2', 'MT3', 'MFD']
+        : isExamTurma && resolvedPeriodo === 'III'
+        ? ['MAC3', 'MT3', 'EN']
+        : ['MAC', 'NPT', `MT${resolvedPeriodo === 'I' ? '1' : resolvedPeriodo === 'II' ? '2' : '3'}`];
+    const subColCount = subCols.length;
 
     subjects.forEach((subj) => {
       pdf.rect(x, y, subW, rowH, 'S');
       pdf.text(shortSubjectTitle(subj), x + subW / 2, y + 4, { align: 'center' });
-      const cellW = subW / 4;
+      const cellW = subW / subColCount;
       subCols.forEach((sc, scIdx) => {
         pdf.rect(x + scIdx * cellW, y + rowH, cellW, rowH, 'S');
         pdf.text(sc, x + scIdx * cellW + cellW / 2, y + rowH + 4, { align: 'center' });
@@ -2155,8 +2532,8 @@ export async function exportConsolidatedPautaToPDF(options: {
         cx += wGen;
 
         subjects.forEach(() => {
-          const cellW = subW / 4;
-          for (let nIdx = 0; nIdx < 4; nIdx++) {
+          const cellW = subW / subColCount;
+          for (let nIdx = 0; nIdx < subColCount; nIdx++) {
             pdf.rect(cx + nIdx * cellW, y, cellW, rowH, 'S');
             pdf.text('—', cx + nIdx * cellW + cellW / 2, y + 4, { align: 'center' });
           }
@@ -2193,9 +2570,9 @@ export async function exportConsolidatedPautaToPDF(options: {
 
         subjects.forEach((subj) => {
           const d = stu.byDiscipline[subj];
-          const cellW = subW / 4;
+          const cellW = subW / subColCount;
           if (!d) {
-            for (let nIdx = 0; nIdx < 4; nIdx++) {
+            for (let nIdx = 0; nIdx < subColCount; nIdx++) {
               pdf.rect(cx + nIdx * cellW, y, cellW, rowH, 'S');
               pdf.setTextColor(140, 140, 140);
               pdf.text('—', cx + nIdx * cellW + cellW / 2, y + 4, { align: 'center' });
@@ -2207,19 +2584,26 @@ export async function exportConsolidatedPautaToPDF(options: {
           const nums =
             resolvedPeriodo === 'FINAL'
               ? [d.t1.mt, d.t2.mt, d.t3.mt, d.mfd]
-              : [tObj.mac, tObj.npp, tObj.npt, tObj.mt];
+              : isExamTurma && resolvedPeriodo === 'III'
+              ? [tObj.mac, tObj.mt, d.exameNacional ?? 0]
+              : [tObj.mac, getTrimestreNT(tObj), tObj.mt];
 
           nums.forEach((n, nIdx) => {
-            if (nIdx === 3) {
+            const isSummaryCell = nIdx === subColCount - 1;
+            const isRedCell = isNegativeGrade(n);
+            if (isSummaryCell) {
               pdf.setFillColor(245, 245, 245);
               pdf.rect(cx + nIdx * cellW, y, cellW, rowH, 'FD');
-              pdf.setFont('helvetica', 'bold');
             } else {
               pdf.rect(cx + nIdx * cellW, y, cellW, rowH, 'S');
-              pdf.setFont('helvetica', 'normal');
             }
-            pdf.setTextColor(15, 23, 42);
-            pdf.text(formatPdfCell(n, true), cx + nIdx * cellW + cellW / 2, y + 4, {
+            pdf.setFont('helvetica', isSummaryCell || isRedCell ? 'bold' : 'normal');
+            if (isRedCell) {
+              pdf.setTextColor(185, 28, 28);
+            } else {
+              pdf.setTextColor(15, 23, 42);
+            }
+            pdf.text(n <= 0 && isExamTurma && resolvedPeriodo === 'III' && nIdx === 2 ? '—' : formatPdfCell(n, true), cx + nIdx * cellW + cellW / 2, y + 4, {
               align: 'center',
             });
           });
@@ -2234,19 +2618,39 @@ export async function exportConsolidatedPautaToPDF(options: {
             : resolvedPeriodo === 'II'
             ? stu.mediaTrimestral.t2.mt
             : stu.mediaTrimestral.t3.mt;
-        const periodPassed = isPassingGradeForClass(periodAvg, consolidated.classe);
+
+        const periodObs =
+          resolvedPeriodo === 'FINAL'
+            ? stu.observacaoFinal
+            : periodAvg <= 0
+            ? 'Em Avaliação'
+            : isPassingGradeForClass(periodAvg, consolidated.classe)
+            ? 'Transita'
+            : 'Não Transita';
+
+        const isAvgRed = isNegativeGrade(periodAvg);
+        const isObsRed = isArt35NegativeMention(periodObs);
 
         pdf.setFillColor(242, 242, 242);
         pdf.rect(cx, y, fixedMediaW, rowH, 'FD');
         pdf.setFont('helvetica', 'bold');
-        pdf.setTextColor(15, 23, 42);
+        if (isAvgRed) {
+          pdf.setTextColor(185, 28, 28);
+        } else {
+          pdf.setTextColor(15, 23, 42);
+        }
         pdf.text(formatPdfCell(periodAvg, true), cx + fixedMediaW / 2, y + 4, { align: 'center' });
         cx += fixedMediaW;
 
         pdf.setFillColor(242, 242, 242);
         pdf.rect(cx, y, fixedRight, rowH, 'FD');
-        pdf.setTextColor(15, 23, 42);
-        pdf.text(periodPassed ? 'Transita' : 'Não Transita', cx + fixedRight / 2, y + 4, {
+        pdf.setFont('helvetica', isObsRed ? 'bold' : 'bold');
+        if (isObsRed) {
+          pdf.setTextColor(185, 28, 28);
+        } else {
+          pdf.setTextColor(15, 23, 42);
+        }
+        pdf.text(periodObs.slice(0, 18), cx + fixedRight / 2, y + 4, {
           align: 'center',
         });
         pdf.setFont('helvetica', 'normal');
@@ -2260,7 +2664,7 @@ export async function exportConsolidatedPautaToPDF(options: {
     pdf.setFontSize(6.5);
     pdf.setTextColor(71, 85, 105);
     pdf.text(
-      'LEGENDA QUALITATIVA (Iniciação, 1ª e 2ª Classe): MB = Muito Bom  |  B = Bom  |  S = Suficiente  |  M = Mau  |  P = Péssimo',
+      'LEGENDA QUALITATIVA (Anexo I · Decreto Executivo n.º 424/25): E = Excelente  |  B = Bom  |  S = Suficiente  |  I = Insuficiente',
       marginX,
       y + 5
     );

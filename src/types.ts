@@ -1102,8 +1102,9 @@ export type QuickServiceStatus =
 export interface QuickServiceGradeItem {
   subject: string;
   mac: number | string;
-  npp: number | string;
-  npt: number | string;
+  nt?: number | string;
+  npp?: number | string;
+  npt?: number | string;
   mt: number | string;
   mt1?: number | string;
   mt2?: number | string;

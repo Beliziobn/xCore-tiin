@@ -542,7 +542,7 @@ export const SCHOOL_CARGO_PROFILES: Record<SchoolStaffRole, SchoolCargoProfile> 
     accessScope: 'Turmas de Regência Atribuídas',
     allowedActions: [
       'Registo diário de presenças e faltas no Livro de Chamada da turma',
-      'Lançamento e sincronização de notas (MAC, NPP, NPT) nas mini-pautas',
+      'Lançamento e sincronização de notas (MAC, NT) nas mini-pautas',
       'Acompanhamento individual do rendimento e plano de recuperação',
       'Submissão de pedidos de vaga e processos de colocação docente',
     ],

@@ -460,7 +460,7 @@ export function extractStudentGradesFromPautas(params: {
       gradesSnapshot: disciplinasList.map((disc) => ({
         subject: disc,
         mac: '—',
-        npp: '—',
+        nt: '—',
         npt: '—',
         mt: '—',
         mt1: '—',
@@ -485,7 +485,7 @@ export function extractStudentGradesFromPautas(params: {
       return {
         subject: disc,
         mac: '—',
-        npp: '—',
+        nt: '—',
         npt: '—',
         mt: '—',
         mt1: '—',
@@ -498,14 +498,16 @@ export function extractStudentGradesFromPautas(params: {
 
     launchedCount++;
     const activeTrim = dRecord[trimKey];
+    const activeNtVal = activeTrim.nt ?? activeTrim.npt ?? 0;
+    const formattedNt = formatGradeForClass(activeNtVal, normClasse, 'compact');
     const mainScore = isFinal ? dRecord.mfd : activeTrim.mt;
     numericSum += Number(mainScore || 0);
 
     return {
       subject: disc,
       mac: formatGradeForClass(activeTrim.mac, normClasse, 'compact'),
-      npp: formatGradeForClass(activeTrim.npp, normClasse, 'compact'),
-      npt: formatGradeForClass(activeTrim.npt, normClasse, 'compact'),
+      nt: formattedNt,
+      npt: formattedNt,
       mt: formatGradeForClass(mainScore, normClasse, 'full'),
       mt1: formatGradeForClass(dRecord.t1.mt, normClasse, 'compact'),
       mt2: formatGradeForClass(dRecord.t2.mt, normClasse, 'compact'),

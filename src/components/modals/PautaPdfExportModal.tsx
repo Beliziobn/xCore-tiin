@@ -22,6 +22,9 @@ import {
   getAssignedDisciplinasForTeacherTurma,
   formatGradeForClass,
   isPassingGradeForClass,
+  isArt35NegativeMention,
+  isNationalExamClass,
+  evaluateStudentDecretoOutcome,
 } from '../../utils/miniPautaStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { resolveSchoolLeadership } from '../../utils/authApprovalStorage';
@@ -260,14 +263,13 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
       };
     }
     const baseMac = normGradeForSelectedClass(g.p1);
-    const baseNpp = normGradeForSelectedClass(g.p2);
-    const baseNpt = normGradeForSelectedClass(g.trabalho);
-    const mt1 = Number(((baseMac + baseNpp + baseNpt) / 3).toFixed(1));
+    const baseNt = normGradeForSelectedClass(g.trabalho);
+    const mt1 = Number(((baseMac + baseNt) / 2).toFixed(1));
 
     return {
-      t1: { mac: baseMac, npp: baseNpp, npt: baseNpt, mt: mt1 },
-      t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
-      t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+      t1: { mac: baseMac, nt: baseNt, npt: baseNt, mt: mt1 },
+      t2: { mac: 0, nt: 0, npt: 0, mt: 0 },
+      t3: { mac: 0, nt: 0, npt: 0, mt: 0 },
       mfd: mt1,
     };
   };
@@ -570,21 +572,21 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                   ))
                 ) : (
                   <>
-                    <optgroup label="Qualitativa (Muito Bom a Péssimo)">
+                    <optgroup label="Qualitativa — Anexo I (4 Níveis)">
                       <option value="Iniciação">Iniciação</option>
                       <option value="1ª Classe">1ª Classe</option>
                       <option value="2ª Classe">2ª Classe</option>
-                    </optgroup>
-                    <optgroup label="Escala 0 até 10">
                       <option value="3ª Classe">3ª Classe</option>
                       <option value="4ª Classe">4ª Classe</option>
-                      <option value="5ª Classe">5ª Classe</option>
-                      <option value="6ª Classe">6ª Classe</option>
                       <option value="PRAEER - Etapa 1">PRAEER - Etapa 1</option>
                       <option value="PRAEER - Etapa 2">PRAEER - Etapa 2</option>
+                    </optgroup>
+                    <optgroup label="Mista 1–10 Valores + Qualitativa (Anexo I)">
+                      <option value="5ª Classe">5ª Classe</option>
+                      <option value="6ª Classe">6ª Classe</option>
                       <option value="PRAEER - Etapa 3">PRAEER - Etapa 3</option>
                     </optgroup>
-                    <optgroup label="Escala 0 até 20">
+                    <optgroup label="Escala 0–20 Valores + Qualitativa (Anexo II)">
                       <option value="7ª Classe">7ª Classe</option>
                       <option value="8ª Classe">8ª Classe</option>
                       <option value="9ª Classe">9ª Classe</option>
@@ -791,13 +793,13 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                         </th>
                         <th
                           rowSpan={2}
-                          className="border border-black py-1 px-2 text-center w-[42%] bg-white align-middle"
+                          className="border border-black py-1 px-2 text-center w-[46%] bg-white align-middle"
                         >
                           NOME COMPLETO
                         </th>
                         <th
-                          colSpan={4}
-                          className="border border-black py-1 px-1 text-center w-[36%] bg-neutral-100"
+                          colSpan={3}
+                          className="border border-black py-1 px-1 text-center w-[32%] bg-neutral-100"
                         >
                           {selectedDisciplineFilter}
                         </th>
@@ -810,10 +812,13 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                       </tr>
                       <tr className="font-bold uppercase text-[10px]">
                         <th className="border border-black py-1 px-1 text-center bg-neutral-100">MAC</th>
-                        <th className="border border-black py-1 px-1 text-center bg-neutral-100">NPP</th>
-                        <th className="border border-black py-1 px-1 text-center bg-neutral-100">NPT</th>
+                        <th className="border border-black py-1 px-1 text-center bg-neutral-100">
+                          {isNationalExamClass(selectedClasse) && selectedPeriodo === 'III' ? 'EN' : 'NPT'}
+                        </th>
                         <th className="border border-black py-1 px-1 text-center bg-neutral-200">
-                          MT{selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'}
+                          {isNationalExamClass(selectedClasse) && selectedPeriodo === 'III'
+                            ? 'MFED'
+                            : `MT${selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'}`}
                         </th>
                       </tr>
                     </>
@@ -828,24 +833,24 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                         </th>
                         <th
                           rowSpan={2}
-                          className="border border-black py-1 px-1.5 text-center w-[24%] bg-white align-middle truncate"
+                          className="border border-black py-1 px-1.5 text-center w-[26%] bg-white align-middle truncate"
                         >
                           NOME COMPLETO
                         </th>
-                        <th colSpan={4} className="border border-black py-1 px-0.5 text-center w-[19%] bg-neutral-100">
+                        <th colSpan={3} className="border border-black py-1 px-0.5 text-center w-[18%] bg-neutral-100">
                           1º TRIMESTRE
                         </th>
-                        <th colSpan={4} className="border border-black py-1 px-0.5 text-center w-[19%] bg-neutral-100">
+                        <th colSpan={3} className="border border-black py-1 px-0.5 text-center w-[18%] bg-neutral-100">
                           2º TRIMESTRE
                         </th>
-                        <th colSpan={4} className="border border-black py-1 px-0.5 text-center w-[19%] bg-neutral-100">
+                        <th colSpan={3} className="border border-black py-1 px-0.5 text-center w-[18%] bg-neutral-100">
                           3º TRIMESTRE
                         </th>
                         <th
                           rowSpan={2}
-                          className="border border-black py-1 px-0.5 text-center w-[5%] bg-neutral-200 align-middle"
+                          className="border border-black py-1 px-0.5 text-center w-[6%] bg-neutral-200 align-middle"
                         >
-                          MFD
+                          {isNationalExamClass(selectedClasse) ? 'MFED' : 'MFD'}
                         </th>
                         <th
                           rowSpan={2}
@@ -856,16 +861,15 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                       </tr>
                       <tr className="font-bold uppercase text-[8px] sm:text-[9px]">
                         <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">MAC</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">NPP</th>
                         <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">NPT</th>
                         <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-200">MT1</th>
                         <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">MAC</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">NPP</th>
                         <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">NPT</th>
                         <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-200">MT2</th>
                         <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">MAC</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">NPP</th>
-                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">NPT</th>
+                        <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-100">
+                          {isNationalExamClass(selectedClasse) ? 'EN' : 'NPT'}
+                        </th>
                         <th className="border border-black py-0.5 px-0.5 text-center bg-neutral-200">MT3</th>
                       </tr>
                     </>
@@ -891,7 +895,6 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                             <>
                               <td className="border border-black px-1 text-center"></td>
                               <td className="border border-black px-1 text-center"></td>
-                              <td className="border border-black px-1 text-center"></td>
                               <td className="border border-black px-1 text-center bg-neutral-100/80"></td>
                               <td className="border border-black px-1 text-center bg-neutral-100/80"></td>
                             </>
@@ -899,13 +902,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                             <>
                               <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center"></td>
-                              <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center bg-neutral-100/80"></td>
                               <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center"></td>
-                              <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center bg-neutral-100/80"></td>
-                              <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center"></td>
                               <td className="border border-black px-0.5 text-center bg-neutral-100/80"></td>
@@ -932,6 +932,24 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                       const pass =
                         mediaPeriodo !== null &&
                         isPassingGradeForClass(mediaPeriodo, selectedClasse);
+                      const finalEval =
+                        isFinal && validVals.length > 0
+                          ? evaluateStudentDecretoOutcome({
+                              classe: selectedClasse,
+                              subjectScores: scores
+                                .filter((x): x is { subj: string; val: number } => x.val !== null)
+                                .map((x) => ({ subject: x.subj, finalScore: x.val })),
+                            })
+                          : null;
+                      const obsText =
+                        mediaPeriodo === null
+                          ? ''
+                          : isFinal && finalEval
+                          ? finalEval.status
+                          : pass
+                          ? 'Positiva'
+                          : 'Negativa';
+                      const obsRed = isArt35NegativeMention(obsText);
 
                       return (
                         <tr key={st.id} className="h-5">
@@ -939,30 +957,40 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                             {st.numeroChamada || idx + 1}.
                           </td>
                           <td className="border border-black px-1.5 font-medium truncate">{st.name}</td>
-                          {scores.map(({ subj, val }) => (
-                            <td key={subj} className="border border-black px-0.5 text-center truncate">
-                              {val === null ? '' : formatGradeForClass(val, selectedClasse, 'compact')}
-                            </td>
-                          ))}
-                          <td className="border border-black px-0.5 text-center font-bold bg-neutral-100/80 truncate">
+                          {scores.map(({ subj, val }) => {
+                            const neg = val !== null && val > 0 && !isPassingGradeForClass(val, selectedClasse);
+                            return (
+                              <td
+                                key={subj}
+                                className={`border border-black px-0.5 text-center truncate ${
+                                  neg ? 'text-red-700 font-bold' : ''
+                                }`}
+                              >
+                                {val === null ? '' : formatGradeForClass(val, selectedClasse, 'compact')}
+                              </td>
+                            );
+                          })}
+                          <td
+                            className={`border border-black px-0.5 text-center font-bold bg-neutral-100/80 truncate ${
+                              mediaPeriodo !== null && mediaPeriodo > 0 && !pass ? 'text-red-700' : ''
+                            }`}
+                          >
                             {mediaPeriodo === null ? '' : formatGradeForClass(mediaPeriodo, selectedClasse, 'compact')}
                           </td>
-                          <td className="border border-black px-1 text-center bg-neutral-100/80 truncate">
-                            {mediaPeriodo === null
-                              ? ''
-                              : isFinal
-                              ? pass
-                                ? 'Transita'
-                                : 'Não Transita'
-                              : pass
-                              ? 'Positiva'
-                              : 'Negativa'}
+                          <td
+                            className={`border border-black px-1 text-center bg-neutral-100/80 truncate ${
+                              obsRed ? 'text-red-700 font-bold' : ''
+                            }`}
+                          >
+                            {obsText}
                           </td>
                         </tr>
                       );
                     }
 
                     const m = getStudentDisciplineMetrics(st, selectedDisciplineFilter);
+                    const cellTone = (v: number) =>
+                      v > 0 && !isPassingGradeForClass(v, selectedClasse) ? 'text-red-700 font-bold' : '';
 
                     if (!isFinal) {
                       const tri = m
@@ -973,79 +1001,77 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                           : m.t3
                         : null;
                       const pass = tri ? isPassingGradeForClass(tri.mt, selectedClasse) : false;
+                      const obsText = tri ? (pass ? 'Positiva' : 'Negativa') : '';
                       return (
                         <tr key={st.id} className="h-5">
                           <td className="border border-black px-1 text-left">
                             {st.numeroChamada || idx + 1}.
                           </td>
                           <td className="border border-black px-1.5 font-medium truncate">{st.name}</td>
-                          <td className="border border-black px-1 text-center">
+                          <td className={`border border-black px-1 text-center ${tri ? cellTone(tri.mac) : ''}`}>
                             {tri ? formatGradeForClass(tri.mac, selectedClasse, 'compact') : ''}
                           </td>
-                          <td className="border border-black px-1 text-center">
-                            {tri ? formatGradeForClass(tri.npp, selectedClasse, 'compact') : ''}
+                          <td className={`border border-black px-1 text-center ${tri ? cellTone(tri.npt ?? tri.nt ?? 0) : ''}`}>
+                            {tri ? formatGradeForClass(tri.npt ?? tri.nt ?? 0, selectedClasse, 'compact') : ''}
                           </td>
-                          <td className="border border-black px-1 text-center">
-                            {tri ? formatGradeForClass(tri.npt, selectedClasse, 'compact') : ''}
-                          </td>
-                          <td className="border border-black px-1 text-center font-bold bg-neutral-100/80">
+                          <td className={`border border-black px-1 text-center font-bold bg-neutral-100/80 ${tri ? cellTone(tri.mt) : ''}`}>
                             {tri ? formatGradeForClass(tri.mt, selectedClasse, 'compact') : ''}
                           </td>
-                          <td className="border border-black px-1 text-center bg-neutral-100/80 truncate">
-                            {tri ? (pass ? 'Positiva' : 'Negativa') : ''}
+                          <td
+                            className={`border border-black px-1 text-center bg-neutral-100/80 truncate ${
+                              isArt35NegativeMention(obsText) ? 'text-red-700 font-bold' : ''
+                            }`}
+                          >
+                            {obsText}
                           </td>
                         </tr>
                       );
                     }
 
                     const pass = m ? isPassingGradeForClass(m.mfd, selectedClasse) : false;
+                    const finalObsText = m ? (pass ? 'Transita' : 'Não Transita') : '';
                     return (
                       <tr key={st.id} className="h-5">
                         <td className="border border-black px-0.5 text-left">
                           {st.numeroChamada || idx + 1}.
                         </td>
                         <td className="border border-black px-1.5 font-medium truncate">{st.name}</td>
-                        <td className="border border-black px-0.5 text-center">
+                        <td className={`border border-black px-0.5 text-center ${m ? cellTone(m.t1.mac) : ''}`}>
                           {m ? formatGradeForClass(m.t1.mac, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center">
-                          {m ? formatGradeForClass(m.t1.npp, selectedClasse, 'compact') : ''}
+                        <td className={`border border-black px-0.5 text-center ${m ? cellTone(m.t1.npt ?? m.t1.nt ?? 0) : ''}`}>
+                          {m ? formatGradeForClass(m.t1.npt ?? m.t1.nt ?? 0, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center">
-                          {m ? formatGradeForClass(m.t1.npt, selectedClasse, 'compact') : ''}
-                        </td>
-                        <td className="border border-black px-0.5 text-center font-bold bg-neutral-100/80">
+                        <td className={`border border-black px-0.5 text-center font-bold bg-neutral-100/80 ${m ? cellTone(m.t1.mt) : ''}`}>
                           {m ? formatGradeForClass(m.t1.mt, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center">
+                        <td className={`border border-black px-0.5 text-center ${m ? cellTone(m.t2.mac) : ''}`}>
                           {m ? formatGradeForClass(m.t2.mac, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center">
-                          {m ? formatGradeForClass(m.t2.npp, selectedClasse, 'compact') : ''}
+                        <td className={`border border-black px-0.5 text-center ${m ? cellTone(m.t2.npt ?? m.t2.nt ?? 0) : ''}`}>
+                          {m ? formatGradeForClass(m.t2.npt ?? m.t2.nt ?? 0, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center">
-                          {m ? formatGradeForClass(m.t2.npt, selectedClasse, 'compact') : ''}
-                        </td>
-                        <td className="border border-black px-0.5 text-center font-bold bg-neutral-100/80">
+                        <td className={`border border-black px-0.5 text-center font-bold bg-neutral-100/80 ${m ? cellTone(m.t2.mt) : ''}`}>
                           {m ? formatGradeForClass(m.t2.mt, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center">
+                        <td className={`border border-black px-0.5 text-center ${m ? cellTone(m.t3.mac) : ''}`}>
                           {m ? formatGradeForClass(m.t3.mac, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center">
-                          {m ? formatGradeForClass(m.t3.npp, selectedClasse, 'compact') : ''}
+                        <td className={`border border-black px-0.5 text-center ${m ? cellTone(m.t3.npt ?? m.t3.nt ?? 0) : ''}`}>
+                          {m ? formatGradeForClass(m.t3.npt ?? m.t3.nt ?? 0, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center">
-                          {m ? formatGradeForClass(m.t3.npt, selectedClasse, 'compact') : ''}
-                        </td>
-                        <td className="border border-black px-0.5 text-center font-bold bg-neutral-100/80">
+                        <td className={`border border-black px-0.5 text-center font-bold bg-neutral-100/80 ${m ? cellTone(m.t3.mt) : ''}`}>
                           {m ? formatGradeForClass(m.t3.mt, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-0.5 text-center font-bold bg-neutral-100/80">
+                        <td className={`border border-black px-0.5 text-center font-bold bg-neutral-100/80 ${m ? cellTone(m.mfd) : ''}`}>
                           {m ? formatGradeForClass(m.mfd, selectedClasse, 'compact') : ''}
                         </td>
-                        <td className="border border-black px-1 text-center bg-neutral-100/80 truncate">
-                          {m ? (pass ? 'Transita' : 'Não Transita') : ''}
+                        <td
+                          className={`border border-black px-1 text-center bg-neutral-100/80 truncate ${
+                            isArt35NegativeMention(finalObsText) ? 'text-red-700 font-bold' : ''
+                          }`}
+                        >
+                          {finalObsText}
                         </td>
                       </tr>
                     );

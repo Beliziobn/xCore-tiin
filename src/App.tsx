@@ -1634,22 +1634,21 @@ export default function App() {
           (st) => st.studentId === studentId || normalizeStudentMatchKey(st.nomeCompleto) === normName
         );
         if (mpRow) {
-          const hasT3 = (mpRow.t3?.mac || 0) > 0 || (mpRow.t3?.npp || 0) > 0 || (mpRow.t3?.npt || 0) > 0 || (mpRow.t3?.mt || 0) > 0;
-          const hasT2 = (mpRow.t2?.mac || 0) > 0 || (mpRow.t2?.npp || 0) > 0 || (mpRow.t2?.npt || 0) > 0 || (mpRow.t2?.mt || 0) > 0;
-          const hasT1 = (mpRow.t1?.mac || 0) > 0 || (mpRow.t1?.npp || 0) > 0 || (mpRow.t1?.npt || 0) > 0 || (mpRow.t1?.mt || 0) > 0;
+          const hasT3 = (mpRow.t3?.mac || 0) > 0 || (mpRow.t3?.nt ?? mpRow.t3?.npt ?? 0) > 0 || (mpRow.t3?.mt || 0) > 0;
+          const hasT2 = (mpRow.t2?.mac || 0) > 0 || (mpRow.t2?.nt ?? mpRow.t2?.npt ?? 0) > 0 || (mpRow.t2?.mt || 0) > 0;
+          const hasT1 = (mpRow.t1?.mac || 0) > 0 || (mpRow.t1?.nt ?? mpRow.t1?.npt ?? 0) > 0 || (mpRow.t1?.mt || 0) > 0;
           const activeTri = hasT3 ? mpRow.t3 : hasT2 ? mpRow.t2 : hasT1 ? mpRow.t1 : null;
           if (activeTri) {
             const p1 = Number(activeTri.mac || 0);
-            const p2 = Number(activeTri.npp || 0);
-            const trabalho = Number(activeTri.npt || 0);
-            const computedMt = activeTri.mt > 0 ? Number(activeTri.mt) : calcMT(p1, p2, trabalho);
+            const trabalho = Number(activeTri.nt ?? activeTri.npt ?? 0);
+            const computedMt = p1 > 0 || trabalho > 0 ? calcMT(p1, trabalho) : Number(activeTri.mt || 0);
             const media = mpRow.mfd > 0 ? Number(mpRow.mfd) : computedMt;
             const status: 'Aprovado' | 'Recuperação' | 'Reprovado' =
               media > 0 ? (isPassingGradeForClass(media, stuClasse) ? 'Aprovado' : 'Recuperação') : 'Recuperação';
             return {
               subject: disc,
               p1,
-              p2,
+              p2: 0,
               trabalho,
               media,
               status,
@@ -1660,7 +1659,7 @@ export default function App() {
         const prev = existingGrades?.find(
           (g) => g.subject.trim().toLowerCase() === disc.trim().toLowerCase()
         );
-        if (prev && (prev.p1 > 0 || prev.p2 > 0 || prev.trabalho > 0 || prev.media > 0)) {
+        if (prev && (prev.p1 > 0 || prev.trabalho > 0 || prev.media > 0)) {
           return prev;
         }
 

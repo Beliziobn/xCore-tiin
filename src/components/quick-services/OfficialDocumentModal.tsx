@@ -1695,8 +1695,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                             ) : (
                               <>
                                 <th className="p-1.5 border border-slate-300 text-center">MAC</th>
-                                <th className="p-1.5 border border-slate-300 text-center">NPP</th>
-                                <th className="p-1.5 border border-slate-300 text-center">NPT</th>
+                                <th className="p-1.5 border border-slate-300 text-center">NT</th>
                                 <th className="p-1.5 border border-slate-300 text-center bg-slate-200 text-slate-950 font-bold">Média (MT)</th>
                               </>
                             )}
@@ -1709,8 +1708,8 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                               {isFinalBoletim ? (
                                 <>
                                   <td className="p-1.5 border border-slate-300 text-center">{sub.mt1 ?? sub.mac}</td>
-                                  <td className="p-1.5 border border-slate-300 text-center">{sub.mt2 ?? sub.npp}</td>
-                                  <td className="p-1.5 border border-slate-300 text-center">{sub.mt3 ?? sub.npt}</td>
+                                  <td className="p-1.5 border border-slate-300 text-center">{sub.mt2 ?? '—'}</td>
+                                  <td className="p-1.5 border border-slate-300 text-center">{sub.mt3 ?? sub.nt ?? sub.npt ?? '—'}</td>
                                   <td className="p-1.5 border border-slate-300 text-center font-bold text-slate-950 bg-slate-100">
                                     {sub.mfd ?? sub.mt}
                                   </td>
@@ -1718,8 +1717,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                               ) : (
                                 <>
                                   <td className="p-1.5 border border-slate-300 text-center">{sub.mac}</td>
-                                  <td className="p-1.5 border border-slate-300 text-center">{sub.npp}</td>
-                                  <td className="p-1.5 border border-slate-300 text-center">{sub.npt}</td>
+                                  <td className="p-1.5 border border-slate-300 text-center">{sub.nt ?? sub.npt ?? '—'}</td>
                                   <td className="p-1.5 border border-slate-300 text-center font-bold text-slate-950 bg-slate-100">
                                     {sub.mt}
                                   </td>
@@ -1729,7 +1727,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                           ))}
                           <tr className="bg-slate-200 font-bold text-slate-950">
                             <td className="p-1.5 border border-slate-300 uppercase">Média Geral Apurada nas Pautas</td>
-                            <td colSpan={3} className="p-1.5 border border-slate-300 text-center text-slate-700">
+                            <td colSpan={isFinalBoletim ? 3 : 2} className="p-1.5 border border-slate-300 text-center text-slate-700">
                               Escala Oficial: {details.gradingScaleLabel || liveGrades.gradingScaleLabel}
                             </td>
                             <td className="p-1.5 border border-slate-300 text-center text-sm text-slate-950 bg-slate-200 font-bold">

@@ -5,6 +5,11 @@ export interface StudentGrade {
   trabalho: number;
   media: number;
   status: 'Aprovado' | 'Recuperação' | 'Reprovado';
+  exameNacional?: number | null;
+  exameRecurso?: number | null;
+  exameExtraordinario?: number | null;
+  exameMelhoria?: number | null;
+  apreciacaoDescritiva?: string;
 }
 
 export interface StudentProfile {
@@ -37,6 +42,10 @@ export interface StudentProfile {
   disciplinas: string[];
   grades: StudentGrade[];
   observacoes?: string;
+  apreciacaoDescritiva?: string;
+  albinismo?: boolean;
+  temNecessidadesEspeciais?: boolean;
+  tiposDeficiencia?: string[];
 }
 
 export interface TeacherData {

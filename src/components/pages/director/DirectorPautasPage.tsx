@@ -14,6 +14,8 @@ import {
   formatGradeForClass,
   formatNumericScoreClean,
   getStoredMiniPautas,
+  isArt35NegativeMention,
+  isNationalExamClass,
   isPassingGradeForClass,
   numericToQualitativeLabel,
   numericToQualitativeSigla,
@@ -434,21 +436,21 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                   onChange={(e) => setSelectedClasse(e.target.value)}
                   className="w-full bg-neutral-50 border border-neutral-200 rounded-lg px-3 py-2 text-xs font-semibold text-neutral-900 focus:bg-white focus:border-neutral-900 outline-none cursor-pointer transition-colors"
                 >
-                  <optgroup label="Qualitativa (Muito Bom a Péssimo)">
+                  <optgroup label="Qualitativa — Anexo I (4 Níveis)">
                     <option value="Iniciação">Iniciação</option>
                     <option value="1ª Classe">1ª Classe</option>
                     <option value="2ª Classe">2ª Classe</option>
-                  </optgroup>
-                  <optgroup label="Escala de 0 a 10 Valores">
                     <option value="3ª Classe">3ª Classe</option>
                     <option value="4ª Classe">4ª Classe</option>
-                    <option value="5ª Classe">5ª Classe</option>
-                    <option value="6ª Classe">6ª Classe</option>
                     <option value="PRAEER Etapa 1">PRAEER Etapa 1</option>
                     <option value="PRAEER Etapa 2">PRAEER Etapa 2</option>
+                  </optgroup>
+                  <optgroup label="Mista 1–10 Valores + Qualitativa (Anexo I)">
+                    <option value="5ª Classe">5ª Classe</option>
+                    <option value="6ª Classe">6ª Classe</option>
                     <option value="PRAEER Etapa 3">PRAEER Etapa 3</option>
                   </optgroup>
-                  <optgroup label="Escala de 0 a 20 Valores">
+                  <optgroup label="Escala 0–20 Valores + Qualitativa (Anexo II)">
                     <option value="7ª Classe">7ª Classe</option>
                     <option value="8ª Classe">8ª Classe</option>
                     <option value="9ª Classe">9ª Classe</option>
@@ -702,7 +704,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         Gén.
                       </th>
                       <th
-                        colSpan={4}
+                        colSpan={3}
                         className="border border-neutral-300 px-3 py-2 text-center bg-neutral-200/70 text-neutral-950"
                       >
                         {selectedDisciplinaFilter}
@@ -716,13 +718,12 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         MAC
                       </th>
                       <th className="border border-neutral-300 px-3 py-1.5 text-center">
-                        NPP
-                      </th>
-                      <th className="border border-neutral-300 px-3 py-1.5 text-center">
-                        NPT
+                        {isNationalExamClass(selectedClasse) && selectedPeriodo === 'III' ? 'EN' : 'NPT'}
                       </th>
                       <th className="border border-neutral-300 px-3 py-1.5 text-center bg-neutral-200 text-neutral-950">
-                        MT{selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'}
+                        {isNationalExamClass(selectedClasse) && selectedPeriodo === 'III'
+                          ? 'MFED'
+                          : `MT${selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'}`}
                       </th>
                     </tr>
                   </thead>
@@ -743,9 +744,6 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             —
                           </td>
                           <td className="border border-neutral-300 px-2.5 py-2 text-center text-neutral-300">
-                            —
-                          </td>
-                          <td className="border border-neutral-300 px-3 py-2 text-center text-neutral-300">
                             —
                           </td>
                           <td className="border border-neutral-300 px-3 py-2 text-center text-neutral-300">
@@ -789,9 +787,6 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                               <td className="border border-neutral-300 px-3 py-2 text-center text-neutral-400">
                                 —
                               </td>
-                              <td className="border border-neutral-300 px-3 py-2 text-center text-neutral-400">
-                                —
-                              </td>
                               <td className="border border-neutral-300 px-3 py-2 text-center bg-neutral-100/70 text-neutral-400">
                                 —
                               </td>
@@ -808,14 +803,21 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             : selectedPeriodo === 'II'
                             ? d.t2
                             : d.t3;
+                        const isExamT3 = isNationalExamClass(selectedClasse) && selectedPeriodo === 'III';
+                        const trimNt = isExamT3
+                          ? (d.exameNacional ?? 0)
+                          : (trimData.npt ?? trimData.nt ?? 0);
+                        const primaryResult = isExamT3 ? (d.mfed ?? d.mfd ?? trimData.mt) : trimData.mt;
 
                         const scoreClass = (val: number) =>
-                          !isPassingGradeForClass(val, selectedClasse)
-                            ? 'text-neutral-950 font-black'
+                          val > 0 && !isPassingGradeForClass(val, selectedClasse)
+                            ? 'text-red-700 font-bold'
                             : 'text-neutral-800 font-semibold';
                         const fmt = (val: number) =>
-                          formatGradeForClass(val, selectedClasse, 'full');
-                        const passTrim = isPassingGradeForClass(trimData.mt, selectedClasse);
+                          val <= 0 ? '—' : formatGradeForClass(val, selectedClasse, 'full');
+                        const passTrim = primaryResult <= 0 || isPassingGradeForClass(primaryResult, selectedClasse);
+                        const obsText = primaryResult <= 0 ? 'Em Avaliação' : passTrim ? 'Transita' : 'Não Transita';
+                        const obsRed = isArt35NegativeMention(obsText);
 
                         return (
                           <tr
@@ -837,24 +839,21 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             <td className={`border border-neutral-300 px-3 py-2 text-center ${scoreClass(trimData.mac)}`}>
                               {fmt(trimData.mac)}
                             </td>
-                            <td className={`border border-neutral-300 px-3 py-2 text-center ${scoreClass(trimData.npp)}`}>
-                              {fmt(trimData.npp)}
+                            <td className={`border border-neutral-300 px-3 py-2 text-center ${scoreClass(trimNt)}`}>
+                              {fmt(trimNt)}
                             </td>
-                            <td className={`border border-neutral-300 px-3 py-2 text-center ${scoreClass(trimData.npt)}`}>
-                              {fmt(trimData.npt)}
+                            <td className={`border border-neutral-300 px-3 py-2 text-center bg-neutral-100 font-black ${scoreClass(primaryResult)}`}>
+                              {fmt(primaryResult)}
                             </td>
-                            <td className={`border border-neutral-300 px-3 py-2 text-center bg-neutral-100 font-black ${scoreClass(trimData.mt)}`}>
-                              {fmt(trimData.mt)}
-                            </td>
-                            <td className="border border-neutral-300 px-4 py-2 text-center font-bold">
+                            <td className="border border-neutral-300 px-4 py-2 text-center">
                               <span
                                 className={`inline-block px-2.5 py-0.5 rounded text-[11px] border ${
-                                  passTrim
-                                    ? 'bg-neutral-900 text-white border-neutral-900'
-                                    : 'bg-neutral-100 text-neutral-700 border-neutral-300'
+                                  obsRed
+                                    ? 'bg-red-50/60 text-red-700 font-bold border-red-200'
+                                    : 'bg-neutral-100 text-neutral-900 font-semibold border-neutral-300'
                                 }`}
                               >
-                                {passTrim ? 'Transita' : 'Não Transita'}
+                                {obsText}
                               </span>
                             </td>
                           </tr>
@@ -879,17 +878,17 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       <th rowSpan={2} className="border border-neutral-300 px-2 py-2 text-center w-12">
                         Gén.
                       </th>
-                      <th colSpan={4} className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/60">
+                      <th colSpan={3} className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/60">
                         Iº Trimestre
                       </th>
-                      <th colSpan={4} className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/60">
+                      <th colSpan={3} className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/60">
                         IIº Trimestre
                       </th>
-                      <th colSpan={4} className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/60">
+                      <th colSpan={3} className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/60">
                         IIIº Trimestre
                       </th>
                       <th rowSpan={2} className="border border-neutral-300 px-2.5 py-2 text-center bg-neutral-200">
-                        MFD
+                        {isNationalExamClass(selectedClasse) ? 'MFED' : 'MFD'}
                       </th>
                       <th rowSpan={2} className="border border-neutral-300 px-3 py-2 text-center bg-neutral-100">
                         Observação
@@ -897,16 +896,15 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                     </tr>
                     <tr className="bg-neutral-50 text-neutral-800 font-black text-[10px] uppercase border-b border-neutral-300">
                       <th className="border border-neutral-300 px-2 py-1 text-center">MAC</th>
-                      <th className="border border-neutral-300 px-2 py-1 text-center">NPP</th>
                       <th className="border border-neutral-300 px-2 py-1 text-center">NPT</th>
                       <th className="border border-neutral-300 px-2 py-1 text-center bg-neutral-200/80">MT1</th>
                       <th className="border border-neutral-300 px-2 py-1 text-center">MAC</th>
-                      <th className="border border-neutral-300 px-2 py-1 text-center">NPP</th>
                       <th className="border border-neutral-300 px-2 py-1 text-center">NPT</th>
                       <th className="border border-neutral-300 px-2 py-1 text-center bg-neutral-200/80">MT2</th>
                       <th className="border border-neutral-300 px-2 py-1 text-center">MAC</th>
-                      <th className="border border-neutral-300 px-2 py-1 text-center">NPP</th>
-                      <th className="border border-neutral-300 px-2 py-1 text-center">NPT</th>
+                      <th className="border border-neutral-300 px-2 py-1 text-center">
+                        {isNationalExamClass(selectedClasse) ? 'EN' : 'NPT'}
+                      </th>
                       <th className="border border-neutral-300 px-2 py-1 text-center bg-neutral-200/80">MT3</th>
                     </tr>
                   </thead>
@@ -926,7 +924,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                           <td className="border border-neutral-300 px-2 py-1.5 text-center text-neutral-300">
                             —
                           </td>
-                          {Array.from({ length: 12 }, (__, cIdx) => (
+                          {Array.from({ length: 9 }, (__, cIdx) => (
                             <td
                               key={cIdx}
                               className="border border-neutral-300 px-2 py-1.5 text-center text-neutral-300"
@@ -960,7 +958,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                               <td className="border border-neutral-300 px-2 py-1.5 text-center font-bold text-neutral-600">
                                 {stu.genero}
                               </td>
-                              {Array.from({ length: 12 }, (__, cIdx) => (
+                              {Array.from({ length: 9 }, (__, cIdx) => (
                                 <td
                                   key={cIdx}
                                   className="border border-neutral-300 px-2 py-1.5 text-center text-neutral-400"
@@ -977,13 +975,19 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             </tr>
                           );
                         }
+                        const isExamFinal = isNationalExamClass(selectedClasse);
                         const scoreClass = (val: number) =>
-                          !isPassingGradeForClass(val, selectedClasse)
-                            ? 'text-neutral-950 font-black'
+                          val > 0 && !isPassingGradeForClass(val, selectedClasse)
+                            ? 'text-red-700 font-bold'
                             : 'text-neutral-800 font-semibold';
                         const fmt = (val: number) =>
-                          formatGradeForClass(val, selectedClasse, 'full');
-                        const passDisc = isPassingGradeForClass(d.mfd, selectedClasse);
+                          val <= 0 ? '—' : formatGradeForClass(val, selectedClasse, 'full');
+                        const passDisc = d.mfd <= 0 || isPassingGradeForClass(d.mfd, selectedClasse);
+                        const discObs = d.mfd <= 0 ? 'Em Avaliação' : passDisc ? 'Transita' : 'Não Transita';
+                        const discObsRed = isArt35NegativeMention(discObs);
+                        const t1Nt = d.t1.npt ?? d.t1.nt ?? 0;
+                        const t2Nt = d.t2.npt ?? d.t2.nt ?? 0;
+                        const t3Nt = isExamFinal ? (d.exameNacional ?? 0) : (d.t3.npt ?? d.t3.nt ?? 0);
 
                         return (
                           <tr
@@ -1002,11 +1006,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t1.mac)}`}>
                               {fmt(d.t1.mac)}
                             </td>
-                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t1.npp)}`}>
-                              {fmt(d.t1.npp)}
-                            </td>
-                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t1.npt)}`}>
-                              {fmt(d.t1.npt)}
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(t1Nt)}`}>
+                              {fmt(t1Nt)}
                             </td>
                             <td className={`border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100 font-black ${scoreClass(d.t1.mt)}`}>
                               {fmt(d.t1.mt)}
@@ -1015,11 +1016,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t2.mac)}`}>
                               {fmt(d.t2.mac)}
                             </td>
-                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t2.npp)}`}>
-                              {fmt(d.t2.npp)}
-                            </td>
-                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t2.npt)}`}>
-                              {fmt(d.t2.npt)}
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(t2Nt)}`}>
+                              {fmt(t2Nt)}
                             </td>
                             <td className={`border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100 font-black ${scoreClass(d.t2.mt)}`}>
                               {fmt(d.t2.mt)}
@@ -1028,11 +1026,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t3.mac)}`}>
                               {fmt(d.t3.mac)}
                             </td>
-                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t3.npp)}`}>
-                              {fmt(d.t3.npp)}
-                            </td>
-                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(d.t3.npt)}`}>
-                              {fmt(d.t3.npt)}
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(t3Nt)}`}>
+                              {fmt(t3Nt)}
                             </td>
                             <td className={`border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100 font-black ${scoreClass(d.t3.mt)}`}>
                               {fmt(d.t3.mt)}
@@ -1041,15 +1036,15 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             <td className={`border border-neutral-300 px-2.5 py-1.5 text-center bg-neutral-200/70 font-black ${scoreClass(d.mfd)}`}>
                               {fmt(d.mfd)}
                             </td>
-                            <td className="border border-neutral-300 px-3 py-1.5 text-center font-bold">
+                            <td className="border border-neutral-300 px-3 py-1.5 text-center">
                               <span
                                 className={`inline-block px-2 py-0.5 rounded text-[11px] border ${
-                                  passDisc
-                                    ? 'bg-neutral-900 text-white border-neutral-900'
-                                    : 'bg-neutral-100 text-neutral-700 border-neutral-300'
+                                  discObsRed
+                                    ? 'bg-red-50/60 text-red-700 font-bold border-red-200'
+                                    : 'bg-neutral-100 text-neutral-900 font-semibold border-neutral-300'
                                 }`}
                               >
-                                {passDisc ? 'Transita' : 'Não Transita'}
+                                {discObs}
                               </span>
                             </td>
                           </tr>
@@ -1080,7 +1075,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       {consolidated.disciplinas.map((disc) => (
                         <th
                           key={disc}
-                          colSpan={4}
+                          colSpan={selectedPeriodo === 'FINAL' ? 4 : 3}
                           className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-200/70 text-neutral-950"
                         >
                           {disc}
@@ -1107,12 +1102,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                     </tr>
                     <tr className="bg-neutral-50 text-neutral-700 font-black text-[10px] uppercase">
                       {consolidated.disciplinas.map((disc) => {
+                        const isExam = isNationalExamClass(selectedClasse);
                         const cols =
                           selectedPeriodo === 'FINAL'
-                            ? ['MT1', 'MT2', 'MT3', 'MFD']
+                            ? ['MT1', 'MT2', 'MT3', isExam ? 'MFED' : 'MFD']
+                            : isExam && selectedPeriodo === 'III'
+                            ? ['MAC3', 'MT3', 'EN']
                             : [
                                 'MAC',
-                                'NPP',
                                 'NPT',
                                 `MT${selectedPeriodo === 'I' ? '1' : selectedPeriodo === 'II' ? '2' : '3'}`,
                               ];
@@ -1120,7 +1117,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                           <th
                             key={`${disc}-${c}`}
                             className={`border border-neutral-300 px-1.5 py-1 text-center ${
-                              i === 3 ? 'bg-neutral-200/80 text-neutral-950' : ''
+                              i === cols.length - 1 ? 'bg-neutral-200/80 text-neutral-950' : ''
                             }`}
                           >
                             {c}
@@ -1148,18 +1145,19 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                           <td className="border border-neutral-300 px-1.5 py-1.5 text-center text-neutral-300">
                             —
                           </td>
-                          {consolidated.disciplinas.map((disc) =>
-                            [0, 1, 2, 3].map((vIdx) => (
+                          {consolidated.disciplinas.map((disc) => {
+                            const placeholders = selectedPeriodo === 'FINAL' ? [0, 1, 2, 3] : [0, 1, 2];
+                            return placeholders.map((vIdx) => (
                               <td
                                 key={`blank-${idx}-${disc}-${vIdx}`}
                                 className={`border border-neutral-300 px-1.5 py-1.5 text-center text-neutral-300 ${
-                                  vIdx === 3 ? 'bg-neutral-100/70' : ''
+                                  vIdx === placeholders.length - 1 ? 'bg-neutral-100/70' : ''
                                 }`}
                               >
                                 —
                               </td>
-                            ))
-                          )}
+                            ));
+                          })}
                           <td className="border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100/70 text-neutral-300">
                             —
                           </td>
@@ -1201,12 +1199,13 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
 
                             {consolidated.disciplinas.map((disc) => {
                               const d = stu.byDiscipline[disc];
+                              const placeholders = selectedPeriodo === 'FINAL' ? [0, 1, 2, 3] : [0, 1, 2];
                               if (!d) {
-                                return [0, 1, 2, 3].map((vIdx) => (
+                                return placeholders.map((vIdx) => (
                                   <td
                                     key={`${stu.studentId}-${disc}-${vIdx}`}
                                     className={`border border-neutral-300 px-1.5 py-1.5 text-center text-neutral-400 ${
-                                      vIdx === 3 ? 'bg-neutral-100/70' : ''
+                                      vIdx === placeholders.length - 1 ? 'bg-neutral-100/70' : ''
                                     }`}
                                   >
                                     —
@@ -1224,10 +1223,13 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                               const vals =
                                 selectedPeriodo === 'FINAL'
                                   ? [d.t1.mt, d.t2.mt, d.t3.mt, d.mfd]
-                                  : [tObj.mac, tObj.npp, tObj.npt, tObj.mt];
+                                  : isNationalExamClass(selectedClasse) && selectedPeriodo === 'III'
+                                  ? [tObj.mac, tObj.mt, d.exameNacional ?? 0]
+                                  : [tObj.mac, tObj.npt ?? tObj.nt ?? 0, tObj.mt];
 
                               return vals.map((v, vIdx) => {
-                                const isPositive = isPassingGradeForClass(v, selectedClasse);
+                                const isNeg = v > 0 && !isPassingGradeForClass(v, selectedClasse);
+                                const isLastCol = vIdx === vals.length - 1;
                                 return (
                                   <td
                                     key={`${stu.studentId}-${disc}-${vIdx}`}
@@ -1237,15 +1239,17 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                                         : `${formatNumericScoreClean(v)}`
                                     }
                                     className={`border border-neutral-300 px-1.5 py-1.5 text-center ${
-                                      vIdx === 3 ? 'bg-neutral-100 font-black' : ''
+                                      isLastCol ? 'bg-neutral-100 font-black' : ''
                                     } ${
-                                      !isPositive
-                                        ? 'text-neutral-950 font-black'
+                                      isNeg
+                                        ? 'text-red-700 font-bold'
                                         : 'text-neutral-800 font-medium'
                                     }`}
                                   >
-                                    {isQualScale
-                                      ? vIdx === 3
+                                    {v <= 0
+                                      ? '—'
+                                      : isQualScale
+                                      ? isLastCol
                                         ? numericToQualitativeLabel(v)
                                         : numericToQualitativeSigla(v)
                                       : formatNumericScoreClean(v)}
@@ -1254,21 +1258,42 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                               });
                             })}
 
-                            <td className="border border-neutral-300 px-2 py-1.5 text-center font-black bg-neutral-200/60 text-neutral-950 whitespace-nowrap">
-                              {isQualScale
+                            <td
+                              className={`border border-neutral-300 px-2 py-1.5 text-center font-black bg-neutral-200/60 whitespace-nowrap ${
+                                overallVal > 0 && !isPassingGradeForClass(overallVal, selectedClasse)
+                                  ? 'text-red-700'
+                                  : 'text-neutral-950'
+                              }`}
+                            >
+                              {overallVal <= 0
+                                ? '—'
+                                : isQualScale
                                 ? numericToQualitativeLabel(overallVal)
                                 : formatNumericScoreClean(overallVal)}
                             </td>
-                            <td className="border border-neutral-300 px-2.5 py-1.5 text-center font-bold">
-                              <span
-                                className={`inline-block px-2 py-0.5 rounded text-[10px] border ${
-                                  transita
-                                    ? 'bg-neutral-900 text-white border-neutral-900'
-                                    : 'bg-neutral-100 text-neutral-700 border-neutral-300'
-                                }`}
-                              >
-                                {transita ? 'Transita' : 'Não Transita'}
-                              </span>
+                            <td className="border border-neutral-300 px-2.5 py-1.5 text-center">
+                              {(() => {
+                                const finalObsLabel =
+                                  selectedPeriodo === 'FINAL'
+                                    ? stu.observacaoFinal
+                                    : overallVal <= 0
+                                    ? 'Em Avaliação'
+                                    : transita
+                                    ? 'Transita'
+                                    : 'Não Transita';
+                                const isObsRed = isArt35NegativeMention(finalObsLabel);
+                                return (
+                                  <span
+                                    className={`inline-block px-2 py-0.5 rounded text-[10px] border ${
+                                      isObsRed
+                                        ? 'bg-red-50/60 text-red-700 font-bold border-red-200'
+                                        : 'bg-neutral-100 text-neutral-900 font-semibold border-neutral-300'
+                                    }`}
+                                  >
+                                    {finalObsLabel}
+                                  </span>
+                                );
+                              })()}
                             </td>
                           </tr>
                         );

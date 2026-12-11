@@ -16,6 +16,20 @@ import {
   numericToQualitativeLabel,
   qualitativeLabelToNumeric,
   consolidateTurmaPauta,
+  roundOfficialUnit,
+  calcMACFromEvaluations,
+  calcOfficialMT3ExamClass,
+  calcOfficialMFD,
+  calcOfficialMFED,
+  calcOfficialMEC,
+  calcOfficialMFDCombined,
+  applySpecialExamOverride,
+  getOfficialQualitativeLabel,
+  getMaxUnjustifiedAbsencesPerTrimester,
+  evaluateStudentDecretoOutcome,
+  isArt35NegativeMention,
+  getOfficialReportMetadata,
+  getSpecialEvaluationAccommodations,
 } from '../utils/miniPautaStorage';
 import { getStudentsForTurma, normalizeClasseName, normalizeTurmaName } from '../utils/turmaStudentsService';
 import { addEntityTombstone } from '../utils/firestoreSync';
@@ -40,15 +54,26 @@ import {
 
 describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e Pautas)', () => {
   describe('Escalas de Avaliação Oficiais por Classe/Etapa/Módulo', () => {
-    test('Iniciação, 1ª Classe e 2ª Classe usam escala qualitativa', () => {
-      for (const classe of ['Iniciação', 'Classe de Iniciação', '1ª Classe', '2ª Classe']) {
+    test('Iniciação, 1ª a 4ª Classe e PRAEER Etapas 1–2 usam escala qualitativa (Decreto 424/25, Anexo I)', () => {
+      for (const classe of [
+        'Iniciação',
+        'Classe de Iniciação',
+        '1ª Classe',
+        '2ª Classe',
+        '3ª Classe',
+        '4ª Classe',
+        'PRAEER 1ª Etapa',
+        'PRAEER 2ª Etapa',
+      ]) {
         const scale = getGradingScaleForClass(classe);
         assert.equal(scale.type, 'qualitativo', `Esperado qualitativo para ${classe}`);
+        assert.equal(scale.maxNumeric, 10);
+        assert.equal(scale.passingScore, 5);
       }
     });
 
-    test('3ª a 6ª Classe e PRAEER usam escala 0 a 10 (positiva >= 5)', () => {
-      for (const classe of ['3ª Classe', '4ª Classe', '5ª Classe', '6ª Classe', 'PRAEER 1ª Etapa', 'PRAEER 3ª Etapa']) {
+    test('5ª e 6ª Classe e PRAEER 3ª Etapa usam escala mista 1 a 10 (positiva >= 5 — Decreto 424/25)', () => {
+      for (const classe of ['5ª Classe', '6ª Classe', 'PRAEER 3ª Etapa']) {
         const scale = getGradingScaleForClass(classe);
         assert.equal(scale.type, 'escala_0_10', `Esperado escala_0_10 para ${classe}`);
         assert.equal(scale.maxNumeric, 10);
@@ -201,29 +226,30 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
     });
   });
 
-  describe('Preservação de Notas Negativas e Fórmula Oficial MED (MAC + NPP + NPT) / 3', () => {
-    test('normalizeGradeForClassScale NUNCA duplica notas negativas (1 a 9) na escala 0–20', () => {
+  describe('Preservação de Notas Negativas e Fórmula Oficial MED (MAC + NT) / 2', () => {
+    test('normalizeGradeForClassScale NUNCA duplica notas negativas (1 a 9) na escala 0–20 e arredonda às unidades (Art. 16.º, n.º 2)', () => {
       assert.equal(normalizeGradeForClassScale(6, 20), 6);
-      assert.equal(normalizeGradeForClassScale(7.5, 20), 7.5);
+      assert.equal(normalizeGradeForClassScale(7.5, 20), 8);
       assert.equal(normalizeGradeForClassScale(9, 20), 9);
       assert.equal(normalizeGradeForClassScale(10, 20), 10);
-      assert.equal(normalizeGradeForClassScale(16.5, 20), 16.5);
+      assert.equal(normalizeGradeForClassScale(16.5, 20), 17);
       assert.equal(normalizeGradeForClassScale(24, 20), 20);
       assert.equal(normalizeGradeForClassScale(-2, 20), 0);
     });
 
-    test('normalizeGradeForClassScale converte/limita correctamente para escala 0–10', () => {
-      assert.equal(normalizeGradeForClassScale(4.5, 10), 4.5);
+    test('normalizeGradeForClassScale converte/limita correctamente para escala 0–10 com arredondamento às unidades', () => {
+      assert.equal(normalizeGradeForClassScale(4.5, 10), 5);
       assert.equal(normalizeGradeForClassScale(8, 10), 8);
       assert.equal(normalizeGradeForClassScale(14, 10), 7);
       assert.equal(normalizeGradeForClassScale(20, 10), 10);
     });
 
-    test('calculateTrimesterAverage coincide exactamente com calcMT = (MAC + NPP + NPT) / 3', () => {
-      assert.equal(calculateTrimesterAverage(12, 15, 18), 15);
-      assert.equal(calculateTrimesterAverage(6, 7, 8), 7);
-      assert.equal(calculateTrimesterAverage(7, 8, 9), calcMT(7, 8, 9));
-      assert.equal(calculateTrimesterAverage(10, 11, 13), calcMT(10, 11, 13));
+    test('calculateTrimesterAverage coincide exactamente com calcMT = (MAC + NPT) / 2 arredondado às unidades', () => {
+      assert.equal(calculateTrimesterAverage(12, 18), 15);
+      assert.equal(calculateTrimesterAverage(6, 8), 7);
+      assert.equal(calculateTrimesterAverage(7, 9), calcMT(7, 9));
+      assert.equal(calculateTrimesterAverage(10, 13), calcMT(10, 13));
+      assert.equal(calculateTrimesterAverage(10, 13), 12);
     });
   });
 
@@ -484,9 +510,9 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
                 codigo: 'AL-001',
                 nomeCompleto: 'João Manuel',
                 genero: 'M',
-                t1: { mac: 7, npp: 8, npt: 9, mt: 8 },
-                t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
-                t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                t1: { mac: 7, nt: 9, npt: 9, mt: 8 },
+                t2: { mac: 0, nt: 0, npt: 0, mt: 0 },
+                t3: { mac: 0, nt: 0, npt: 0, mt: 0 },
                 mfd: 8,
                 observacao: 'Transita',
               },
@@ -518,9 +544,9 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
                 codigo: 'AL-001',
                 nomeCompleto: 'João Manuel',
                 genero: 'M',
-                t1: { mac: 0, npp: 0, npt: 0, mt: 0 },
-                t2: { mac: 6, npp: 7, npt: 8, mt: 7 },
-                t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                t1: { mac: 0, nt: 0, npt: 0, mt: 0 },
+                t2: { mac: 6, nt: 8, npt: 8, mt: 7 },
+                t3: { mac: 0, nt: 0, npt: 0, mt: 0 },
                 mfd: 7,
                 observacao: 'Transita',
               },
@@ -534,7 +560,7 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
         assert.deepEqual(stored[0].trimestresSubmetidos, ['I', 'II']);
         assert.equal(stored[0].rows[0].t1.mt, 8);
         assert.equal(stored[0].rows[0].t2.mt, 7);
-        assert.equal(stored[0].rows[0].mfd, 7.5);
+        assert.equal(stored[0].rows[0].mfd, 8); // (8 + 7) / 2 = 7.5 -> 8 (Art. 16.º, n.º 2)
         assert.ok(typeof stored[0]._updatedAt === 'number' && stored[0]._updatedAt > 0);
         assert.ok(!Number.isNaN(Date.parse(stored[0].updatedAt)));
       } finally {
@@ -543,12 +569,12 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
       }
     });
 
-    test('Escala qualitativa 1..5 preserva Muito Bom / Bom / Suficiente / Mau / Péssimo sem saturação', () => {
-      const labels = ['Muito Bom', 'Bom', 'Suficiente', 'Mau', 'Péssimo'] as const;
+    test('Escala qualitativa Anexo I (1..10) preserva Excelente / Bom / Suficiente / Insuficiente sem saturação', () => {
+      const labels = ['Excelente', 'Bom', 'Suficiente', 'Insuficiente'] as const;
       for (const label of labels) {
-        const numeric = qualitativeLabelToNumeric(label, 5);
+        const numeric = qualitativeLabelToNumeric(label, 10);
         const clamped = clampScoreForClass(numeric, '1ª Classe');
-        assert.equal(numericToQualitativeLabel(clamped, 5), label);
+        assert.equal(numericToQualitativeLabel(clamped, 10), label);
       }
     });
 
@@ -745,10 +771,10 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
                 codigo: 'AL-100',
                 nomeCompleto: 'Helena Mateus',
                 genero: 'F',
-                t1: { mac: 8, npp: 8, npt: 9, mt: 8.3 },
-                t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
-                t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
-                mfd: 8.3,
+                t1: { mac: 8, nt: 9, npt: 9, mt: 8.5 },
+                t2: { mac: 0, nt: 0, npt: 0, mt: 0 },
+                t3: { mac: 0, nt: 0, npt: 0, mt: 0 },
+                mfd: 8.5,
                 observacao: 'Transita',
               },
               {
@@ -757,9 +783,9 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
                 codigo: 'AL-999',
                 nomeCompleto: 'Aluno Fantasma Transferido',
                 genero: 'M',
-                t1: { mac: 9, npp: 9, npt: 9, mt: 9 },
-                t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
-                t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                t1: { mac: 9, nt: 9, npt: 9, mt: 9 },
+                t2: { mac: 0, nt: 0, npt: 0, mt: 0 },
+                t3: { mac: 0, nt: 0, npt: 0, mt: 0 },
                 mfd: 9,
                 observacao: 'Transita',
               },
@@ -771,7 +797,7 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
         const pauta = consolidateTurmaPauta('5ª Classe', 'Turma B', 'Escola Primária n.º 55 do Quêssua', undefined, 'sch-55');
         assert.equal(pauta.students.length, 1);
         assert.equal(pauta.students[0].studentId, 'std-real-1');
-        assert.equal(pauta.students[0].byDiscipline['Língua Portuguesa']?.t1.mt, 8.3);
+        assert.equal(pauta.students[0].byDiscipline['Língua Portuguesa']?.t1.mt, 9); // (8+9)/2 = 8.5 -> 9 (Art. 16.º, n.º 2)
       } finally {
         (globalThis as any).window = prevWindow;
         (globalThis as any).localStorage = prevStorage;
@@ -839,9 +865,9 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
                 codigo: 'AL-200',
                 nomeCompleto: 'Isabel Cativa',
                 genero: 'F',
-                t1: { mac: 7, npp: 8, npt: 9, mt: 8 },
-                t2: { mac: 0, npp: 0, npt: 0, mt: 0 },
-                t3: { mac: 0, npp: 0, npt: 0, mt: 0 },
+                t1: { mac: 7, nt: 9, npt: 9, mt: 8 },
+                t2: { mac: 0, nt: 0, npt: 0, mt: 0 },
+                t3: { mac: 0, nt: 0, npt: 0, mt: 0 },
                 mfd: 8,
                 observacao: 'Transita',
               },
@@ -1005,6 +1031,119 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
         (globalThis as any).window = prevWindow;
         (globalThis as any).localStorage = prevStorage;
       }
+    });
+  });
+
+  describe('Conformidade Integral com o Decreto Executivo n.º 424/25, de 18 de Junho de 2025 (RAA)', () => {
+    test('Art. 16.º, n.º 2 — Arredondamento oficial às unidades (0,5 sobe para a unidade superior)', () => {
+      assert.equal(roundOfficialUnit(4.5), 5);
+      assert.equal(roundOfficialUnit(4.4), 4);
+      assert.equal(roundOfficialUnit(9.5), 10);
+      assert.equal(roundOfficialUnit(9.4), 9);
+      assert.equal(roundOfficialUnit(13.5), 14);
+      assert.equal(roundOfficialUnit(0), 0);
+    });
+
+    test('Anexo I (1–10) e Anexo II (0–20) — Menções qualitativas oficiais', () => {
+      assert.equal(getOfficialQualitativeLabel(9, '3ª Classe'), 'Excelente');
+      assert.equal(getOfficialQualitativeLabel(7, '5ª Classe'), 'Bom');
+      assert.equal(getOfficialQualitativeLabel(5, '6ª Classe'), 'Suficiente');
+      assert.equal(getOfficialQualitativeLabel(4, '6ª Classe'), 'Insuficiente');
+
+      assert.equal(getOfficialQualitativeLabel(17, '10ª Classe'), 'Excelente');
+      assert.equal(getOfficialQualitativeLabel(14, '10ª Classe'), 'Bom');
+      assert.equal(getOfficialQualitativeLabel(10, '10ª Classe'), 'Suficiente');
+      assert.equal(getOfficialQualitativeLabel(6, '10ª Classe'), 'Insuficiente');
+      assert.equal(getOfficialQualitativeLabel(5, '10ª Classe'), 'Mau');
+    });
+
+    test('Anexo III — MAC multi-avaliações, MT3 sem NPT em classes de exame, MFD, MFED (60/40 e 50/50) e MEC combinado', () => {
+      assert.equal(calcMACFromEvaluations([12, 15, 16]), 14);
+      // MT3 = (MT1 + MT2 + MACT3) / 3
+      assert.equal(calcOfficialMT3ExamClass(12, 14, 15), 14); // 41 / 3 = 13.66 -> 14
+      assert.equal(calcOfficialMFD(10, 12, 13), 12);
+
+      // 6ª / 9ª Classe: 0.6 * MT3 + 0.4 * EN
+      assert.equal(calcOfficialMFED(12, 15, '9ª Classe'), 13); // 7.2 + 6.0 = 13.2 -> 13
+      assert.equal(calcOfficialMFED(6, 8, '6ª Classe'), 7); // 3.6 + 3.2 = 6.8 -> 7
+      // 12ª Classe: 0.5 * MT3 + 0.5 * EN
+      assert.equal(calcOfficialMFED(12, 15, '12ª Classe'), 14); // 6 + 7.5 = 13.5 -> 14
+
+      // Exame combinado (oral + escrita): MEC = (N1 + N2)/2; MFD = 0.6 * MAC(A) + 0.4 * MEC
+      assert.equal(calcOfficialMEC(11, 14), 13); // 12.5 -> 13
+      assert.equal(calcOfficialMFDCombined(12, 12, 12, 13), 12); // 7.2 + 5.2 = 12.4 -> 12
+    });
+
+    test('Arts. 30.º–34.º — Exames Especiais: Recurso/Extraordinário substituem, Melhoria mantém a mais alta', () => {
+      assert.equal(applySpecialExamOverride(8, { exameRecurso: 11 }), 11);
+      assert.equal(applySpecialExamOverride(8, { exameExtraordinario: 10 }), 10);
+      assert.equal(applySpecialExamOverride(13, { exameMelhoria: 11 }), 13);
+      assert.equal(applySpecialExamOverride(13, { exameMelhoria: 16 }), 16);
+    });
+
+    test('Arts. 19.º, 21.º e 25.º — Regras de Transição, Retenção, Condicional e Limite de Faltas', () => {
+      // Pré-Escolar: nunca retém
+      const preOutcome = evaluateStudentDecretoOutcome({
+        classe: 'Iniciação',
+        subjectScores: [{ subject: 'Comunicação Linguística', finalScore: 3 }],
+      });
+      assert.equal(preOutcome.status, 'Transita');
+      assert.equal(preOutcome.isNegativeHighlight, false);
+
+      // Ensino Primário: exclusão por frequência < 2/3
+      const primFaltas = evaluateStudentDecretoOutcome({
+        classe: '5ª Classe',
+        attendancePercent: 60,
+        subjectScores: [{ subject: 'Língua Portuguesa', finalScore: 8 }],
+      });
+      assert.equal(primFaltas.status, 'Excluído por Faltas');
+      assert.equal(primFaltas.isNegativeHighlight, true);
+
+      // Ensino Secundário: limites de faltas injustificadas (1 tempo -> 3; 2 tempos -> 4; >2 tempos -> 5)
+      assert.equal(getMaxUnjustifiedAbsencesPerTrimester(1), 3);
+      assert.equal(getMaxUnjustifiedAbsencesPerTrimester(2), 4);
+      assert.equal(getMaxUnjustifiedAbsencesPerTrimester(3), 5);
+
+      // I Ciclo (7ª/8ª): 2 negativas entre 7–9 sem LP+Mat em simultâneo -> Transita Condicionalmente
+      const secCond = evaluateStudentDecretoOutcome({
+        classe: '8ª Classe',
+        subjectScores: [
+          { subject: 'Língua Portuguesa', finalScore: 12 },
+          { subject: 'Matemática', finalScore: 8 },
+          { subject: 'História', finalScore: 9 },
+        ],
+      });
+      assert.equal(secCond.status, 'Transita Condicionalmente');
+      assert.equal(secCond.isEligibleForExtraordinario, true);
+
+      // I Ciclo (7ª/8ª): LP + Mat simultaneamente negativas -> bloqueio (Não Transita)
+      const secBlocked = evaluateStudentDecretoOutcome({
+        classe: '8ª Classe',
+        subjectScores: [
+          { subject: 'Língua Portuguesa', finalScore: 8 },
+          { subject: 'Matemática', finalScore: 8 },
+          { subject: 'História', finalScore: 14 },
+        ],
+      });
+      assert.equal(secBlocked.status, 'Não Transita');
+      assert.equal(secBlocked.isNegativeHighlight, true);
+    });
+
+    test('Arts. 20.º, 23.º, 26.º, 29.º e 35.º — RDEC/RDEA, Adaptações Albinismo/NEE e Destaque Vermelho Art. 35.º', () => {
+      assert.equal(getOfficialReportMetadata('Iniciação').code, 'RDEC');
+      assert.equal(getOfficialReportMetadata('5ª Classe').code, 'RDEA');
+      assert.equal(getOfficialReportMetadata('10ª Classe').code, 'RELATORIO');
+
+      const albinoAcc = getSpecialEvaluationAccommodations({ albinismo: true });
+      assert.ok(albinoAcc.length >= 2);
+      assert.ok(albinoAcc.some((t) => t.toLowerCase().includes('ampliados')));
+
+      assert.equal(isArt35NegativeMention('Não Transita'), true);
+      assert.equal(isArt35NegativeMention('Retido'), true);
+      assert.equal(isArt35NegativeMention('Excluído por Faltas'), true);
+      assert.equal(isArt35NegativeMention('Insuficiente'), true);
+      assert.equal(isArt35NegativeMention('Transita'), false);
+      assert.equal(isArt35NegativeMention('Excelente'), false);
     });
   });
 });

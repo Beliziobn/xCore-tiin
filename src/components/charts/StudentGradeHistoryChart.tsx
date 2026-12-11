@@ -110,8 +110,8 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
     if (regime === 'secundario_7_9') {
       return { maxScale: 20, passingThreshold: 10.0, unitLabel: 'val' };
     }
-    // Iniciação
-    return { maxScale: 5, passingThreshold: 3.0, unitLabel: 'pts' };
+    // Pré-Escolar e 1ª a 4ª Classe (âncora qualitativa Anexo I 1–10, positiva ≥ 5)
+    return { maxScale: 10, passingThreshold: 5, unitLabel: 'pts' };
   }, [regime]);
 
   // Constrói o histórico trimestral determinístico e consistente
@@ -643,7 +643,7 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
               <div className="bg-white p-2.5 rounded-xl border border-slate-200">
                 <div className="text-[10px] font-bold uppercase text-slate-500">Composição Atual</div>
                 <div className="text-[11px] font-semibold text-slate-600 mt-0.5 truncate">
-                  P1: {inspectedItem.p1} · P2: {inspectedItem.p2} · Trab: {inspectedItem.trabalho}
+                  MAC: {inspectedItem.p1} · NPT: {inspectedItem.trabalho}
                 </div>
               </div>
             </div>

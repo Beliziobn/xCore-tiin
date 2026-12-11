@@ -1,4 +1,12 @@
 import { getAngolaEmblemPngDataUrl, prepareImagesInClone } from './angolaEmblem';
+import {
+  evaluateStudentDecretoOutcome,
+  getOfficialQualitativeLabel,
+  getOfficialReportMetadata,
+  getSpecialEvaluationAccommodations,
+  isArt35NegativeMention,
+  roundOfficialUnit,
+} from './decreto424Engine';
 
 /**
  * Helper to lazily load and obtain the jsPDF constructor on demand
@@ -137,8 +145,9 @@ export interface StudentBoletimNotasOptions {
   grades: Array<{
     subject: string;
     mac: number;
-    npp: number;
-    npt: number;
+    nt?: number;
+    npp?: number;
+    npt?: number;
     media: number;
     status?: string;
   }>;
@@ -148,11 +157,16 @@ export interface StudentBoletimNotasOptions {
   maxScale?: number;
   directorName?: string;
   teacherName?: string;
+  apreciacaoDescritiva?: string;
+  albinismo?: boolean;
+  temNecessidadesEspeciais?: boolean;
+  tiposDeficiencia?: string[];
+  attendancePercent?: number;
 }
 
 /**
- * Gera e descarrega directamente o Boletim Individual de Notas em formato A4 (jsPDF)
- * com cabeçalho oficial da República de Angola / MED, tabela de disciplinas e assinaturas.
+ * Gera e descarrega directamente o Relatório Oficial de Desempenho Escolar (RDEC / RDEA / Relatório de Avaliação)
+ * em formato A4 (jsPDF) em estrita conformidade com o Decreto Executivo n.º 424/25, de 18 de Junho de 2025.
  */
 export async function exportStudentBoletimNotasToPDF(
   options: StudentBoletimNotasOptions
@@ -172,183 +186,285 @@ export async function exportStudentBoletimNotasToPDF(
   const passing = options.passingThreshold ?? (maxScale === 20 ? 10 : 5);
   const schoolTitle = (options.schoolName || 'Unidade Escolar').trim();
   const anoLectivo = options.anoLectivo || '2026/2027';
+  const reportMeta = getOfficialReportMetadata(options.classe || '');
+  const accommodations = getSpecialEvaluationAccommodations({
+    albinismo: options.albinismo,
+    temNecessidadesEspeciais: options.temNecessidadesEspeciais,
+    tiposDeficiencia: options.tiposDeficiencia,
+  });
+
+  const COLOR_INK: [number, number, number] = [20, 20, 20];
+  const COLOR_MUTED: [number, number, number] = [80, 80, 80];
+  // Art. 35.º, n.º 2 — Vermelho e negrito exclusivamente para classificações e menções negativas
+  const COLOR_DANGER: [number, number, number] = [185, 28, 28];
 
   const emblemData = await getAngolaEmblemPngDataUrl();
-  let headerY = 16;
+  let headerY = 14;
 
   if (emblemData) {
-    const emblemHeight = 15;
+    const emblemHeight = 14;
     const emblemWidth = emblemHeight * emblemData.ratio;
     pdf.addImage(
       emblemData.dataUrl,
       'PNG',
       pageWidth / 2 - emblemWidth / 2,
-      8.5,
+      8,
       emblemWidth,
       emblemHeight
     );
-    headerY = 27.5;
+    headerY = 26;
   }
 
-  // Cabeçalho institucional
-  pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(9);
-  pdf.setTextColor(71, 85, 105);
-  pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, headerY, { align: 'center' });
-  pdf.text('MINISTÉRIO DA EDUCAÇÃO · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO DO QUÊSSUA', pageWidth / 2, headerY + 4.8, {
-    align: 'center',
-  });
-
-  pdf.setFontSize(12);
-  pdf.setTextColor(0, 33, 51);
-  pdf.text(schoolTitle.toUpperCase(), pageWidth / 2, headerY + 11.5, { align: 'center' });
-
-  // Faixa de título
-  const barY = headerY + 16;
-  pdf.setFillColor(0, 33, 51);
-  pdf.roundedRect(marginX, barY, contentW, 9, 1.5, 1.5, 'F');
-  pdf.setTextColor(255, 255, 255);
-  pdf.setFontSize(11);
-  pdf.text('BOLETIM INDIVIDUAL DE NOTAS E APROVEITAMENTO', pageWidth / 2, barY + 6, { align: 'center' });
-
-  // Caixa de identificação do aluno
-  let y = barY + 13.5;
-  pdf.setFillColor(248, 250, 252);
-  pdf.setDrawColor(203, 213, 225);
-  pdf.roundedRect(marginX, y, contentW, 24, 1.5, 1.5, 'FD');
-
-  pdf.setTextColor(15, 23, 42);
-  pdf.setFontSize(9);
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('ALUNO(A):', marginX + 4, y + 6.5);
-  pdf.setFont('helvetica', 'normal');
-  pdf.text(options.studentName || 'Estudante', marginX + 26, y + 6.5);
-
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('ANO LECTIVO:', marginX + 128, y + 6.5);
-  pdf.setFont('helvetica', 'normal');
-  pdf.text(anoLectivo, marginX + 154, y + 6.5);
-
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('CLASSE:', marginX + 4, y + 13.5);
-  pdf.setFont('helvetica', 'normal');
-  pdf.text(options.classe || '---', marginX + 26, y + 13.5);
-
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('TURMA:', marginX + 76, y + 13.5);
-  pdf.setFont('helvetica', 'normal');
-  pdf.text(options.turma || '---', marginX + 93, y + 13.5);
-
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('SALA:', marginX + 128, y + 13.5);
-  pdf.setFont('helvetica', 'normal');
-  pdf.text(options.sala || '---', marginX + 142, y + 13.5);
-
-  pdf.setFont('helvetica', 'bold');
-  pdf.text('ESCALA:', marginX + 4, y + 20.5);
-  pdf.setFont('helvetica', 'normal');
-  pdf.text(
-    options.scaleLabel || (options.isQualitative ? 'Avaliação Qualitativa' : `0 a ${maxScale} valores (Positiva >= ${passing})`),
-    marginX + 26,
-    y + 20.5
-  );
-
-  // Cabeçalho da tabela de notas
-  y = y + 29;
-  const colWidths = [74, 22, 22, 22, 22, 20];
-  const headers = ['Disciplina', 'MAC', 'NPP', 'NPT', 'Média', 'Situação'];
-
-  pdf.setFillColor(241, 245, 249);
-  pdf.setDrawColor(148, 163, 184);
-  pdf.rect(marginX, y, contentW, 8, 'FD');
-
+  // Cabeçalho institucional limpo (Administração Municipal e Direcção Municipal em linhas separadas)
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8.5);
-  pdf.setTextColor(0, 33, 51);
+  pdf.setTextColor(...COLOR_INK);
+  pdf.text('REPÚBLICA DE ANGOLA', pageWidth / 2, headerY, { align: 'center' });
+  pdf.text('GOVERNO PROVINCIAL DE MALANJE', pageWidth / 2, headerY + 4, { align: 'center' });
+  pdf.text('ADMINISTRAÇÃO MUNICIPAL DE QUÊSSUA', pageWidth / 2, headerY + 8, { align: 'center' });
+  pdf.text('DIRECÇÃO MUNICIPAL DA EDUCAÇÃO', pageWidth / 2, headerY + 12, { align: 'center' });
+
+  pdf.setFontSize(11);
+  pdf.text(schoolTitle.toUpperCase(), pageWidth / 2, headerY + 17.5, { align: 'center' });
+
+  // Faixa de título oficial (RDEC / RDEA / Relatório de Avaliação)
+  const barY = headerY + 21;
+  pdf.setFillColor(20, 20, 20);
+  pdf.rect(marginX, barY, contentW, 8.5, 'F');
+  pdf.setTextColor(255, 255, 255);
+  pdf.setFontSize(9.5);
+  pdf.text(reportMeta.title, pageWidth / 2, barY + 5.6, { align: 'center' });
+
+  // Caixa de identificação do aluno (limpa, sem linhas de preenchimento nem escala redundante)
+  let y = barY + 12;
+  pdf.setFillColor(248, 248, 248);
+  pdf.setDrawColor(180, 180, 180);
+  pdf.rect(marginX, y, contentW, 17, 'FD');
+
+  pdf.setTextColor(...COLOR_INK);
+  pdf.setFontSize(8.5);
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('ALUNO(A):', marginX + 4, y + 6);
+  pdf.setFont('helvetica', 'normal');
+  pdf.text(options.studentName || 'Estudante', marginX + 24, y + 6);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('ANO LECTIVO:', marginX + 128, y + 6);
+  pdf.setFont('helvetica', 'normal');
+  pdf.text(anoLectivo, marginX + 153, y + 6);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('CLASSE:', marginX + 4, y + 12.8);
+  pdf.setFont('helvetica', 'normal');
+  pdf.text(options.classe || '---', marginX + 24, y + 12.8);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('TURMA:', marginX + 76, y + 12.8);
+  pdf.setFont('helvetica', 'normal');
+  pdf.text(options.turma || '---', marginX + 92, y + 12.8);
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.text('SALA:', marginX + 128, y + 12.8);
+  pdf.setFont('helvetica', 'normal');
+  pdf.text(options.sala || '---', marginX + 141, y + 12.8);
+
+  // Cabeçalho da tabela de notas (MAC, NPT, MT, Menção, Situação)
+  y = y + 21;
+  const colWidths = options.isQualitative
+    ? [72, 26, 26, 32, 26]
+    : [66, 22, 22, 22, 28, 22];
+  const headers = options.isQualitative
+    ? ['Disciplina', 'MAC', 'NPT', 'Menção (MT)', 'Situação']
+    : ['Disciplina', 'MAC', 'NPT', 'MT', 'Menção', 'Situação'];
+
+  pdf.setFillColor(238, 238, 238);
+  pdf.setDrawColor(140, 140, 140);
+  pdf.rect(marginX, y, contentW, 7.5, 'FD');
+
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(8);
+  pdf.setTextColor(...COLOR_INK);
   let cx = marginX;
   headers.forEach((h, idx) => {
     const align = idx === 0 ? 'left' : 'center';
     const tx = idx === 0 ? cx + 3 : cx + colWidths[idx] / 2;
-    pdf.text(h, tx, y + 5.3, { align });
+    pdf.text(h, tx, y + 5, { align });
     cx += colWidths[idx];
   });
 
-  y += 8;
-  const fmtNum = (n: number) => (Number.isFinite(n) ? n.toFixed(1).replace('.', ',') : '0,0');
+  y += 7.5;
+  const fmtUnit = (n: number) => {
+    if (!Number.isFinite(n) || n <= 0) return '—';
+    return String(roundOfficialUnit(n));
+  };
 
   let sumMedia = 0;
   let evaluatedCount = 0;
-  let reprovadas = 0;
+  const subjectScoresForOutcome: Array<{ subject: string; finalScore: number }> = [];
 
   options.grades.forEach((row, rIdx) => {
-    if (y > 245) {
+    if (y > 240) {
       pdf.addPage();
       y = 20;
     }
     if (rIdx % 2 === 1) {
-      pdf.setFillColor(248, 250, 252);
-      pdf.rect(marginX, y, contentW, 7.5, 'F');
+      pdf.setFillColor(248, 248, 248);
+      pdf.rect(marginX, y, contentW, 7.2, 'F');
     }
-    pdf.setDrawColor(226, 232, 240);
-    pdf.rect(marginX, y, contentW, 7.5, 'S');
+    pdf.setDrawColor(215, 215, 215);
+    pdf.rect(marginX, y, contentW, 7.2, 'S');
 
-    const hasValue = row.mac > 0 || row.npp > 0 || row.npt > 0 || row.media > 0;
-    const isPass = hasValue && row.media >= passing;
+    const nptVal = row.npt ?? row.nt ?? 0;
+    const macRound = row.mac > 0 ? roundOfficialUnit(row.mac) : 0;
+    const nptRound = nptVal > 0 ? roundOfficialUnit(nptVal) : 0;
+    const mediaRound = row.media > 0 ? roundOfficialUnit(row.media) : 0;
+    const hasValue = macRound > 0 || nptRound > 0 || mediaRound > 0;
+    const isPass = hasValue && mediaRound >= passing;
+
     if (hasValue) {
-      sumMedia += row.media;
+      sumMedia += mediaRound;
       evaluatedCount++;
-      if (!isPass) reprovadas++;
+      subjectScoresForOutcome.push({ subject: row.subject, finalScore: mediaRound });
     }
 
+    const mentionLabel = hasValue ? getOfficialQualitativeLabel(mediaRound, options.classe) : '—';
     const statusText = !hasValue ? 'Pendente' : isPass ? 'Positiva' : 'Negativa';
-    const cells = [
-      row.subject,
-      hasValue ? fmtNum(row.mac) : '--',
-      hasValue ? fmtNum(row.npp) : '--',
-      hasValue ? fmtNum(row.npt) : '--',
-      hasValue ? fmtNum(row.media) : '--',
-      statusText,
-    ];
+
+    const cells = options.isQualitative
+      ? [
+          row.subject,
+          macRound > 0 ? getOfficialQualitativeLabel(macRound, options.classe) : '—',
+          nptRound > 0 ? getOfficialQualitativeLabel(nptRound, options.classe) : '—',
+          mentionLabel,
+          statusText,
+        ]
+      : [
+          row.subject,
+          fmtUnit(macRound),
+          fmtUnit(nptRound),
+          fmtUnit(mediaRound),
+          mentionLabel,
+          statusText,
+        ];
 
     cx = marginX;
     cells.forEach((val, cIdx) => {
-      pdf.setFont('helvetica', cIdx === 0 || cIdx === 4 || (cIdx === 5 && hasValue && !isPass) ? 'bold' : 'normal');
-      pdf.setFontSize(8.5);
-      pdf.setTextColor(20, 20, 20);
+      const isNegativeCell =
+        hasValue &&
+        !isPass &&
+        (cIdx >= (options.isQualitative ? 3 : 3) || isArt35NegativeMention(val));
+      const isNegativeSubScore =
+        !options.isQualitative &&
+        ((cIdx === 1 && macRound > 0 && macRound < passing) ||
+          (cIdx === 2 && nptRound > 0 && nptRound < passing));
+
+      if (isNegativeCell || isNegativeSubScore) {
+        pdf.setTextColor(...COLOR_DANGER);
+        pdf.setFont('helvetica', 'bold');
+      } else {
+        pdf.setTextColor(...COLOR_INK);
+        pdf.setFont('helvetica', cIdx === 0 || cIdx === 3 ? 'bold' : 'normal');
+      }
+
+      pdf.setFontSize(8);
       const align = cIdx === 0 ? 'left' : 'center';
       const tx = cIdx === 0 ? cx + 3 : cx + colWidths[cIdx] / 2;
-      const truncated = cIdx === 0 && val.length > 36 ? `${val.slice(0, 34)}...` : val;
-      pdf.text(truncated, tx, y + 5, { align });
+      const maxLen = options.isQualitative ? 34 : 30;
+      const truncated = cIdx === 0 && val.length > maxLen ? `${val.slice(0, maxLen - 2)}...` : val;
+      pdf.text(truncated, tx, y + 4.8, { align });
       cx += colWidths[cIdx];
     });
-    y += 7.5;
+    y += 7.2;
   });
 
-  // Resumo final
-  y += 6;
-  const overallAvg = evaluatedCount > 0 ? sumMedia / evaluatedCount : 0;
-  const overallStatus =
-    evaluatedCount === 0
-      ? 'EM AVALIAÇÃO'
-      : reprovadas === 0 && overallAvg >= passing
-      ? 'APROVADO(A)'
-      : 'EM RECUPERAÇÃO';
+  // Resumo final calculado pelo motor oficial do Decreto 424/25
+  y += 5;
+  const overallAvg = evaluatedCount > 0 ? roundOfficialUnit(sumMedia / evaluatedCount) : 0;
+  const outcome = evaluateStudentDecretoOutcome({
+    classe: options.classe || '',
+    subjectScores: subjectScoresForOutcome,
+    attendancePercent: options.attendancePercent,
+  });
+  const outcomeIsNeg = outcome.isNegativeHighlight || isArt35NegativeMention(outcome.status);
 
-  pdf.setFillColor(241, 245, 249);
-  pdf.setDrawColor(203, 213, 225);
-  pdf.roundedRect(marginX, y, contentW, 13, 1.5, 1.5, 'FD');
+  pdf.setFillColor(246, 246, 246);
+  pdf.setDrawColor(170, 170, 170);
+  pdf.rect(marginX, y, contentW, 12, 'FD');
+
   pdf.setFont('helvetica', 'bold');
-  pdf.setFontSize(9.5);
-  pdf.setTextColor(0, 33, 51);
-  pdf.text(
-    `Média Geral: ${evaluatedCount > 0 ? `${fmtNum(overallAvg)} / ${maxScale} val` : 'Sem notas lançadas'}`,
-    marginX + 5,
-    y + 8
-  );
-  pdf.text(`Resultado: ${overallStatus}`, marginX + contentW - 5, y + 8, { align: 'right' });
+  pdf.setFontSize(9);
+  pdf.setTextColor(...COLOR_INK);
+  const avgSummaryText =
+    evaluatedCount === 0
+      ? 'Média Geral: Sem classificações lançadas'
+      : options.isQualitative
+      ? `Aproveitamento Global: ${getOfficialQualitativeLabel(overallAvg, options.classe)}`
+      : `Média Geral: ${overallAvg} / ${maxScale} (${getOfficialQualitativeLabel(overallAvg, options.classe)})`;
+  pdf.text(avgSummaryText, marginX + 4, y + 7.5);
 
-  // Assinaturas
-  const roleY = Math.max(y + 18, 244);
+  if (outcomeIsNeg) {
+    pdf.setTextColor(...COLOR_DANGER);
+  } else {
+    pdf.setTextColor(...COLOR_INK);
+  }
+  pdf.text(`Resultado: ${outcome.status.toUpperCase()}`, marginX + contentW - 4, y + 7.5, {
+    align: 'right',
+  });
+  y += 15;
+
+  // Apreciação Pedagógica Descritiva (Art. 16.º, n.º 3)
+  const trimmedApreciacao = (options.apreciacaoDescritiva || '').trim();
+  if (trimmedApreciacao) {
+    if (y > 235) {
+      pdf.addPage();
+      y = 20;
+    }
+    const lines = pdf.splitTextToSize(trimmedApreciacao, contentW - 8);
+    const boxH = Math.max(14, 7 + lines.length * 4.2);
+    pdf.setFillColor(255, 255, 255);
+    pdf.setDrawColor(180, 180, 180);
+    pdf.rect(marginX, y, contentW, boxH, 'FD');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8);
+    pdf.setTextColor(...COLOR_INK);
+    pdf.text('APRECIAÇÃO PEDAGÓGICA DESCRITIVA (Art. 16.º, n.º 3)', marginX + 4, y + 5);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(8);
+    pdf.setTextColor(...COLOR_MUTED);
+    pdf.text(lines, marginX + 4, y + 9.5);
+    y += boxH + 4;
+  }
+
+  // Adaptações de Avaliação — Art. 29.º (Albinismo e/ou NEE)
+  if (accommodations.length > 0) {
+    if (y > 235) {
+      pdf.addPage();
+      y = 20;
+    }
+    const bulletLines = accommodations.flatMap((item) =>
+      pdf.splitTextToSize(`• ${item}`, contentW - 8)
+    );
+    const boxH = Math.max(14, 7 + bulletLines.length * 4.2);
+    pdf.setFillColor(250, 250, 250);
+    pdf.setDrawColor(160, 160, 160);
+    pdf.rect(marginX, y, contentW, boxH, 'FD');
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(8);
+    pdf.setTextColor(...COLOR_INK);
+    pdf.text('ADAPTAÇÕES DE AVALIAÇÃO — ART. 29.º (EDUCAÇÃO ESPECIAL / ALBINISMO)', marginX + 4, y + 5);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.8);
+    pdf.setTextColor(...COLOR_INK);
+    pdf.text(bulletLines, marginX + 4, y + 9.5);
+    y += boxH + 4;
+  }
+
+  // Assinaturas (sem termo "Visto:")
+  if (y > 246) {
+    pdf.addPage();
+    y = 24;
+  }
+  const roleY = Math.max(y + 12, 246);
   const sigY = roleY + 13;
   pdf.setFont('helvetica', 'bold');
   pdf.setFontSize(8.5);
@@ -371,15 +487,21 @@ export async function exportStudentBoletimNotasToPDF(
   }
 
   const emittedAt = new Date().toLocaleDateString('pt-PT');
-  pdf.setTextColor(148, 163, 184);
+  pdf.setTextColor(120, 120, 120);
   pdf.setFontSize(7);
   pdf.text(
-    `Emitido pelo SIGRE em ${emittedAt} · Fórmula oficial MED Angola: MT = (MAC + NPP + NPT) / 3`,
+    `Emitido pelo SIGRE em ${emittedAt} · ${reportMeta.legalBasis} · MT = (MAC + NPT) / 2`,
     pageWidth / 2,
     288,
     { align: 'center' }
   );
 
   const safeName = (options.studentName || 'Aluno').trim().replace(/[^a-zA-Z0-9À-ÿ_-]/g, '_');
-  pdf.save(`Boletim_Notas_${safeName}.pdf`);
+  const filePrefix =
+    reportMeta.code === 'RDEC'
+      ? 'RDEC'
+      : reportMeta.code === 'RDEA'
+      ? 'RDEA'
+      : 'Relatorio_Avaliacao';
+  pdf.save(`${filePrefix}_${safeName}.pdf`);
 }

@@ -34,16 +34,16 @@ const OFFICIAL_MED_BASELINE_DOCS: StoredRagDocument[] = [
   },
   {
     id: 'med-regulamento-avaliacao-pautas',
-    title: 'Regulamento de Avaliação Pedagógica, Mini-Pautas e Pautas Finais',
+    title: 'Regulamento da Avaliação das Aprendizagens (RAA) — Decreto Executivo n.º 424/25',
     category: 'pedagogico',
-    summary: 'Regras de classificação na escala de 0 a 20 valores, 3 trimestres letivos, cálculo da MAC, NPP, NPT, média trimestral e aprovação anual.',
+    summary: 'Escalas oficiais (Anexos I e II), fórmulas MAC/NPT/MT/MFD/MFED/MEC (Anexo III), transição, exames especiais, RDEC/RDEA, Art. 29.º e Art. 35.º.',
     author: 'Ministério da Educação (MED)',
-    legalReference: 'Decreto Presidencial sobre Avaliação no Ensino Geral',
-    chunkCount: 2,
+    legalReference: 'Decreto Executivo n.º 424/25, de 18 de Junho de 2025 (RAA)',
+    chunkCount: 3,
     createdAt: '2026-01-12T08:00:00.000Z',
     isCustom: false,
     content:
-      'A avaliação contínua e sumativa no Ensino Geral e Secundário organiza-se em três trimestres letivos (1º, 2º e 3º Trimestres) com escala numérica de 0 a 20 valores. Em cada trimestre apura-se a Média das Avaliações Contínuas (MAC), a Nota da Prova do Professor (NPP) e a Nota da Prova Trimestral (NPT). A aprovação exige média final igual ou superior a 10 valores e assiduidade regulamentar. Compete ao professor titular lançar a mini-pauta e ao Subdiretor Pedagógico e Diretor Geral homologar a pauta final da turma.',
+      'O Decreto Executivo n.º 424/25, de 18 de Junho de 2025 (RAA), regula a avaliação das aprendizagens na Educação Pré-Escolar, Ensino Primário e Ensino Secundário em Angola. Na Educação Pré-Escolar e 1.ª à 4.ª Classe a avaliação é qualitativa (Anexo I: Excelente, Bom, Suficiente, Insuficiente), sem retenção na Pré-Escolar; na 5.ª e 6.ª Classe é mista de 1 a 10 valores (positiva ≥ 5); no Ensino Secundário (7.ª à 13.ª Classe) é de 0 a 20 valores (positiva ≥ 10, Anexo II: Excelente, Bom, Suficiente, Insuficiente, Mau). Todas as classificações finais são arredondadas às unidades (0,5 arredonda para a unidade superior — Art. 16.º, n.º 2). A Média Trimestral calcula-se por MT = (MAC + NPT) / 2, sem Prova do Professor (NPP). Nas classes de Exame Nacional (6.ª, 9.ª e 12.ª) o III.º Trimestre usa MT3 = MAC e a Média Final com Exame é MFED = 0,6×MFD + 0,4×EN (6.ª/9.ª) ou 0,5×MFD + 0,5×EN (12.ª). Prevê ainda Exames Combinados (MEC = (N1+N2)/2), Época Especial (Recurso, Extraordinário e Melhoria de Nota), adaptações obrigatórias para alunos com Albinismo e NEE (Art. 29.º), destaque a vermelho e negrito exclusivo para classificações/menções negativas em pautas electrónicas (Art. 35.º, n.º 2) e emissão oficial de RDEC, RDEA e Relatório de Avaliação.',
   },
   {
     id: 'med-efectividade-carreira-docente',

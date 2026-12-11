@@ -134,7 +134,7 @@ describe('Pauta PDF Exporter (SSD & Dual Validation)', () => {
       turma: 'Turma A',
       schoolName: 'Escola Modelo Central',
       grades: [
-        { subject: 'Língua Portuguesa', mac: 8, npp: 7, npt: 8, media: 7.7, status: 'Aprovado' },
+        { subject: 'Língua Portuguesa', mac: 8, nt: 8, media: 8, status: 'Aprovado' },
       ],
     });
 
