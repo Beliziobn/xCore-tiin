@@ -141,10 +141,14 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
 
   const getRegistrationDataFromAdminStudent = (st: AdminStudent): StudentRegistrationData => {
     if (st.registrationData) return st.registrationData;
+    const normDoc = (st.numeroDocumento || '').replace(/[\s./-]+/g, '').trim().toUpperCase();
     const matchingDetailed = detailedStudents.find(
       (d) =>
         d.id === st.id ||
-        (d.name === st.name && (!st.schoolName || !d.escola || d.escola === st.schoolName))
+        (normDoc &&
+          normDoc !== 'SEMDOCUMENTO' &&
+          d.numeroDocumento &&
+          d.numeroDocumento.replace(/[\s./-]+/g, '').trim().toUpperCase() === normDoc)
     );
     if (matchingDetailed) return matchingDetailed;
 
@@ -182,10 +186,12 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
 
   const consolidatedStudentsForMatrix = useMemo(() => {
     const map = new Map<string, StudentRegistrationData>();
-    detailedStudents.forEach((ds) => map.set(ds.id || `${ds.name}::${ds.escola}`, ds));
+    detailedStudents.forEach((ds) =>
+      map.set(ds.id || `${ds.name}::${ds.numeroDocumento || ds.escola}`, ds)
+    );
     students.forEach((st) => {
       const reg = getRegistrationDataFromAdminStudent(st);
-      const key = st.id || `${st.name}::${st.schoolName}`;
+      const key = st.id || `${st.name}::${st.numeroDocumento || st.schoolName}`;
       if (!map.has(st.id) && !map.has(key)) {
         map.set(key, reg);
       }
@@ -995,24 +1001,34 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
         schoolName={activeStudent?.schoolName || schools[0]?.name || 'Unidade Escolar Municipal'}
       />
 
-      {/* Modal de Matrícula de Aluno (acessível diretamente na sessão do Administrador/DME) */}
+      {/* Modal de Matrícula de Aluno (acessível diretamente na sessão do Administrador/DME com escolha livre da escola) */}
       <StudentRegistrationModal
         isOpen={isRegisterModalOpen}
         onClose={() => setIsRegisterModalOpen(false)}
-        availableSchools={schools}
-        defaultSchoolName={schoolFilter !== 'all' ? schoolFilter : schools[0]?.name}
-        defaultSchoolId={
+        schools={schools}
+        schoolName={schoolFilter !== 'all' ? schoolFilter : schools[0]?.name || ''}
+        schoolId={
           schoolFilter !== 'all'
             ? resolveCanonicalSchool(schools, { schoolName: schoolFilter })?.id
             : schools[0]?.id
         }
-        onStudentCreated={(studentData) => {
+        lockSchool={false}
+        onSuccess={(studentData) => {
           setDetailedStudents(getStoredStudents());
+          const matchedSchool = resolveCanonicalSchool(schools, {
+            schoolId: studentData.schoolId,
+            schoolName: studentData.escola,
+          });
+          const resolvedSchoolName =
+            matchedSchool?.name || studentData.escola || schools[0]?.name || 'Unidade Escolar';
+          const resolvedSchoolId =
+            matchedSchool?.id || studentData.schoolId || schools[0]?.id;
+
           if (onAddStudentGlobal) {
-            const matchedSchool = resolveCanonicalSchool(schools, {
-              schoolId: studentData.schoolId,
-              schoolName: studentData.escola,
-            });
+            const hasDocs =
+              studentData.possuiDocumento ??
+              studentData.hasDocuments ??
+              (studentData.tipoDocumento ? studentData.tipoDocumento !== 'sem Documento' : true);
             const adminFormatted: AdminStudent = {
               id: studentData.id,
               name: studentData.nomeCompleto || studentData.name,
@@ -1023,8 +1039,8 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
               guardianName: studentData.encarregado || 'Não informado',
               location: studentData.endereco || 'Quêssua, Malanje',
               presenceRate: 97.0,
-              hasDocuments: studentData.hasDocuments,
-              documentType: studentData.tipoDocumento || (studentData.hasDocuments ? 'BI' : 'sem Documento'),
+              hasDocuments: hasDocs,
+              documentType: studentData.tipoDocumento || (hasDocs ? 'BI' : 'sem Documento'),
               numeroDocumento: studentData.numeroDocumento,
               dataNascimento: studentData.dataNascimento,
               idade: studentData.idade,
@@ -1033,12 +1049,19 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
               foto: studentData.foto,
               anexoDocumentoNome: studentData.anexoDocumentoNome,
               performanceScore: 0,
-              schoolName: matchedSchool?.name || studentData.escola || schools[0]?.name || 'Unidade Escolar',
-              schoolId: matchedSchool?.id || studentData.schoolId || schools[0]?.id,
+              schoolName: resolvedSchoolName,
+              schoolId: resolvedSchoolId,
               schoolType: studentData.naturezaEscola || 'Pública',
-              registrationData: studentData,
+              registrationData: {
+                ...studentData,
+                escola: resolvedSchoolName,
+                schoolId: resolvedSchoolId,
+              },
             };
             onAddStudentGlobal(adminFormatted);
+          }
+          if (schoolFilter !== 'all' && schoolFilter !== resolvedSchoolName) {
+            setSchoolFilter(resolvedSchoolName);
           }
           setSelectedStudentId(studentData.id);
         }}

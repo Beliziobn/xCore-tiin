@@ -10,31 +10,31 @@ export const PRESET_COVER_IMAGES = [
   {
     id: 'cover-grades',
     name: 'Pauta e Avaliação',
-    url: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=800&auto=format&fit=crop&q=80',
+    url: 'https://images.unsplash.com/photo-1434030216411-0b793f4b4173?w=640&auto=format&fit=crop&fm=webp&q=72',
     category: 'notas',
   },
   {
     id: 'cover-matricula',
     name: 'Matrículas e Estudantes',
-    url: 'https://images.unsplash.com/photo-1580582932707-520aed937b7b?w=800&auto=format&fit=crop&q=80',
+    url: 'https://images.unsplash.com/photo-1580582932707-520aed937b7b?w=640&auto=format&fit=crop&fm=webp&q=72',
     category: 'matriculas',
   },
   {
     id: 'cover-exam',
     name: 'Sala de Aulas e Provas',
-    url: 'https://images.unsplash.com/photo-1427504494785-3a9ca7044f45?w=800&auto=format&fit=crop&q=80',
+    url: 'https://images.unsplash.com/photo-1427504494785-3a9ca7044f45?w=640&auto=format&fit=crop&fm=webp&q=72',
     category: 'notas',
   },
   {
     id: 'cover-graduation',
     name: 'Calendário e Administração',
-    url: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=800&auto=format&fit=crop&q=80',
+    url: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?w=640&auto=format&fit=crop&fm=webp&q=72',
     category: 'geral',
   },
   {
     id: 'cover-library',
     name: 'Biblioteca Escolar',
-    url: 'https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?w=800&auto=format&fit=crop&q=80',
+    url: 'https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?w=640&auto=format&fit=crop&fm=webp&q=72',
     category: 'geral',
   },
 ];

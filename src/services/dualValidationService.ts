@@ -35,7 +35,16 @@ function normalizeStr(v?: string): string {
 }
 
 function normalizeBI(v?: string): string {
-  return String(v || '').trim().toUpperCase();
+  const cleaned = String(v || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[\s\-./\\]+/g, '')
+    .trim();
+  if (!cleaned || cleaned === 'SEMDOCUMENTO' || cleaned === 'NA' || cleaned === 'PENDENTE') {
+    return '';
+  }
+  return cleaned;
 }
 
 async function verifySchoolExistsInCloud(schoolName?: string): Promise<boolean> {
@@ -74,47 +83,111 @@ async function checkDuplicateBIInFirestore(
   collectionName: 'students' | 'teachers',
   biValue: string,
   excludeId?: string
-): Promise<boolean> {
+): Promise<{ isDuplicate: boolean; conflictName?: string; conflictSchool?: string }> {
   const cleanBI = normalizeBI(biValue);
-  if (!cleanBI || cleanBI.length < 8) return false;
+  if (!cleanBI || cleanBI.length < 4) return { isDuplicate: false };
 
-  // Check local synced cache first
-  const localKey = collectionName === 'students' ? 'ucore_admin_students' : 'ucore_admin_teachers';
-  try {
-    const raw = localStorage.getItem(localKey);
-    const list = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(list)) {
-      const dupLocal = list.some((item: any) => {
-        if (excludeId && item?.id === excludeId) return false;
-        const itemBI = normalizeBI(
-          item?.bi ||
-            item?.biNumber ||
-            item?.biOuCedula ||
-            item?.registrationData?.bi ||
-            item?.registrationData?.biNif ||
-            item?.registrationData?.biOuCedula
-        );
-        return itemBI && itemBI === cleanBI;
-      });
-      if (dupLocal) return true;
+  // Check local synced caches first
+  const localKeys =
+    collectionName === 'students'
+      ? [
+          'ucore_student_registrations_v2',
+          'ucore_admin_students',
+          'ucore_director_students',
+          'ucore_teacher_students',
+        ]
+      : ['ucore_registered_teachers_v2', 'ucore_admin_teachers', 'ucore_director_teachers_v1'];
+
+  for (const localKey of localKeys) {
+    try {
+      const raw = localStorage.getItem(localKey);
+      const list = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(list)) {
+        for (const item of list) {
+          if (excludeId && item?.id === excludeId) continue;
+          const docType =
+            item?.tipoDocumento ||
+            item?.documentType ||
+            item?.registrationData?.tipoDocumento ||
+            '';
+          if (docType === 'sem Documento') continue;
+          const itemBI = normalizeBI(
+            item?.numeroDocumento ||
+              item?.bi ||
+              item?.biNumber ||
+              item?.biNif ||
+              item?.biOuCedula ||
+              item?.registrationData?.numeroDocumento ||
+              item?.registrationData?.bi ||
+              item?.registrationData?.biNif ||
+              item?.registrationData?.biOuCedula
+          );
+          if (itemBI && itemBI === cleanBI) {
+            return {
+              isDuplicate: true,
+              conflictName: item?.nomeCompleto || item?.name || item?.registrationData?.nomeCompleto,
+              conflictSchool:
+                item?.escola ||
+                item?.nomeEscola ||
+                item?.schoolName ||
+                item?.registrationData?.escola ||
+                item?.registrationData?.nomeEscola,
+            };
+          }
+        }
+      }
+    } catch {
+      // ignore
     }
-  } catch {
-    // ignore
   }
 
-  // Check Cloud Firestore (bounded query)
+  // Check Cloud Firestore (bounded query on canonical identification fields)
   try {
-    const snap = await getDocs(
-      query(collection(db, collectionName), where('bi', '==', cleanBI), limit(5))
+    const rawTrimmed = String(biValue || '').trim().toUpperCase();
+    const fieldCandidates =
+      collectionName === 'students'
+        ? Array.from(new Set(['numeroDocumento', 'bi'])).flatMap((field) =>
+            rawTrimmed && rawTrimmed !== cleanBI
+              ? [
+                  { field, value: rawTrimmed },
+                  { field, value: cleanBI },
+                ]
+              : [{ field, value: cleanBI }]
+          )
+        : Array.from(new Set(['biNif', 'bi'])).flatMap((field) =>
+            rawTrimmed && rawTrimmed !== cleanBI
+              ? [
+                  { field, value: rawTrimmed },
+                  { field, value: cleanBI },
+                ]
+              : [{ field, value: cleanBI }]
+          );
+
+    const snaps = await Promise.all(
+      fieldCandidates.map(({ field, value }) =>
+        getDocs(query(collection(db, collectionName), where(field, '==', value), limit(5))).catch(
+          () => null
+        )
+      )
     );
-    for (const d of snap.docs) {
-      if (!excludeId || d.id !== excludeId) return true;
+
+    for (const snap of snaps) {
+      if (!snap) continue;
+      for (const d of snap.docs) {
+        if (excludeId && d.id === excludeId) continue;
+        const data = d.data() as any;
+        return {
+          isDuplicate: true,
+          conflictName: data?.nomeCompleto || data?.name,
+          conflictSchool: data?.escola || data?.nomeEscola || data?.schoolName,
+        };
+      }
     }
   } catch {
     // ignore transient offline error
   }
 
-  return false;
+  return { isDuplicate: false };
 }
 
 export class DualValidationService {
@@ -185,21 +258,30 @@ export class DualValidationService {
       } catch (err) {
         console.warn('[DualValidation] Express indisponível, a validar via Cloud Firestore:', err);
       }
-    } else {
-      // Real Cloud Firestore & canonical integrity validation on Cloudflare Workers Static Assets
-      const [schoolOk, isDuplicateBI] = await Promise.all([
-        verifySchoolExistsInCloud(data.nomeEscola),
-        data.biOuCedula ? checkDuplicateBIInFirestore('students', data.biOuCedula, data.id) : Promise.resolve(false),
-      ]);
+    }
 
-      if (data.nomeEscola && !schoolOk) {
-        serverValid = false;
-        serverErrors.push(`A escola "${data.nomeEscola}" não consta no cadastro oficial da rede SIGRE.`);
-      }
-      if (isDuplicateBI) {
-        serverValid = false;
-        serverErrors.push(`Já existe um estudante registado na rede com o documento ${normalizeBI(data.biOuCedula)}.`);
-      }
+    // Always verify school existence & duplicate identification document (never by student name)
+    const shouldCheckDoc = data.tipoDocumento !== 'sem Documento' && Boolean(normalizeBI(data.biOuCedula));
+    const [schoolOk, dupBI] = await Promise.all([
+      verifySchoolExistsInCloud(data.nomeEscola),
+      shouldCheckDoc
+        ? checkDuplicateBIInFirestore('students', data.biOuCedula, data.id)
+        : Promise.resolve<{ isDuplicate: boolean; conflictName?: string; conflictSchool?: string }>({
+            isDuplicate: false,
+          }),
+    ]);
+
+    if (data.nomeEscola && !schoolOk) {
+      serverValid = false;
+      serverErrors.push(`A escola "${data.nomeEscola}" não consta no cadastro oficial da rede SIGRE.`);
+    }
+    if (dupBI.isDuplicate) {
+      serverValid = false;
+      const whereInfo = dupBI.conflictSchool ? ` na escola "${dupBI.conflictSchool}"` : '';
+      const whoInfo = dupBI.conflictName ? ` para "${dupBI.conflictName}"` : '';
+      serverErrors.push(
+        `Matrícula bloqueada: o documento de identificação ${normalizeBI(data.biOuCedula)} já está registado${whoInfo}${whereInfo}.`
+      );
     }
 
     const combinedErrors = Array.from(new Set([...clientErrors, ...serverErrors]));
@@ -281,20 +363,28 @@ export class DualValidationService {
       } catch (err) {
         console.warn('[DualValidation] Express indisponível para professor, a validar via Cloud Firestore:', err);
       }
-    } else {
-      const [schoolOk, isDuplicateBI] = await Promise.all([
-        verifySchoolExistsInCloud(data.nomeEscola),
-        data.biNif ? checkDuplicateBIInFirestore('teachers', data.biNif, data.id) : Promise.resolve(false),
-      ]);
+    }
 
-      if (data.nomeEscola && !schoolOk) {
-        serverValid = false;
-        serverErrors.push(`A escola "${data.nomeEscola}" não está registada na rede oficial SIGRE.`);
-      }
-      if (isDuplicateBI) {
-        serverValid = false;
-        serverErrors.push(`O BI/NIF ${normalizeBI(data.biNif)} já pertence a outro docente cadastrado.`);
-      }
+    const [schoolOk, dupBI] = await Promise.all([
+      verifySchoolExistsInCloud(data.nomeEscola),
+      data.biNif
+        ? checkDuplicateBIInFirestore('teachers', data.biNif, data.id)
+        : Promise.resolve<{ isDuplicate: boolean; conflictName?: string; conflictSchool?: string }>({
+            isDuplicate: false,
+          }),
+    ]);
+
+    if (data.nomeEscola && !schoolOk) {
+      serverValid = false;
+      serverErrors.push(`A escola "${data.nomeEscola}" não está registada na rede oficial SIGRE.`);
+    }
+    if (dupBI.isDuplicate) {
+      serverValid = false;
+      const whoInfo = dupBI.conflictName ? ` (${dupBI.conflictName})` : '';
+      const whereInfo = dupBI.conflictSchool ? ` na escola "${dupBI.conflictSchool}"` : '';
+      serverErrors.push(
+        `O BI/NIF ${normalizeBI(data.biNif)} já pertence a outro docente cadastrado${whoInfo}${whereInfo}.`
+      );
     }
 
     const combinedErrors = Array.from(new Set([...clientErrors, ...serverErrors]));

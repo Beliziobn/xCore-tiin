@@ -35,6 +35,7 @@ import type {
   PendingApplication,
   TeacherRegistrationData,
   DirectorClass,
+  UserAccount,
 } from '../../../types';
 import {
   getApplicationsForDirector,
@@ -66,6 +67,7 @@ import {
   isPlaceholderSchoolName,
   resolveCanonicalSchool,
 } from '../../../utils/schoolMatcher';
+import { getRegisteredSchoolsFromStorage } from '../../../utils/studentStorage';
 
 const STORAGE_KEY_DIRECTOR_TEACHERS = 'ucore_director_teachers_v1';
 
@@ -77,6 +79,9 @@ interface DirectorTeachersPageProps {
   onNavigateToApprovals?: () => void;
   onOpenExcelExport?: () => void;
   schoolName?: string;
+  schoolId?: string;
+  schools?: AdminSchool[];
+  currentUser?: UserAccount | null;
   directorName?: string;
 }
 
@@ -88,6 +93,9 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
   onNavigateToApprovals,
   onOpenExcelExport,
   schoolName = '',
+  schoolId,
+  schools: propSchools,
+  currentUser,
   directorName = 'Direcção Escolar',
 }) => {
   const [teachers, setTeachers] = useState<DirectorTeacher[]>(() => {
@@ -1975,7 +1983,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         }}
       />
 
-      {/* Modal Ministerial de 8 Etapas: Dossiê e Re-edição Completa */}
+      {/* Modal Ministerial de 8 Etapas: Dossiê e Re-edição Completa (estritamente bloqueado à escola activa) */}
       {isFullDossierModalOpen && dossierToEdit && (
         <TeacherRegistrationModal
           isOpen={isFullDossierModalOpen}
@@ -1984,7 +1992,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             setDossierToEdit(null);
           }}
           initialData={dossierToEdit}
-          defaultSchoolName={schoolName}
+          defaultSchoolName={schoolName || currentUser?.schoolName || ''}
+          defaultSchoolId={schoolId || currentUser?.schoolId}
+          schools={propSchools && propSchools.length > 0 ? propSchools : getRegisteredSchoolsFromStorage()}
+          lockSchool={true}
           defaultMunicipality="Quêssua"
           defaultProvince="Malanje"
           authorName={directorName}
@@ -1996,13 +2007,16 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         />
       )}
 
-      {/* Registration Modal para Novos Cadastros */}
+      {/* Registration Modal para Novos Cadastros (estritamente bloqueado à escola activa) */}
       <DirectorRegistrationModal
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         entityType="professores"
         onSuccess={handleCreateSuccess}
-        schoolName={schoolName}
+        schoolName={schoolName || currentUser?.schoolName || ''}
+        schoolId={schoolId || currentUser?.schoolId}
+        schools={propSchools && propSchools.length > 0 ? propSchools : getRegisteredSchoolsFromStorage()}
+        lockSchool={true}
         directorName={directorName}
       />
 

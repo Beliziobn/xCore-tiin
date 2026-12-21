@@ -123,8 +123,12 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               title="Administração Municipal de Quêssua"
             >
               <img
-                src="/assets/aistudio/Gemini_Generated_Image_mmen8fmmen8fmmen-removebg-preview_b954a220.png"
+                src="/assets/aistudio/administracao_quessua.webp"
                 alt="Administração Municipal de Quêssua"
+                width={96}
+                height={96}
+                decoding="async"
+                fetchPriority="high"
                 className="h-20 sm:h-24 w-auto object-contain"
               />
             </div>
@@ -133,8 +137,12 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
               title="Governo de Angola - Governo Provincial de Malanje"
             >
               <img
-                src="/assets/aistudio/images__7_-removebg-preview_14177cad.png"
+                src="/assets/aistudio/governo_malanje.webp"
                 alt="Governo de Angola - Governo Provincial de Malanje"
+                width={96}
+                height={96}
+                decoding="async"
+                fetchPriority="high"
                 className="h-20 sm:h-24 w-auto object-contain"
               />
             </div>

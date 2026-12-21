@@ -87,8 +87,10 @@ export function initSmoothScroll(): () => void {
       if (mutationTimer !== null) return;
       mutationTimer = window.setTimeout(() => {
         mutationTimer = null;
-        refreshScrollReveals();
-      }, 80);
+        if (document.querySelector('.reveal-up:not(.is-visible)')) {
+          refreshScrollReveals();
+        }
+      }, 180);
     });
     observer.observe(rootEl, { childList: true, subtree: true });
   }

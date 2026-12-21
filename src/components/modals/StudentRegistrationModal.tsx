@@ -21,7 +21,9 @@ import {
   getRegisteredSchoolsFromStorage,
   getSuggestedModalityForSchool,
   getSchoolStudentQuotaStatus,
-  getStoredStudents,
+  checkDuplicateStudentByIdentification,
+  normalizeStudentIdentificationNumber,
+  type DuplicateStudentIdentificationConflict,
 } from '../../utils/studentStorage';
 import {
   incrementTurmaOccupancy,
@@ -274,6 +276,9 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     }
     if (!prevIsOpenRef.current && isOpen) {
       setRegisteredStudentForBoletim(null);
+      setErrorMessage(null);
+      setDuplicateNotification(null);
+      setActiveTab(1);
       if (lockedSchoolObj) {
         setNomeEscola(lockedSchoolObj.name);
         setSelectedSchoolId(lockedSchoolObj.id);
@@ -363,6 +368,20 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
 
   // Validation & Error
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [duplicateNotification, setDuplicateNotification] =
+    useState<DuplicateStudentIdentificationConflict | null>(null);
+
+  const liveDocumentConflict = useMemo<DuplicateStudentIdentificationConflict | null>(() => {
+    if (!isOpen || tipoDocumento === 'sem Documento') return null;
+    const normDoc = normalizeStudentIdentificationNumber(numeroDocumento);
+    if (!normDoc || normDoc.length < 4) return null;
+    const result = checkDuplicateStudentByIdentification({
+      numeroDocumento: normDoc,
+      tipoDocumento,
+      excludeId: initialData?.id,
+    });
+    return result.isDuplicate ? result : null;
+  }, [isOpen, tipoDocumento, numeroDocumento, initialData?.id]);
 
   // Synchronize classeEtapaModulo and idadeEspecificaNivel when birthDate or modality changes
   useEffect(() => {
@@ -622,67 +641,21 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     reader.readAsDataURL(file);
   };
 
-  const checkDuplicateStudentBI = (biValue: string): { isDuplicate: boolean; conflictName?: string } => {
-    const norm = biValue.trim().toUpperCase().replace(/\s+/g, '');
-    if (!norm || norm === 'SEMDOCUMENTO') return { isDuplicate: false };
-    const allStudents = getStoredStudents();
-    const conflict = allStudents.find(
-      (s) =>
-        s.id !== initialData?.id &&
-        s.numeroDocumento &&
-        s.numeroDocumento.trim().toUpperCase().replace(/\s+/g, '') === norm
+  const triggerDuplicateIdentificationNotification = (
+    conflict: DuplicateStudentIdentificationConflict
+  ) => {
+    setDuplicateNotification(conflict);
+    setErrorMessage(
+      `${conflict.notificationTitle || 'Matrícula bloqueada: identificação já existente'} — ${
+        conflict.notificationMessage ||
+        `O documento ${conflict.conflictDocNumber || ''} já pertence a ${conflict.conflictStudentName || 'outro estudante'}.`
+      }`
     );
-    if (conflict) {
-      return { isDuplicate: true, conflictName: conflict.nomeCompleto || conflict.name };
-    }
-    return { isDuplicate: false };
-  };
-
-  const checkDuplicateStudentIdentity = (
-    fullName: string,
-    birthDate: string,
-    targetSchoolName: string
-  ): { isDuplicate: boolean; conflictCode?: string } => {
-    const normName = fullName
-      .trim()
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/\s+/g, ' ');
-    const normSchool = targetSchoolName
-      .trim()
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
-    if (!normName || !birthDate) return { isDuplicate: false };
-    const allStudents = getStoredStudents();
-    const conflict = allStudents.find((s) => {
-      if (s.id === initialData?.id) return false;
-      const existingName = (s.nomeCompleto || s.name || '')
-        .trim()
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/\s+/g, ' ');
-      const existingSchool = (s.escola || '')
-        .trim()
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '');
-      return (
-        existingName === normName &&
-        s.dataNascimento === birthDate &&
-        (!normSchool || !existingSchool || existingSchool === normSchool)
-      );
-    });
-    if (conflict) {
-      return { isDuplicate: true, conflictCode: conflict.codigoMatricula || conflict.id };
-    }
-    return { isDuplicate: false };
   };
 
   const handleNextStep = () => {
     setErrorMessage(null);
+    setDuplicateNotification(null);
     if (activeTab === 1) {
       if (!nomeCompleto.trim()) {
         setErrorMessage('Por favor informe o nome completo do aluno.');
@@ -697,20 +670,15 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
         return;
       }
       if (tipoDocumento !== 'sem Documento' && numeroDocumento.trim()) {
-        const dup = checkDuplicateStudentBI(numeroDocumento);
+        const dup = checkDuplicateStudentByIdentification({
+          numeroDocumento,
+          tipoDocumento,
+          excludeId: initialData?.id,
+        });
         if (dup.isDuplicate) {
-          setErrorMessage(
-            `Não pode haver dois registos com o mesmo nº de documento (${numeroDocumento.trim().toUpperCase()}). Já está atribuído a: ${dup.conflictName}.`
-          );
+          triggerDuplicateIdentificationNotification(dup);
           return;
         }
-      }
-      const identityDup = checkDuplicateStudentIdentity(nomeCompleto, dataNascimento, nomeEscola);
-      if (identityDup.isDuplicate) {
-        setErrorMessage(
-          `Este aluno (${nomeCompleto.trim()}, nascido em ${dataNascimento}) já se encontra matriculado nesta escola (${identityDup.conflictCode}).`
-        );
-        return;
       }
       if (!encarregado.trim()) {
         setErrorMessage('Por favor informe o nome do encarregado de educação.');
@@ -768,25 +736,19 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setDuplicateNotification(null);
 
     if (tipoDocumento !== 'sem Documento' && numeroDocumento.trim()) {
-      const dup = checkDuplicateStudentBI(numeroDocumento);
+      const dup = checkDuplicateStudentByIdentification({
+        numeroDocumento,
+        tipoDocumento,
+        excludeId: initialData?.id,
+      });
       if (dup.isDuplicate) {
-        setErrorMessage(
-          `Não pode haver dois registos com o mesmo nº de documento (${numeroDocumento.trim().toUpperCase()}). Já está atribuído a: ${dup.conflictName}.`
-        );
+        triggerDuplicateIdentificationNotification(dup);
         setActiveTab(1);
         return;
       }
-    }
-
-    const identityDup = checkDuplicateStudentIdentity(nomeCompleto, dataNascimento, nomeEscola);
-    if (identityDup.isDuplicate) {
-      setErrorMessage(
-        `Este aluno (${nomeCompleto.trim()}, nascido em ${dataNascimento}) já se encontra matriculado nesta escola (${identityDup.conflictCode}).`
-      );
-      setActiveTab(1);
-      return;
     }
 
     const canonicalSubmitSchool =
@@ -800,8 +762,9 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     const effectiveSchoolName = (canonicalSubmitSchool?.name || lockedSchoolObj?.name || nomeEscola).trim();
     const effectiveSchoolId = canonicalSubmitSchool?.id || lockedSchoolObj?.id || selectedSchoolObj?.id || selectedSchoolId;
 
-    // Validação Dual Simultânea (Frontend + Backend)
+    // Validação Dual Simultânea (Frontend + Backend — estritamente por dados de identificação, nunca pelo nome)
     const dualVal = await DualValidationService.validateStudent({
+      id: initialData?.id,
       nomeCompleto,
       biOuCedula: numeroDocumento,
       tipoDocumento,
@@ -809,7 +772,17 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       nomeEscola: effectiveSchoolName,
     });
     if (!dualVal.isValid) {
-      setErrorMessage(dualVal.errors.join(' | '));
+      const joined = dualVal.errors.join(' | ');
+      if (joined.toLowerCase().includes('documento') || joined.toLowerCase().includes('duplica')) {
+        setDuplicateNotification({
+          isDuplicate: true,
+          conflictField: 'documento',
+          conflictDocNumber: normalizeStudentIdentificationNumber(numeroDocumento),
+          notificationTitle: 'Matrícula bloqueada: documento de identificação duplicado',
+          notificationMessage: joined,
+        });
+      }
+      setErrorMessage(joined);
       setActiveTab(1);
       return;
     }
@@ -1164,8 +1137,45 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                 </div>
               </div>
 
+              {/* BLOCKING DUPLICATE NOTIFICATION BANNER (BASED ON IDENTIFICATION DATA ONLY) */}
+              {(duplicateNotification || liveDocumentConflict) && (
+                <div
+                  role="alert"
+                  aria-live="assertive"
+                  className="mb-[18px] p-4 rounded-[8px] border-2 border-[#dc2626] bg-[#fef2f2] text-[#991b1b] shadow-[0_8px_24px_rgba(220,38,38,0.12)] flex items-start justify-between gap-3"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="w-8 h-8 rounded-[6px] bg-[#dc2626] text-white flex items-center justify-center shrink-0 mt-0.5">
+                      <AlertCircle className="w-4 h-4" />
+                    </div>
+                    <div className="space-y-1">
+                      <p className="m-0 text-xs font-extrabold uppercase tracking-[0.05em] text-[#991b1b]">
+                        {(duplicateNotification || liveDocumentConflict)?.notificationTitle ||
+                          'Notificação de Bloqueio — Identificação Duplicada'}
+                      </p>
+                      <p className="m-0 text-[13px] leading-[1.45] font-medium text-[#7f1d1d]">
+                        {(duplicateNotification || liveDocumentConflict)?.notificationMessage ||
+                          `O documento de identificação informado já está registado no sistema.`}
+                      </p>
+                      <p className="m-0 text-[11px] text-[#991b1b]/80">
+                        Nomes semelhantes ou iguais são permitidos quando cada aluno possui documento de identificação próprio.
+                      </p>
+                    </div>
+                  </div>
+                  {duplicateNotification && (
+                    <button
+                      type="button"
+                      onClick={() => setDuplicateNotification(null)}
+                      className="text-xs font-bold text-[#991b1b] hover:underline shrink-0 cursor-pointer"
+                    >
+                      Fechar aviso
+                    </button>
+                  )}
+                </div>
+              )}
+
               {/* ERROR ALERT */}
-              {errorMessage && (
+              {errorMessage && !(duplicateNotification || liveDocumentConflict) && (
                 <div
                   role="alert"
                   className="mb-[18px] p-3.5 px-4 rounded-[6px] border border-[#f2b8b5] bg-[#fff1f0] text-[#b42318] text-[13px] leading-[1.45] flex items-start gap-2.5"
@@ -1197,6 +1207,38 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                       </div>
                     </div>
 
+                    {/* TARGET SCHOOL CONTEXT BAR ON STEP 1: ADMIN CAN PICK ANY SCHOOL; SCHOOL USER IS LOCKED */}
+                    {selectableSchools.length > 0 && (
+                      <div className="mb-5 p-3.5 rounded-[6px] border border-[#dce3ec] bg-[#f8fafc] flex flex-col gap-1.5">
+                        <label className="text-[12px] font-bold text-[#132238]">
+                          {isSchoolLocked
+                            ? 'Escola de matrícula (vinculada exclusivamente à sua escola)'
+                            : 'Escola de destino para matrícula (Administrativo — escolha livre)'}{' '}
+                          <span className="text-[#b42318]">*</span>
+                        </label>
+                        <select
+                          value={selectedSchoolObj?.id || selectedSchoolId || selectableSchools[0]?.id || ''}
+                          disabled={isSchoolLocked}
+                          onChange={(e) => {
+                            if (isSchoolLocked) return;
+                            const found = selectableSchools.find((s) => s.id === e.target.value);
+                            if (found) handleSelectSchoolFromSystem(found);
+                          }}
+                          className={`w-full h-[40px] px-3 rounded-[6px] border text-[13px] font-semibold ${
+                            isSchoolLocked
+                              ? 'border-[#cbd5e1] bg-[#eef2f6] text-[#132238] cursor-not-allowed'
+                              : 'border-[#cfd8e3] bg-white text-[#132238]'
+                          }`}
+                        >
+                          {selectableSchools.map((sc) => (
+                            <option key={sc.id} value={sc.id}>
+                              {sc.name} — {sc.location}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
                       <div className="sm:col-span-2 flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
@@ -1218,7 +1260,10 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                         </label>
                         <select
                           value={tipoDocumento}
-                          onChange={(e) => setTipoDocumento(e.target.value as StudentDocumentType)}
+                          onChange={(e) => {
+                            setTipoDocumento(e.target.value as StudentDocumentType);
+                            setDuplicateNotification(null);
+                          }}
                           className="w-full h-[43px] px-3.5 rounded-[6px] border border-[#cfd8e3] bg-white text-[#26364d] text-sm focus:outline-none focus:border-[#203a5d]"
                         >
                           <option value="BI">Bilhete de Identidade (BI)</option>
@@ -1237,10 +1282,23 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                           type="text"
                           disabled={tipoDocumento === 'sem Documento'}
                           value={tipoDocumento === 'sem Documento' ? 'Sem documento' : numeroDocumento}
-                          onChange={(e) => setNumeroDocumento(e.target.value.toUpperCase())}
+                          onChange={(e) => {
+                            setNumeroDocumento(e.target.value.toUpperCase());
+                            setDuplicateNotification(null);
+                          }}
                           placeholder="Ex.: 008942125ME041"
-                          className="w-full h-[43px] px-3.5 rounded-[6px] border border-[#cfd8e3] bg-white text-[#26364d] text-sm font-mono disabled:bg-[#eef2f6] disabled:text-[#6d7c91]"
+                          className={`w-full h-[43px] px-3.5 rounded-[6px] border text-sm font-mono disabled:bg-[#eef2f6] disabled:text-[#6d7c91] ${
+                            liveDocumentConflict
+                              ? 'border-[#dc2626] bg-[#fef2f2] text-[#991b1b] focus:outline-none'
+                              : 'border-[#cfd8e3] bg-white text-[#26364d]'
+                          }`}
                         />
+                        {liveDocumentConflict && (
+                          <span className="text-[11px] font-bold text-[#dc2626]">
+                            Identificação duplicada: já registado para {liveDocumentConflict.conflictStudentName || 'outro aluno'}
+                            {liveDocumentConflict.conflictSchoolName ? ` (${liveDocumentConflict.conflictSchoolName})` : ''}.
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex flex-col gap-[7px]">

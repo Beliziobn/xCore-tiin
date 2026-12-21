@@ -273,11 +273,10 @@ html.lenis.lenis-stopped {
 /* ---------- Scroll reveal ---------- */
 .reveal-up {
   opacity: 0;
-  transform: translateY(18px);
-  transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateY(14px);
+  transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
   transition-delay: var(--reveal-delay, 0s);
-  will-change: opacity, transform;
 }
 
 .reveal-up.is-visible {
@@ -344,8 +343,7 @@ html.lenis.lenis-stopped {
   border-radius: 48px;
   padding: 16px;
   box-shadow: 0 20px 40px rgba(0, 0, 0, 0.08);
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease, border-color 0.3s ease;
-  will-change: transform;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease, border-color 0.25s ease;
 }
 
 .stat-card:hover,
@@ -1429,4 +1427,108 @@ html:not(.dark) [class*="border-lime-"],
 html:not(.dark) [class*="border-emerald-"] {
   border-color: var(--rams-border) !important;
 }
+
+/* =========================================================================
+   SIGRE FLUID SKELETON SHIMMER ENGINE (GPU-COMPOSITED, ZERO LAYOUT THRASH)
+   ========================================================================= */
+@keyframes sigre-shimmer-wave {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+  }
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+.sigre-sk {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  contain: paint;
+  background-color: #e8ecf1;
+}
+
+.sigre-sk::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translate3d(-100%, 0, 0);
+  background: linear-gradient(
+    102deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.42) 38%,
+    rgba(255, 255, 255, 0.84) 50%,
+    rgba(255, 255, 255, 0.38) 62%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: sigre-shimmer-wave 1.38s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  pointer-events: none;
+}
+
+.sigre-sk-soft {
+  background-color: #f1f4f8;
+}
+
+.sigre-sk-strong {
+  background-color: #dde3ec;
+}
+
+.sigre-sk-dark {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+
+.sigre-sk-dark::after {
+  background: linear-gradient(
+    102deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.14) 45%,
+    rgba(255, 255, 255, 0.26) 50%,
+    rgba(255, 255, 255, 0.12) 55%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+.sigre-sk-d1::after { animation-delay: 0.08s; }
+.sigre-sk-d2::after { animation-delay: 0.16s; }
+.sigre-sk-d3::after { animation-delay: 0.24s; }
+.sigre-sk-d4::after { animation-delay: 0.32s; }
+
+html.dark .sigre-sk {
+  background-color: #1e293b;
+}
+
+html.dark .sigre-sk-soft {
+  background-color: #172033;
+}
+
+html.dark .sigre-sk-strong {
+  background-color: #263449;
+}
+
+html.dark .sigre-sk::after {
+  background: linear-gradient(
+    102deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(148, 163, 184, 0.12) 45%,
+    rgba(226, 232, 240, 0.2) 50%,
+    rgba(148, 163, 184, 0.1) 55%,
+    rgba(255, 255, 255, 0) 100%
+  );
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sigre-sk::after {
+    animation: none !important;
+    opacity: 0;
+  }
+}
+
+/* Content visibility helper for heavy off-screen sections (safe for screen only, disabled in print) */
+@media screen {
+  .sigre-cv-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 420px;
+  }
+}
+
 

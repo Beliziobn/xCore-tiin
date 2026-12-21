@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { QuickRequestsListSkeleton } from '../common/ViewSkeletons';
 import {
   FileText,
   CheckCircle2,
@@ -1338,10 +1339,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
 
       {/* Requests List */}
       {isLoading && requests.length === 0 ? (
-        <div className="bg-white rounded-[14px] p-12 border border-[#e8e8ea] text-center">
-          <Loader2 className="w-7 h-7 text-[#002133] animate-spin mx-auto mb-2" />
-          <p className="text-sm font-medium text-[#52606d]">A carregar solicitações em tempo real...</p>
-        </div>
+        <QuickRequestsListSkeleton />
       ) : displayedRequests.length === 0 ? (
         <div className="bg-white rounded-[14px] p-12 border border-[#e8e8ea] text-center space-y-3">
           <h3 className="text-base font-semibold text-[#002133]">

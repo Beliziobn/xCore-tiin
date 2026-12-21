@@ -1127,6 +1127,29 @@ export function saveTeacher(
   let teacher: TeacherRegistrationData = normalizeTeacherRegistrationRecord(rawTeacher);
   if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
     try {
+      // Rigorous school boundary: non-admin school users can only register teachers in their own school
+      try {
+        const rawActiveUser = localStorage.getItem('ucore_active_user');
+        if (rawActiveUser) {
+          const activeUser = JSON.parse(rawActiveUser);
+          if (
+            activeUser &&
+            activeUser.role !== 'admin' &&
+            (activeUser.schoolId ||
+              (activeUser.schoolName && !isPlaceholderSchoolName(activeUser.schoolName)))
+          ) {
+            teacher = {
+              ...teacher,
+              escolaId: activeUser.schoolId ? String(activeUser.schoolId).trim() : teacher.escolaId,
+              nomeEscola:
+                activeUser.schoolName && !isPlaceholderSchoolName(activeUser.schoolName)
+                  ? String(activeUser.schoolName).trim()
+                  : teacher.nomeEscola,
+            };
+          }
+        }
+      } catch {}
+
       const rawSchools = localStorage.getItem('ucore_admin_schools');
       const schoolsList: AdminSchool[] = rawSchools ? JSON.parse(rawSchools) : [];
       if (Array.isArray(schoolsList) && schoolsList.length > 0) {
@@ -1572,13 +1595,14 @@ export function checkDuplicateTeacherBI(
   biNif: string,
   excludeId?: string
 ): { isDuplicate: boolean; existingName?: string; existingRole?: string } {
-  const normBi = (biNif || '').trim().toUpperCase();
+  const normDoc = (val?: string) => (val || '').replace(/[\s./-]+/g, '').trim().toUpperCase();
+  const normBi = normDoc(biNif);
   if (!normBi || normBi.length < 5) return { isDuplicate: false };
 
   const currentTeachers = getStoredTeachers();
   for (const t of currentTeachers) {
     if (excludeId && t.id === excludeId) continue;
-    if ((t.biNif || '').trim().toUpperCase() === normBi) {
+    if (normDoc(t.biNif) === normBi) {
       return {
         isDuplicate: true,
         existingName: t.nomeCompleto,
@@ -1596,7 +1620,7 @@ export function checkDuplicateTeacherBI(
         if (Array.isArray(dirList)) {
           for (const dt of dirList) {
             if (excludeId && dt.id === excludeId) continue;
-            const dtBi = (dt.bi || dt.registrationData?.biNif || '').trim().toUpperCase();
+            const dtBi = normDoc(dt.bi || dt.registrationData?.biNif);
             if (dtBi && dtBi === normBi) {
               return {
                 isDuplicate: true,
@@ -1615,7 +1639,7 @@ export function checkDuplicateTeacherBI(
         if (Array.isArray(adminList)) {
           for (const at of adminList) {
             if (excludeId && at.id === excludeId) continue;
-            const atBi = (at.registrationData?.biNif || '').trim().toUpperCase();
+            const atBi = normDoc(at.registrationData?.biNif || at.biNumber);
             if (atBi && atBi === normBi) {
               return {
                 isDuplicate: true,
@@ -1635,7 +1659,7 @@ export function checkDuplicateTeacherBI(
           for (const app of appsList) {
             if (!app || app.status === 'rejeitado') continue;
             if (excludeId && (app.id === excludeId || app.userId === excludeId)) continue;
-            const appBi = (app.biNumber || '').trim().toUpperCase();
+            const appBi = normDoc(app.biNumber);
             if (appBi && appBi === normBi) {
               return {
                 isDuplicate: true,
@@ -1654,7 +1678,7 @@ export function checkDuplicateTeacherBI(
         if (Array.isArray(dirDossiers)) {
           for (const d of dirDossiers) {
             if (excludeId && d.id === excludeId) continue;
-            if ((d.biNif || '').trim().toUpperCase() === normBi) {
+            if (normDoc(d.biNif) === normBi) {
               return {
                 isDuplicate: true,
                 existingName: d.nomeCompleto,

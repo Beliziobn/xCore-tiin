@@ -44,7 +44,7 @@ import {
   formatFinalidadeWithPreposition,
 } from '../../utils/genderGrammar';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
-import directorSignatureImg from '../../assets/images/assinatura_director_black.png';
+import directorSignatureImg from '../../assets/images/assinatura_director_black.webp';
 
 interface QuickServicesModalProps {
   isOpen: boolean;

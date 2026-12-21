@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useId, useMemo } from 'react';
+import React, { useState, useEffect, useId, useMemo, useRef } from 'react';
 import {
   Check,
   AlertCircle,
@@ -42,7 +42,12 @@ import { AuditLogger } from '../../services/auditLogger';
 import { SearchIndexer } from '../../utils/searchIndexer';
 import { DualValidationService } from '../../services/dualValidationService';
 import { RollbackManager } from '../../services/rollbackManager';
-import { areSameCanonicalSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
+import {
+  areSameCanonicalSchool,
+  deduplicateSchoolsCanonical,
+  isPlaceholderSchoolName,
+  resolveCanonicalSchool,
+} from '../../utils/schoolMatcher';
 
 const TEACHER_DRAFT_STORAGE_KEY = 'ucore_teacher_draft_v1';
 
@@ -52,6 +57,9 @@ interface TeacherRegistrationModalProps {
   onSuccess: (teacher: TeacherRegistrationData) => void;
   initialData?: TeacherRegistrationData | null;
   defaultSchoolName?: string;
+  defaultSchoolId?: string;
+  schools?: AdminSchool[];
+  lockSchool?: boolean;
   defaultMunicipality?: string;
   defaultProvince?: string;
   authorName?: string;
@@ -63,6 +71,9 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
   onSuccess,
   initialData,
   defaultSchoolName = '',
+  defaultSchoolId,
+  schools: propSchools,
+  lockSchool = false,
   defaultMunicipality = 'Quéssua',
   defaultProvince = 'Malanje',
   authorName = 'Administrador',
@@ -70,8 +81,10 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
   // Step navigation: 1 to 8
   const [activeTab, setActiveTab] = useState<number>(1);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [batchSuccessToast, setBatchSuccessToast] = useState<string | null>(null);
   const [draftStatusText, setDraftStatusText] = useState<string>('Rascunho local');
   const [confirmClearDraft, setConfirmClearDraft] = useState<boolean>(false);
+  const prevIsOpenRef = useRef(false);
 
   // 1. Identificação do Professor
   const [nomeCompleto, setNomeCompleto] = useState('');
@@ -119,51 +132,107 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         .trim()
         .toLowerCase()
         .replace(/\s+/g, ' ');
-    const list: AdminSchool[] = [];
     const stored = getRegisteredSchoolsFromStorage();
-    [...initialAdminSchools, ...stored].forEach((sc) => {
-      if (!sc || !sc.name) return;
+    const combined = [...(propSchools || []), ...stored, ...initialAdminSchools].filter((sc) => {
+      if (!sc || !sc.name) return false;
       const n = norm(sc.name);
-      if (!n || n.includes('modelo central') || n.includes('ciencia da educacao') || n.includes('socienciadaeduca')) return;
-      const sId = String(sc.id || '').trim().toLowerCase();
-      const idx = list.findIndex(
-        (ex) => (sId && ex.id && String(ex.id).trim().toLowerCase() === sId) || norm(ex.name) === n
+      return Boolean(
+        n &&
+          !n.includes('modelo central') &&
+          !n.includes('ciencia da educacao') &&
+          !n.includes('socienciadaeduca')
       );
-      if (idx >= 0) {
-        list[idx] = { ...list[idx], ...sc, registrationData: sc.registrationData || list[idx].registrationData };
-      } else {
-        list.push(sc);
-      }
     });
-    return list;
-  }, [isOpen, schoolRefreshTick]);
+    return deduplicateSchoolsCanonical(combined);
+  }, [propSchools, isOpen, schoolRefreshTick]);
+
+  // Strict school scoping: when a school director/subdirector/school-bound user registers a teacher, ONLY their school is allowed
+  const lockedSchoolObj = useMemo<AdminSchool | null>(() => {
+    let targetId = String(defaultSchoolId || '').trim();
+    let targetName = String(defaultSchoolName || '').trim();
+    let forceLockFromUser = false;
+
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      try {
+        const rawUser = localStorage.getItem('ucore_active_user');
+        if (rawUser) {
+          const activeUser = JSON.parse(rawUser);
+          if (activeUser && activeUser.role !== 'admin') {
+            forceLockFromUser = true;
+            if (!targetId && activeUser.schoolId) {
+              targetId = String(activeUser.schoolId).trim();
+            }
+            if (
+              (!targetName || isPlaceholderSchoolName(targetName)) &&
+              activeUser.schoolName &&
+              !isPlaceholderSchoolName(activeUser.schoolName)
+            ) {
+              targetName = String(activeUser.schoolName).trim();
+            }
+          }
+        }
+      } catch {}
+    }
+
+    const hasExplicitTarget = Boolean(
+      targetId || (targetName && !isPlaceholderSchoolName(targetName))
+    );
+    const shouldLock = Boolean((lockSchool || forceLockFromUser) && hasExplicitTarget);
+    if (!shouldLock) return null;
+
+    const matched = resolveCanonicalSchool(availableSchools, {
+      schoolId: targetId || undefined,
+      schoolName: targetName && !isPlaceholderSchoolName(targetName) ? targetName : undefined,
+    });
+    if (matched) return matched;
+
+    const cleanName =
+      (targetName && !isPlaceholderSchoolName(targetName) ? targetName : '').trim() ||
+      'Unidade Escolar';
+    return {
+      id: targetId || `esc-locked-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+      name: cleanName,
+      directorName: '',
+      teachersCount: 0,
+      classesCount: 0,
+      roomsCount: 0,
+      turmasCount: 0,
+      location: 'Quêssua - Malanje',
+      studentsWithDocs: 0,
+      studentsWithoutDocs: 0,
+      performanceRate: 0,
+      attendanceRate: 0,
+      category: 'Ensino Primário',
+      phone: '',
+      email: '',
+    };
+  }, [lockSchool, defaultSchoolId, defaultSchoolName, availableSchools]);
+
+  const isSchoolLocked = Boolean(lockedSchoolObj);
+
+  const selectableSchools = useMemo<AdminSchool[]>(() => {
+    if (lockedSchoolObj) return [lockedSchoolObj];
+    return availableSchools;
+  }, [lockedSchoolObj, availableSchools]);
 
   const currentMatchedSchool = useMemo<AdminSchool | undefined>(() => {
-    if (escolaId) {
-      const byId = availableSchools.find(
-        (s) => s.id === escolaId || areSameCanonicalSchool({ id: escolaId }, s)
-      );
-      if (byId) return byId;
+    if (lockedSchoolObj) return lockedSchoolObj;
+    const byIdOrName = resolveCanonicalSchool(selectableSchools, {
+      schoolId: escolaId || undefined,
+      schoolName: nomeEscola && !isPlaceholderSchoolName(nomeEscola) ? nomeEscola : undefined,
+    });
+    if (byIdOrName) return byIdOrName;
+    if (defaultSchoolId || (defaultSchoolName.trim() && !isPlaceholderSchoolName(defaultSchoolName))) {
+      const byDefault = resolveCanonicalSchool(selectableSchools, {
+        schoolId: defaultSchoolId,
+        schoolName: defaultSchoolName.trim(),
+      });
+      if (byDefault) return byDefault;
     }
-    if (nomeEscola.trim() && !isPlaceholderSchoolName(nomeEscola)) {
-      return availableSchools.find((s) =>
-        areSameCanonicalSchool({ name: nomeEscola.trim() }, s)
-      );
-    }
-    if (defaultSchoolName.trim() && !isPlaceholderSchoolName(defaultSchoolName)) {
-      return availableSchools.find((s) =>
-        areSameCanonicalSchool({ name: defaultSchoolName.trim() }, s)
-      );
-    }
-    return availableSchools[0];
-  }, [availableSchools, escolaId, nomeEscola, defaultSchoolName]);
+    return selectableSchools[0];
+  }, [lockedSchoolObj, selectableSchools, escolaId, nomeEscola, defaultSchoolId, defaultSchoolName]);
 
-  const handleSelectSchoolFromList = (schoolIdVal: string) => {
-    const found = availableSchools.find((s) => s.id === schoolIdVal);
-    if (!found) {
-      setEscolaId('');
-      return;
-    }
+  const applySchoolSelection = (found: AdminSchool) => {
     setEscolaId(found.id);
     setNomeEscola(found.name);
     setNaturezaEscola(
@@ -171,10 +240,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         found.registrationData?.natureza ||
         'Pública'
     );
-    const code =
-      found.codigoSIGE ||
-      found.registrationData?.codigoSIGE ||
-      '';
+    const code = found.codigoSIGE || found.registrationData?.codigoSIGE || '';
     if (code) setCodigoEscola(code);
     if (found.registrationData?.endereco?.provincia) {
       setProvinciaEscola(found.registrationData.endereco.provincia);
@@ -182,6 +248,16 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
     if (found.registrationData?.endereco?.municipio) {
       setMunicipioEscola(found.registrationData.endereco.municipio);
     }
+  };
+
+  const handleSelectSchoolFromList = (schoolIdVal: string) => {
+    if (isSchoolLocked) return;
+    const found = selectableSchools.find((s) => s.id === schoolIdVal);
+    if (!found) {
+      setEscolaId('');
+      return;
+    }
+    applySchoolSelection(found);
   };
 
   // 3. Níveis de Ensino em que lecciona (multi-select)
@@ -223,8 +299,22 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
   const fileInputId = useId();
 
-  // Populate data when editing initialData or loading draft
+  // Populate data ONLY when modal opens (or initialData changes) and strictly enforce locked or caller-specified school
   useEffect(() => {
+    if (!isOpen) {
+      prevIsOpenRef.current = false;
+      return;
+    }
+    const justOpened = !prevIsOpenRef.current;
+    prevIsOpenRef.current = true;
+    if (!justOpened && !initialData) return;
+
+    setErrorMessage(null);
+    if (justOpened) {
+      setBatchSuccessToast(null);
+      setActiveTab(1);
+    }
+
     if (initialData) {
       setNomeCompleto(initialData.nomeCompleto);
       setBiNif(initialData.biNif);
@@ -236,12 +326,24 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       setProvinciaResidencia(initialData.provinciaResidencia || defaultProvince);
       setMunicipioResidencia(initialData.municipioResidencia || defaultMunicipality);
 
-      setEscolaId(initialData.escolaId || '');
-      setNaturezaEscola(initialData.naturezaEscola);
-      setNomeEscola(initialData.nomeEscola);
-      setCodigoEscola(initialData.codigoEscola || '');
-      setProvinciaEscola(initialData.provinciaEscola || defaultProvince);
-      setMunicipioEscola(initialData.municipioEscola || defaultMunicipality);
+      if (lockedSchoolObj) {
+        applySchoolSelection(lockedSchoolObj);
+      } else {
+        const matchedInit = resolveCanonicalSchool(selectableSchools, {
+          schoolId: initialData.escolaId,
+          schoolName: initialData.nomeEscola,
+        });
+        if (matchedInit) {
+          applySchoolSelection(matchedInit);
+        } else {
+          setEscolaId(initialData.escolaId || '');
+          setNaturezaEscola(initialData.naturezaEscola);
+          setNomeEscola(initialData.nomeEscola);
+          setCodigoEscola(initialData.codigoEscola || '');
+          setProvinciaEscola(initialData.provinciaEscola || defaultProvince);
+          setMunicipioEscola(initialData.municipioEscola || defaultMunicipality);
+        }
+      }
       setTipoInstituicao(initialData.tipoInstituicao);
       setTipoInstituicaoOutro(initialData.tipoInstituicaoOutro || '');
 
@@ -278,8 +380,13 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       setTurnos(Array.isArray(initialData.turnos) && initialData.turnos.length > 0 ? initialData.turnos : ['Manhã']);
       setNecessidadesFormacaoContinua(initialData.necessidadesFormacaoContinua || '');
       setDisponibilidadeOutrosNiveis(initialData.disponibilidadeOutrosNiveis || '');
-    } else {
-      // Load saved draft if available
+    } else if (justOpened) {
+      const hasExplicitCallerSchool = Boolean(
+        lockedSchoolObj ||
+          defaultSchoolId ||
+          (defaultSchoolName.trim() && !isPlaceholderSchoolName(defaultSchoolName))
+      );
+
       let draftLoaded = false;
       try {
         const rawDraft = localStorage.getItem(TEACHER_DRAFT_STORAGE_KEY);
@@ -295,10 +402,20 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
             if (d.morada !== undefined) setMorada(d.morada);
             if (d.provinciaResidencia) setProvinciaResidencia(d.provinciaResidencia);
             if (d.municipioResidencia) setMunicipioResidencia(d.municipioResidencia);
-            if (d.escolaId) setEscolaId(d.escolaId);
-            if (d.naturezaEscola) setNaturezaEscola(d.naturezaEscola);
-            if (d.nomeEscola) setNomeEscola(d.nomeEscola);
-            if (d.codigoEscola !== undefined) setCodigoEscola(d.codigoEscola);
+            if (!hasExplicitCallerSchool) {
+              const matchedDraftSchool = resolveCanonicalSchool(selectableSchools, {
+                schoolId: d.escolaId,
+                schoolName: d.nomeEscola,
+              });
+              if (matchedDraftSchool) {
+                applySchoolSelection(matchedDraftSchool);
+              } else {
+                if (d.escolaId) setEscolaId(d.escolaId);
+                if (d.naturezaEscola) setNaturezaEscola(d.naturezaEscola);
+                if (d.nomeEscola) setNomeEscola(d.nomeEscola);
+                if (d.codigoEscola !== undefined) setCodigoEscola(d.codigoEscola);
+              }
+            }
             if (d.selectedLevels) setSelectedLevels(d.selectedLevels);
             if (d.funcaoCategoria) setFuncaoCategoria(d.funcaoCategoria);
             if (d.temFormacaoPedagogica !== undefined) setTemFormacaoPedagogica(d.temFormacaoPedagogica);
@@ -317,32 +434,32 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         }
       } catch {}
 
-      if (!draftLoaded && availableSchools.length > 0) {
-        const hasDefault = Boolean(defaultSchoolName.trim() && !isPlaceholderSchoolName(defaultSchoolName));
-        const matched = hasDefault
-          ? availableSchools.find((s) =>
-              areSameCanonicalSchool({ name: defaultSchoolName.trim() }, s)
-            )
-          : availableSchools[0];
+      if (lockedSchoolObj) {
+        applySchoolSelection(lockedSchoolObj);
+      } else if (hasExplicitCallerSchool || !draftLoaded) {
+        const matched =
+          resolveCanonicalSchool(selectableSchools, {
+            schoolId: defaultSchoolId,
+            schoolName: defaultSchoolName.trim(),
+          }) || selectableSchools[0];
         if (matched) {
-          setEscolaId(matched.id);
-          setNomeEscola(matched.name);
-          setNaturezaEscola(
-            (matched.natureza as TeacherNaturezaEscola) ||
-              matched.registrationData?.natureza ||
-              'Pública'
-          );
-          const code =
-            matched.codigoSIGE ||
-            matched.registrationData?.codigoSIGE ||
-            '';
-          if (code) setCodigoEscola(code);
-        } else if (hasDefault) {
+          applySchoolSelection(matched);
+        } else if (defaultSchoolName.trim() && !isPlaceholderSchoolName(defaultSchoolName)) {
           setNomeEscola(defaultSchoolName.trim());
         }
       }
     }
-  }, [initialData, defaultProvince, defaultMunicipality, defaultSchoolName, availableSchools]);
+  }, [isOpen, initialData, defaultProvince, defaultMunicipality, defaultSchoolId, defaultSchoolName, lockedSchoolObj, selectableSchools]);
+
+  // Continuously enforce locked school while modal is open so no draft/state change can redirect to another school
+  useEffect(() => {
+    if (isOpen && lockedSchoolObj) {
+      setEscolaId(lockedSchoolObj.id);
+      setNomeEscola(lockedSchoolObj.name);
+      const code = lockedSchoolObj.codigoSIGE || lockedSchoolObj.registrationData?.codigoSIGE || '';
+      if (code) setCodigoEscola(code);
+    }
+  }, [isOpen, lockedSchoolObj]);
 
   const handleSaveDraft = (silent = false) => {
     try {
@@ -671,9 +788,10 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
   };
 
   // Final Form Validation and Submission
-  const handleSubmit = async (e?: React.FormEvent) => {
+  const handleSubmit = async (e?: React.FormEvent, registerAnotherAfter = false) => {
     if (e) e.preventDefault();
     setErrorMessage(null);
+    setBatchSuccessToast(null);
 
     // Critério Estrito de Não Duplicação por BI
     const dupCheck = checkDuplicateTeacherBI(biNif, initialData?.id);
@@ -685,13 +803,25 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       return;
     }
 
+    const canonicalSubmitSchool =
+      lockedSchoolObj ||
+      resolveCanonicalSchool(selectableSchools, {
+        schoolId: escolaId || currentMatchedSchool?.id,
+        schoolName: nomeEscola || currentMatchedSchool?.name,
+      }) ||
+      currentMatchedSchool;
+
+    const effectiveSchoolName = (canonicalSubmitSchool?.name || lockedSchoolObj?.name || nomeEscola).trim();
+    const effectiveSchoolId = canonicalSubmitSchool?.id || lockedSchoolObj?.id || currentMatchedSchool?.id || escolaId;
+
     // Validação Dual Simultânea (Frontend + Backend)
     const dualVal = await DualValidationService.validateTeacher({
+      id: initialData?.id,
       nomeCompleto,
       biNif,
       telefone,
       email,
-      nomeEscola,
+      nomeEscola: effectiveSchoolName,
     });
     if (!dualVal.isValid) {
       setErrorMessage(dualVal.errors.join(' | '));
@@ -722,7 +852,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       }
     }
 
-    if (!nomeEscola.trim()) {
+    if (!effectiveSchoolName) {
       setErrorMessage('Por favor informe o Nome da Escola onde o professor lecciona.');
       setActiveTab(2);
       return;
@@ -760,9 +890,9 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       morada: morada.trim(),
       provinciaResidencia,
       municipioResidencia,
-      escolaId: currentMatchedSchool?.id || escolaId || undefined,
+      escolaId: effectiveSchoolId || undefined,
       naturezaEscola,
-      nomeEscola: currentMatchedSchool?.name || nomeEscola.trim(),
+      nomeEscola: effectiveSchoolName,
       codigoEscola: codigoEscola.trim(),
       provinciaEscola,
       municipioEscola,
@@ -848,7 +978,23 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
     });
 
     onSuccess(savedRecord);
-    onClose();
+    if (registerAnotherAfter && !initialData && !isSchoolLocked) {
+      setBatchSuccessToast(
+        `Professor(a) "${savedRecord.nomeCompleto}" cadastrado(a) na escola "${savedRecord.nomeEscola}"! Pode cadastrar o próximo docente ou escolher outra escola.`
+      );
+      setNomeCompleto('');
+      setBiNif('');
+      setTelefone('');
+      setEmail('');
+      setMorada('');
+      setObservacoes('');
+      setDocumentosAnexos([]);
+      setDocumentoValidacaoNome('');
+      setErrorMessage(null);
+      setActiveTab(1);
+    } else {
+      onClose();
+    }
   };
 
   const stepsList = [
@@ -1025,6 +1171,26 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                 </div>
               </div>
 
+              {/* BATCH SUCCESS TOAST (ADMIN MULTI-TEACHER FLOW) */}
+              {batchSuccessToast && (
+                <div
+                  role="status"
+                  className="mb-[18px] p-3.5 px-4 rounded-[6px] border border-[#99d5ca] bg-[#e8f5f2] text-[#0f766e] text-[13px] font-semibold leading-[1.45] flex items-center justify-between gap-2.5"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Check className="w-4 h-4 shrink-0" />
+                    <span>{batchSuccessToast}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBatchSuccessToast(null)}
+                    className="text-xs font-bold hover:underline cursor-pointer shrink-0"
+                  >
+                    Fechar
+                  </button>
+                </div>
+              )}
+
               {/* ERROR ALERT */}
               {errorMessage && (
                 <div
@@ -1057,6 +1223,37 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                         </div>
                       </div>
                     </div>
+
+                    {/* TARGET SCHOOL CONTEXT BAR ON STEP 1 */}
+                    {selectableSchools.length > 0 && (
+                      <div className="mb-5 p-3.5 rounded-[6px] border border-[#dce3ec] bg-[#f8fafc] flex flex-col gap-1.5">
+                        <label className="text-[12px] font-bold text-[#132238]">
+                          {isSchoolLocked
+                            ? 'Escola de colocação (vinculada exclusivamente à sua escola)'
+                            : 'Escola de destino do professor (Administrativo — escolha livre)'}{' '}
+                          <span className="text-[#b42318]">*</span>
+                        </label>
+                        <select
+                          value={currentMatchedSchool?.id || escolaId || selectableSchools[0]?.id || ''}
+                          disabled={isSchoolLocked}
+                          onChange={(e) => handleSelectSchoolFromList(e.target.value)}
+                          className={`w-full h-[40px] px-3 rounded-[6px] border text-[13px] font-semibold ${
+                            isSchoolLocked
+                              ? 'border-[#cbd5e1] bg-[#eef2f6] text-[#132238] cursor-not-allowed'
+                              : 'border-[#cfd8e3] bg-white text-[#132238]'
+                          }`}
+                        >
+                          {selectableSchools.map((sc) => {
+                            const q = getSchoolTeacherQuotaStatus(sc);
+                            return (
+                              <option key={sc.id} value={sc.id}>
+                                {sc.name} — Cadastrados: {q.registeredCount}/{q.declaredTotal}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
                       <div className="sm:col-span-2 flex flex-col gap-[7px]">
@@ -1306,14 +1503,22 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
                       <div className="sm:col-span-2 flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Seleccionar escola cadastrada no sistema <span className="text-[#b42318]">*</span>
+                          {isSchoolLocked
+                            ? 'Unidade escolar vinculada (exclusiva desta escola)'
+                            : 'Seleccionar escola cadastrada no sistema'}{' '}
+                          <span className="text-[#b42318]">*</span>
                         </label>
                         <select
-                          value={currentMatchedSchool?.id || escolaId || ''}
+                          value={currentMatchedSchool?.id || escolaId || selectableSchools[0]?.id || ''}
+                          disabled={isSchoolLocked}
                           onChange={(e) => handleSelectSchoolFromList(e.target.value)}
-                          className="w-full h-[43px] px-3.5 rounded-[6px] border border-[#cfd8e3] bg-white text-[#26364d] text-sm font-semibold focus:outline-none focus:border-[#203a5d]"
+                          className={`w-full h-[43px] px-3.5 rounded-[6px] border text-sm font-semibold focus:outline-none ${
+                            isSchoolLocked
+                              ? 'border-[#cbd5e1] bg-[#f1f5f9] text-[#132238] cursor-not-allowed'
+                              : 'border-[#cfd8e3] bg-white text-[#26364d] focus:border-[#203a5d]'
+                          }`}
                         >
-                          {availableSchools.map((sc) => {
+                          {selectableSchools.map((sc) => {
                             const q = getSchoolTeacherQuotaStatus(sc);
                             return (
                               <option key={sc.id} value={sc.id}>
@@ -1322,6 +1527,11 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             );
                           })}
                         </select>
+                        {isSchoolLocked && (
+                          <span className="text-[12px] text-[#475569] font-medium">
+                            Cada escola só pode cadastrar professores para a sua própria unidade escolar.
+                          </span>
+                        )}
                       </div>
 
                       <div className="sm:col-span-2 flex flex-col gap-[7px]">
@@ -1356,9 +1566,14 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                         <input
                           type="text"
                           required
+                          disabled={isSchoolLocked}
+                          readOnly={isSchoolLocked}
                           value={nomeEscola}
-                          onChange={(e) => setNomeEscola(e.target.value)}
-                          className="w-full h-[43px] px-3.5 rounded-[6px] border border-[#cfd8e3] bg-white text-[#26364d] text-sm"
+                          onChange={(e) => {
+                            if (isSchoolLocked) return;
+                            setNomeEscola(e.target.value);
+                          }}
+                          className="w-full h-[43px] px-3.5 rounded-[6px] border border-[#cfd8e3] bg-white text-[#26364d] text-sm disabled:bg-[#f1f5f9] disabled:text-[#475569] disabled:cursor-not-allowed"
                         />
                       </div>
 
@@ -2386,7 +2601,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                       >
                         Voltar
                       </button>
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         <button
                           type="button"
                           onClick={() => handleSaveDraft(false)}
@@ -2394,6 +2609,15 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                         >
                           Guardar rascunho
                         </button>
+                        {!initialData && !isSchoolLocked && (
+                          <button
+                            type="button"
+                            onClick={() => handleSubmit(undefined, true)}
+                            className="min-h-[42px] px-[18px] py-2.5 rounded-[6px] border border-[#0f766e] bg-[#e8f5f2] hover:bg-[#d5ede8] text-[#0f766e] text-[13px] font-bold transition cursor-pointer"
+                          >
+                            Guardar e cadastrar outro professor
+                          </button>
+                        )}
                         <button
                           type="submit"
                           className="min-h-[42px] px-[18px] py-2.5 rounded-[6px] bg-[#0f766e] hover:bg-[#0d655e] text-white text-[13px] font-bold transition cursor-pointer"

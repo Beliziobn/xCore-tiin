@@ -32,15 +32,15 @@ export interface SchoolTeamSectionProps {
 
 // Automatic high-quality educational portraits fallback for local demo paths
 export const TEAM_IMAGE_FALLBACKS: Record<string, string> = {
-  "/team/ana-maria.jpg": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=80&w=400&auto=format&fit=crop",
-  "/team/carlos-manuel.jpg": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400&auto=format&fit=crop",
-  "/team/joao-sebastiao.jpg": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=400&auto=format&fit=crop",
-  "/team/maria-jose.jpg": "https://images.unsplash.com/photo-1580894732444-8ecded7900cd?q=80&w=400&auto=format&fit=crop",
-  "/team/pedro-antonio.jpg": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?q=80&w=400&auto=format&fit=crop",
-  "/team/isabel-domingos.jpg": "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?q=80&w=400&auto=format&fit=crop",
-  "/team/manuel-francisco.jpg": "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?q=80&w=400&auto=format&fit=crop",
-  "/team/teresa-paulo.jpg": "https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?q=80&w=400&auto=format&fit=crop",
-  "/team/daniel-antonio.jpg": "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?q=80&w=400&auto=format&fit=crop",
+  "/team/ana-maria.jpg": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=72&w=200&fm=webp&auto=format&fit=crop",
+  "/team/carlos-manuel.jpg": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=72&w=200&fm=webp&auto=format&fit=crop",
+  "/team/joao-sebastiao.jpg": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=72&w=200&fm=webp&auto=format&fit=crop",
+  "/team/maria-jose.jpg": "https://images.unsplash.com/photo-1580894732444-8ecded7900cd?q=72&w=200&fm=webp&auto=format&fit=crop",
+  "/team/pedro-antonio.jpg": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?q=72&w=200&fm=webp&auto=format&fit=crop",
+  "/team/isabel-domingos.jpg": "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?q=72&w=200&fm=webp&auto=format&fit=crop",
+  "/team/manuel-francisco.jpg": "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?q=72&w=200&fm=webp&auto=format&fit=crop",
+  "/team/teresa-paulo.jpg": "https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?q=72&w=200&fm=webp&auto=format&fit=crop",
+  "/team/daniel-antonio.jpg": "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?q=72&w=200&fm=webp&auto=format&fit=crop",
 };
 
 export const defaultSchoolMembers: SchoolMember[] = [];

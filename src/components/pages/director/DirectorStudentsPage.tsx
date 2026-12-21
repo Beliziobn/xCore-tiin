@@ -110,7 +110,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
     if (!studentToDelete) return;
     deleteStudent(studentToDelete.id, studentToDelete.name);
     setStudents((prev) => {
-      const next = prev.filter((s) => s.id !== studentToDelete.id && s.name !== studentToDelete.name);
+      const next = prev.filter((s) => s.id !== studentToDelete.id);
       try {
         localStorage.setItem('ucore_director_students', JSON.stringify(next));
       } catch {}
@@ -255,15 +255,23 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       if (!doesStudentBelongToSchool(ds, activeDirectorSchool, availableSchools)) {
         return;
       }
-      map.set(ds.id || ds.name, ds);
+      map.set(ds.id || `${ds.name}::${ds.numeroDocumento || ds.codigoMatricula || Math.random()}`, ds);
     });
     students.forEach((st) => {
-      const reg = st.registrationData || detailedStudents.find((d) => d.id === st.id || d.name === st.name);
+      const reg =
+        st.registrationData ||
+        detailedStudents.find(
+          (d) =>
+            d.id === st.id ||
+            (st.numeroDocumento &&
+              d.numeroDocumento &&
+              d.numeroDocumento.trim().toUpperCase() === st.numeroDocumento.trim().toUpperCase())
+        );
       if (!reg || !doesStudentBelongToSchool(reg, activeDirectorSchool, availableSchools)) {
         return;
       }
       const resolvedReg = reg || getRegistrationDataFromDirectorStudent(st);
-      if (!map.has(st.id) && !map.has(st.name)) {
+      if (!map.has(st.id)) {
         map.set(st.id, resolvedReg);
       }
     });
@@ -277,6 +285,20 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
   const schoolScopedStudents = useMemo(() => {
     if (!activeDirectorSchool) return [];
     const mergedMap = new Map<string, DirectorStudent>();
+    const hasExistingWithSameIdOrDoc = (candidateId: string, candidateDoc?: string) => {
+      if (mergedMap.has(candidateId)) return true;
+      const cleanDoc = (candidateDoc || '').replace(/[\s./-]+/g, '').trim().toUpperCase();
+      if (!cleanDoc || cleanDoc === 'SEMDOCUMENTO' || cleanDoc === 'NA' || cleanDoc === 'PENDENTE') {
+        return false;
+      }
+      return Array.from(mergedMap.values()).some((existing) => {
+        const exDoc = (existing.numeroDocumento || existing.registrationData?.numeroDocumento || '')
+          .replace(/[\s./-]+/g, '')
+          .trim()
+          .toUpperCase();
+        return Boolean(exDoc && exDoc === cleanDoc);
+      });
+    };
 
     students.forEach((s) => {
       const reg =
@@ -284,7 +306,9 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
         detailedStudents.find(
           (d) =>
             d.id === s.id ||
-            (d.nomeCompleto || d.name || '').trim().toLowerCase() === (s.name || '').trim().toLowerCase()
+            (s.numeroDocumento &&
+              d.numeroDocumento &&
+              d.numeroDocumento.trim().toUpperCase() === s.numeroDocumento.trim().toUpperCase())
         );
 
       const candidateForMatch = reg || s;
@@ -298,13 +322,8 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       if (!doesStudentBelongToSchool(ds, activeDirectorSchool, availableSchools)) {
         return;
       }
-      const sId = ds.id || `std-${ds.nomeCompleto || ds.name}`;
-      const alreadyByName = Array.from(mergedMap.values()).some(
-        (existing) =>
-          existing.id === sId ||
-          (existing.name || '').trim().toLowerCase() === (ds.nomeCompleto || ds.name || '').trim().toLowerCase()
-      );
-      if (!alreadyByName) {
+      const sId = ds.id || `std-${ds.codigoMatricula || ds.numeroDocumento || ds.nomeCompleto || ds.name}`;
+      if (!hasExistingWithSameIdOrDoc(sId, ds.numeroDocumento)) {
         const hasDocs = ds.possuiDocumento ?? (ds.tipoDocumento !== 'sem Documento');
         mergedMap.set(sId, {
           id: sId,
@@ -336,13 +355,8 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       if (!ast || !doesStudentBelongToSchool(ast, activeDirectorSchool, availableSchools)) {
         return;
       }
-      const sId = ast.id || `std-${ast.name}`;
-      const alreadyByName = Array.from(mergedMap.values()).some(
-        (existing) =>
-          existing.id === sId ||
-          (existing.name || '').trim().toLowerCase() === (ast.name || '').trim().toLowerCase()
-      );
-      if (!alreadyByName) {
+      const sId = ast.id || `std-${ast.numeroDocumento || ast.name}`;
+      if (!hasExistingWithSameIdOrDoc(sId, ast.numeroDocumento || ast.registrationData?.numeroDocumento)) {
         mergedMap.set(sId, {
           id: sId,
           name: ast.name,
@@ -1226,7 +1240,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
         onDelete={(st) => {
           deleteStudent(st.id, st.nomeCompleto || st.name);
           setStudents((prev) => {
-            const next = prev.filter((s) => s.id !== st.id && s.name !== (st.nomeCompleto || st.name));
+            const next = prev.filter((s) => s.id !== st.id);
             try {
               localStorage.setItem('ucore_director_students', JSON.stringify(next));
             } catch {}

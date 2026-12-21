@@ -33,11 +33,17 @@ import { initialAdminSchools } from '../../../data/adminData';
 import { TeacherRegistrationModal } from '../../modals/TeacherRegistrationModal';
 import { TeacherDetailModal } from '../../modals/TeacherDetailModal';
 import { TeacherAnalyticalMatrixModal } from '../../modals/TeacherAnalyticalMatrixModal';
-import { areSameCanonicalSchool } from '../../../utils/schoolMatcher';
+import {
+  areSameCanonicalSchool,
+  deduplicateSchoolsCanonical,
+  resolveCanonicalSchool,
+} from '../../../utils/schoolMatcher';
 
 interface AdminTeachersPageProps {
   onOpenGetStarted: () => void;
   teachers: AdminTeacher[];
+  schools?: AdminSchool[];
+  onAddTeacherGlobal?: (teacher: AdminTeacher) => void;
   onOpenRegisterModal: () => void;
   isLoggedIn?: boolean;
 }
@@ -45,6 +51,8 @@ interface AdminTeachersPageProps {
 export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
   onOpenGetStarted,
   teachers,
+  schools: propSchools,
+  onAddTeacherGlobal,
   onOpenRegisterModal,
   isLoggedIn,
 }) => {
@@ -68,6 +76,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [editingTeacherData, setEditingTeacherData] = useState<TeacherRegistrationData | null>(null);
   const [preselectedSchoolName, setPreselectedSchoolName] = useState<string>('');
+  const [preselectedSchoolId, setPreselectedSchoolId] = useState<string | undefined>(undefined);
   const [detailModalTeacher, setDetailModalTeacher] = useState<TeacherRegistrationData | null>(null);
   const [isMatrixModalOpen, setIsMatrixModalOpen] = useState(false);
   const [teacherToDelete, setTeacherToDelete] = useState<TeacherRegistrationData | null>(null);
@@ -90,28 +99,32 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
   }, [teachers]);
 
   // Lista de escolas cadastradas no sistema com status de quota docente (Declarados vs Cadastrados vs Pendentes)
-  const schoolQuotaList = useMemo(() => {
-    const map = new Map<string, AdminSchool>();
-    initialAdminSchools.forEach((s) => map.set(s.id, s));
+  const canonicalSchoolsList = useMemo(() => {
+    let fromStorage: AdminSchool[] = [];
     if (typeof window !== 'undefined') {
       try {
         const raw = localStorage.getItem('ucore_admin_schools');
         if (raw) {
           const parsed: AdminSchool[] = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            map.clear();
-            parsed.forEach((s) => map.set(s.id, s));
-          }
+          if (Array.isArray(parsed)) fromStorage = parsed;
         }
       } catch {
         // ignore
       }
     }
-    return Array.from(map.values()).map((sc) => ({
+    return deduplicateSchoolsCanonical([
+      ...(propSchools || []),
+      ...fromStorage,
+      ...initialAdminSchools,
+    ]);
+  }, [propSchools, detailedTeachers]);
+
+  const schoolQuotaList = useMemo(() => {
+    return canonicalSchoolsList.map((sc) => ({
       school: sc,
       quota: getSchoolTeacherQuotaStatus(sc, teachers),
     }));
-  }, [detailedTeachers, teachers]);
+  }, [canonicalSchoolsList, detailedTeachers, teachers]);
 
   const totalDeclaredAllSchools = useMemo(
     () => schoolQuotaList.reduce((acc, item) => acc + item.quota.declaredTotal, 0),
@@ -170,6 +183,46 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
     const updated = getStoredTeachers();
     setDetailedTeachers(updated);
     setSelectedTeacherId(saved.id);
+    const matchedSchool = resolveCanonicalSchool(canonicalSchoolsList, {
+      schoolId: saved.escolaId,
+      schoolName: saved.nomeEscola,
+    });
+    const resolvedSchoolName = matchedSchool?.name || saved.nomeEscola || 'Unidade Escolar';
+    const resolvedSchoolId = matchedSchool?.id || saved.escolaId;
+
+    if (onAddTeacherGlobal) {
+      const existingAssignments = Array.isArray(saved.assignedTurmas) ? saved.assignedTurmas : [];
+      const primaryAsg = existingAssignments[0];
+      onAddTeacherGlobal({
+        id: saved.id,
+        name: saved.nomeCompleto,
+        phone: saved.telefone,
+        gradeClass: primaryAsg?.gradeClass || 'Sem turma atribuída',
+        room: primaryAsg?.room || 'A definir',
+        turma: primaryAsg?.turma || '---',
+        category: saved.funcaoCategoria,
+        location: `${saved.municipioEscola} (${saved.provinciaEscola})`,
+        schoolName: resolvedSchoolName,
+        schoolId: resolvedSchoolId,
+        status: saved.status || 'Ativo',
+        presenceRate: 99.0,
+        subject: saved.disciplinas || 'Língua Portuguesa & Matemática',
+        assignedTurmas: existingAssignments,
+        _clearAssignments: existingAssignments.length === 0,
+        registrationData: {
+          ...saved,
+          escolaId: resolvedSchoolId,
+          nomeEscola: resolvedSchoolName,
+        },
+      });
+    }
+    if (schoolFilter !== 'all' && schoolFilter !== resolvedSchoolName) {
+      setSchoolFilter(resolvedSchoolName);
+    }
+    setDeleteToast(
+      `Professor(a) "${saved.nomeCompleto}" cadastrado(a) com sucesso na escola "${resolvedSchoolName}".`
+    );
+    setTimeout(() => setDeleteToast(null), 5000);
   };
 
   const handleDeleteTeacher = (teacher: TeacherRegistrationData) => {
@@ -233,7 +286,10 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
           <button
             onClick={() => {
               setEditingTeacherData(null);
-              setPreselectedSchoolName(schoolFilter !== 'all' ? schoolFilter : (availableSchools[0] || ''));
+              const chosenName = schoolFilter !== 'all' ? schoolFilter : (availableSchools[0] || '');
+              const matched = resolveCanonicalSchool(canonicalSchoolsList, { schoolName: chosenName });
+              setPreselectedSchoolName(matched?.name || chosenName);
+              setPreselectedSchoolId(matched?.id);
               setIsRegisterModalOpen(true);
             }}
             className="px-4 py-2 bg-[#f75142] hover:bg-[#e04436] text-white rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
@@ -315,6 +371,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                     onClick={() => {
                       setEditingTeacherData(null);
                       setPreselectedSchoolName(school.name);
+                      setPreselectedSchoolId(school.id);
                       setIsRegisterModalOpen(true);
                     }}
                     className="text-[11px] font-bold text-[#f75142] hover:underline cursor-pointer shrink-0 flex items-center gap-0.5"
@@ -682,7 +739,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
         </div>
       </div>
 
-      {/* 1. Modal: Novo Cadastro ou Edição de Professor */}
+      {/* 1. Modal: Novo Cadastro ou Edição de Professor (Admin escolhe livremente qualquer escola) */}
       <TeacherRegistrationModal
         isOpen={isRegisterModalOpen}
         onClose={() => {
@@ -691,7 +748,10 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
         }}
         initialData={editingTeacherData}
         onSuccess={handleTeacherSaved}
+        schools={canonicalSchoolsList}
+        defaultSchoolId={preselectedSchoolId}
         defaultSchoolName={preselectedSchoolName || availableSchools[0] || 'Complexo Escolar Nº 12 - Quêssua Sede'}
+        lockSchool={false}
         defaultMunicipality="Quêssua"
         defaultProvince="Malanje"
         authorName="Administrador Geral"

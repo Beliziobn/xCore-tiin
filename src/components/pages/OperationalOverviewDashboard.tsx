@@ -29,7 +29,7 @@ import {
   Clock3,
   Download,
 } from 'lucide-react';
-import teacherClassroomImg from '../../assets/images/teacher_classroom_1788697035170.jpg';
+import teacherClassroomImg from '../../assets/images/teacher_classroom.webp';
 import type { UserAccount, AdminSchool, AdminTeacher, AdminStudent } from '../../types';
 import { countRealActiveTeachers, countRealActiveTurmas } from '../../utils/networkCounts';
 

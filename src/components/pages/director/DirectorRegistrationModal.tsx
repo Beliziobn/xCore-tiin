@@ -61,6 +61,9 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
         onClose={onClose}
         initialData={initialData}
         defaultSchoolName={schoolName}
+        defaultSchoolId={schoolId}
+        schools={schools}
+        lockSchool={lockSchool}
         defaultMunicipality="Quêssua"
         defaultProvince="Malanje"
         authorName={directorName}

@@ -99,11 +99,13 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
   }
 
   if (type === 'student') {
+    const schoolsList = (schools && schools.length > 0) ? schools : initialAdminSchools;
     return (
       <StudentRegistrationModal
         isOpen={isOpen}
         onClose={onClose}
-        schools={schools}
+        schools={schoolsList}
+        lockSchool={false}
         onSuccess={(regData) => {
           const newStudent: AdminStudent = {
             id: regData.id || `std-${Date.now()}`,
@@ -125,8 +127,8 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
             foto: regData.foto,
             anexoDocumentoNome: regData.anexoDocumentoNome,
             performanceScore: 0,
-            schoolName: regData.escola || schools?.[0]?.name || sSchool || availableSchools[0] || '',
-            schoolId: regData.schoolId,
+            schoolName: regData.escola || schoolsList[0]?.name || sSchool || availableSchools[0] || '',
+            schoolId: regData.schoolId || schoolsList[0]?.id,
             schoolType: regData.naturezaEscola || 'Pública',
             registrationData: regData,
           };
@@ -136,17 +138,22 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
         defaultTurma="Turma A"
         defaultRoom="Sala 03"
         defaultPeriod="Manhã"
-        schoolName={schools?.[0]?.name || sSchool || availableSchools[0] || ''}
+        schoolName={schoolsList[0]?.name || sSchool || availableSchools[0] || ''}
+        schoolId={schoolsList[0]?.id}
       />
     );
   }
 
   if (type === 'teacher') {
+    const schoolsList = (schools && schools.length > 0) ? schools : initialAdminSchools;
     return (
       <TeacherRegistrationModal
         isOpen={isOpen}
         onClose={onClose}
-        defaultSchoolName={availableSchools[0] || ''}
+        schools={schoolsList}
+        defaultSchoolId={schoolsList[0]?.id}
+        defaultSchoolName={schoolsList[0]?.name || availableSchools[0] || ''}
+        lockSchool={false}
         defaultMunicipality="Quêssua"
         defaultProvince="Malanje"
         authorName="Administrador Municipal"
@@ -174,7 +181,6 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
             registrationData: teacherData,
           };
           onAddTeacher?.(newTeacher);
-          onClose();
         }}
       />
     );

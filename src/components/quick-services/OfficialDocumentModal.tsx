@@ -10,7 +10,7 @@ import {
   Ban,
 } from 'lucide-react';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
-import directorSignatureImg from '../../assets/images/assinatura_director_black.png';
+import directorSignatureImg from '../../assets/images/assinatura_director_black.webp';
 import type { QuickServiceRequest } from '../../types';
 import {
   isFemaleFirstName,

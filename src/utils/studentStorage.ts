@@ -968,34 +968,205 @@ function safeSetStudentLocalStorage(key: string, list: any[], stripAttachmentsBy
   }
 }
 
+/**
+ * Normalizes a student identification document number (BI, Cédula Pessoal, Passaporte, Assento)
+ * by uppercasing and stripping spaces, hyphens, slashes, and dots.
+ * Returns empty string for empty / "sem Documento" / placeholder tokens.
+ */
+export function normalizeStudentIdentificationNumber(rawDoc?: string): string {
+  const cleaned = String(rawDoc || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[\s\-./\\]+/g, '')
+    .trim();
+  if (
+    !cleaned ||
+    cleaned === 'SEMDOCUMENTO' ||
+    cleaned === 'NA' ||
+    cleaned === 'NAOAPLICAVEL' ||
+    cleaned === 'PENDENTE' ||
+    cleaned.length < 4
+  ) {
+    return '';
+  }
+  return cleaned;
+}
+
+export interface DuplicateStudentIdentificationConflict {
+  isDuplicate: boolean;
+  conflictField?: 'documento' | 'codigoMatricula';
+  conflictDocType?: string;
+  conflictDocNumber?: string;
+  conflictStudentId?: string;
+  conflictStudentName?: string;
+  conflictSchoolName?: string;
+  conflictSchoolId?: string;
+  conflictCode?: string;
+  notificationTitle?: string;
+  notificationMessage?: string;
+}
+
+/**
+ * Strictly checks duplicate student enrollment by IDENTIFICATION DATA ONLY
+ * (normalized document number: BI, Cédula Pessoal, Passaporte, Assento, or explicit codigoMatricula).
+ * NEVER compares student names or birth dates alone so students with identical or similar names
+ * can always be registered safely when they have distinct identification data.
+ */
+export function checkDuplicateStudentByIdentification(params: {
+  numeroDocumento?: string;
+  tipoDocumento?: string;
+  codigoMatricula?: string;
+  excludeId?: string;
+  extraStudents?: Array<StudentRegistrationData | AdminStudent | DirectorStudent | any>;
+}): DuplicateStudentIdentificationConflict {
+  const normalizedDoc =
+    params.tipoDocumento === 'sem Documento'
+      ? ''
+      : normalizeStudentIdentificationNumber(params.numeroDocumento);
+  const normalizedMatCode = String(params.codigoMatricula || '')
+    .trim()
+    .toUpperCase();
+  const excludeId = String(params.excludeId || '').trim();
+
+  if (!normalizedDoc && !normalizedMatCode) {
+    return { isDuplicate: false };
+  }
+
+  const candidates: any[] = [];
+  const seenCandidateKeys = new Set<string>();
+  const pushCandidate = (item: any) => {
+    if (!item || typeof item !== 'object') return;
+    const itemId = String(item.id || '').trim();
+    const docRaw =
+      item.numeroDocumento ||
+      item.bi ||
+      item.biNumber ||
+      item.registrationData?.numeroDocumento ||
+      '';
+    const docNorm = normalizeStudentIdentificationNumber(docRaw);
+    const matCode = String(item.codigoMatricula || item.registrationData?.codigoMatricula || '')
+      .trim()
+      .toUpperCase();
+    const dedupeKey = itemId || `${docNorm}::${matCode}`;
+    if (!dedupeKey || seenCandidateKeys.has(dedupeKey)) return;
+    seenCandidateKeys.add(dedupeKey);
+    candidates.push(item);
+  };
+
+  getStoredStudents().forEach(pushCandidate);
+  (params.extraStudents || []).forEach(pushCandidate);
+
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    ['ucore_admin_students', 'ucore_director_students', 'ucore_teacher_students'].forEach(
+      (storageKey) => {
+        try {
+          const raw = localStorage.getItem(storageKey);
+          if (!raw) return;
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) parsed.forEach(pushCandidate);
+        } catch {}
+      }
+    );
+  }
+
+  for (const item of candidates) {
+    const itemId = String(item.id || '').trim();
+    if (excludeId && itemId && itemId === excludeId) continue;
+
+    const itemDocType =
+      item.tipoDocumento ||
+      item.documentType ||
+      item.registrationData?.tipoDocumento ||
+      'Documento';
+    const itemDocRaw =
+      item.numeroDocumento ||
+      item.bi ||
+      item.biNumber ||
+      item.registrationData?.numeroDocumento ||
+      '';
+    const itemDocNorm =
+      itemDocType === 'sem Documento' ? '' : normalizeStudentIdentificationNumber(itemDocRaw);
+
+    const itemName = String(
+      item.nomeCompleto || item.name || item.registrationData?.nomeCompleto || 'Estudante registado'
+    ).trim();
+    const itemSchool = String(
+      item.escola ||
+        item.schoolName ||
+        item.registrationData?.escola ||
+        'Unidade Escolar da Rede'
+    ).trim();
+    const itemSchoolId = item.schoolId || item.registrationData?.schoolId;
+    const itemCode = String(
+      item.codigoMatricula || item.registrationData?.codigoMatricula || itemId || ''
+    ).trim();
+
+    if (normalizedDoc && itemDocNorm && itemDocNorm === normalizedDoc) {
+      const displayDoc = String(params.numeroDocumento || itemDocRaw).trim().toUpperCase();
+      return {
+        isDuplicate: true,
+        conflictField: 'documento',
+        conflictDocType: itemDocType,
+        conflictDocNumber: displayDoc,
+        conflictStudentId: itemId,
+        conflictStudentName: itemName,
+        conflictSchoolName: itemSchool,
+        conflictSchoolId: itemSchoolId,
+        conflictCode: itemCode,
+        notificationTitle: 'Matrícula Duplicada Impedida (Dados de Identificação)',
+        notificationMessage: `O documento ${itemDocType} nº ${displayDoc} já pertence ao(à) aluno(a) "${itemName}" na escola "${itemSchool}" (${itemCode || 'sem código'}). Não é permitida a duplicação pelo mesmo documento de identificação.`,
+      };
+    }
+
+    if (normalizedMatCode && itemCode && itemCode.toUpperCase() === normalizedMatCode) {
+      return {
+        isDuplicate: true,
+        conflictField: 'codigoMatricula',
+        conflictDocType: 'Código de Matrícula',
+        conflictDocNumber: itemCode,
+        conflictStudentId: itemId,
+        conflictStudentName: itemName,
+        conflictSchoolName: itemSchool,
+        conflictSchoolId: itemSchoolId,
+        conflictCode: itemCode,
+        notificationTitle: 'Código de Matrícula Duplicado',
+        notificationMessage: `O código de matrícula ${itemCode} já está atribuído a "${itemName}" na escola "${itemSchool}".`,
+      };
+    }
+  }
+
+  return { isDuplicate: false };
+}
+
 export function saveStudent(studentData: StudentRegistrationData): StudentRegistrationData {
   const currentList = getStoredStudents();
   const registeredSchools = getRegisteredSchoolsFromStorage();
   let rawInputSchoolName = (studentData.escola || (studentData as any).nomeEscola || '').trim();
   let rawInputSchoolId = (studentData.schoolId || '').trim();
 
-  // Recovery guard: if input school is missing or a placeholder, recover from active school-bound session or selected director school
-  if ((!rawInputSchoolName || isPlaceholderSchoolName(rawInputSchoolName)) && !rawInputSchoolId) {
-    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      try {
-        const rawUser = localStorage.getItem('ucore_active_user');
-        if (rawUser) {
-          const activeUser = JSON.parse(rawUser);
-          if (activeUser && activeUser.role !== 'admin') {
-            if (activeUser.schoolId) rawInputSchoolId = String(activeUser.schoolId).trim();
-            if (activeUser.schoolName && !isPlaceholderSchoolName(activeUser.schoolName)) {
-              rawInputSchoolName = String(activeUser.schoolName).trim();
-            }
+  // Strict school isolation guard: non-admin school accounts may ONLY enroll into their own school
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+    try {
+      const rawUser = localStorage.getItem('ucore_active_user');
+      if (rawUser) {
+        const activeUser = JSON.parse(rawUser);
+        if (activeUser && activeUser.role !== 'admin') {
+          if (activeUser.schoolId) {
+            rawInputSchoolId = String(activeUser.schoolId).trim();
+          }
+          if (activeUser.schoolName && !isPlaceholderSchoolName(activeUser.schoolName)) {
+            rawInputSchoolName = String(activeUser.schoolName).trim();
           }
         }
-        if (!rawInputSchoolId && (!rawInputSchoolName || isPlaceholderSchoolName(rawInputSchoolName))) {
-          const savedDirId = localStorage.getItem(ACTIVE_DIRECTOR_SCHOOL_KEY);
-          if (savedDirId && savedDirId.trim()) {
-            rawInputSchoolId = savedDirId.trim();
-          }
+      }
+      if (!rawInputSchoolId && (!rawInputSchoolName || isPlaceholderSchoolName(rawInputSchoolName))) {
+        const savedDirId = localStorage.getItem(ACTIVE_DIRECTOR_SCHOOL_KEY);
+        if (savedDirId && savedDirId.trim()) {
+          rawInputSchoolId = savedDirId.trim();
         }
-      } catch {}
-    }
+      }
+    } catch {}
   }
 
   const canonicalSchool = resolveCanonicalSchool(registeredSchools, {
@@ -1034,6 +1205,11 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
   }
 
   const hasDocs = ensuredData.tipoDocumento !== 'sem Documento';
+  const normalizedEnsuredDoc =
+    ensuredData.tipoDocumento === 'sem Documento'
+      ? ''
+      : normalizeStudentIdentificationNumber(ensuredData.numeroDocumento);
+
   const syncedAdminStudent: AdminStudent = {
     id: ensuredData.id!,
     name: ensuredData.nomeCompleto || ensuredData.name,
@@ -1066,17 +1242,19 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
     // 1. Primary detailed student registry (never aborts secondary mirrors or cloud sync on QuotaExceededError)
     safeSetStudentLocalStorage(STORAGE_KEY, updatedList, false);
 
-    // 2. Sync with ucore_admin_students so all admin & SIGE spreadsheets immediately include this student
+    // 2. Sync with ucore_admin_students (match ONLY by canonical ID or valid identification document, NEVER by name!)
     try {
       const rawAdminStudents = localStorage.getItem('ucore_admin_students');
       const adminStudentsList: AdminStudent[] = rawAdminStudents ? JSON.parse(rawAdminStudents) : [];
       const existingAdminIdx = Array.isArray(adminStudentsList)
-        ? adminStudentsList.findIndex(
-            (s) =>
-              s.id === syncedAdminStudent.id ||
-              (s.name.toLowerCase() === syncedAdminStudent.name.toLowerCase() &&
-                s.schoolName === syncedAdminStudent.schoolName)
-          )
+        ? adminStudentsList.findIndex((s) => {
+            if (s.id === syncedAdminStudent.id) return true;
+            if (!normalizedEnsuredDoc) return false;
+            const sDoc = normalizeStudentIdentificationNumber(
+              s.numeroDocumento || s.registrationData?.numeroDocumento
+            );
+            return Boolean(sDoc && sDoc === normalizedEnsuredDoc);
+          })
         : -1;
       if (existingAdminIdx >= 0) {
         nextAdminStudents = [...adminStudentsList];
@@ -1092,7 +1270,7 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
       console.warn('[studentStorage] Erro ao atualizar ucore_admin_students:', err);
     }
 
-    // 3. Sync with ucore_director_students so Director portal immediately sees the student with explicit school identity
+    // 3. Sync with ucore_director_students (match ONLY by ID or valid identification document, NEVER by name!)
     try {
       const rawDirStudents = localStorage.getItem('ucore_director_students');
       const dirStudentsList: DirectorStudent[] = rawDirStudents ? JSON.parse(rawDirStudents) : [];
@@ -1123,14 +1301,14 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
         registrationData: mirrorRegData,
       };
       const existingDirIdx = Array.isArray(dirStudentsList)
-        ? dirStudentsList.findIndex(
-            (s) =>
-              s.id === syncedDirStudent.id ||
-              (s.name.trim().toLowerCase() === syncedDirStudent.name.trim().toLowerCase() &&
-                ((s as any).schoolId === resolvedSchoolId ||
-                  (s as any).escola === resolvedSchoolName ||
-                  s.registrationData?.escola === resolvedSchoolName))
-          )
+        ? dirStudentsList.findIndex((s) => {
+            if (s.id === syncedDirStudent.id) return true;
+            if (!normalizedEnsuredDoc) return false;
+            const sDoc = normalizeStudentIdentificationNumber(
+              s.numeroDocumento || s.registrationData?.numeroDocumento
+            );
+            return Boolean(sDoc && sDoc === normalizedEnsuredDoc);
+          })
         : -1;
       const nextDirStudents = Array.isArray(dirStudentsList) ? [...dirStudentsList] : [];
       if (existingDirIdx >= 0) {
@@ -1143,18 +1321,20 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
       console.warn('[studentStorage] Erro ao atualizar ucore_director_students:', err);
     }
 
-    // 4. Sync with ucore_teacher_students so Teacher portal immediately sees the student
+    // 4. Sync with ucore_teacher_students (match ONLY by ID or valid identification document, NEVER by name!)
     try {
       const rawTeacherStudents = localStorage.getItem('ucore_teacher_students');
       const teacherStudentsList: any[] = rawTeacherStudents ? JSON.parse(rawTeacherStudents) : [];
       const mirrorRegData = stripHeavyMediaForMirror(ensuredData, true);
       const existingTeachIdx = Array.isArray(teacherStudentsList)
-        ? teacherStudentsList.findIndex(
-            (s) =>
-              s.id === syncedAdminStudent.id ||
-              (String(s.name || '').trim().toLowerCase() === syncedAdminStudent.name.trim().toLowerCase() &&
-                (s.schoolId === resolvedSchoolId || s.escola === resolvedSchoolName))
-          )
+        ? teacherStudentsList.findIndex((s) => {
+            if (s.id === syncedAdminStudent.id) return true;
+            if (!normalizedEnsuredDoc) return false;
+            const sDoc = normalizeStudentIdentificationNumber(
+              s.numeroDocumento || s.registrationData?.numeroDocumento
+            );
+            return Boolean(sDoc && sDoc === normalizedEnsuredDoc);
+          })
         : -1;
       const nextTeachStudents = Array.isArray(teacherStudentsList) ? [...teacherStudentsList] : [];
       const existingEntry = existingTeachIdx >= 0 ? nextTeachStudents[existingTeachIdx] : undefined;
@@ -1268,37 +1448,42 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
 }
 
 export function deleteStudent(id: string, studentName?: string): boolean {
-  const normTargetName = (studentName || '').trim().toLowerCase();
+  const cleanId = String(id || '').trim();
+  const normTargetName = !cleanId ? (studentName || '').trim().toLowerCase() : '';
   const currentList = getStoredStudents();
-  const removedDetailed = currentList.find(
-    (s) =>
-      s.id === id ||
-      (normTargetName &&
-        ((s.name || '').trim().toLowerCase() === normTargetName ||
-          (s.nomeCompleto || '').trim().toLowerCase() === normTargetName))
+  const removedDetailed = currentList.find((s) =>
+    cleanId
+      ? s.id === cleanId
+      : Boolean(
+          normTargetName &&
+            ((s.name || '').trim().toLowerCase() === normTargetName ||
+              (s.nomeCompleto || '').trim().toLowerCase() === normTargetName)
+        )
   );
-  const targetName = normTargetName || (removedDetailed?.nomeCompleto || removedDetailed?.name || '').trim().toLowerCase();
 
-  const filtered = currentList.filter(
-    (s) =>
-      s.id !== id &&
-      (!targetName ||
-        ((s.name || '').trim().toLowerCase() !== targetName &&
-          (s.nomeCompleto || '').trim().toLowerCase() !== targetName))
-  );
+  const filtered = currentList.filter((s) => {
+    if (cleanId) return s.id !== cleanId;
+    if (normTargetName) {
+      return (
+        (s.name || '').trim().toLowerCase() !== normTargetName &&
+        (s.nomeCompleto || '').trim().toLowerCase() !== normTargetName
+      );
+    }
+    return true;
+  });
 
   if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(filtered));
 
-      // Remove from ucore_admin_students
+      // Remove from ucore_admin_students (strictly by ID when ID exists)
       const rawAdminStudents = localStorage.getItem('ucore_admin_students');
       let nextAdminStudents: AdminStudent[] = [];
       if (rawAdminStudents) {
         const parsedAdmin: AdminStudent[] = JSON.parse(rawAdminStudents);
         if (Array.isArray(parsedAdmin)) {
-          nextAdminStudents = parsedAdmin.filter(
-            (st) => st.id !== id && (!targetName || (st.name || '').trim().toLowerCase() !== targetName)
+          nextAdminStudents = parsedAdmin.filter((st) =>
+            cleanId ? st.id !== cleanId : !normTargetName || (st.name || '').trim().toLowerCase() !== normTargetName
           );
           localStorage.setItem('ucore_admin_students', JSON.stringify(nextAdminStudents));
         }
@@ -1309,8 +1494,8 @@ export function deleteStudent(id: string, studentName?: string): boolean {
       if (rawDirectorStudents) {
         const parsedDir = JSON.parse(rawDirectorStudents);
         if (Array.isArray(parsedDir)) {
-          const nextDir = parsedDir.filter(
-            (st: any) => st.id !== id && (!targetName || (st.name || '').trim().toLowerCase() !== targetName)
+          const nextDir = parsedDir.filter((st: any) =>
+            cleanId ? st.id !== cleanId : !normTargetName || (st.name || '').trim().toLowerCase() !== normTargetName
           );
           localStorage.setItem('ucore_director_students', JSON.stringify(nextDir));
         }
@@ -1321,8 +1506,8 @@ export function deleteStudent(id: string, studentName?: string): boolean {
       if (rawTeacherStudents) {
         const parsedTeacher = JSON.parse(rawTeacherStudents);
         if (Array.isArray(parsedTeacher)) {
-          const nextTeacher = parsedTeacher.filter(
-            (st: any) => st.id !== id && (!targetName || (st.name || '').trim().toLowerCase() !== targetName)
+          const nextTeacher = parsedTeacher.filter((st: any) =>
+            cleanId ? st.id !== cleanId : !normTargetName || (st.name || '').trim().toLowerCase() !== normTargetName
           );
           localStorage.setItem('ucore_teacher_students', JSON.stringify(nextTeacher));
         }

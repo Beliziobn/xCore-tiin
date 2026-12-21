@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import { Hero } from '../Hero';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
-import directorSignatureImg from '../../assets/images/assinatura_director_black.png';
+import directorSignatureImg from '../../assets/images/assinatura_director_black.webp';
 import type { UserAccount } from '../../types';
 import { areSameCanonicalSchool } from '../../utils/schoolMatcher';
 import { canUserAccessView } from '../../utils/authGuard';
@@ -48,16 +48,9 @@ const GuiaColocacaoSection = lazyWithChunkRetry(() => import('./GuiaColocacaoSec
 const FichaAvaliacaoSection = lazyWithChunkRetry(() => import('./FichaAvaliacaoSection').then((m) => ({ default: m.FichaAvaliacaoSection })));
 const CadastroDocenteVagaSection = lazyWithChunkRetry(() => import('./CadastroDocenteVagaSection').then((m) => ({ default: m.CadastroDocenteVagaSection })));
 
-const TabSectionFallback: React.FC = () => (
-  <div className="bg-white rounded-[24px] border border-slate-200 p-6 sm:p-8 space-y-4 animate-pulse">
-    <div className="h-6 w-52 rounded-lg bg-slate-200/80" />
-    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-      <div className="h-12 rounded-xl bg-slate-100" />
-      <div className="h-12 rounded-xl bg-slate-100" />
-    </div>
-    <div className="h-44 rounded-2xl bg-slate-100" />
-  </div>
-);
+import { OfficialDocumentTabSkeleton } from '../common/ViewSkeletons';
+
+const TabSectionFallback: React.FC = () => <OfficialDocumentTabSkeleton />;
 import {
   CadastramentoEfectividadeRecord,
   ANGOLA_PROVINCIAS,

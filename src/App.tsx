@@ -106,15 +106,19 @@ import { Sparkles, X } from 'lucide-react';
 // Core entry & shell components imported statically for instant initial render and unified React pre-bundling
 const AuthPage = lazyWithChunkRetry(() => import('./components/pages/AuthPage').then((m) => ({ default: m.AuthPage })));
 import { PublicLandingPage } from './components/pages/PublicLandingPage';
-import { PendingApprovalPage } from './components/pages/PendingApprovalPage';
 import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
-import { CloudFooter } from './components/CloudFooter';
 import { CookieConsentBanner } from './components/cookies/CookieConsentBanner';
 import { FloatingChatButton } from './components/chat/FloatingChatButton';
+import {
+  PageRouteSkeleton,
+  CyanCardsSkeleton,
+  TeamSectionSkeleton,
+} from './components/common/ViewSkeletons';
 
-import { CyanCardsSection } from './components/CyanCardsSection';
-
-// Below-the-fold Home sections lazy-loaded (already wrapped in Suspense)
+// Secondary shell & below-the-fold sections lazy-loaded to lighten initial JS parse and execution
+const PendingApprovalPage = lazyWithChunkRetry(() => import('./components/pages/PendingApprovalPage').then((m) => ({ default: m.PendingApprovalPage })));
+const CloudFooter = lazyWithChunkRetry(() => import('./components/CloudFooter').then((m) => ({ default: m.CloudFooter })));
+const CyanCardsSection = lazyWithChunkRetry(() => import('./components/CyanCardsSection').then((m) => ({ default: m.CyanCardsSection })));
 const SchoolTeamSection = lazyWithChunkRetry(() => import('./components/ui/school-team-section'));
 
 // Role Pages code-split on demand (keeps initial bundle ultra-fast by deferring Recharts, jsPDF, ExcelJS, html2canvas & 20k+ lines of role UI)
@@ -200,17 +204,7 @@ const ZoomMeetingModal = lazyWithChunkRetry(() => import('./components/meetings/
 const RagIntelligenceModal = lazyWithChunkRetry(() => import('./components/rag/RagIntelligenceModal').then((m) => ({ default: m.RagIntelligenceModal })));
 const BackupManagerModal = lazyWithChunkRetry(() => import('./components/modals/BackupManagerModal').then((m) => ({ default: m.BackupManagerModal })));
 
-const RouteFallback: React.FC = () => (
-  <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-28 pb-16 animate-pulse">
-    <div className="h-8 w-56 rounded-xl bg-slate-200/80 mb-6" />
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-      <div className="h-28 rounded-2xl bg-slate-100 border border-slate-200/70" />
-      <div className="h-28 rounded-2xl bg-slate-100 border border-slate-200/70" />
-      <div className="h-28 rounded-2xl bg-slate-100 border border-slate-200/70" />
-    </div>
-    <div className="h-64 rounded-2xl bg-slate-100 border border-slate-200/70" />
-  </div>
-);
+// Route-specific fluid skeletons are provided by PageRouteSkeleton in ./components/common/ViewSkeletons
 
 import type { 
   EducationalModule, 
@@ -247,6 +241,37 @@ export default function App() {
       return 'home';
     }
   });
+  const [isRouteSkeletonActive, setIsRouteSkeletonActive] = useState(false);
+  const lastRenderedRouteRef = useRef<string>(`${currentPage}::${currentView}`);
+
+  useEffect(() => {
+    const nextRouteKey = `${currentPage}::${currentView}`;
+    if (lastRenderedRouteRef.current === nextRouteKey) return;
+    lastRenderedRouteRef.current = nextRouteKey;
+
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      setIsRouteSkeletonActive(false);
+      return;
+    }
+
+    setIsRouteSkeletonActive(true);
+    let rafId = 0;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    rafId = window.requestAnimationFrame(() => {
+      timerId = setTimeout(() => {
+        setIsRouteSkeletonActive(false);
+      }, 110);
+    });
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      if (timerId) clearTimeout(timerId);
+    };
+  }, [currentPage, currentView]);
+
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [selectedCard, setSelectedCard] = useState<SessionCard | null>(null);
   const [selectedModule, setSelectedModule] = useState<EducationalModule | null>(null);
@@ -654,13 +679,19 @@ export default function App() {
       setMiniPautaSyncTick((v) => v + 1);
     };
 
-    const handleSync = () => {
-      bumpMiniPautas();
+    const scheduleCoalescedSync = (includeMiniPautas = true) => {
       if (syncTimer) clearTimeout(syncTimer);
       syncTimer = setTimeout(() => {
         syncTimer = null;
+        if (includeMiniPautas) {
+          bumpMiniPautas();
+        }
         runSyncNow();
-      }, 80);
+      }, 140);
+    };
+
+    const handleSync = () => {
+      scheduleCoalescedSync(true);
     };
 
     const handleStorageSync = (e: StorageEvent) => {
@@ -725,8 +756,7 @@ export default function App() {
       .catch(() => {});
 
     const handleStudentsOrMiniPautas = () => {
-      bumpMiniPautas();
-      runSyncNow();
+      scheduleCoalescedSync(true);
     };
 
     window.addEventListener('sigre-data-synced', handleSync);
@@ -1381,24 +1411,24 @@ export default function App() {
   const [profileFocusZone, setProfileFocusZone] = useState(false);
   const [settingsTriggerCount, setSettingsTriggerCount] = useState(0);
 
-  // Curated faculty portraits assigned consistently to registered teachers
+  // Curated faculty portraits assigned consistently to registered teachers (compact WebP)
   const TEACHER_PORTRAITS: string[] = [
-    'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1580894732444-8ecded7900cd?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1544005313-94ddf0286df2?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1573496799652-408c2ac9fe98?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1548142813-c348350df52b?q=80&w=400&auto=format&fit=crop',
-    'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?q=80&w=400&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1580894732444-8ecded7900cd?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1544005313-94ddf0286df2?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1573496799652-408c2ac9fe98?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1548142813-c348350df52b?q=70&w=180&fm=webp&auto=format&fit=crop',
+    'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?q=70&w=180&fm=webp&auto=format&fit=crop',
   ];
 
   // Strictly use teachers registered in the unified system dataset, scoped to the user's school when not in global Admin mode
@@ -3248,6 +3278,22 @@ export default function App() {
           onOpenGetStarted={() => handleOpenAuth('login')}
           teachers={adminTeachers}
           schools={adminSchools}
+          onAddTeacherGlobal={(newTeacher) => {
+            setAdminTeachers((prev) => {
+              const existing = prev.find((t) => isSameCanonicalTeacher(t, newTeacher));
+              const merged = {
+                ...(existing || {}),
+                ...newTeacher,
+                id: existing?.id || newTeacher.id,
+                schoolId: newTeacher.schoolId || existing?.schoolId,
+                schoolName: newTeacher.schoolName || existing?.schoolName,
+              };
+              return [merged, ...prev.filter((t) => !isSameCanonicalTeacher(t, merged))];
+            });
+            showToast(
+              `Professor(a) "${newTeacher.name}" cadastrado(a) na escola "${newTeacher.schoolName}" com sucesso!`
+            );
+          }}
           onOpenRegisterModal={() => setAdminModalType('teacher')}
           isLoggedIn={isSessionStarted}
         />
@@ -3269,7 +3315,9 @@ export default function App() {
               } catch {}
               return next;
             });
-            showToast(`Aluno(a) "${student.name}" matriculado(a) com sucesso!`);
+            showToast(
+              `Aluno(a) "${student.name}" matriculado(a) na escola "${student.schoolName}" com sucesso!`
+            );
           }}
           onSwitchToDirectorStudents={(schoolId, schoolName) => {
             if (schoolId) {
@@ -3544,6 +3592,9 @@ export default function App() {
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
           schoolName={directorSchoolName}
+          schoolId={activeDirectorSchool?.id || currentUser?.schoolId}
+          schools={adminSchools}
+          currentUser={currentUser}
           directorName={directorFullName}
           globalTeachers={adminTeachers}
           onOpenExcelExport={() => setIsExcelExportModalOpen(true)}
@@ -5108,18 +5159,22 @@ export default function App() {
           </section>
 
           {/* Optional Academic Modules Section */}
-          <Suspense fallback={null}>
-            <CyanCardsSection onSelectModule={(module) => setSelectedModule(module)} />
-          </Suspense>
+          <div className="sigre-cv-auto">
+            <Suspense fallback={<CyanCardsSkeleton />}>
+              <CyanCardsSection onSelectModule={(module) => setSelectedModule(module)} />
+            </Suspense>
+          </div>
 
           {/* School Team Showcase (Professores Cadastrados no Sistema) - Only on home dashboard when session is started */}
           {currentPage === 'home' && currentView === 'home' && isSessionStarted && (
-            <Suspense fallback={null}>
-              <SchoolTeamSection
-                members={schoolMembers}
-                title="Professores Cadastrados no Sistema"
-              />
-            </Suspense>
+            <div className="sigre-cv-auto">
+              <Suspense fallback={<TeamSectionSkeleton />}>
+                <SchoolTeamSection
+                  members={schoolMembers}
+                  title="Professores Cadastrados no Sistema"
+                />
+              </Suspense>
+            </div>
           )}
         </main>
       </>
@@ -5248,7 +5303,7 @@ export default function App() {
         }}
       />
 
-      {/* Main Routed View — instant mount with lightweight CSS fade (eliminates 400ms AnimatePresence wait lag) */}
+      {/* Main Routed View — paints structure-faithful fluid skeleton immediately on navigation to keep INP < 16ms and avoid main-thread freezes */}
       <div
         id="main-content"
         tabIndex={-1}
@@ -5261,7 +5316,7 @@ export default function App() {
             ? `aluno-perfil-${selectedStudent?.id || 'current'}`
             : `${activeRole}-${currentView}`
         }
-        className="w-full flex-1 flex flex-col focus:outline-none animate-in fade-in duration-100"
+        className="w-full flex-1 flex flex-col focus:outline-none animate-in fade-in duration-150"
       >
         <GlobalErrorBoundary
           onResetToHome={() => {
@@ -5269,9 +5324,25 @@ export default function App() {
             setCurrentView('home');
           }}
         >
-          <Suspense fallback={<RouteFallback />}>
-            {renderCurrentView()}
-          </Suspense>
+          {isRouteSkeletonActive ? (
+            <PageRouteSkeleton
+              view={currentView}
+              page={currentPage}
+              isSessionStarted={isSessionStarted}
+            />
+          ) : (
+            <Suspense
+              fallback={
+                <PageRouteSkeleton
+                  view={currentView}
+                  page={currentPage}
+                  isSessionStarted={isSessionStarted}
+                />
+              }
+            >
+              {renderCurrentView()}
+            </Suspense>
+          )}
         </GlobalErrorBoundary>
       </div>
 
@@ -5439,7 +5510,9 @@ export default function App() {
                 };
                 return [canonicalMerged, ...prev.filter((t) => !isSameCanonicalTeacher(t, canonicalMerged))];
               });
-              showToast(`Docente "${newTeacher.name}" registrado com sucesso!`);
+              showToast(
+                `Docente "${newTeacher.name}" registrado na escola "${newTeacher.schoolName}" com sucesso!`
+              );
             }}
             onAddStudent={(newStudent) => {
               setAdminStudents((prev) => {

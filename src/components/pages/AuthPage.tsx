@@ -39,7 +39,7 @@ import {
   CreditCard,
   Search
 } from 'lucide-react';
-import teacherImg from '../../assets/images/teacher_classroom_1788697035170.jpg';
+import teacherImg from '../../assets/images/teacher_classroom.webp';
 import { verifyPassword, updatePassword, encodePasswordVerifier, hasRegisteredPassword } from '../../utils/passwordService';
 import type { UserAccount, SchoolStaffRole, AdminStaffRole, AdminSchool } from '../../types';
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
@@ -2694,7 +2694,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               className="flex items-center gap-2.5 group cursor-pointer focus:outline-none"
             >
               <div className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 p-1.5 flex items-center justify-center shadow-xs group-hover:scale-105 group-hover:rotate-2 transition-transform duration-300">
-                <img src="/favicon.png" alt="Sigre" className="w-7 h-7 object-contain" />
+                <img src="/favicon.webp" alt="Sigre" width={28} height={28} decoding="async" className="w-7 h-7 object-contain" />
               </div>
               <span className="text-2xl font-black tracking-tight text-[#002133]">
                 Sigre
@@ -2751,6 +2751,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 className="visual-image"
                 src={teacherImg}
                 alt="Profissional de educação"
+                decoding="async"
                 referrerPolicy="no-referrer"
               />
               <div className="visual-cover" />
@@ -3706,6 +3707,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               <img
                 src={teacherImg}
                 alt="Professora e ambiente escolar Sigre"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover object-top filter brightness-[0.98] contrast-[1.02] transition-transform duration-700 hover:scale-105"
               />

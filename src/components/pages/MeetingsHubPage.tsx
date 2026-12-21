@@ -13,6 +13,7 @@ import {
 import type { MeetingRoomSummary } from '../../types/meeting';
 import { isExpressApiAvailable, checkExpressApiResponse } from '../../utils/apiAvailability';
 import { listActiveFirestoreMeetingRooms } from '../../utils/firestoreMeetingsService';
+import { MeetingsRoomsListSkeleton } from '../common/ViewSkeletons';
 
 interface MeetingsHubPageProps {
   currentUser: {
@@ -229,7 +230,9 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
             </div>
           </div>
 
-          {filteredRooms.length === 0 ? (
+          {isLoadingRooms && filteredRooms.length === 0 ? (
+            <MeetingsRoomsListSkeleton />
+          ) : filteredRooms.length === 0 ? (
             <div className="py-10 text-center space-y-2">
               <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-500 flex items-center justify-center mx-auto">
                 <Video className="w-5 h-5" />
