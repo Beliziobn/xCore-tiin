@@ -328,7 +328,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
       {/* 2. Main Body Content matching Texto do seu parágrafo (1).png */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
         {/* Filter and Search Bar with Advanced Filter Drawer trigger and Active Chips */}
-        <div className="reveal-up mb-10 space-y-4">
+        <div className="mb-10 space-y-4">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             {/* Left: Advanced Filters Button */}
             <div className="flex items-center gap-2">
@@ -472,7 +472,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
         </div>
 
         {/* 1. Overview (Hero): Bloco compacto com mapa à esquerda e métricas da Rede Central / filtros à direita */}
-        <div id="admin-overview-section" className="reveal-up bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 mb-8">
+        <div id="admin-overview-section" className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 mb-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
             {/* Left Column: Mapa Interativo */}
             <div className="lg:col-span-7 flex flex-col items-center justify-center">
@@ -583,7 +583,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
         </div>
 
         {/* 2. Metrics Strip: Faixa horizontal para 5–6 métricas-chave com divisores subtis */}
-        <div id="admin-metrics-strip" className="reveal-up bg-white rounded-2xl border border-slate-200 mb-8 overflow-hidden">
+        <div id="admin-metrics-strip" className="bg-white rounded-2xl border border-slate-200 mb-8 overflow-hidden">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
             {/* 1. Classes */}
             <div className="p-4 sm:p-5 flex flex-col justify-between">
@@ -689,7 +689,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
         </div>
 
         {/* 3. Censo Documental: Superfície Plana com Barra de Progresso Sólida (Masakula v2.0) */}
-        <div id="admin-documentation-census" className="reveal-up bg-white rounded-2xl border border-[#e8e8ea] p-5 sm:p-6 mb-8">
+        <div id="admin-documentation-census" className="bg-white rounded-2xl border border-[#e8e8ea] p-5 sm:p-6 mb-8">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-[#e8e8ea]">
             <h4 className="text-sm sm:text-base font-bold text-[#002133] tracking-tight">
               Censo Documental & Regularização

@@ -983,7 +983,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                     <MapPin className="w-10 h-10 text-[#f75142] mb-3" />
                     <h3 className="text-base font-bold mb-1">Chave Google Maps não configurada neste ambiente</h3>
                     <p className="text-xs text-slate-300 max-w-md mb-4">
-                      Defina a variável <code className="bg-white/10 px-1.5 py-0.5 rounded">VITE_GOOGLE_MAPS_API_KEY</code> nas configurações do projeto (Vercel / ambiente local) para ativar o mapa interativo ao vivo.
+                      Defina a variável <code className="bg-white/10 px-1.5 py-0.5 rounded">VITE_GOOGLE_MAPS_API_KEY</code> nas configurações do projeto (Cloudflare Workers / ambiente local) para ativar o mapa interativo ao vivo.
                     </p>
                     <a
                       href={calculatedRoute.googleMapsUrl}

@@ -48,7 +48,7 @@ export class GlobalErrorBoundary extends React.Component<
       errorInfo: errorInfo?.componentStack ? errorInfo.componentStack.slice(0, 500) : '',
     });
 
-    // Se for erro de chunk desatualizado após deploy (Cloudflare/Vercel cache), tenta recarregar automaticamente 1 vez
+    // Se for erro de chunk desatualizado após deploy (Cloudflare Workers / browser cache), tenta recarregar automaticamente 1 vez
     if (isChunkOrModuleLoadError(error)) {
       triggerControlledCacheBustingReload(error.message || 'ErrorBoundary ChunkLoadError');
     }

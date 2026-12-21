@@ -1,6 +1,6 @@
 /**
  * Serviço de Gerenciamento de Backups e Cofre de Restauração em 1 Clique (SIGRE Angola)
- * Funciona nativamente via Cloud Firestore (Vercel + Cloudflare) e sincroniza também com o servidor Express quando disponível.
+ * Funciona nativamente via Cloud Firestore (Cloudflare Workers / Static Assets) e sincroniza também com o servidor Express quando disponível.
  */
 
 import { collection, doc, getDoc, getDocs, limit, query, setDoc } from 'firebase/firestore';
@@ -238,7 +238,7 @@ export async function fetchBackupsList(): Promise<BackupListResponse> {
       }
     }
 
-    // 2. Cloud Firestore vault (primary on Vercel Static CDN + Cloudflare)
+    // 2. Cloud Firestore vault (primary on Cloudflare Workers Static Assets)
     const snap = await getDocs(query(collection(db, 'backups'), limit(25)));
     snap.forEach((docSnap) => {
       const d = docSnap.data() as Partial<BackupItem>;

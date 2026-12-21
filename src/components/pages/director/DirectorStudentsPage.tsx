@@ -575,6 +575,15 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                id="btn-matricular-aluno-topo"
+                onClick={() => setIsModalOpen(true)}
+                className="bg-[#f75142] hover:bg-[#e04436] text-white font-black text-xs uppercase tracking-wider px-4 py-2 rounded-xl transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Matricular Aluno</span>
+              </button>
               {!isSchoolBoundUser && availableSchools.length > 1 && (
                 <select
                   value={activeDirectorSchool?.id || ''}
@@ -620,8 +629,8 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
           </div>
         </div>
 
-        {/* Filter Bar matching 13.png: Filtro: Alunos v, Search, Cadastrar button */}
-        <div className="reveal-up flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs">
+        {/* Filter Bar: Filtro: Alunos, Search, PDF A-Z, Matricular Aluno button */}
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs">
           {/* Left: Filtro Dropdown */}
           <div className="relative">
             <button
@@ -712,13 +721,13 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
               className="bg-[#f75142] hover:bg-[#e04436] text-white font-black text-xs uppercase tracking-wider px-5 py-2.5 rounded-xl transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-95 flex items-center justify-center gap-2 whitespace-nowrap"
             >
               <Plus className="w-4 h-4" />
-              <span>Cadastrar</span>
+              <span>Matricular Aluno</span>
             </button>
           </div>
         </div>
 
         {/* Informações do Aluno - Sem cards pesados, mantendo organização e máxima legibilidade */}
-        <div className="reveal-up bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 mb-8 shadow-xs">
+        <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 mb-8 shadow-xs">
           {/* Header com dados do aluno e seletor rápido */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 mb-5 border-b border-slate-100">
             <div className="flex items-center gap-2.5">

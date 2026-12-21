@@ -186,7 +186,7 @@ export class DualValidationService {
         console.warn('[DualValidation] Express indisponível, a validar via Cloud Firestore:', err);
       }
     } else {
-      // Real Cloud Firestore & canonical integrity validation on Vercel Static CDN
+      // Real Cloud Firestore & canonical integrity validation on Cloudflare Workers Static Assets
       const [schoolOk, isDuplicateBI] = await Promise.all([
         verifySchoolExistsInCloud(data.nomeEscola),
         data.biOuCedula ? checkDuplicateBIInFirestore('students', data.biOuCedula, data.id) : Promise.resolve(false),

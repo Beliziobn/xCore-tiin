@@ -2,21 +2,22 @@
  * Runtime detector & network guard for whether the Express Node.js backend (/api/*)
  * is active in the current deployment environment.
  *
- * When the app is hosted as a static SPA on Vercel CDN (via vercel.json, on .vercel.app
- * or any custom domain), there is no Express server handling /api/* or /socket.io/* —
- * Cloud Firestore handles 100% of real-time multi-device persistence directly.
+ * When the app is hosted as a static SPA on Cloudflare Workers / Static Assets
+ * (projeto `xcore-tin`, domínio `sigredmedoquessua.com`, `*.workers.dev`, `*.pages.dev`),
+ * there is no Express server handling /api/* or /socket.io/* — Cloud Firestore handles
+ * 100% of real-time multi-device persistence directly.
  *
  * Blocking all /api/* and /socket.io/* calls (across fetch, XMLHttpRequest, and sendBeacon)
- * on static CDN hosts eliminates 100% of wasted Vercel Edge / CDN Requests.
+ * on Cloudflare Static Assets hosts eliminates wasted Edge Requests and 503/404 latency.
  */
 
 const SESSION_FLAG_KEY = 'sigre_static_cdn_api_disabled';
 
-function isLikelyStaticVercelHost(): boolean {
+function isStaticCloudflareAssetsHost(): boolean {
   if (typeof window === 'undefined' || !window.location) return false;
   const host = (window.location.hostname || '').toLowerCase();
   // The Express backend (server.ts) only runs on localhost/127.0.0.1 and AI Studio / Cloud Run (*.run.app).
-  // Any other domain (.vercel.app or any custom domain on Vercel) is a static CDN deployment.
+  // Any other domain (sigredmedoquessua.com, *.workers.dev, *.pages.dev) is a Cloudflare Workers Static Assets deployment.
   if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.run.app')) {
     return false;
   }
@@ -25,7 +26,7 @@ function isLikelyStaticVercelHost(): boolean {
 
 let expressApiState: 'unknown' | 'available' | 'static-only' = (() => {
   try {
-    if (isLikelyStaticVercelHost()) {
+    if (isStaticCloudflareAssetsHost()) {
       return 'static-only';
     }
     if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem(SESSION_FLAG_KEY) === '1') {
@@ -74,7 +75,7 @@ export function checkExpressApiResponse(res: Response | null | undefined): boole
 }
 
 export function resetExpressApiAvailability(): void {
-  expressApiState = isLikelyStaticVercelHost() ? 'static-only' : 'unknown';
+  expressApiState = isStaticCloudflareAssetsHost() ? 'static-only' : 'unknown';
   try {
     if (typeof sessionStorage !== 'undefined' && expressApiState !== 'static-only') {
       sessionStorage.removeItem(SESSION_FLAG_KEY);
@@ -105,8 +106,8 @@ function isSameOriginBackendPath(rawUrl: string): boolean {
  * Installs a transparent same-origin `/api/*` and `/socket.io/*` interceptor across
  * `window.fetch`, `XMLHttpRequest`, and `navigator.sendBeacon`.
  * - On Express/Node.js deployments: completely transparent passthrough.
- * - On static CDN deployments (Vercel / custom domains): blocks all `/api/*` and `/socket.io/*`
- *   requests locally in the browser with zero CDN traffic.
+ * - On Cloudflare Workers Static Assets (`xcore-tin` / `sigredmedoquessua.com`): blocks all `/api/*`
+ *   and `/socket.io/*` requests locally in the browser with zero unnecessary Edge traffic.
  */
 export function installStaticCdnApiGuard(): void {
   if (guardInstalled || typeof window === 'undefined') {

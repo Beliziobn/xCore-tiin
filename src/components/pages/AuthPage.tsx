@@ -40,7 +40,7 @@ import {
   Search
 } from 'lucide-react';
 import teacherImg from '../../assets/images/teacher_classroom_1788697035170.jpg';
-import { verifyPassword, updatePassword, encodePasswordVerifier } from '../../utils/passwordService';
+import { verifyPassword, updatePassword, encodePasswordVerifier, hasRegisteredPassword } from '../../utils/passwordService';
 import type { UserAccount, SchoolStaffRole, AdminStaffRole, AdminSchool } from '../../types';
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
 import { googleSignIn } from '../../utils/googleAuth';
@@ -61,12 +61,21 @@ import {
   getOccupiedDmeCargos,
   checkDuplicateRegistration,
   findRegisteredAccountByEmail,
+  hydrateAccountRecordsFromCloud,
   isAccountDeleted,
+  normalizeBi,
 } from '../../utils/authApprovalStorage';
 import { initialAdminSchools } from '../../data/adminData';
 import { getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
 import { getSchoolRegistrationData, getOfferedLevelsBadges, syncSchoolsFromServer } from '../../utils/schoolStorage';
-import { saveUserToFirestore, fetchUserFromFirestore, isEntityTombstoned, isBannedSchoolOrEntity } from '../../utils/firestoreSync';
+import {
+  saveUserToFirestore,
+  fetchUserFromFirestore,
+  fetchAccountRecordsByEmailFromFirestore,
+  saveApplicationToFirestore,
+  isEntityTombstoned,
+  isBannedSchoolOrEntity,
+} from '../../utils/firestoreSync';
 import { deduplicateSchoolsCanonical, resolveCanonicalSchool } from '../../utils/schoolMatcher';
 import { normalizeUserCargoFields } from '../../utils/roleCargoService';
 
@@ -374,6 +383,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [loading, setLoading] = useState(false);
   const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
   const [forgotEmail, setForgotEmail] = useState('');
+  const [forgotBi, setForgotBi] = useState('');
+  const [forgotNewPassword, setForgotNewPassword] = useState('');
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotError, setForgotError] = useState<string | null>(null);
   const [forgotSuccess, setForgotSuccess] = useState(false);
 
   // Institutional Scope & Role Flexion State
@@ -511,25 +525,17 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     let existingFirestoreUser: UserAccount | null = null;
     syncApplicationsFromServer(true).catch(() => {});
 
-    // Only await cloud lookup (max 1.2s) if the account is not yet in local cache
-    if (!isDirectorMunicipal && !isSuperAdmin && !existingAccountLookup.exists && !existingAccountLookup.wasDeletedByAdmin) {
+    // Always perform targeted multi-collection Cloud Firestore lookup (8s timeout) when needed
+    // so accounts created on other devices or prior domains are reliably resolved on Cloudflare Workers.
+    if (!isDirectorMunicipal && !isSuperAdmin && !existingAccountLookup.wasDeletedByAdmin && !isAccountDeleted(cleanEmail, uid)) {
       try {
-        const [, fsUser] = await Promise.race([
-          Promise.all([
-            syncApplicationsFromServer(true).catch(() => []),
-            !isAccountDeleted(cleanEmail, uid)
-              ? fetchUserFromFirestore(cleanEmail).catch(() => null)
-              : Promise.resolve(null),
-          ]),
-          new Promise<[never[], null]>((resolve) => setTimeout(() => resolve([[], null]), 1200)),
-        ]);
-        existingFirestoreUser = fsUser;
+        const cloudLookup = await fetchAccountRecordsByEmailFromFirestore(targetEmail.trim(), 8000);
+        hydrateAccountRecordsFromCloud(cloudLookup);
+        existingFirestoreUser = cloudLookup.user;
         existingAccountLookup = findRegisteredAccountByEmail(cleanEmail);
       } catch {}
-    } else if (!existingAccountLookup.wasDeletedByAdmin && !isAccountDeleted(cleanEmail, uid)) {
-      fetchUserFromFirestore(cleanEmail).catch(() => null);
     }
-    const approvalCheck = checkUserApprovalStatus(uid || '', cleanEmail);
+    const approvalCheck = checkUserApprovalStatus(uid || '', cleanEmail, existingAccountLookup.app?.biNumber || existingFirestoreUser?.biNumber);
 
     // Block access if this account was deleted by the Administrator / Director and user is trying to log in
     if (
@@ -1153,20 +1159,29 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         const isMasterAdmin =
           cleanEmail === 'dmedoquessua@gmail.com' || cleanEmail === 'beliziodos20@gmail.com';
 
-        // 1. Check local account and synchronize latest homologation status from cloud (max 1.2s)
+        // 1. Check local account AND perform targeted multi-collection Cloud Firestore lookup
+        //    (runs independently from bulk syncApplicationsFromServer with a realistic 8s timeout)
         let accountLookup = findRegisteredAccountByEmail(cleanEmail);
         let firestoreUser: UserAccount | null = null;
+        let cloudApp: any = null;
+        let cloudDirector: any = null;
+        let cloudTeacher: any = null;
+        let cloudDmeStaff: any = null;
+        let cloudTimedOut = false;
 
-        if (!isMasterAdmin && !accountLookup.wasDeletedByAdmin) {
+        // Kick off background applications sync without blocking targeted login lookup
+        syncApplicationsFromServer(true).catch(() => {});
+
+        if (!isMasterAdmin && !accountLookup.wasDeletedByAdmin && !isAccountDeleted(cleanEmail)) {
           try {
-            const [, fsUser] = await Promise.race([
-              Promise.all([
-                syncApplicationsFromServer(true).catch(() => []),
-                fetchUserFromFirestore(cleanEmail).catch(() => null),
-              ]),
-              new Promise<[never[], null]>((resolve) => setTimeout(() => resolve([[], null]), 1200)),
-            ]);
-            firestoreUser = fsUser;
+            const cloudLookup = await fetchAccountRecordsByEmailFromFirestore(email.trim(), 8000);
+            cloudTimedOut = cloudLookup.timedOut;
+            firestoreUser = cloudLookup.user;
+            cloudApp = cloudLookup.application;
+            cloudDirector = cloudLookup.director;
+            cloudTeacher = cloudLookup.teacher;
+            cloudDmeStaff = cloudLookup.dmeStaff;
+            hydrateAccountRecordsFromCloud(cloudLookup);
             accountLookup = findRegisteredAccountByEmail(cleanEmail);
           } catch {}
         }
@@ -1187,28 +1202,57 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           firestoreUser = null;
         }
 
-        const hasRegisteredAccount = Boolean(isMasterAdmin || accountLookup.exists || firestoreUser);
+        const hasRegisteredAccount = Boolean(
+          isMasterAdmin ||
+            accountLookup.exists ||
+            firestoreUser ||
+            cloudApp ||
+            cloudDirector ||
+            cloudTeacher ||
+            cloudDmeStaff
+        );
 
         if (!hasRegisteredAccount) {
           setLoading(false);
           onAuthLoadingChange?.(false);
           setErrorMsg(
-            'Nenhuma conta registada foi localizada para este endereço de e-mail. Crie a sua própria conta antes de iniciar sessão.'
+            cloudTimedOut
+              ? 'Não foi possível contactar a base de dados de contas a tempo (ligação lenta). Verifique a sua ligação à internet e tente iniciar sessão novamente.'
+              : 'Nenhuma conta registada foi localizada para este endereço de e-mail. Crie a sua própria conta antes de iniciar sessão.'
           );
           return;
         }
 
-        // 2. Strict 100% Exact Password Verification (zero tolerance for 1-digit differences or accessing someone else's account)
-        const remoteVerifier =
-          accountLookup.app?.passwordVerifier ||
-          accountLookup.registeredUser?.passwordVerifier ||
-          accountLookup.expectedVerifier ||
-          firestoreUser?.passwordVerifier;
-        if (!verifyPassword(cleanEmail, password, remoteVerifier)) {
+        // 2. Strict 100% Exact Password Verification across all authoritative cloud & local verifiers
+        const remoteVerifiers = [
+          firestoreUser?.passwordVerifier,
+          cloudApp?.passwordVerifier,
+          accountLookup.app?.passwordVerifier,
+          accountLookup.registeredUser?.passwordVerifier,
+          accountLookup.expectedVerifier,
+          cloudDirector?.passwordVerifier,
+          cloudTeacher?.passwordVerifier,
+          cloudDmeStaff?.passwordVerifier,
+        ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+
+        const hasAnyStoredVerifier =
+          isMasterAdmin || remoteVerifiers.length > 0 || hasRegisteredPassword(cleanEmail);
+
+        if (!hasAnyStoredVerifier) {
+          setLoading(false);
+          onAuthLoadingChange?.(false);
+          setForgotEmail(cleanEmail);
+          setErrorMsg(
+            'A sua conta foi localizada na nuvem, mas precisa de redefinir a palavra-passe após a migração do domínio. Clique em "Esqueceu a senha?" abaixo (com o seu e-mail e número de BI) ou inicie sessão com Google.'
+          );
+          return;
+        }
+
+        if (!verifyPassword(cleanEmail, password, remoteVerifiers)) {
           setLoading(false);
           onAuthLoadingChange?.(false);
           setErrorMsg(
-            'A palavra-passe introduzida está incorreta para esta conta. Por segurança, o acesso foi bloqueado — verifique todos os caracteres e dígitos.'
+            'A palavra-passe introduzida está incorreta para esta conta. Por segurança, o acesso foi bloqueado — verifique todos os caracteres e dígitos ou utilize "Esqueceu a senha?".'
           );
           return;
         }
@@ -1478,7 +1522,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         } else {
           loggedUser.status = 'ativo';
           loggedUser.rejectionReason = '';
-          if (firestoreUser?.status === 'pendente' || firestoreUser?.status === 'rejeitado') {
+          const verifiedHash =
+            remoteVerifiers[0] || encodePasswordVerifier(cleanEmail, password);
+          loggedUser.passwordVerifier = verifiedHash;
+          if (
+            !isMasterAdmin &&
+            (!firestoreUser ||
+              !firestoreUser.passwordVerifier ||
+              firestoreUser.status === 'pendente' ||
+              firestoreUser.status === 'rejeitado')
+          ) {
             saveUserToFirestore(loggedUser).catch(() => {});
           }
         }
@@ -1597,11 +1650,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         const targetDirectorName = `Director Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL})`;
         const targetDirectorEmail = OFFICIAL_DME_ADMIN_EMAIL;
 
+        const normalizedRegEmail = email.trim().toLowerCase();
         const newUser: UserAccount = {
           id: newUserId,
           firstName: userFirst,
           lastName: lastName.trim() || 'Sigre',
-          email: email.trim(),
+          email: normalizedRegEmail,
           role: baseRole,
           scope: institutionalScope,
           schoolRole: institutionalScope === 'escola' ? schoolRole : undefined,
@@ -1627,7 +1681,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           passwordVerifier,
         };
 
-        // Save locally immediately (0ms) and synchronize to Firestore in the background without blocking the UI
+        // Persist locally immediately and await Cloud Firestore write (max 6s) so new accounts
+        // are always saved reliably in Firestore even if the user closes the tab right after registering.
+        const cloudPersistTasks: Promise<unknown>[] = [saveUserToFirestore(newUser).catch(() => {})];
         if (isPending) {
           const appId = `app-${appType}-${Date.now()}`;
           const appPayload = {
@@ -1639,7 +1695,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             adminRole: institutionalScope === 'administracao' ? adminRole : undefined,
             roleRequested: cargoTitle,
             fullName: `${userFirst} ${lastName.trim() || 'Sigre'}`.trim(),
-            email: email.trim(),
+            email: normalizedRegEmail,
             phone: phone.trim() || '+244 923 000 000',
             biNumber: biNumber.trim(),
             schoolName: resolvedSchoolName,
@@ -1663,9 +1719,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 : `Inscrição de ${cargoTitle} (${resolvedSchoolName}) enviada diretamente à conta central da Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`,
           };
           savePendingApplication(appPayload);
-          savePendingApplicationAsync(appPayload, newUser).catch(() => {});
+          cloudPersistTasks.push(savePendingApplicationAsync(appPayload, newUser).catch(() => {}));
         }
-        saveUserToFirestore(newUser).catch(() => {});
+        await Promise.race([
+          Promise.allSettled(cloudPersistTasks),
+          new Promise<void>((resolve) => setTimeout(resolve, 6000)),
+        ]);
 
         setSubmittedUserAccount(newUser);
         setRegistrationSubmitted(true);
@@ -1683,14 +1742,173 @@ export const AuthPage: React.FC<AuthPageProps> = ({
     }
   };
 
-  const handleForgotPassword = (e: React.FormEvent) => {
+  const handleForgotPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!forgotEmail.trim()) return;
-    setForgotSuccess(true);
-    setTimeout(() => {
-      setForgotSuccess(false);
-      setForgotPasswordOpen(false);
-    }, 2500);
+    setForgotError(null);
+    const cleanEmail = forgotEmail.trim().toLowerCase();
+    const inputBi = normalizeBi(forgotBi);
+
+    if (!cleanEmail || !cleanEmail.includes('@')) {
+      setForgotError('Informe um endereço de e-mail válido.');
+      return;
+    }
+    if (cleanEmail === OFFICIAL_DME_ADMIN_EMAIL || cleanEmail === 'beliziodos20@gmail.com') {
+      setForgotError(
+        'Por segurança, a palavra-passe da conta titular da Direcção Municipal só pode ser alterada dentro do painel autenticado.'
+      );
+      return;
+    }
+    if (!inputBi || inputBi.length < 5) {
+      setForgotError('Informe o número do Bilhete de Identidade (BI) associado à sua conta.');
+      return;
+    }
+    if (!forgotNewPassword || forgotNewPassword.length < 6) {
+      setForgotError('A nova palavra-passe deve ter no mínimo 6 caracteres.');
+      return;
+    }
+    if (forgotNewPassword !== forgotConfirmPassword) {
+      setForgotError('As palavras-passe introduzidas não coincidem.');
+      return;
+    }
+
+    setForgotLoading(true);
+    try {
+      const cloudLookup = await fetchAccountRecordsByEmailFromFirestore(cleanEmail, 8000);
+      hydrateAccountRecordsFromCloud(cloudLookup);
+      const localLookup = findRegisteredAccountByEmail(cleanEmail);
+
+      if (localLookup.wasDeletedByAdmin || isAccountDeleted(cleanEmail)) {
+        setForgotError('Esta conta foi removida pela Administração e não pode ser recuperada.');
+        return;
+      }
+
+      const candidateRecords = [
+        cloudLookup.user,
+        cloudLookup.application,
+        localLookup.app,
+        localLookup.registeredUser,
+        cloudLookup.director,
+        cloudLookup.teacher,
+        cloudLookup.dmeStaff,
+        localLookup.director,
+        localLookup.teacher,
+        localLookup.dmeStaff,
+      ].filter(Boolean);
+
+      if (candidateRecords.length === 0) {
+        setForgotError(
+          cloudLookup.timedOut
+            ? 'Ligação lenta ao servidor de contas. Tente novamente dentro de instantes.'
+            : 'Nenhuma conta foi encontrada para este endereço de e-mail.'
+        );
+        return;
+      }
+
+      const knownBis = candidateRecords
+        .map((r: any) =>
+          normalizeBi(
+            r?.biNumber || r?.biNif || r?.bi || r?.registrationData?.biNif || r?.registrationData?.bi
+          )
+        )
+        .filter((b) => b.length >= 5);
+
+      if (knownBis.length === 0) {
+        setForgotError(
+          'Esta conta não possui número de BI registado na ficha para redefinição automática. Inicie sessão com Google ou solicite apoio à Direcção Municipal (DME).'
+        );
+        return;
+      }
+
+      if (!knownBis.includes(inputBi)) {
+        setForgotError(
+          'O número do BI informado não corresponde ao registo oficial desta conta. Verifique os caracteres e tente novamente.'
+        );
+        return;
+      }
+
+      // BI verified against authoritative cloud record — update password locally AND in Cloud Firestore
+      const pwdRes = updatePassword(cleanEmail, forgotNewPassword);
+      const newVerifier = pwdRes.verifier || encodePasswordVerifier(cleanEmail, forgotNewPassword);
+
+      const syncTasks: Promise<unknown>[] = [];
+      const baseUser = cloudLookup.user || localLookup.registeredUser;
+      if (baseUser) {
+        syncTasks.push(
+          saveUserToFirestore({
+            ...baseUser,
+            email: cleanEmail,
+            passwordVerifier: newVerifier,
+          }).catch(() => {})
+        );
+      } else {
+        const refApp = cloudLookup.application || localLookup.app;
+        const nameStr =
+          refApp?.fullName ||
+          cloudLookup.director?.name ||
+          cloudLookup.teacher?.name ||
+          cloudLookup.dmeStaff?.name ||
+          'Utilizador SIGRE';
+        const parts = String(nameStr).trim().split(/\s+/).filter(Boolean);
+        const isDme =
+          refApp?.scope === 'administracao' ||
+          refApp?.type === 'membro_dme' ||
+          Boolean(cloudLookup.dmeStaff || localLookup.dmeStaff);
+        const isProf =
+          refApp?.type === 'professor' ||
+          refApp?.schoolRole === 'professor' ||
+          Boolean(cloudLookup.teacher || localLookup.teacher);
+        syncTasks.push(
+          saveUserToFirestore({
+            id: refApp?.userId || refApp?.id || `usr_${Date.now()}`,
+            firstName: parts[0] || 'Utilizador',
+            lastName: parts.slice(1).join(' ') || 'Sigre',
+            email: cleanEmail,
+            role: isDme ? 'admin' : isProf ? 'professor' : 'diretor',
+            scope: isDme ? 'administracao' : 'escola',
+            schoolRole: isDme ? undefined : refApp?.schoolRole || (isProf ? 'professor' : 'diretor_geral'),
+            adminRole: isDme ? refApp?.adminRole : undefined,
+            schoolName: refApp?.schoolName || cloudLookup.director?.schoolName || cloudLookup.teacher?.schoolName || '',
+            schoolId: refApp?.schoolId,
+            biNumber: inputBi,
+            status: refApp?.status === 'aprovado' ? 'ativo' : refApp?.status === 'rejeitado' ? 'rejeitado' : 'ativo',
+            passwordVerifier: newVerifier,
+          }).catch(() => {})
+        );
+      }
+
+      const targetApp = cloudLookup.application || localLookup.app;
+      if (targetApp) {
+        syncTasks.push(
+          saveApplicationToFirestore({
+            ...targetApp,
+            email: cleanEmail,
+            passwordVerifier: newVerifier,
+          }).catch(() => {})
+        );
+      }
+
+      await Promise.race([
+        Promise.allSettled(syncTasks),
+        new Promise<void>((resolve) => setTimeout(resolve, 6000)),
+      ]);
+
+      setEmail(cleanEmail);
+      setPassword(forgotNewPassword);
+      setForgotSuccess(true);
+      setTimeout(() => {
+        setForgotSuccess(false);
+        setForgotPasswordOpen(false);
+        setForgotBi('');
+        setForgotNewPassword('');
+        setForgotConfirmPassword('');
+        setErrorMsg(null);
+        setSuccessMsg('Palavra-passe redefinida com sucesso! Já pode clicar em "Entrar no sistema".');
+      }, 1800);
+    } catch {
+      setForgotError('Não foi possível concluir a redefinição agora. Tente novamente.');
+    } finally {
+      setForgotLoading(false);
+    }
   };
 
   return (
@@ -3506,27 +3724,37 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             {/* Right Column: High-Comfort Form */}
             <div className="col-span-1 md:col-span-7 lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-center bg-white">
               
-              {/* Forgot Password Sub-view */}
+              {/* Forgot Password Sub-view (BI-Verified Cloud Reset) */}
               {forgotPasswordOpen ? (
                 <div className="max-w-[420px] mx-auto w-full space-y-5">
                   <div>
                     <h2 className="text-2xl sm:text-3xl font-bold text-[#002133] tracking-tight">
-                      Recuperar senha
+                      Redefinir palavra-passe
                     </h2>
+                    <p className="text-xs text-slate-500 mt-1">
+                      Confirme o seu e-mail e o número do Bilhete de Identidade (BI) registado na conta.
+                    </p>
                   </div>
+
+                  {forgotError && (
+                    <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                      <span>{forgotError}</span>
+                    </div>
+                  )}
 
                   {forgotSuccess ? (
                     <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-3">
                       <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                       <p className="text-xs font-semibold">
-                        Link de recuperação enviado com sucesso para <span className="font-bold">{forgotEmail}</span>!
+                        Palavra-passe atualizada com sucesso para <span className="font-bold">{forgotEmail}</span>! A redirecionar para o login...
                       </p>
                     </div>
                   ) : (
-                    <form onSubmit={handleForgotPassword} className="space-y-4">
+                    <form onSubmit={handleForgotPassword} className="space-y-3.5">
                       <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                          E-mail de cadastro
+                          E-mail da conta
                         </label>
                         <div className="relative">
                           <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -3537,24 +3765,73 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             required
                             value={forgotEmail}
                             onChange={(e) => setForgotEmail(e.target.value)}
-                            placeholder="seu.email@ucore.edu.br"
-                            className="w-full h-[48px] sm:h-[50px] pl-10 pr-4 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-4 focus:ring-[#f75142]/10 text-sm outline-none transition-all shadow-xs"
+                            placeholder="seu.email@gmail.com"
+                            className="w-full h-[46px] pl-10 pr-4 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-4 focus:ring-[#f75142]/10 text-sm outline-none transition-all shadow-xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                          Número do Bilhete de Identidade (BI)
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={forgotBi}
+                          onChange={(e) => setForgotBi(e.target.value.toUpperCase())}
+                          placeholder="Ex: 001234567LA042"
+                          className="w-full h-[46px] px-4 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-4 focus:ring-[#f75142]/10 text-sm font-mono uppercase outline-none transition-all shadow-xs"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                            Nova palavra-passe
+                          </label>
+                          <input
+                            type="password"
+                            required
+                            minLength={6}
+                            value={forgotNewPassword}
+                            onChange={(e) => setForgotNewPassword(e.target.value)}
+                            placeholder="Mín. 6 caracteres"
+                            className="w-full h-[46px] px-3.5 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-4 focus:ring-[#f75142]/10 text-sm outline-none transition-all shadow-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                            Confirmar senha
+                          </label>
+                          <input
+                            type="password"
+                            required
+                            minLength={6}
+                            value={forgotConfirmPassword}
+                            onChange={(e) => setForgotConfirmPassword(e.target.value)}
+                            placeholder="Repita a senha"
+                            className="w-full h-[46px] px-3.5 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-4 focus:ring-[#f75142]/10 text-sm outline-none transition-all shadow-xs"
                           />
                         </div>
                       </div>
 
                       <button
                         type="submit"
-                        className="w-full h-[48px] sm:h-[50px] rounded-xl bg-[#f75142] hover:bg-[#e04436] text-white font-bold text-sm tracking-wide shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+                        disabled={forgotLoading}
+                        className="w-full h-[48px] rounded-xl bg-[#f75142] hover:bg-[#e04436] disabled:opacity-60 text-white font-bold text-sm tracking-wide shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
                       >
-                        <span>Enviar link de recuperação</span>
-                        <ChevronRight className="w-4 h-4" />
+                        <span>{forgotLoading ? 'A validar conta na nuvem...' : 'Validar BI e Redefinir Senha'}</span>
+                        {!forgotLoading && <ChevronRight className="w-4 h-4" />}
                       </button>
 
-                      <div className="text-center pt-2">
+                      <div className="text-center pt-1">
                         <button
                           type="button"
-                          onClick={() => setForgotPasswordOpen(false)}
+                          onClick={() => {
+                            setForgotPasswordOpen(false);
+                            setForgotError(null);
+                          }}
                           className="text-xs font-semibold text-slate-600 hover:text-[#f75142] transition-colors cursor-pointer"
                         >
                           ← Voltar ao login

@@ -174,7 +174,7 @@ const StudentProfilePage = lazyWithChunkRetry(loadStudentProfilePage);
 const DeclaracaoEfectividadePage = lazyWithChunkRetry(loadDeclaracaoEfectividadePage);
 const QuickServicesPage = lazyWithChunkRetry(loadQuickServicesPage);
 
-// Secondary Institutional & Legal Pages (wrapped with lazyWithChunkRetry for automatic chunk error recovery after Vercel deploys)
+// Secondary Institutional & Legal Pages (wrapped with lazyWithChunkRetry for automatic chunk error recovery after Cloudflare Workers deploys)
 const AboutPlatformPage = lazyWithChunkRetry(() => import('./components/pages/legal/AboutPlatformPage').then((m) => ({ default: m.AboutPlatformPage })));
 const TermsOfUsePage = lazyWithChunkRetry(() => import('./components/pages/legal/TermsOfUsePage').then((m) => ({ default: m.TermsOfUsePage })));
 const PrivacyPolicyPage = lazyWithChunkRetry(() => import('./components/pages/legal/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })));
@@ -3259,6 +3259,18 @@ export default function App() {
           onOpenGetStarted={() => handleOpenAuth('login')}
           students={adminStudents}
           schools={adminSchools}
+          onAddStudentGlobal={(student) => {
+            setAdminStudents((prev) => {
+              const next = [student, ...prev.filter((s) => s.id !== student.id)];
+              try {
+                const nextJson = JSON.stringify(next);
+                lastRawSyncRef.current.students = nextJson;
+                localStorage.setItem('ucore_admin_students', nextJson);
+              } catch {}
+              return next;
+            });
+            showToast(`Aluno(a) "${student.name}" matriculado(a) com sucesso!`);
+          }}
           onSwitchToDirectorStudents={(schoolId, schoolName) => {
             if (schoolId) {
               setActiveDirectorSchoolId(schoolId);

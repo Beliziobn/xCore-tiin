@@ -1151,9 +1151,9 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
             ])
           : Promise.resolve(null),
         Promise.race([
-          fetchApplicationsFromFirestoreWithStatus('todos'),
+          fetchApplicationsFromFirestoreWithStatus('todos', 50),
           new Promise<{ apps: PendingApplication[]; ok: boolean; quotaExhausted: boolean }>((resolve) =>
-            setTimeout(() => resolve({ apps: [], ok: false, quotaExhausted: isFirestoreReadQuotaExhausted() }), 5500)
+            setTimeout(() => resolve({ apps: [], ok: false, quotaExhausted: isFirestoreReadQuotaExhausted() }), 8000)
           ),
         ]),
       ]);
@@ -3375,6 +3375,102 @@ export function findRegisteredAccountByEmail(email: string): {
   } catch {}
 
   return { exists: false };
+}
+
+/**
+ * Hydrates account records fetched directly from Cloud Firestore (users, applications,
+ * directors, teachers, dme_staff) into localStorage so fresh sessions on new domains
+ * (e.g. sigredmedoquessua.com) immediately recognize the user's true role, approval status,
+ * school link, and passwordVerifier.
+ */
+export function hydrateAccountRecordsFromCloud(records: {
+  user?: UserAccount | null;
+  application?: PendingApplication | null;
+  director?: any | null;
+  teacher?: any | null;
+  dmeStaff?: any | null;
+}): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined' || !records) return;
+
+  const prevWinFlag = Boolean((window as any).__SIGRE_APPLYING_SERVER_STATE);
+  (window as any).__SIGRE_APPLYING_SERVER_STATE = true;
+  try {
+    // 1. Hydrate application if present and not tombstoned
+    if (records.application && !isApplicationTombstoned(records.application)) {
+      const app = records.application;
+      removeDeletedApplicationId(app.id, app.userId, app.email, normalizeBi(app.biNumber));
+      const existingApps = getPendingApplications();
+      const merged = deduplicateApplicationsList([app, ...existingApps]);
+      reconcileApprovedAppsIntoLocalUsersAndRosters(merged);
+      writeApplicationsWithoutDirtyEcho(merged);
+    }
+
+    // 2. Hydrate user into ucore_registered_users
+    if (records.user && records.user.email) {
+      const u = records.user;
+      const uEmail = String(u.email).trim().toLowerCase();
+      if (!isAccountDeleted(u.id, uEmail, u.biNumber)) {
+        const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
+        const parsedUsers: UserAccount[] = rawUsers ? JSON.parse(rawUsers) : [];
+        const list = Array.isArray(parsedUsers) ? [...parsedUsers] : [];
+        const idx = list.findIndex(
+          (item) =>
+            item &&
+            ((item.email && item.email.trim().toLowerCase() === uEmail) ||
+              (u.id && item.id === u.id))
+        );
+        const normalized = normalizeUserCargoFields({
+          ...u,
+          email: uEmail,
+        });
+        if (idx >= 0) {
+          const prev = list[idx];
+          list[idx] = {
+            ...prev,
+            ...normalized,
+            passwordVerifier: normalized.passwordVerifier || prev.passwordVerifier,
+          };
+        } else {
+          list.unshift(normalized);
+        }
+        localStorage.setItem(STORAGE_KEY_USERS, JSON.stringify(list));
+      }
+    }
+
+    // 3. Hydrate director / teacher / dmeStaff records when found in Firestore
+    const upsertByKey = (storageKey: string, record: any) => {
+      if (!record) return;
+      const rEmail = String(record.email || record.emailPessoal || '').trim().toLowerCase();
+      if (!rEmail && !record.id) return;
+      try {
+        const raw = localStorage.getItem(storageKey);
+        const arr = raw ? JSON.parse(raw) : [];
+        const list = Array.isArray(arr) ? [...arr] : [];
+        const idx = list.findIndex(
+          (item: any) =>
+            item &&
+            ((record.id && item.id === record.id) ||
+              (rEmail &&
+                (String(item.email || '').trim().toLowerCase() === rEmail ||
+                  String(item.emailPessoal || '').trim().toLowerCase() === rEmail)))
+        );
+        if (idx >= 0) {
+          list[idx] = { ...list[idx], ...record };
+        } else {
+          list.unshift(record);
+        }
+        localStorage.setItem(storageKey, JSON.stringify(list));
+      } catch {}
+    };
+
+    if (records.director) upsertByKey('ucore_admin_directors', records.director);
+    if (records.teacher) upsertByKey('ucore_admin_teachers', records.teacher);
+    if (records.dmeStaff) upsertByKey('ucore_dme_staff_list', records.dmeStaff);
+  } catch (err) {
+    console.warn('[authApprovalStorage] Erro ao hidratar conta da nuvem:', err);
+  } finally {
+    (window as any).__SIGRE_APPLYING_SERVER_STATE = prevWinFlag;
+  }
 }
 
 export function broadcastSigreRealtimeUpdate(

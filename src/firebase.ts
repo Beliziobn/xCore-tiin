@@ -11,10 +11,25 @@ import {
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
+const envFirebaseApiKey =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_FIREBASE_API_KEY
+    ? String(import.meta.env.VITE_FIREBASE_API_KEY).trim()
+    : '';
+const envFirebaseProjectId =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_FIREBASE_PROJECT_ID
+    ? String(import.meta.env.VITE_FIREBASE_PROJECT_ID).trim()
+    : '';
+
+const resolvedFirebaseConfig = {
+  ...firebaseConfig,
+  ...(envFirebaseApiKey ? { apiKey: envFirebaseApiKey } : {}),
+  ...(envFirebaseProjectId ? { projectId: envFirebaseProjectId } : {}),
+};
+
 // Initialize Firebase app singleton safely so module evaluation never throws on custom domains
 function initSafeFirebaseApp(): FirebaseApp {
   try {
-    return !getApps().length ? initializeApp(firebaseConfig) : getApp();
+    return !getApps().length ? initializeApp(resolvedFirebaseConfig) : getApp();
   } catch (err) {
     console.warn('[SIGRE Firebase] Aviso ao inicializar FirebaseApp, a reutilizar instância:', err);
     return getApp();

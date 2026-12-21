@@ -664,7 +664,7 @@ export function useWebRTCMeeting({
     }
   };
 
-  // 2. Setup Signaling Connection (Socket.IO on Express server, Cloud Firestore real-time signaling on Vercel Static CDN)
+  // 2. Setup Signaling Connection (Socket.IO on Express server, Cloud Firestore real-time signaling on Cloudflare Workers Static Assets)
   useEffect(() => {
     if (!enabled || !cleanRoomId) return;
 

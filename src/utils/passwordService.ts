@@ -1,4 +1,5 @@
 import { saveApplicationToFirestore, saveUserToFirestore } from './firestoreSync';
+import { isExpressApiAvailable } from './apiAvailability';
 
 const PASSWORDS_STORAGE_KEY = 'ucore_user_passwords';
 const SECURITY_LOGS_KEY = 'ucore_security_logs';
@@ -167,40 +168,75 @@ export function getUserPassword(email: string): string {
   return '';
 }
 
+export function cachePasswordVerifierLocally(email: string, verifier?: string): void {
+  if (!email || !verifier) return;
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!normalizedEmail) return;
+  try {
+    const stored = getStoredPasswords();
+    if (stored[normalizedEmail] !== verifier) {
+      stored[normalizedEmail] = verifier;
+      localStorage.setItem(PASSWORDS_STORAGE_KEY, JSON.stringify(stored));
+    }
+  } catch {
+    // ignore
+  }
+}
+
 /**
  * Strictly verifies that inputPassword matches the exact registered password for this email.
- * Checks locally updated passwords first so recent password changes take immediate effect.
+ * Checks locally cached verifiers AND authoritative cloud verifiers (e.g., after a password update
+ * on another device or domain migration) so valid users are never locked out by stale local cache.
  */
 export function verifyPassword(
   email: string,
   inputPassword: string,
-  remotePasswordVerifier?: string
+  remotePasswordVerifier?: string | Array<string | undefined | null>
 ): boolean {
   if (!email || !inputPassword) return false;
   const normalizedEmail = email.trim().toLowerCase();
   const candidatePassword = inputPassword;
   const stored = getStoredPasswords();
 
-  // 1. Check locally stored exact password or verifier hash first
-  if (typeof stored[normalizedEmail] === 'string' && stored[normalizedEmail].length > 0) {
-    return matchesVerifierHash(normalizedEmail, candidatePassword, stored[normalizedEmail]);
-  }
+  const remoteCandidates = (
+    Array.isArray(remotePasswordVerifier)
+      ? remotePasswordVerifier
+      : [remotePasswordVerifier]
+  )
+    .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim());
 
-  // 2. Official Master Admin (dmedoquessua@gmail.com / beliziodos20@gmail.com)
-  if (normalizedEmail === 'dmedoquessua@gmail.com' || normalizedEmail === 'beliziodos20@gmail.com') {
-    if (remotePasswordVerifier && matchesVerifierHash(normalizedEmail, candidatePassword, remotePasswordVerifier)) {
+  const localStoredVerifier =
+    typeof stored[normalizedEmail] === 'string' && stored[normalizedEmail].length > 0
+      ? stored[normalizedEmail]
+      : '';
+
+  // 1. Check authoritative cloud/remote verifiers first (if provided from live Firestore lookup)
+  for (const remoteVer of remoteCandidates) {
+    if (matchesVerifierHash(normalizedEmail, candidatePassword, remoteVer)) {
+      cachePasswordVerifierLocally(normalizedEmail, remoteVer);
       return true;
     }
+  }
+
+  // 2. Check locally stored exact password or verifier hash
+  if (localStoredVerifier && matchesVerifierHash(normalizedEmail, candidatePassword, localStoredVerifier)) {
+    return true;
+  }
+
+  // 3. Official Master Admin (dmedoquessua@gmail.com / beliziodos20@gmail.com)
+  if (normalizedEmail === 'dmedoquessua@gmail.com' || normalizedEmail === 'beliziodos20@gmail.com') {
     return matchesVerifierHash(normalizedEmail, candidatePassword, DEFAULT_PASSWORD_VERIFIERS[normalizedEmail]);
   }
 
-  // 3. If a remote/cloud or local application passwordVerifier is present, verify against it
-  const verifierToUse = remotePasswordVerifier || findApplicationPasswordVerifier(normalizedEmail);
-  if (verifierToUse) {
-    return matchesVerifierHash(normalizedEmail, candidatePassword, verifierToUse);
+  // 4. Check local application / active / registered user verifier fallback
+  const localAppVerifier = findApplicationPasswordVerifier(normalizedEmail);
+  if (localAppVerifier && matchesVerifierHash(normalizedEmail, candidatePassword, localAppVerifier)) {
+    cachePasswordVerifierLocally(normalizedEmail, localAppVerifier);
+    return true;
   }
 
-  // 4. Check explicit default password verifier map if any
+  // 5. Check explicit default password verifier map if any
   if (DEFAULT_PASSWORD_VERIFIERS[normalizedEmail]) {
     return matchesVerifierHash(normalizedEmail, candidatePassword, DEFAULT_PASSWORD_VERIFIERS[normalizedEmail]);
   }
@@ -274,12 +310,14 @@ export function updatePassword(
                 updatedAt: nowIso,
               };
               saveApplicationToFirestore(updatedApp).catch(() => {});
-              fetch('/api/network/applications', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ application: updatedApp }),
-                keepalive: true,
-              }).catch(() => {});
+              if (isExpressApiAvailable()) {
+                fetch('/api/network/applications', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ application: updatedApp }),
+                  keepalive: true,
+                }).catch(() => {});
+              }
               return updatedApp;
             }
             return a;

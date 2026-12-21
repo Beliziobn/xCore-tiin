@@ -2,7 +2,7 @@ import React, { lazy, type ComponentType } from 'react';
 
 /**
  * Blindagem de Carregamento & Recuperação de Runtime para Domínio Personalizado
- * (Cloudflare + GoDaddy + Vercel — sigredmedoquessua.com)
+ * (Cloudflare Workers / Static Assets `xcore-tin` — sigredmedoquessua.com)
  *
  * Responsabilidades:
  * 1. Desregistar Service Workers antigos/presos e limpar Cache Storage obsoleto no arranque.
@@ -20,7 +20,7 @@ let recoveryInstalled = false;
 
 /**
  * Verifica se uma mensagem de erro corresponde a falha de carregamento de chunk/módulo
- * causada por cache desatualizado na Cloudflare ou navegador após novo deploy na Vercel.
+ * causada por cache desatualizado na Cloudflare ou navegador após novo deploy no Worker `xcore-tin`.
  */
 export function isChunkOrModuleLoadError(errOrMessage: unknown): boolean {
   if (!errOrMessage) return false;
@@ -270,7 +270,7 @@ export function installChunkLoadErrorRecovery(): void {
 
 /**
  * Wrapper para React.lazy() que interceta falhas de carregamento de chunks dinâmicos
- * (ChunkLoadError / Failed to fetch dynamically imported module após novo deploy na Vercel),
+ * (ChunkLoadError / Failed to fetch dynamically imported module após novo deploy na Cloudflare Workers),
  * limpa Service Workers/Cache Storage e força um único reload controlado via sessionStorage
  * antes que o React exiba uma tela em branco.
  */

@@ -48,7 +48,7 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
     const mergedMap = new Map<string, MeetingRoomSummary>();
 
     try {
-      // 1. Always load live Cloud Firestore rooms (works on Vercel Static CDN + Cloudflare & dev)
+      // 1. Always load live Cloud Firestore rooms (works on Cloudflare Workers Static Assets & dev)
       const firestoreRooms = await listActiveFirestoreMeetingRooms();
       firestoreRooms.forEach((r) => mergedMap.set(r.id, r));
 

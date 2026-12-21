@@ -252,7 +252,7 @@ function rankChunksForQuery(
 
 export const ragService = {
   /**
-   * Execute an intelligent RAG query (Express + Gemini when available, Cloud Firestore semantic index on Vercel Static CDN)
+   * Execute an intelligent RAG query (Express + Gemini when available, Cloud Firestore semantic index on Cloudflare Workers Static Assets)
    */
   async query(params: {
     query: string;

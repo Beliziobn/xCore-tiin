@@ -1,8 +1,8 @@
 # ==============================================================================
-# robots.txt - Sigre Angola (Proteção contra Crawlers Pesados / Vercel Hobby CDN)
+# robots.txt - Sigre Angola (Cloudflare Workers / sigredmedoquessua.com)
 # ==============================================================================
-# Bloqueia explicitamente robôs de IA, scrapers e crawlers de SEO que consomem
-# CDN Requests na Vercel, permitindo apenas a indexação do Googlebot.
+# Bloqueia explicitamente robôs de IA, scrapers e crawlers de SEO pesados,
+# permitindo apenas a indexação controlada do Googlebot.
 
 # --- Bloqueio explícito de crawlers pesados de IA e SEO ---
 User-agent: GPTBot

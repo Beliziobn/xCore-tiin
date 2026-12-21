@@ -209,10 +209,10 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
       : 'professor-turma';
   const classesView =
     activeRole === 'diretor'
-      ? 'diretor-turmas'
+      ? 'diretor-classes'
       : activeRole === 'professor'
       ? 'professor-turma'
-      : 'diretor-turmas';
+      : 'admin-escolas';
   const attendanceView =
     activeRole === 'professor' ? 'professor-presenca' : 'diretor-presenca';
   const reportsView =
@@ -222,7 +222,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
       ? 'diretor-estatisticas'
       : 'professor-estatisticas';
   const approvalsView =
-    activeRole === 'admin' ? 'admin-homologacoes' : 'diretor-homologacoes';
+    activeRole === 'admin' ? 'admin-aprovacoes' : 'diretor-aprovacoes';
 
   return (
     <div className="sigre-overview-root">
@@ -1879,8 +1879,22 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                 <p>Configure as turmas para activar os indicadores de acompanhamento.</p>
 
                 <div className="hero-actions">
+                  {(activeRole === 'admin' || activeRole === 'diretor') && (
+                    <button
+                      className="button button-primary"
+                      type="button"
+                      onClick={() => {
+                        showToast('A área de matrículas de alunos será aberta.');
+                        onNavigateView(studentsView);
+                      }}
+                    >
+                      Matricular aluno
+                      <ArrowUpRight className="lucide-icon" />
+                    </button>
+                  )}
+
                   <button
-                    className="button button-primary"
+                    className={activeRole === 'professor' ? 'button button-primary' : 'button button-ghost'}
                     type="button"
                     onClick={() => {
                       showToast('A configuração de turmas será aberta.');
@@ -1895,10 +1909,10 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                     className="button button-ghost"
                     type="button"
                     onClick={() => {
-                      showToast('Não existem outras pendências neste momento.');
+                      onNavigateView(approvalsView);
                     }}
                   >
-                    Ver pendências
+                    Ver homologações
                     <ListCheck className="lucide-icon" />
                   </button>
                 </div>

@@ -40,6 +40,7 @@ interface AdminStudentsPageProps {
   students: AdminStudent[];
   schools: AdminSchool[];
   onOpenRegisterModal?: () => void;
+  onAddStudentGlobal?: (student: AdminStudent) => void;
   onSwitchToDirectorStudents?: (schoolId?: string, schoolName?: string) => void;
   isLoggedIn?: boolean;
 }
@@ -48,6 +49,8 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
   onOpenGetStarted,
   students,
   schools,
+  onOpenRegisterModal,
+  onAddStudentGlobal,
   onSwitchToDirectorStudents,
   isLoggedIn,
 }) => {
@@ -57,7 +60,8 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
   const [schoolFilter, setSchoolFilter] = useState('all');
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id || '');
 
-  // Modals state (Consulta & Exclusão apenas — o Director Municipal não cadastra alunos)
+  // Modals state (Matrícula, Consulta, Matriz Analítica & Exclusão)
+  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [isMatrixModalOpen, setIsMatrixModalOpen] = useState(false);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
   const [isTurmaPdfModalOpen, setIsTurmaPdfModalOpen] = useState(false);
@@ -253,20 +257,37 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
       />
 
       <div className="max-w-[1180px] mx-auto px-4 sm:px-8 py-10">
-        {/* Aviso institucional discreto (substitui o banner azul-escuro — SigreAlunosMinimal) */}
+        {/* Barra institucional com acesso direto à Matrícula de Alunos e Painel do Director */}
         <div className="flex flex-wrap items-center justify-between gap-4 px-4 py-3 border border-[#E5E5EA] rounded-[10px] text-[13px] text-[#6E6E73] mb-8 bg-white">
           <span>
-            <strong className="text-[#1D1D1F] font-medium">Direcção Municipal da Educação (DME):</strong> Modo de consulta. O cadastro de alunos é feito exclusivamente pelo Director de Escola.
+            <strong className="text-[#1D1D1F] font-medium">Direcção Municipal da Educação (DME):</strong> Gestão e acompanhamento de matrículas escolares.
           </span>
-          {onSwitchToDirectorStudents && (
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => onSwitchToDirectorStudents()}
-              className="text-[#1D1D1F] border border-[#E5E5EA] hover:bg-[#F5F5F7] px-3.5 py-1.5 rounded-[8px] text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer"
+              id="admin-btn-matricular-aluno-topo"
+              onClick={() => {
+                if (onOpenRegisterModal) {
+                  onOpenRegisterModal();
+                } else {
+                  setIsRegisterModalOpen(true);
+                }
+              }}
+              className="bg-[#f75142] hover:bg-[#e04436] text-white px-4 py-1.5 rounded-[8px] text-[13px] font-bold transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
             >
-              Painel do Director
+              <Plus className="w-4 h-4" />
+              <span>Matricular Aluno</span>
             </button>
-          )}
+            {onSwitchToDirectorStudents && (
+              <button
+                type="button"
+                onClick={() => onSwitchToDirectorStudents()}
+                className="text-[#1D1D1F] border border-[#E5E5EA] hover:bg-[#F5F5F7] px-3.5 py-1.5 rounded-[8px] text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Painel do Director
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Cabeçalho e KPIs limpos sem caixas coloridas (SigreAlunosMinimal) */}
@@ -493,7 +514,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
             />
           </div>
 
-          {/* Right: Actions (Somente Consulta / PDF — O Director Municipal não cadastra alunos) */}
+          {/* Right: Actions (Matricular Aluno + PDF A-Z) */}
           <div className="flex flex-wrap items-center gap-2">
             <button
               id="admin-btn-baixar-listas-turma"
@@ -503,6 +524,21 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
             >
               <FileDown className="w-4 h-4 text-[#f75142]" />
               Baixar Listas de Turma (PDF A-Z)
+            </button>
+            <button
+              type="button"
+              id="admin-btn-matricular-aluno"
+              onClick={() => {
+                if (onOpenRegisterModal) {
+                  onOpenRegisterModal();
+                } else {
+                  setIsRegisterModalOpen(true);
+                }
+              }}
+              className="flex items-center justify-center gap-2 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-black uppercase tracking-wider px-5 py-2.5 rounded-xl shadow-sm hover:shadow transition-all active:scale-95 cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Matricular Aluno</span>
             </button>
           </div>
         </div>
@@ -957,6 +993,55 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
         initialClass="4ª Classe"
         initialTurma="Turma A"
         schoolName={activeStudent?.schoolName || schools[0]?.name || 'Unidade Escolar Municipal'}
+      />
+
+      {/* Modal de Matrícula de Aluno (acessível diretamente na sessão do Administrador/DME) */}
+      <StudentRegistrationModal
+        isOpen={isRegisterModalOpen}
+        onClose={() => setIsRegisterModalOpen(false)}
+        availableSchools={schools}
+        defaultSchoolName={schoolFilter !== 'all' ? schoolFilter : schools[0]?.name}
+        defaultSchoolId={
+          schoolFilter !== 'all'
+            ? resolveCanonicalSchool(schools, { schoolName: schoolFilter })?.id
+            : schools[0]?.id
+        }
+        onStudentCreated={(studentData) => {
+          setDetailedStudents(getStoredStudents());
+          if (onAddStudentGlobal) {
+            const matchedSchool = resolveCanonicalSchool(schools, {
+              schoolId: studentData.schoolId,
+              schoolName: studentData.escola,
+            });
+            const adminFormatted: AdminStudent = {
+              id: studentData.id,
+              name: studentData.nomeCompleto || studentData.name,
+              gender: studentData.genero === 'M' ? 'M' : 'F',
+              gradeClass: studentData.classeEtapaModulo || studentData.classe || '1ª Classe',
+              room: studentData.sala || 'Sala 1',
+              turma: studentData.turma || 'Turma A',
+              guardianName: studentData.encarregado || 'Não informado',
+              location: studentData.endereco || 'Quêssua, Malanje',
+              presenceRate: 97.0,
+              hasDocuments: studentData.hasDocuments,
+              documentType: studentData.tipoDocumento || (studentData.hasDocuments ? 'BI' : 'sem Documento'),
+              numeroDocumento: studentData.numeroDocumento,
+              dataNascimento: studentData.dataNascimento,
+              idade: studentData.idade,
+              albinismo: Boolean(studentData.albinismo),
+              condicaoMatricula: studentData.condicaoMatricula,
+              foto: studentData.foto,
+              anexoDocumentoNome: studentData.anexoDocumentoNome,
+              performanceScore: 0,
+              schoolName: matchedSchool?.name || studentData.escola || schools[0]?.name || 'Unidade Escolar',
+              schoolId: matchedSchool?.id || studentData.schoolId || schools[0]?.id,
+              schoolType: studentData.naturezaEscola || 'Pública',
+              registrationData: studentData,
+            };
+            onAddStudentGlobal(adminFormatted);
+          }
+          setSelectedStudentId(studentData.id);
+        }}
       />
     </div>
   );

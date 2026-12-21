@@ -770,7 +770,7 @@ export async function saveApplicationToFirestore(app: PendingApplication): Promi
     if (!docId) return false;
 
     const normBi = typeof app.biNumber === 'string' ? app.biNumber.trim().replace(/\s+/g, '').toUpperCase() : '';
-    const cleanEmail = typeof app.email === 'string' ? app.email.trim().slice(0, 180) : '';
+    const cleanEmail = typeof app.email === 'string' ? app.email.trim().toLowerCase().slice(0, 180) : '';
 
     // Clear any tombstones across applications, users, and target role collection
     const roleCol =
@@ -1472,35 +1472,218 @@ export async function saveUserToFirestore(user: UserAccount): Promise<void> {
   }
 }
 
+export interface CloudAccountLookupResult {
+  user: UserAccount | null;
+  application: PendingApplication | null;
+  director: any | null;
+  teacher: any | null;
+  dmeStaff: any | null;
+  timedOut: boolean;
+}
+
 export async function fetchUserFromFirestore(userIdOrEmail: string): Promise<UserAccount | null> {
   if (isFirestoreReadQuotaExhausted()) return null;
   try {
-    const key = sanitizeDocId(userIdOrEmail.trim().toLowerCase());
+    const rawTrimmed = (userIdOrEmail || '').trim();
+    const cleanLower = rawTrimmed.toLowerCase();
+    const key = sanitizeDocId(cleanLower);
     if (!key) return null;
     if (isEntityTombstoned(USERS_COL, key) || isEntityTombstoned(APPLICATIONS_COL, key)) {
       return null;
     }
+
+    const isTombstonedUser = (data: UserAccount | null | undefined): boolean =>
+      Boolean(
+        !data ||
+          (data.email && isEntityTombstoned(USERS_COL, data.email)) ||
+          (data.id && isEntityTombstoned(USERS_COL, data.id)) ||
+          (data.id && isEntityTombstoned(APPLICATIONS_COL, data.id))
+      );
+
+    // 1. Direct doc lookup by sanitized email/id
     const ref = doc(db, USERS_COL, key);
     const snap = await Promise.race([
       getDoc(ref),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2800)),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6500)),
     ]);
     if (snap && snap.exists()) {
       const data = snap.data() as UserAccount;
-      if (
-        (data?.email && isEntityTombstoned(USERS_COL, data.email)) ||
-        (data?.id && isEntityTombstoned(USERS_COL, data.id)) ||
-        (data?.id && isEntityTombstoned(APPLICATIONS_COL, data.id))
-      ) {
-        return null;
+      if (!isTombstonedUser(data)) {
+        return data;
       }
-      return data;
+      return null;
     }
+
+    // 2. Fallback bounded query by email field (catches docs stored under usr_* IDs or mixed-case emails)
+    if (cleanLower.includes('@')) {
+      const queries = [
+        query(collection(db, USERS_COL), where('email', '==', cleanLower), limit(5)),
+      ];
+      if (rawTrimmed && rawTrimmed !== cleanLower) {
+        queries.push(query(collection(db, USERS_COL), where('email', '==', rawTrimmed), limit(5)));
+      }
+      const queryResults = await Promise.race([
+        Promise.allSettled(queries.map((q) => getDocs(q))),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), 6500)),
+      ]);
+      if (Array.isArray(queryResults)) {
+        for (const res of queryResults) {
+          if (res.status === 'fulfilled' && res.value && !res.value.empty) {
+            for (const d of res.value.docs) {
+              const data = d.data() as UserAccount;
+              if (!isTombstonedUser(data)) {
+                return data;
+              }
+            }
+          }
+        }
+      }
+    }
+
     return null;
   } catch (error) {
     markFirestoreQuotaIfExhausted(error, 'read');
     console.warn('[Firestore] Erro ao buscar usuário no Firestore:', error);
     return null;
+  }
+}
+
+/**
+ * Performs a fast, bounded, multi-collection Cloud Firestore lookup by email
+ * across users, applications, directors, teachers, and dme_staff (strictly limit(5) per query).
+ * Ensures accounts created on any device or prior domain are reliably located on fresh sessions.
+ */
+export async function fetchAccountRecordsByEmailFromFirestore(
+  rawEmail: string,
+  timeoutMs: number = 8000
+): Promise<CloudAccountLookupResult> {
+  const empty: CloudAccountLookupResult = {
+    user: null,
+    application: null,
+    director: null,
+    teacher: null,
+    dmeStaff: null,
+    timedOut: false,
+  };
+  if (isFirestoreReadQuotaExhausted()) return empty;
+
+  const trimmed = (rawEmail || '').trim();
+  const cleanEmail = trimmed.toLowerCase();
+  if (!cleanEmail || !cleanEmail.includes('@')) return empty;
+
+  const key = sanitizeDocId(cleanEmail);
+  if (isEntityTombstoned(USERS_COL, key) || isEntityTombstoned(APPLICATIONS_COL, key)) {
+    return empty;
+  }
+
+  const emailVariants = trimmed !== cleanEmail ? [cleanEmail, trimmed] : [cleanEmail];
+
+  const runQueryFirst = async <T extends Record<string, any>>(
+    colName: string,
+    fieldNames: string[],
+    filterFn?: (item: T) => boolean
+  ): Promise<T | null> => {
+    const candidates: T[] = [];
+    const promises: Promise<any>[] = [];
+    for (const field of fieldNames) {
+      for (const variant of emailVariants) {
+        promises.push(
+          getDocs(query(collection(db, colName), where(field, '==', variant), limit(5))).catch(() => null)
+        );
+      }
+    }
+    const snapshots = await Promise.all(promises);
+    for (const snap of snapshots) {
+      if (!snap || snap.empty) continue;
+      snap.forEach((docSnap: any) => {
+        const data = docSnap.data() as T;
+        if (!data) return;
+        const docId = docSnap.id;
+        if (isEntityTombstoned(colName, docId)) return;
+        if (data.id && isEntityTombstoned(colName, String(data.id))) return;
+        if (data.email && isEntityTombstoned(colName, String(data.email))) return;
+        if (filterFn && !filterFn(data)) return;
+        candidates.push({ ...data, id: data.id || docId });
+      });
+    }
+    if (candidates.length === 0) return null;
+    // Prefer the most recently updated record (or approved record when timestamps tie)
+    candidates.sort((a, b) => {
+      const tsA = Number(a._cargoUpdatedAt || a._updatedAt || Date.parse(String(a.updatedAt || '')) || 0);
+      const tsB = Number(b._cargoUpdatedAt || b._updatedAt || Date.parse(String(b.updatedAt || '')) || 0);
+      if (tsB !== tsA) return tsB - tsA;
+      const aActive = a.status === 'ativo' || a.status === 'aprovado' || Boolean(a.approvedAt) ? 1 : 0;
+      const bActive = b.status === 'ativo' || b.status === 'aprovado' || Boolean(b.approvedAt) ? 1 : 0;
+      return bActive - aActive;
+    });
+    return candidates[0];
+  };
+
+  let timedOut = false;
+  try {
+    const lookupPromise = (async (): Promise<CloudAccountLookupResult> => {
+      const [directUserSnap, queriedUser, application, director, teacher, dmeStaff] = await Promise.all([
+        getDoc(doc(db, USERS_COL, key)).catch(() => null),
+        runQueryFirst<UserAccount>(USERS_COL, ['email'], (u) => {
+          return !(
+            (u.id && isEntityTombstoned(APPLICATIONS_COL, u.id)) ||
+            (u.email && isEntityTombstoned(APPLICATIONS_COL, u.email))
+          );
+        }),
+        runQueryFirst<PendingApplication>(APPLICATIONS_COL, ['email'], (a) => {
+          return !(
+            (a.id && isEntityTombstoned(USERS_COL, a.id)) ||
+            (a.userId && isEntityTombstoned(USERS_COL, a.userId))
+          );
+        }),
+        runQueryFirst<any>(DIRECTORS_COL, ['email', 'emailPessoal']),
+        runQueryFirst<any>(TEACHERS_COL, ['email']),
+        runQueryFirst<any>(DME_STAFF_COL, ['email']),
+      ]);
+
+      let directUser: UserAccount | null = null;
+      if (directUserSnap && directUserSnap.exists()) {
+        const data = directUserSnap.data() as UserAccount;
+        const blocked =
+          (data?.email && isEntityTombstoned(USERS_COL, data.email)) ||
+          (data?.id && isEntityTombstoned(USERS_COL, data.id)) ||
+          (data?.id && isEntityTombstoned(APPLICATIONS_COL, data.id));
+        if (!blocked) {
+          directUser = data;
+        }
+      }
+
+      // Pick the freshest user record between directUser and queriedUser
+      let resolvedUser = directUser || queriedUser;
+      if (directUser && queriedUser) {
+        const dTs = Number((directUser as any)._cargoUpdatedAt || (directUser as any)._updatedAt || 0);
+        const qTs = Number((queriedUser as any)._cargoUpdatedAt || (queriedUser as any)._updatedAt || 0);
+        resolvedUser = qTs > dTs ? queriedUser : directUser;
+      }
+
+      return {
+        user: resolvedUser,
+        application,
+        director,
+        teacher,
+        dmeStaff,
+        timedOut: false,
+      };
+    })();
+
+    const timeoutPromise = new Promise<CloudAccountLookupResult>((resolve) =>
+      setTimeout(() => {
+        timedOut = true;
+        resolve({ ...empty, timedOut: true });
+      }, timeoutMs)
+    );
+
+    const result = await Promise.race([lookupPromise, timeoutPromise]);
+    return { ...result, timedOut: timedOut || result.timedOut };
+  } catch (error) {
+    markFirestoreQuotaIfExhausted(error, 'read');
+    console.warn('[Firestore] Erro na pesquisa multi-colecção de conta por e-mail:', error);
+    return empty;
   }
 }
 

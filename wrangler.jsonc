@@ -1,0 +1,31 @@
+{
+  "name": "xcore-tin",
+  "compatibility_date": "2025-06-01",
+  "workers_dev": true,
+  "keep_vars": true,
+  "routes": [
+    {
+      "pattern": "sigredmedoquessua.com",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.sigredmedoquessua.com",
+      "custom_domain": true
+    }
+  ],
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  },
+  // Apenas variáveis públicas não sensíveis.
+  // Secrets (ex.: RESEND_API_KEY) devem permanecer configurados no painel da Cloudflare
+  // (Settings > Variables and Secrets) e são preservados via "keep_vars": true.
+  "vars": {
+    "VITE_FIREBASE_PROJECT_ID": "sigre-7b309"
+  },
+  "previews": {
+    "vars": {
+      "VITE_FIREBASE_PROJECT_ID": "sigre-7b309"
+    }
+  }
+}

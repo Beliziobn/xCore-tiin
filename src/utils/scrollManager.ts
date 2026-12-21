@@ -28,13 +28,7 @@ export function refreshScrollReveals() {
     return;
   }
 
-  targets.forEach((el) => {
-    const htmlEl = el as HTMLElement;
-    const delay = htmlEl.dataset.revealDelay;
-    if (delay) {
-      htmlEl.style.setProperty('--reveal-delay', `${delay}s`);
-    }
-  });
+  const viewportH = window.innerHeight || 900;
 
   if (!activeObserver) {
     activeObserver = new IntersectionObserver(
@@ -46,16 +40,29 @@ export function refreshScrollReveals() {
           }
         });
       },
-      { threshold: 0.08, rootMargin: '0px 0px -4% 0px' }
+      { threshold: 0.02, rootMargin: '80px 0px 80px 0px' }
     );
   }
 
-  targets.forEach((el) => activeObserver?.observe(el));
+  targets.forEach((el) => {
+    const htmlEl = el as HTMLElement;
+    const delay = htmlEl.dataset.revealDelay;
+    if (delay) {
+      htmlEl.style.setProperty('--reveal-delay', `${delay}s`);
+    }
+    const rect = htmlEl.getBoundingClientRect();
+    // Immediately reveal elements already within or near the initial viewport
+    if (rect.top < viewportH + 120 && rect.bottom > -120) {
+      htmlEl.classList.add('is-visible');
+    } else {
+      activeObserver?.observe(htmlEl);
+    }
+  });
 }
 
 /**
- * Lightweight native scroll manager (zero continuous rAF loop, zero body MutationObserver).
- * Keeps scrolling crisp and native while updating the compact header state and scroll reveals.
+ * Lightweight native scroll manager (zero continuous rAF loop).
+ * Keeps scrolling crisp and native while ensuring lazy-loaded views never get stuck hidden.
  */
 export function initSmoothScroll(): () => void {
   if (typeof window === 'undefined') {
@@ -72,12 +79,30 @@ export function initSmoothScroll(): () => void {
     });
   };
 
+  let mutationTimer: number | null = null;
+  let observer: MutationObserver | null = null;
+  const rootEl = document.getElementById('root') || document.body;
+  if (typeof MutationObserver !== 'undefined' && rootEl) {
+    observer = new MutationObserver(() => {
+      if (mutationTimer !== null) return;
+      mutationTimer = window.setTimeout(() => {
+        mutationTimer = null;
+        refreshScrollReveals();
+      }, 80);
+    });
+    observer.observe(rootEl, { childList: true, subtree: true });
+  }
+
   updateHeaderState(window.scrollY);
   refreshScrollReveals();
   window.addEventListener('scroll', handleNativeScroll, { passive: true });
 
   return () => {
     window.removeEventListener('scroll', handleNativeScroll);
+    if (mutationTimer !== null) {
+      window.clearTimeout(mutationTimer);
+    }
+    observer?.disconnect();
   };
 }
 
