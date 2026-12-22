@@ -112,7 +112,7 @@ export const SCHOOL_ROLES_CONFIG: {
     desc: 'Liderança executiva, representação institucional e gestão global da unidade escolar',
     prefix: 'Director Geral',
     baseRole: 'diretor',
-    defaultEmail: 'diretor.carl@ucore.edu.br',
+    defaultEmail: 'diretor.carl@sigre.med.gov.ao',
     defaultFirst: 'Carl',
     defaultLast: 'Mendes',
     cargoFull: 'Director Geral da Unidade Escolar',
@@ -125,7 +125,7 @@ export const SCHOOL_ROLES_CONFIG: {
     desc: 'Supervisão pedagógica, planos de aula, avaliações, turmas e rendimento escolar',
     prefix: 'Subdirector Pedagógico',
     baseRole: 'diretor',
-    defaultEmail: 'subdiretor.pedagogico@ucore.edu.br',
+    defaultEmail: 'subdiretor.pedagogico@sigre.med.gov.ao',
     defaultFirst: 'Carlos',
     defaultLast: 'Silva',
     cargoFull: 'Subdirector Pedagógico do Iº e IIº Ciclos',
@@ -138,7 +138,7 @@ export const SCHOOL_ROLES_CONFIG: {
     desc: 'Gestão administrativa, recursos humanos locais, secretaria escolar e património',
     prefix: 'Director Adm.',
     baseRole: 'diretor',
-    defaultEmail: 'subdiretor.adm@ucore.edu.br',
+    defaultEmail: 'subdiretor.adm@sigre.med.gov.ao',
     defaultFirst: 'Teresa',
     defaultLast: 'Santos',
     cargoFull: 'Director Administrativo e Financeiro',
@@ -151,7 +151,7 @@ export const SCHOOL_ROLES_CONFIG: {
     desc: 'Regência de disciplinas, lançamento de notas contínuas, pautas e assiduidade',
     prefix: 'Prof.',
     baseRole: 'professor',
-    defaultEmail: 'prof.santar@ucore.edu.br',
+    defaultEmail: 'prof.santar@sigre.med.gov.ao',
     defaultFirst: 'Santar',
     defaultLast: 'Goes',
     cargoFull: 'Professor(a) / Docente do Ensino Geral',
@@ -164,7 +164,7 @@ export const SCHOOL_ROLES_CONFIG: {
     desc: 'Matrículas, arquivos discentes, declarações com notas e processos administrativos',
     prefix: 'Secretário(a)',
     baseRole: 'diretor',
-    defaultEmail: 'secretaria.paula@ucore.edu.br',
+    defaultEmail: 'secretaria.paula@sigre.med.gov.ao',
     defaultFirst: 'Paula',
     defaultLast: 'Costa',
     cargoFull: 'Secretária Geral da Unidade Escolar',
@@ -177,7 +177,7 @@ export const SCHOOL_ROLES_CONFIG: {
     desc: 'Coordenação pedagógica de classes, turnos e acompanhamento das mini-pautas',
     prefix: 'Coord. Pedagógico',
     baseRole: 'diretor',
-    defaultEmail: 'coord.pedagogico@ucore.edu.br',
+    defaultEmail: 'coord.pedagogico@sigre.med.gov.ao',
     defaultFirst: 'Coordenação',
     defaultLast: 'Pedagógica',
     cargoFull: 'Coordenador(a) Pedagógico(a) / de Turno',
@@ -234,7 +234,7 @@ export const ADMIN_ROLES_CONFIG: {
     desc: 'Supervisão do ensino primário e secundário, distribuição docente e rede curricular na DME',
     prefix: 'Chefe de Repartição',
     baseRole: 'admin',
-    defaultEmail: 'chefe.ensino@ucore.edu.br',
+    defaultEmail: 'chefe.ensino@sigre.med.gov.ao',
     defaultFirst: 'Augusto',
     defaultLast: 'Nvula',
     cargoFull: 'Chefe de Repartição / Ensino Geral',
@@ -247,7 +247,7 @@ export const ADMIN_ROLES_CONFIG: {
     desc: 'Inspecção técnica, auditoria curricular, supervisão pedagógica e conformidade legal na DME',
     prefix: 'Inspector(a) Escolar',
     baseRole: 'admin',
-    defaultEmail: 'inspetor.marcos@ucore.edu.br',
+    defaultEmail: 'inspetor.marcos@sigre.med.gov.ao',
     defaultFirst: 'Marcos',
     defaultLast: 'Dinis',
     cargoFull: 'Inspector(a) Escolar Municipal',
@@ -260,7 +260,7 @@ export const ADMIN_ROLES_CONFIG: {
     desc: 'Consolidação de dados do Censo Escolar, taxas de aprovação, fluxo e infraestrutura na DME',
     prefix: 'Técnico(a) DME',
     baseRole: 'admin',
-    defaultEmail: 'estatistica.dme@ucore.edu.br',
+    defaultEmail: 'estatistica.dme@sigre.med.gov.ao',
     defaultFirst: 'Helena',
     defaultLast: 'Manuel',
     cargoFull: 'Técnico(a) de Planeamento & Estatística',
@@ -273,7 +273,7 @@ export const ADMIN_ROLES_CONFIG: {
     desc: 'Gestão de processos de pessoal, efectividade municipal e expediente da Direcção Municipal',
     prefix: 'Técnico(a) RH',
     baseRole: 'admin',
-    defaultEmail: 'rh.dme@ucore.edu.br',
+    defaultEmail: 'rh.dme@sigre.med.gov.ao',
     defaultFirst: 'Teresa',
     defaultLast: 'Sebastião',
     cargoFull: 'Técnico(a) de Recursos Humanos / Secretaria DME',
@@ -1242,8 +1242,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           setLoading(false);
           onAuthLoadingChange?.(false);
           setForgotEmail(cleanEmail);
+          setForgotBi('');
+          setForgotNewPassword(password.length >= 6 ? password : '');
+          setForgotError('');
+          setForgotSuccess(false);
+          setForgotPasswordOpen(true);
           setErrorMsg(
-            'A sua conta foi localizada na nuvem, mas precisa de redefinir a palavra-passe após a migração do domínio. Clique em "Esqueceu a senha?" abaixo (com o seu e-mail e número de BI) ou inicie sessão com Google.'
+            'A sua conta foi localizada na nuvem, mas ainda não tem palavra-passe definida neste domínio. Confirme o seu número de BI na janela aberta para ativar a senha ou inicie sessão com Google.'
           );
           return;
         }

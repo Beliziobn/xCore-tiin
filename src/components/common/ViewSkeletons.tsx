@@ -917,6 +917,38 @@ export const PublicLandingSkeleton: React.FC = () => (
   </div>
 );
 
+export const ModalLoadingSkeleton: React.FC<{ label?: string }> = ({
+  label = 'A preparar documento oficial...',
+}) => (
+  <div
+    role="status"
+    aria-label={label}
+    className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/45 backdrop-blur-xs p-4"
+  >
+    <div className="w-full max-w-4xl rounded-3xl bg-white border border-slate-200 p-6 sm:p-8 space-y-6">
+      <div className="flex items-center justify-between gap-4 border-b border-slate-100 pb-4">
+        <div className="space-y-2 flex-1">
+          <Sk className="h-5 w-64 max-w-full rounded-lg" />
+          <Sk className="h-3.5 w-44 rounded-md" tone="soft" delay={1} />
+        </div>
+        <Sk className="h-9 w-9 rounded-full" tone="soft" delay={2} />
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <Sk className="h-20 rounded-2xl" delay={1} />
+        <Sk className="h-20 rounded-2xl" delay={2} />
+        <Sk className="h-20 rounded-2xl" delay={3} />
+      </div>
+      <div className="space-y-3">
+        <Sk className="h-48 w-full rounded-2xl" tone="soft" delay={2} />
+        <div className="flex justify-end gap-3 pt-2">
+          <Sk className="h-10 w-32 rounded-xl" tone="soft" delay={3} />
+          <Sk className="h-10 w-40 rounded-xl" tone="strong" delay={4} />
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
 /* ---------- Smart Route-Aware Skeleton Dispatcher ---------- */
 
 interface PageRouteSkeletonProps {
@@ -1013,6 +1045,8 @@ export const PageRouteSkeleton: React.FC<PageRouteSkeletonProps> = React.memo(
       case 'mapa':
         return <MapsRoutesSkeleton />;
 
+      case 'faq':
+      case 'perguntas':
       case 'sobre':
       case 'termos':
       case 'privacidade':

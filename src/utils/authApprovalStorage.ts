@@ -230,11 +230,7 @@ function getAppTimestampMs(app?: Partial<PendingApplication> | null): number {
     Number((app as any)._updatedAt || 0)
   );
   if (Number.isFinite(directMax) && directMax > 0) return directMax;
-  if (typeof app.updatedAt === 'string' && app.updatedAt.trim()) {
-    const parsed = Date.parse(app.updatedAt);
-    if (Number.isFinite(parsed) && parsed > 0) return parsed;
-  }
-  return 0;
+  return parseRegistryTimestamp(app);
 }
 
 function getDeletedApplicationIds(): Set<string> {
@@ -413,6 +409,9 @@ export function isGenericSchoolEmail(email?: string): boolean {
     e === 'dme.quessua@med.gov.ao' ||
     e === 'constantino.gomes@gmail.com' ||
     e.startsWith('escola.') ||
+    e.startsWith('director@') ||
+    e.startsWith('direccao@') ||
+    e.startsWith('professor@') ||
     e.endsWith('@med.gov.ao')
   );
 }
@@ -843,17 +842,19 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
     const rawTs = getAppTimestampMs(rawApp);
     const localOverride = resolveApplicationStatusOverride(rawApp);
 
-    // If rawApp from Firestore/server has an explicit newer timestamp with 'rejeitado' or 'aprovado', sync local override
+    // If rawApp from Firestore/server has an explicit newer timestamp with 'rejeitado' or 'aprovado',
+    // OR if rawApp is already approved while local override is merely a stale 'pendente', promote override.
     if (
-      rawTs > 0 &&
-      (rawApp.status === 'rejeitado' || rawApp.status === 'aprovado') &&
-      (!localOverride || rawTs > (localOverride.updatedAt || 0))
+      (rawApp.status === 'aprovado' && localOverride?.status === 'pendente') ||
+      (rawTs > 0 &&
+        (rawApp.status === 'rejeitado' || rawApp.status === 'aprovado') &&
+        (!localOverride || rawTs > (localOverride.updatedAt || 0)))
     ) {
       saveApplicationStatusOverride(rawApp, rawApp.status, {
         approvedAt: rawApp.status === 'rejeitado' ? '' : rawApp.approvedAt,
         approvedBy: rawApp.approvedBy,
         rejectionReason: rawApp.status === 'aprovado' ? '' : rawApp.rejectionReason,
-        updatedAt: rawTs,
+        updatedAt: rawTs || Date.now(),
         type: rawApp.type,
         scope: rawApp.scope === 'administracao' || rawApp.type === 'membro_dme' ? 'administracao' : 'escola',
         adminRole: rawApp.adminRole,
@@ -866,7 +867,11 @@ export function deduplicateApplicationsList(apps: PendingApplication[]): Pending
     }
 
     const activeOverride = resolveApplicationStatusOverride(rawApp);
-    const applyOverride = Boolean(activeOverride && (!rawTs || (activeOverride.updatedAt || 0) >= rawTs));
+    const applyOverride = Boolean(
+      activeOverride &&
+        !(rawApp.status === 'aprovado' && activeOverride.status === 'pendente') &&
+        (!rawTs || (activeOverride.updatedAt || 0) >= rawTs)
+    );
     let resolvedStatus: 'pendente' | 'aprovado' | 'rejeitado';
     if (applyOverride && activeOverride) {
       resolvedStatus = activeOverride.status;
@@ -3399,6 +3404,23 @@ export function hydrateAccountRecordsFromCloud(records: {
     if (records.application && !isApplicationTombstoned(records.application)) {
       const app = records.application;
       removeDeletedApplicationId(app.id, app.userId, app.email, normalizeBi(app.biNumber));
+      if (app.status === 'aprovado') {
+        const existingOv = resolveApplicationStatusOverride(app);
+        if (!existingOv || existingOv.status === 'pendente') {
+          saveApplicationStatusOverride(app, 'aprovado', {
+            approvedAt: app.approvedAt,
+            approvedBy: app.approvedBy,
+            updatedAt: getAppTimestampMs(app) || Date.now(),
+            type: app.type,
+            scope: app.scope === 'administracao' || app.type === 'membro_dme' ? 'administracao' : 'escola',
+            adminRole: app.adminRole,
+            schoolRole: app.schoolRole,
+            roleRequested: app.roleRequested,
+            schoolName: app.schoolName,
+            schoolId: app.schoolId,
+          });
+        }
+      }
       const existingApps = getPendingApplications();
       const merged = deduplicateApplicationsList([app, ...existingApps]);
       reconcileApprovedAppsIntoLocalUsersAndRosters(merged);
@@ -3410,6 +3432,25 @@ export function hydrateAccountRecordsFromCloud(records: {
       const u = records.user;
       const uEmail = String(u.email).trim().toLowerCase();
       if (!isAccountDeleted(u.id, uEmail, u.biNumber)) {
+        if (u.status === 'ativo') {
+          const existingOv = resolveApplicationStatusOverride({
+            id: u.id,
+            userId: u.id,
+            email: uEmail,
+            biNumber: u.biNumber,
+          });
+          if (existingOv && existingOv.status === 'pendente') {
+            saveApplicationStatusOverride(
+              { id: u.id, userId: u.id, email: uEmail, biNumber: u.biNumber },
+              'aprovado',
+              {
+                approvedAt: u.approvedAt,
+                approvedBy: u.approvedBy,
+                updatedAt: parseRegistryTimestamp(u) || Date.now(),
+              }
+            );
+          }
+        }
         const rawUsers = localStorage.getItem(STORAGE_KEY_USERS);
         const parsedUsers: UserAccount[] = rawUsers ? JSON.parse(rawUsers) : [];
         const list = Array.isArray(parsedUsers) ? [...parsedUsers] : [];

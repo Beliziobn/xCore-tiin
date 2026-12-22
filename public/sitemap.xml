@@ -5,64 +5,71 @@
         http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
   <!-- Página Inicial / Landing Page -->
   <url>
-    <loc>https://ais-pre-olovwuhelpu7jvuogt7mk6-7960474755.europe-west2.run.app/</loc>
-    <lastmod>2026-09-11</lastmod>
+    <loc>https://sigredmedoquessua.com/</loc>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
   </url>
   <!-- Perguntas Frequentes (FAQ) -->
   <url>
-    <loc>https://ais-pre-olovwuhelpu7jvuogt7mk6-7960474755.europe-west2.run.app/?page=faq</loc>
-    <lastmod>2026-09-11</lastmod>
+    <loc>https://sigredmedoquessua.com/?page=faq</loc>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <!-- Serviços Rápidos ao Cidadão e Funcionários -->
+  <url>
+    <loc>https://sigredmedoquessua.com/?page=servicos-rapidos</loc>
+    <lastmod>2026-12-21</lastmod>
+    <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
   <!-- Rede Escolar, Mapas e Rotas -->
   <url>
-    <loc>https://ais-pre-olovwuhelpu7jvuogt7mk6-7960474755.europe-west2.run.app/?page=mapas</loc>
-    <lastmod>2026-09-11</lastmod>
+    <loc>https://sigredmedoquessua.com/?page=mapas</loc>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
   <!-- Casos de Sucesso Escolar -->
   <url>
-    <loc>https://ais-pre-olovwuhelpu7jvuogt7mk6-7960474755.europe-west2.run.app/?page=cases</loc>
-    <lastmod>2026-09-11</lastmod>
+    <loc>https://sigredmedoquessua.com/?page=cases</loc>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.9</priority>
   </url>
-  <!-- Salas Virtuais e Reuniões Zoom/WebRTC -->
+  <!-- Salas Virtuais e Reuniões WebRTC -->
   <url>
-    <loc>https://ais-pre-olovwuhelpu7jvuogt7mk6-7960474755.europe-west2.run.app/?page=reunioes</loc>
-    <lastmod>2026-09-11</lastmod>
+    <loc>https://sigredmedoquessua.com/?page=reunioes</loc>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.8</priority>
   </url>
-  <!-- Sobre a Plataforma uCore -->
+  <!-- Sobre a Plataforma SIGRE -->
   <url>
-    <loc>https://ais-pre-olovwuhelpu7jvuogt7mk6-7960474755.europe-west2.run.app/?page=sobre</loc>
-    <lastmod>2026-09-11</lastmod>
+    <loc>https://sigredmedoquessua.com/?page=sobre</loc>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
   </url>
   <!-- Termos de Utilização -->
   <url>
-    <loc>https://ais-pre-olovwuhelpu7jvuogt7mk6-7960474755.europe-west2.run.app/?page=termos</loc>
-    <lastmod>2026-09-11</lastmod>
+    <loc>https://sigredmedoquessua.com/?page=termos</loc>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <!-- Política de Privacidade -->
   <url>
-    <loc>https://ais-pre-olovwuhelpu7jvuogt7mk6-7960474755.europe-west2.run.app/?page=privacidade</loc>
-    <lastmod>2026-09-11</lastmod>
+    <loc>https://sigredmedoquessua.com/?page=privacidade</loc>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
   <!-- Segurança e Proteção de Dados -->
   <url>
-    <loc>https://ais-pre-olovwuhelpu7jvuogt7mk6-7960474755.europe-west2.run.app/?page=seguranca</loc>
-    <lastmod>2026-09-11</lastmod>
+    <loc>https://sigredmedoquessua.com/?page=seguranca</loc>
+    <lastmod>2026-12-21</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
   </url>

@@ -1,29 +1,6 @@
-import React, { useState } from 'react';
-import { 
-  ArrowRight, 
-  CheckCircle2, 
-  ShieldCheck, 
-  Sparkles, 
-  BookOpen, 
-  Users, 
-  GraduationCap, 
-  Calendar, 
-  FileText, 
-  Cpu, 
-  Building2, 
-  Lock, 
-  Clock, 
-  BarChart3, 
-  Check, 
-  ChevronRight,
-  School,
-  FileSpreadsheet,
-  Award,
-  Zap
-} from 'lucide-react';
-import type { UserAccount } from '../../types';
+import React from 'react';
+import { ArrowRight, Zap } from 'lucide-react';
 import { SectionShader } from '../SectionShader';
-import { QuessuaMunicipalLogo } from '../common/QuessuaMunicipalLogo';
 
 interface PublicLandingPageProps {
   onAcessarPlataforma: () => void;
@@ -36,36 +13,24 @@ interface PublicLandingPageProps {
 
 export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
   onAcessarPlataforma,
-  onOpenDemoModal,
-  onDirectLogin,
-  onOpenAbout,
-  onOpenSupport,
   onOpenQuickServices,
 }) => {
-  const [activeTab, setActiveTab] = useState<'direcao' | 'admin' | 'professor'>('direcao');
-
   return (
     <div className="w-full flex flex-col items-center bg-[#fafafa] text-[#002133] selection:bg-[#f75142] selection:text-white">
       
       {/* =========================================================================
-          HERO SECTION (Exact visual reproduction of user reference screenshot with interactive shaders)
+          HERO SECTION
           ========================================================================= */}
       <section 
         id="hero-public-landing"
-        className="w-full min-h-[calc(100vh-70px)] sm:min-h-[90vh] flex flex-col items-center justify-center px-4 sm:px-6 lg:px-8 pt-24 sm:pt-36 pb-28 sm:pb-44 relative overflow-hidden border-b border-slate-200/70"
-        style={{
-          backgroundColor: '#fafbfc',
-        }}
+        className="w-full min-h-[calc(100vh-70px)] sm:min-h-[90vh] flex flex-col items-center justify-center px-4 sm:px-6 lg:px-8 pt-24 sm:pt-36 pb-28 sm:pb-44 relative overflow-hidden border-b border-slate-200/70 bg-[#fafbfc]"
       >
         {/* Dynamic Interactive WebGPU & Canvas Shader (DotGrid, ChromaFlow, Ripples) */}
         <SectionShader variant="subtle" className="opacity-90" />
 
         {/* Subtle radial glow to soften the canvas center */}
         <div 
-          className="absolute inset-0 pointer-events-none opacity-40 z-[1]"
-          style={{
-            background: 'radial-gradient(circle at 50% 40%, rgba(247, 81, 66, 0.08) 0%, transparent 70%)',
-          }}
+          className="absolute inset-0 pointer-events-none opacity-40 z-[1] bg-[radial-gradient(circle_at_50%_40%,rgba(247,81,66,0.08)_0%,transparent_70%)]"
         />
 
         <div className="max-w-5xl mx-auto flex flex-col items-center text-center relative z-10 space-y-10 sm:space-y-14">

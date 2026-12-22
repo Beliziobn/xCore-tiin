@@ -494,7 +494,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       natureza,
       anoCriacao: Number(anoCriacao) || 1984,
       contactoTelefonico: contactoTelefonico.trim(),
-      emailDireccao: emailDireccao.trim() || `${nomeOficial.toLowerCase().replace(/[^a-z0-9]/g, '')}@ucore.edu.ao`,
+      emailDireccao: emailDireccao.trim() || `${nomeOficial.toLowerCase().replace(/[^a-z0-9]/g, '')}@sigre.edu.ao`,
       endereco: {
         rua: rua.trim(),
         bairro: bairro.trim(),
@@ -509,7 +509,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
       director: {
         nome: directorNome.trim(),
         contacto: directorContacto.trim(),
-        email: directorEmail.trim() || `${directorNome.toLowerCase().replace(/\s+/g, '.')}@ucore.edu.ao`,
+        email: directorEmail.trim() || `${directorNome.toLowerCase().replace(/\s+/g, '.')}@sigre.edu.ao`,
       },
       oferta,
       infraestrutura: {
@@ -588,7 +588,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
     if (profile.phone) setDirectorContacto(profile.phone);
     if (profile.email) {
       setDirectorEmail(profile.email);
-      setEmailDireccao(profile.email.replace('@gmail.com', '@ucore.edu.ao'));
+      setEmailDireccao(profile.email.replace('@gmail.com', '@sigre.edu.ao'));
     }
     if (profile.jobTitle) setResponsavelCargo(profile.jobTitle);
   };
@@ -899,7 +899,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       type="email"
                       value={directorEmail}
                       onChange={(e) => setDirectorEmail(e.target.value)}
-                      placeholder="director@ucore.edu.ao"
+                      placeholder="director@sigre.edu.ao"
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white"
                     />
                   </div>

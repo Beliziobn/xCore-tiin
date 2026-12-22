@@ -555,7 +555,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                         {teacherProfileData.name || teacher.name}
                       </strong>
                       <span className="text-xs text-[#7890a2] block truncate">
-                        {teacherProfileData.email || teacher.email || 'santar.goes@ucore.edu.ao'}
+                        {teacherProfileData.email || teacher.email || 'docente@sigre.edu.ao'}
                       </span>
                     </div>
                   </div>

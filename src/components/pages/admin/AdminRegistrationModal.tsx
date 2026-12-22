@@ -200,7 +200,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
             name: dirData.nomeCompleto,
             schoolName: dirData.nomeEscola,
             phone: dirData.telefone,
-            email: dirData.emailInstitucional || dirData.emailPessoal || `${dirData.nomeCompleto.toLowerCase().replace(/\s+/g, '.')}@ucore.edu.ao`,
+            email: dirData.emailInstitucional || dirData.emailPessoal || `${dirData.nomeCompleto.toLowerCase().replace(/\s+/g, '.')}@sigre.edu.ao`,
             appointmentYear: parseInt(dirData.dataNomeacao.split('-')[0], 10) || 2025,
             status: dirData.situacaoMandato === 'Anterior / Histórico' ? 'Anterior' : 'Ativo',
             performanceRating: 92,
@@ -234,7 +234,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
       attendanceRate: 96.5,
       category,
       phone,
-      email: email.trim() || `${schoolName.toLowerCase().replace(/\s+/g, '')}@ucore.edu.ao`,
+      email: email.trim() || `${schoolName.toLowerCase().replace(/\s+/g, '')}@sigre.edu.ao`,
     };
     onAddSchool?.(newSchool);
     onClose();
@@ -291,7 +291,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
       name: dName.trim(),
       schoolName: dSchool,
       phone: dPhone.trim(),
-      email: dEmail.trim() || `${dName.toLowerCase().replace(/\s+/g, '.')}@ucore.edu.ao`,
+      email: dEmail.trim() || `${dName.toLowerCase().replace(/\s+/g, '.')}@sigre.edu.ao`,
       appointmentYear: parseInt(dYear, 10) || 2025,
       status: 'Ativo',
       performanceRating: 88,

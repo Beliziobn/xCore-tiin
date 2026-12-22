@@ -188,6 +188,7 @@ const NotFoundPage = lazyWithChunkRetry(() => import('./components/pages/NotFoun
 const ThankYouPage = lazyWithChunkRetry(() => import('./components/pages/ThankYouPage').then((m) => ({ default: m.ThankYouPage })));
 const CasesPage = lazyWithChunkRetry(() => import('./components/pages/CasesPage').then((m) => ({ default: m.CasesPage })));
 const MapsRoutesPage = lazyWithChunkRetry(() => import('./components/pages/MapsRoutesPage').then((m) => ({ default: m.MapsRoutesPage })));
+const FAQPage = lazyWithChunkRetry(() => import('./components/pages/FAQPage').then((m) => ({ default: m.FAQPage })));
 
 // Lazy-loaded Heavy Modals (mounted strictly on demand with zero visual spinner fallback + automatic chunk recovery)
 const StatDetailModal = lazyWithChunkRetry(() => import('./components/StatDetailModal').then((m) => ({ default: m.StatDetailModal })));
@@ -2022,22 +2023,56 @@ export default function App() {
       }
 
       const path = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-      const pageParam = (params.get('view') || params.get('page') || path).toLowerCase();
+      const pageParam = (params.get('view') || params.get('page') || path).toLowerCase().trim();
 
-      if (pageParam === 'cases' || pageParam === 'casos' || pageParam === 'casos-de-sucesso') {
+      if (!pageParam || pageParam === 'home' || pageParam === 'inicio') {
+        // default home
+      } else if (pageParam === 'login' || pageParam === 'entrar') {
+        setCurrentPage('login');
+      } else if (pageParam === 'register' || pageParam === 'criar-conta' || pageParam === 'registo') {
+        setCurrentPage('register');
+      } else if (pageParam === 'faq' || pageParam === 'perguntas') {
+        setCurrentView('faq');
+      } else if (pageParam === 'mapas' || pageParam === 'rotas' || pageParam === 'mapa') {
+        setCurrentView('mapas');
+      } else if (pageParam === 'sobre' || pageParam === 'about') {
+        setCurrentView('sobre');
+      } else if (pageParam === 'termos' || pageParam === 'terms') {
+        setCurrentView('termos');
+      } else if (pageParam === 'privacidade' || pageParam === 'privacy') {
+        setCurrentView('privacidade');
+      } else if (pageParam === 'seguranca' || pageParam === 'security') {
+        setCurrentView('seguranca');
+      } else if (pageParam === 'reunioes' || pageParam === 'reunioes-salas') {
+        setCurrentView('reunioes');
+      } else if (
+        pageParam === 'cases' ||
+        pageParam === 'casos' ||
+        pageParam === 'casos-de-sucesso' ||
+        pageParam === 'sucesso'
+      ) {
         setCurrentView('cases');
-      } else if (pageParam === 'obrigado' || pageParam === 'thank-you' || pageParam === 'agradecimento') {
+      } else if (
+        pageParam === 'obrigado' ||
+        pageParam === 'thank-you' ||
+        pageParam === 'agradecimento' ||
+        pageParam === 'confirmacao'
+      ) {
         setCurrentView('obrigado');
-      } else if (pageParam === '404' || pageParam === 'not-found') {
+      } else if (pageParam === '404' || pageParam === 'not-found' || pageParam === 'erro-404') {
         setCurrentView('404');
       } else if (
         pageParam === 'servicos-rapidos' ||
         pageParam === 'servicos-sem-login' ||
         pageParam === 'servicos' ||
         pageParam === 'servicos-cidadao' ||
-        pageParam === 'balcao-rapido'
+        pageParam === 'balcao-rapido' ||
+        pageParam === 'pedidos-rapidos'
       ) {
         setCurrentView('servicos-rapidos');
+      } else if (!pageParam.includes('.')) {
+        // Any unknown SPA route renders the styled 404 recovery page
+        setCurrentView('404');
       }
     } catch {
       // ignore
@@ -3099,16 +3134,24 @@ export default function App() {
         currentView === 'termos' ||
         currentView === 'privacidade' ||
         currentView === 'seguranca' ||
+        currentView === 'faq' ||
+        currentView === 'perguntas' ||
+        currentView === 'mapas' ||
+        currentView === 'rotas' ||
+        currentView === 'mapa' ||
         currentView === 'reunioes' ||
         currentView === 'reunioes-salas' ||
         currentView === 'cases' ||
         currentView === 'casos' ||
         currentView === 'casos-de-sucesso' ||
+        currentView === 'sucesso' ||
         currentView === 'obrigado' ||
         currentView === 'thank-you' ||
         currentView === 'agradecimento' ||
+        currentView === 'confirmacao' ||
         currentView === '404' ||
         currentView === 'not-found' ||
+        currentView === 'erro-404' ||
         currentView === 'servicos-rapidos' ||
         currentView === 'servicos-sem-login' ||
         currentView === 'servicos-cidadao' ||
@@ -4660,7 +4703,8 @@ export default function App() {
       currentView === 'servicos-rapidos' ||
       currentView === 'servicos-sem-login' ||
       currentView === 'servicos-cidadao' ||
-      currentView === 'balcao-rapido'
+      currentView === 'balcao-rapido' ||
+      currentView === 'pedidos-rapidos'
     ) {
       return (
         <QuickServicesPage
@@ -4696,6 +4740,33 @@ export default function App() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onOpenDemoRequest={() => setIsDemoModalOpen(true)}
+        />
+      );
+    }
+
+    // 10. Perguntas Frequentes (FAQ Oficial SIGRE)
+    if (currentView === 'faq' || currentView === 'perguntas') {
+      return (
+        <FAQPage
+          onNavigateHome={() => {
+            setCurrentView('home');
+            setCurrentPage('home');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigateMeetings={() => {
+            setCurrentView('reunioes');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigateMaps={() => {
+            setCurrentView('mapas');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onNavigateCases={() => {
+            setCurrentView('cases');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenDemoRequest={() => setIsDemoModalOpen(true)}
+          onOpenSupportModal={() => setInfoModalType('support')}
         />
       );
     }

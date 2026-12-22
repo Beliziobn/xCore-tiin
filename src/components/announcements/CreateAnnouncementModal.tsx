@@ -47,7 +47,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
   const [demandType, setDemandType] = useState<SchoolDemandType>(editingAnnouncement?.demandType || 'notas');
   const [headline, setHeadline] = useState(editingAnnouncement?.headline || '');
   const [description, setDescription] = useState(editingAnnouncement?.description || '');
-  const [displayUrl, setDisplayUrl] = useState(editingAnnouncement?.displayUrl || 'ucore.edu.ao > secretarias > demandas-2026');
+  const [displayUrl, setDisplayUrl] = useState(editingAnnouncement?.displayUrl || 'sigredmedoquessua.com > secretarias > demandas-2026');
   const [targetSchools, setTargetSchools] = useState(editingAnnouncement?.targetSchools || 'Todas as 31 Escolas Municipais do Quêssua');
   const [expirationDate, setExpirationDate] = useState(
     editingAnnouncement ? editingAnnouncement.expirationDate.slice(0, 16) : defaultIso
@@ -118,7 +118,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
       setTitle((prev) => prev || 'Lançamento de Notas - 1º Trimestre');
       setHeadline((prev) => prev || 'Prazo Oficial de Inserção de Notas e Médias no Sistema');
       setDescription((prev) => prev || 'Docentes e direções: certifiquem-se de registrar as notas de todas as disciplinas antes do encerramento oficial. O sistema será bloqueado após a data limite.');
-      setDisplayUrl('ucore.edu.ao > gestao-academica > notas-trimestre');
+      setDisplayUrl('sigredmedoquessua.com > gestao-academica > notas-trimestre');
       setCtaText('Lançar Notas da Turma');
       setCoverImage(PRESET_COVER_IMAGES[0].url);
       setCoverImageName('pauta-avaliacao.jpg');
@@ -126,7 +126,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
       setTitle((prev) => prev || 'Campanha Oficial de Matrículas e Inscrições');
       setHeadline((prev) => prev || 'Período Regulamentar para Confirmação e Matrícula de Novos Alunos');
       setDescription((prev) => prev || 'Direções escolares municipais: realizem o cadastramento e conferência de vagas de estudantes para o novo ano letivo. Matrículas bloqueadas após o prazo.');
-      setDisplayUrl('ucore.edu.ao > secretarias > matriculas-e-vagas');
+      setDisplayUrl('sigredmedoquessua.com > secretarias > matriculas-e-vagas');
       setCtaText('Acessar Matrículas');
       setCoverImage(PRESET_COVER_IMAGES[1].url);
       setCoverImageName('matricula-estudantes.jpg');
@@ -134,7 +134,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
       setTitle((prev) => prev || 'Comunicado Geral da Secretaria Municipal');
       setHeadline((prev) => prev || 'Diretrizes Oficiais e Cronograma Geral das Escolas');
       setDescription((prev) => prev || 'Informativo administrativo para todas as unidades escolares do município do Quêssua.');
-      setDisplayUrl('ucore.edu.ao > diretrizes > cronograma-geral');
+      setDisplayUrl('sigredmedoquessua.com > diretrizes > cronograma-geral');
       setCtaText('Acessar Diretrizes');
       setCoverImage(PRESET_COVER_IMAGES[3].url);
       setCoverImageName('calendario-oficial.jpg');
@@ -162,7 +162,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
       demandType,
       headline: headline.trim(),
       description: description.trim() || 'Demanda oficial do sistema de educação municipal.',
-      displayUrl: displayUrl.trim() || 'ucore.edu.ao > demandas',
+      displayUrl: displayUrl.trim() || 'sigredmedoquessua.com > demandas',
       targetSchools: targetSchools.trim() || 'Todas as Escolas',
       coverImage,
       coverImageName,
@@ -187,7 +187,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
     demandType,
     headline: headline || 'Título Principal em Azul no Padrão Google Ads',
     description: description || 'Descrição detalhada do anúncio que será visualizada pelos professores e diretores das escolas municipais.',
-    displayUrl: displayUrl || 'ucore.edu.ao > secretarias > demandas',
+    displayUrl: displayUrl || 'sigredmedoquessua.com > secretarias > demandas',
     targetSchools: targetSchools || 'Todas as 31 Escolas Municipais',
     coverImage,
     coverImageName,
@@ -371,7 +371,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   type="text"
                   value={displayUrl}
                   onChange={(e) => setDisplayUrl(e.target.value)}
-                  placeholder="Ex: ucore.edu.ao > secretarias > notas-2026"
+                  placeholder="Ex: sigredmedoquessua.com > secretarias > notas-2026"
                   className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono text-slate-700 focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10"
                 />
               </div>

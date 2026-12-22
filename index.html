@@ -58,10 +58,12 @@
       })();
     </script>
 
-    <!-- Favicon (caminhos relativos para compatibilidade total com Cloudflare Workers e sigredmedoquessua.com) -->
+    <!-- Favicon (WebP ultraleve 2.5 KB + fallback PNG para compatibilidade) -->
+    <link rel="icon" type="image/webp" href="/favicon.webp" />
     <link rel="icon" type="image/png" href="/assets/aistudio/Change_letters_color_acab079b_2K-removebg-preview_d40bc4dd.png" />
-    <link rel="shortcut icon" type="image/png" href="/assets/aistudio/Change_letters_color_acab079b_2K-removebg-preview_d40bc4dd.png" />
+    <link rel="shortcut icon" type="image/webp" href="/favicon.webp" />
     <link rel="apple-touch-icon" href="/assets/aistudio/Change_letters_color_acab079b_2K-removebg-preview_d40bc4dd.png" />
+    <link rel="canonical" href="https://sigredmedoquessua.com/" />
 
     <!-- Meta Descriptions & SEO Base -->
     <meta name="description" content="Sigre - Sistema Integrado de Gestão Escolar. Plataforma unificada de organização da Educação para escolas, directores, professores e alunos em Angola. Pautas oficiais, estatística ministerial SIGE, diário de classe digital e portal do encarregado." />
@@ -77,17 +79,18 @@
 
     <!-- Open Graph (Facebook / WhatsApp / LinkedIn) -->
     <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://sigredmedoquessua.com/" />
     <meta property="og:locale" content="pt_AO" />
     <meta property="og:site_name" content="Sigre Angola" />
     <meta property="og:title" content="Sigre - Sistema Integrado de Gestão Escolar em Angola" />
     <meta property="og:description" content="Sigre - Sistema Integrado de Gestão Escolar. Priorizamos a melhor organização da Educação para escolas, directores, professores e alunos em Angola." />
-    <meta property="og:image" content="/assets/aistudio/Change_letters_color_acab079b_2K-removebg-preview_d40bc4dd.png" />
+    <meta property="og:image" content="https://sigredmedoquessua.com/assets/aistudio/Change_letters_color_acab079b_2K-removebg-preview_d40bc4dd.png" />
 
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Sigre - Sistema Integrado de Gestão Escolar em Angola" />
     <meta name="twitter:description" content="Automatização de pautas oficiais, livros de chamada, estatística SIGE e diário de notas para escolas de Angola." />
-    <meta name="twitter:image" content="/assets/aistudio/Change_letters_color_acab079b_2K-removebg-preview_d40bc4dd.png" />
+    <meta name="twitter:image" content="https://sigredmedoquessua.com/assets/aistudio/Change_letters_color_acab079b_2K-removebg-preview_d40bc4dd.png" />
 
     <!-- Schema.org JSON-LD Structured Data -->
     <script data-cfasync="false" type="application/ld+json">
@@ -96,8 +99,9 @@
       "@graph": [
         {
           "@type": "EducationalOrganization",
-          "@id": "#organization",
+          "@id": "https://sigredmedoquessua.com/#organization",
           "name": "Sigre Angola",
+          "url": "https://sigredmedoquessua.com/",
           "description": "Sigre - Plataforma integrada de gestão escolar e modernização pedagógica para escolas de Angola.",
           "address": {
             "@type": "PostalAddress",
@@ -107,10 +111,11 @@
         },
         {
           "@type": "WebSite",
-          "@id": "#website",
+          "@id": "https://sigredmedoquessua.com/#website",
+          "url": "https://sigredmedoquessua.com/",
           "name": "Sigre Angola",
           "publisher": {
-            "@id": "#organization"
+            "@id": "https://sigredmedoquessua.com/#organization"
           }
         }
       ]

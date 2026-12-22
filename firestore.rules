@@ -63,7 +63,7 @@ service cloud.firestore {
       return isValidId(applicationId)
         && isBoundedDocument()
         && (!('email' in request.resource.data) || (request.resource.data.email is string && request.resource.data.email.size() <= 180))
-        && (!('status' in request.resource.data) || request.resource.data.status in ['pendente', 'aprovado', 'rejeitado']);
+        && (!('status' in request.resource.data) || request.resource.data.status in ['pendente', 'em_analise', 'aprovado', 'rejeitado']);
     }
 
     function isValidSchoolWrite(schoolId) {

@@ -86,7 +86,7 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
   }, []);
 
   const handleStartInstantMeeting = () => {
-    const randomCode = `ucore-${Math.random().toString(36).substring(2, 8)}`;
+    const randomCode = `sigre-${Math.random().toString(36).substring(2, 8)}`;
     onJoinMeeting(
       randomCode,
       `Reunião - ${currentUser?.firstName || 'Docente'}`,

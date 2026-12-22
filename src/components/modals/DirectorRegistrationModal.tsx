@@ -235,7 +235,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
       setEmailInstitucional(
         target.email ||
           regData.emailDireccao ||
-          `${target.name.toLowerCase().replace(/[^a-z0-9]/g, '')}@ucore.edu.ao`
+          `${target.name.toLowerCase().replace(/[^a-z0-9]/g, '')}@sigre.edu.ao`
       );
       if (badges.length > 0) {
         setNiveisEscolaOferece(badges);
@@ -592,7 +592,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
       telefone: telefone.trim(),
       emailPessoal: emailPessoal.trim(),
       emailInstitucional:
-        emailInstitucional.trim() || `${nomeCompleto.toLowerCase().replace(/\s+/g, '.')}@ucore.edu.ao`,
+        emailInstitucional.trim() || `${nomeCompleto.toLowerCase().replace(/\s+/g, '.')}@sigre.edu.ao`,
       morada: morada.trim(),
       provinciaResidencia,
       municipioResidencia,

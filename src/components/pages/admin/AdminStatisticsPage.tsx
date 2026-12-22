@@ -13,6 +13,7 @@ import { PerformanceBarChart } from '../../charts/PerformanceBarChart';
 import { AttendanceAreaChart } from '../../charts/AttendanceAreaChart';
 import { DocumentStatusChart } from '../../charts/DocumentStatusChart';
 import { ChartDrillDownModal, DrillDownFilter } from '../../charts/ChartDrillDownModal';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 import {
   getUnifiedSystemDataset,
   getOfficialSigeFileName,
@@ -1051,7 +1052,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
       </div>
 
       {isSigeViewerOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A preparar matriz oficial SIGE..." />}>
           <SigeOfficialViewerModal
             isOpen={isSigeViewerOpen}
             onClose={() => setIsSigeViewerOpen(false)}

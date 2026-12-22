@@ -34,6 +34,21 @@
   --danger-soft: #fff1f2;
   --danger-text: #be123c;
 
+  --coral: #ff5148;
+  --coral-soft: #fff1ef;
+  --text: #18364a;
+  --muted: #7c8fa3;
+  --background: #f8f6f5;
+  --border: #e1e8ef;
+  --success: #07966b;
+
+  --rams-bg: #FFFFFF;
+  --rams-border: #E2E8F0;
+  --rams-text: #002133;
+  --rams-muted: #64748B;
+  --rams-accent: #002133;
+  --rams-radius: 14px;
+
   --r-sm: 6px;
   --r-md: 10px;
   --r-lg: 14px;
@@ -460,18 +475,6 @@ html.lenis.lenis-stopped {
 /* ==========================================================================
    Student Profile Design System - Sigre
    ========================================================================== */
-
-:root {
-  --coral: #ff5148;
-  --coral-soft: #fff1ef;
-  --navy: #06283a;
-  --text: #18364a;
-  --muted: #7c8fa3;
-  --surface: #ffffff;
-  --background: #f8f6f5;
-  --border: #e1e8ef;
-  --success: #07966b;
-}
 
 .student-card {
   position: relative;
@@ -1316,14 +1319,6 @@ html.lenis.lenis-stopped {
 /* ============================================================================
  * Política Visual Dieter Rams / Apple HIG ("Menos, mas melhor")
  * ============================================================================ */
-:root {
-  --rams-bg: #FFFFFF;
-  --rams-border: #E2E8F0;
-  --rams-text: #002133;
-  --rams-muted: #64748B;
-  --rams-accent: #002133;
-  --rams-radius: 14px;
-}
 
 .rams-card,
 .rams-modal {
@@ -1392,40 +1387,11 @@ html.lenis.lenis-stopped {
   box-shadow: none !important;
 }
 
-/* Eliminação global de sombras ruidosas (shadow-lg / shadow-xl / shadow-2xl) */
+/* Eliminação global de sombras excessivas em superfícies planas */
 html:not(.dark) .shadow-lg,
 html:not(.dark) .shadow-xl,
 html:not(.dark) .shadow-2xl {
   box-shadow: none !important;
-}
-
-/* Neutralização de classes de fundo e bordas coloridas ruidosas (Política Rams) */
-html:not(.dark) [class*="bg-yellow-"],
-html:not(.dark) [class*="bg-amber-"],
-html:not(.dark) [class*="bg-orange-"],
-html:not(.dark) [class*="bg-pink-"],
-html:not(.dark) [class*="bg-purple-"],
-html:not(.dark) [class*="bg-indigo-"],
-html:not(.dark) [class*="bg-cyan-"],
-html:not(.dark) [class*="bg-teal-"],
-html:not(.dark) [class*="bg-lime-"],
-html:not(.dark) [class*="bg-emerald-50"],
-html:not(.dark) [class*="bg-emerald-100"] {
-  background-color: #F5F5F7 !important;
-  color: var(--rams-text) !important;
-}
-
-html:not(.dark) [class*="border-yellow-"],
-html:not(.dark) [class*="border-amber-"],
-html:not(.dark) [class*="border-orange-"],
-html:not(.dark) [class*="border-pink-"],
-html:not(.dark) [class*="border-purple-"],
-html:not(.dark) [class*="border-indigo-"],
-html:not(.dark) [class*="border-cyan-"],
-html:not(.dark) [class*="border-teal-"],
-html:not(.dark) [class*="border-lime-"],
-html:not(.dark) [class*="border-emerald-"] {
-  border-color: var(--rams-border) !important;
 }
 
 /* =========================================================================

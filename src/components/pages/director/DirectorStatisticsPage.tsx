@@ -13,6 +13,7 @@ import { PerformanceBarChart } from '../../charts/PerformanceBarChart';
 import { AttendanceAreaChart } from '../../charts/AttendanceAreaChart';
 import { DocumentStatusChart } from '../../charts/DocumentStatusChart';
 import { ChartDrillDownModal, DrillDownFilter } from '../../charts/ChartDrillDownModal';
+import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 import { SchoolAnnouncementsBanner } from '../../announcements/SchoolAnnouncementsBanner';
 import type { AdminSchool, AdminTeacher, AdminStudent, UserAccount } from '../../../types';
 import type { StudentProfile } from '../../../data/teacherData';
@@ -273,7 +274,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
 
       {/* SIGE Official Viewer Modal (Nível Micro - Isolado para a Escola, montado sob demanda) */}
       {isSigeViewerOpen && (
-        <Suspense fallback={null}>
+        <Suspense fallback={<ModalLoadingSkeleton label="A preparar matriz oficial SIGE..." />}>
           <SigeOfficialViewerModal
             isOpen={isSigeViewerOpen}
             onClose={() => setIsSigeViewerOpen(false)}

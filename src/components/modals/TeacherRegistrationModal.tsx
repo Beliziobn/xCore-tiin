@@ -886,7 +886,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       dataNascimento,
       faixaEtaria: calculatedFaixaEtaria,
       telefone: telefone.trim(),
-      email: email.trim() || `${nomeCompleto.toLowerCase().replace(/\s+/g, '.')}@ucore.edu.ao`,
+      email: email.trim() || `${nomeCompleto.toLowerCase().replace(/\s+/g, '.')}@sigre.edu.ao`,
       morada: morada.trim(),
       provinciaResidencia,
       municipioResidencia,
@@ -1368,7 +1368,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             type="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            placeholder="professor@ucore.edu.ao"
+                            placeholder="professor@sigre.edu.ao"
                             className="w-full h-[43px] px-3.5 rounded-[6px] border border-[#cfd8e3] bg-white text-[#26364d] text-sm focus:outline-none focus:border-[#203a5d]"
                           />
                         </div>

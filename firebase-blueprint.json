@@ -280,7 +280,7 @@
     },
     "User": {
       "title": "User",
-      "description": "Perfil de usuário institucional da plataforma uCore com restrições de permissão e RLS",
+      "description": "Perfil de usuário institucional da plataforma Sigre com restrições de permissão e RLS",
       "type": "object",
       "properties": {
         "userId": {
@@ -374,7 +374,7 @@
     },
     "Admin": {
       "title": "Admin",
-      "description": "Registo de administradores do sistema uCore com acesso privilegiado",
+      "description": "Registo de administradores do sistema Sigre com acesso privilegiado",
       "type": "object",
       "properties": {
         "userId": {
