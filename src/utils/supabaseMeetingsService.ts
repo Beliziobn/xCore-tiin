@@ -258,7 +258,8 @@ export function subscribeSupabaseParticipants(
 
   void pull();
 
-  const channel = client
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let channel: ReturnType<typeof client.channel> | null = client
     .channel(`supa_meet_part_${safeRoomId}_${Math.random().toString(36).slice(2, 6)}`)
     .on(
       'postgres_changes',
@@ -267,13 +268,30 @@ export function subscribeSupabaseParticipants(
         void pull();
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (!active) return;
+      if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !pollTimer) {
+        if (channel) {
+          const dead = channel;
+          channel = null;
+          try {
+            void client.removeChannel(dead);
+          } catch {}
+        }
+        pollTimer = setInterval(() => {
+          if (active) void pull();
+        }, 4000);
+      }
+    });
 
   return () => {
     active = false;
-    try {
-      void client.removeChannel(channel);
-    } catch {}
+    if (pollTimer) clearInterval(pollTimer);
+    if (channel) {
+      try {
+        void client.removeChannel(channel);
+      } catch {}
+    }
   };
 }
 
@@ -305,17 +323,23 @@ export function subscribeSupabaseSignals(
     void client.from('meeting_signals').delete().eq('id', id);
   };
 
-  void client
-    .from('meeting_signals')
-    .select('*')
-    .eq('room_id', safeRoomId)
-    .eq('to_peer_id', safeMyPeer)
-    .limit(50)
-    .then(({ data }) => {
+  const pullSignals = async () => {
+    if (!active) return;
+    try {
+      const { data } = await client
+        .from('meeting_signals')
+        .select('*')
+        .eq('room_id', safeRoomId)
+        .eq('to_peer_id', safeMyPeer)
+        .limit(50);
       if (Array.isArray(data)) data.forEach(consumeRow);
-    });
+    } catch {}
+  };
 
-  const channel = client
+  void pullSignals();
+
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let channel: ReturnType<typeof client.channel> | null = client
     .channel(`supa_meet_sig_${safeRoomId}_${safeMyPeer}_${Math.random().toString(36).slice(2, 6)}`)
     .on(
       'postgres_changes',
@@ -324,13 +348,30 @@ export function subscribeSupabaseSignals(
         if (payload?.new) consumeRow(payload.new);
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (!active) return;
+      if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !pollTimer) {
+        if (channel) {
+          const dead = channel;
+          channel = null;
+          try {
+            void client.removeChannel(dead);
+          } catch {}
+        }
+        pollTimer = setInterval(() => {
+          if (active) void pullSignals();
+        }, 2500);
+      }
+    });
 
   return () => {
     active = false;
-    try {
-      void client.removeChannel(channel);
-    } catch {}
+    if (pollTimer) clearInterval(pollTimer);
+    if (channel) {
+      try {
+        void client.removeChannel(channel);
+      } catch {}
+    }
   };
 }
 
@@ -388,7 +429,8 @@ export function subscribeSupabaseMeetingChat(
 
   void pull();
 
-  const channel = client
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let channel: ReturnType<typeof client.channel> | null = client
     .channel(`supa_meet_chat_${safeRoomId}_${Math.random().toString(36).slice(2, 6)}`)
     .on(
       'postgres_changes',
@@ -397,13 +439,30 @@ export function subscribeSupabaseMeetingChat(
         void pull();
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (!active) return;
+      if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !pollTimer) {
+        if (channel) {
+          const dead = channel;
+          channel = null;
+          try {
+            void client.removeChannel(dead);
+          } catch {}
+        }
+        pollTimer = setInterval(() => {
+          if (active) void pull();
+        }, 4000);
+      }
+    });
 
   return () => {
     active = false;
-    try {
-      void client.removeChannel(channel);
-    } catch {}
+    if (pollTimer) clearInterval(pollTimer);
+    if (channel) {
+      try {
+        void client.removeChannel(channel);
+      } catch {}
+    }
   };
 }
 
@@ -416,16 +475,22 @@ export function subscribeSupabaseRoomMeta(
   const safeRoomId = sanitizeId(roomId);
   let active = true;
 
-  void client
-    .from('meetings')
-    .select('*')
-    .eq('id', safeRoomId)
-    .maybeSingle()
-    .then(({ data }) => {
+  const pullMeta = async () => {
+    if (!active) return;
+    try {
+      const { data } = await client
+        .from('meetings')
+        .select('*')
+        .eq('id', safeRoomId)
+        .maybeSingle();
       if (active && data?.data) onMeta(data.data);
-    });
+    } catch {}
+  };
 
-  const channel = client
+  void pullMeta();
+
+  let pollTimer: ReturnType<typeof setInterval> | null = null;
+  let channel: ReturnType<typeof client.channel> | null = client
     .channel(`supa_meet_meta_${safeRoomId}_${Math.random().toString(36).slice(2, 6)}`)
     .on(
       'postgres_changes',
@@ -434,13 +499,30 @@ export function subscribeSupabaseRoomMeta(
         if (active && payload?.new?.data) onMeta(payload.new.data);
       }
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (!active) return;
+      if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !pollTimer) {
+        if (channel) {
+          const dead = channel;
+          channel = null;
+          try {
+            void client.removeChannel(dead);
+          } catch {}
+        }
+        pollTimer = setInterval(() => {
+          if (active) void pullMeta();
+        }, 5000);
+      }
+    });
 
   return () => {
     active = false;
-    try {
-      void client.removeChannel(channel);
-    } catch {}
+    if (pollTimer) clearInterval(pollTimer);
+    if (channel) {
+      try {
+        void client.removeChannel(channel);
+      } catch {}
+    }
   };
 }
 

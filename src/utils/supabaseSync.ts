@@ -612,6 +612,58 @@ export async function supabaseFetchCollectionPaginated<T = any>(
   }
 }
 
+// Circuit-breaker para evitar spam de WebSockets Realtime quando a ligação WSS
+// cai no iframe/rede ou a publicação supabase_realtime ainda não está activa.
+const REALTIME_COOLDOWN_MS = 5 * 60 * 1000;
+let realtimeDegradedUntil = 0;
+
+function isSupabaseRealtimeDegraded(): boolean {
+  return Date.now() < realtimeDegradedUntil;
+}
+
+function markSupabaseRealtimeDegraded(): void {
+  realtimeDegradedUntil = Date.now() + REALTIME_COOLDOWN_MS;
+}
+
+function attachVisibilityFallbackPolling(
+  pull: () => Promise<void>,
+  isActive: () => boolean,
+  intervalMs: number = 25000
+): () => void {
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const safePull = () => {
+    if (!isActive()) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    void pull();
+  };
+
+  timer = setInterval(safePull, intervalMs);
+
+  const onVisibilityOrOnline = () => {
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      safePull();
+    }
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', onVisibilityOrOnline);
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityOrOnline);
+  }
+
+  return () => {
+    if (timer) clearInterval(timer);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', onVisibilityOrOnline);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityOrOnline);
+    }
+  };
+}
+
 export function supabaseSubscribeCollection<T = any>(
   colName: string,
   options: {
@@ -621,7 +673,7 @@ export function supabaseSubscribeCollection<T = any>(
     orderDirection?: 'asc' | 'desc';
   },
   onUpdate: (items: T[]) => void,
-  onError?: (err: unknown) => void
+  _onError?: (err: unknown) => void
 ): () => void {
   const client = getSupabaseClient();
   if (!client) return () => {};
@@ -629,6 +681,8 @@ export function supabaseSubscribeCollection<T = any>(
   const limitCount = Math.min(Math.max(options?.limitCount ?? 50, 1), 500);
   let active = true;
   let refetchTimer: ReturnType<typeof setTimeout> | null = null;
+  let stopPolling: (() => void) | null = null;
+  let channel: ReturnType<typeof client.channel> | null = null;
 
   const pull = async () => {
     if (!active) return;
@@ -640,41 +694,67 @@ export function supabaseSubscribeCollection<T = any>(
         orderDirection: options?.orderDirection,
       });
       if (active) onUpdate(items);
-    } catch (err) {
-      onError?.(err);
+    } catch {
+      // Falha transitória de rede não deve quebrar a UI nem inundar o console
     }
+  };
+
+  const activateFallbackPolling = () => {
+    if (!active || stopPolling) return;
+    if (channel) {
+      const deadChannel = channel;
+      channel = null;
+      try {
+        void client.removeChannel(deadChannel);
+      } catch {}
+    }
+    stopPolling = attachVisibilityFallbackPolling(pull, () => active, 25000);
   };
 
   // Initial fetch
   void pull();
 
-  // Live PostgreSQL Realtime channel
-  const channelName = `sigre_rt_${table}_${Math.random().toString(36).slice(2, 8)}`;
-  const channel = client
-    .channel(channelName)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table },
-      () => {
+  if (isSupabaseRealtimeDegraded()) {
+    activateFallbackPolling();
+  } else {
+    // Live PostgreSQL Realtime channel com fallback automático em caso de queda do WebSocket
+    const channelName = `sigre_rt_${table}_${Math.random().toString(36).slice(2, 8)}`;
+    channel = client
+      .channel(channelName)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table },
+        () => {
+          if (!active) return;
+          if (refetchTimer) clearTimeout(refetchTimer);
+          refetchTimer = setTimeout(() => {
+            void pull();
+          }, 120);
+        }
+      )
+      .subscribe((status) => {
         if (!active) return;
-        if (refetchTimer) clearTimeout(refetchTimer);
-        refetchTimer = setTimeout(() => {
-          void pull();
-        }, 120);
-      }
-    )
-    .subscribe((status) => {
-      if (status === 'CHANNEL_ERROR') {
-        onError?.(new Error(`Supabase Realtime error on ${table}`));
-      }
-    });
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          markSupabaseRealtimeDegraded();
+          activateFallbackPolling();
+        }
+      });
+  }
 
   return () => {
     active = false;
     if (refetchTimer) clearTimeout(refetchTimer);
-    try {
-      void client.removeChannel(channel);
-    } catch {}
+    if (stopPolling) {
+      stopPolling();
+      stopPolling = null;
+    }
+    if (channel) {
+      const currentChannel = channel;
+      channel = null;
+      try {
+        void client.removeChannel(currentChannel);
+      } catch {}
+    }
   };
 }
 
@@ -682,52 +762,80 @@ export function supabaseSubscribeSingleDoc<T = any>(
   colName: string,
   docId: string,
   onUpdate: (data: T) => void,
-  onError?: (err: unknown) => void
+  _onError?: (err: unknown) => void
 ): () => void {
   const client = getSupabaseClient();
   if (!client || !docId) return () => {};
   const table = resolveSupabaseTable(colName);
   let active = true;
+  let stopPolling: (() => void) | null = null;
+  let channel: ReturnType<typeof client.channel> | null = null;
 
   const pull = async () => {
     if (!active) return;
     try {
       const item = await supabaseGetDoc<T>(colName, docId);
       if (active && item) onUpdate(item);
-    } catch (err) {
-      onError?.(err);
+    } catch {
+      // Falha transitória de rede ignorada com segurança
     }
+  };
+
+  const activateFallbackPolling = () => {
+    if (!active || stopPolling) return;
+    if (channel) {
+      const deadChannel = channel;
+      channel = null;
+      try {
+        void client.removeChannel(deadChannel);
+      } catch {}
+    }
+    stopPolling = attachVisibilityFallbackPolling(pull, () => active, 30000);
   };
 
   void pull();
 
-  const channelName = `sigre_doc_${table}_${docId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)}_${Math.random().toString(36).slice(2, 6)}`;
-  const channel = client
-    .channel(channelName)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table, filter: `id=eq.${docId}` },
-      (payload: any) => {
-        if (!active) return;
-        if (payload?.new) {
-          const item = extractSupabaseRecord<T>(payload.new);
-          if (item) onUpdate(item);
-        } else {
-          void pull();
+  if (isSupabaseRealtimeDegraded()) {
+    activateFallbackPolling();
+  } else {
+    const channelName = `sigre_doc_${table}_${docId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)}_${Math.random().toString(36).slice(2, 6)}`;
+    channel = client
+      .channel(channelName)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table, filter: `id=eq.${docId}` },
+        (payload: any) => {
+          if (!active) return;
+          if (payload?.new) {
+            const item = extractSupabaseRecord<T>(payload.new);
+            if (item) onUpdate(item);
+          } else {
+            void pull();
+          }
         }
-      }
-    )
-    .subscribe((status) => {
-      if (status === 'CHANNEL_ERROR') {
-        onError?.(new Error(`Supabase doc Realtime error on ${table}/${docId}`));
-      }
-    });
+      )
+      .subscribe((status) => {
+        if (!active) return;
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          markSupabaseRealtimeDegraded();
+          activateFallbackPolling();
+        }
+      });
+  }
 
   return () => {
     active = false;
-    try {
-      void client.removeChannel(channel);
-    } catch {}
+    if (stopPolling) {
+      stopPolling();
+      stopPolling = null;
+    }
+    if (channel) {
+      const currentChannel = channel;
+      channel = null;
+      try {
+        void client.removeChannel(currentChannel);
+      } catch {}
+    }
   };
 }
 
