@@ -1305,7 +1305,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                         <label className="text-[13px] font-bold text-[#132238]">
                           Sexo <span className="text-[#b42318]">*</span>
                         </label>
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {[
                             { val: 'F' as const, label: 'Feminino' },
                             { val: 'M' as const, label: 'Masculino' },
@@ -1689,7 +1689,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                       <h3 className="m-0 mb-3 text-[15px] font-bold text-[#132238]">
                         Natureza da escola <span className="text-[#b42318]">*</span>
                       </h3>
-                      <div className="grid grid-cols-3 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         {(['Pública', 'Público-Privada', 'Privada'] as const).map((nat) => {
                           const isDisabled = selectedModalityConfig.isSpecialEducation && nat !== 'Pública';
                           const isSelected = naturezaEscola === nat;

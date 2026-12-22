@@ -1539,16 +1539,16 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
 
                   return (
                     <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-black uppercase tracking-wider text-[#002133] flex items-center gap-1.5">
-                          <GraduationCap className="w-4 h-4 text-[#002133]" />
-                          Reconciliação de Alunos no Instrumento Complementar 2026/2027
+                          <GraduationCap className="w-4 h-4 text-[#002133] shrink-0" />
+                          <span>Reconciliação de Alunos no Instrumento Complementar 2026/2027</span>
                         </span>
                         <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-slate-200 text-slate-900">
                           {pendingStudentsForThisSchool} Alunos Pendentes
                         </span>
                       </div>
-                      <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
                         <div className="bg-white rounded-lg p-2.5 border border-slate-200">
                           <span className="block text-[10px] font-bold uppercase text-slate-500">
                             Alunos Declarados
@@ -1637,16 +1637,16 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
 
                   return (
                     <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-black uppercase tracking-wider text-[#002133] flex items-center gap-1.5">
-                          <Clock className="w-4 h-4 text-[#002133]" />
-                          Reconciliação com o Instrumento Complementar 2026/2027
+                          <Clock className="w-4 h-4 text-[#002133] shrink-0" />
+                          <span>Reconciliação com o Instrumento Complementar 2026/2027</span>
                         </span>
                         <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-slate-200 text-slate-900">
                           {pendingForThisSchool} Pendentes de Cadastro
                         </span>
                       </div>
-                      <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
                         <div className="bg-white rounded-lg p-2.5 border border-slate-200">
                           <span className="block text-[10px] font-bold uppercase text-slate-500">
                             Quota Declarada

@@ -62,44 +62,44 @@ export const TeacherApplicationModal: React.FC<TeacherApplicationModalProps> = (
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div 
-        className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]"
+        className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="px-6 py-5 bg-[#002133] text-white flex items-start justify-between border-b border-slate-800">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-white/10 flex items-center justify-center border border-white/15">
-              <GraduationCap className="w-6 h-6 text-white" />
+        <div className="px-4 sm:px-6 py-4 sm:py-5 bg-[#002133] text-white flex items-start justify-between gap-3 border-b border-slate-800">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-white/10 flex items-center justify-center border border-white/15 shrink-0">
+              <GraduationCap className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <span className="text-[10px] font-black tracking-widest uppercase bg-white/15 text-white border border-white/25 px-2 py-0.5 rounded-md">
                   Candidatura Docente
                 </span>
-                <span className="text-xs text-white/70">• Ref: {application.id}</span>
+                <span className="text-xs text-white/70 truncate">• Ref: {application.id}</span>
               </div>
-              <h2 className="text-lg font-black text-white mt-1">
+              <h2 className="text-base sm:text-lg font-black text-white mt-1 break-words">
                 Homologação de Professor(a) Titular
               </h2>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+            className="p-2 text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto space-y-6 divide-y divide-slate-100">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 sm:space-y-6 divide-y divide-slate-100">
           {/* Status & Pre-registration badge */}
           <div className="space-y-3 pb-2">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-                <Clock className="w-4 h-4 text-slate-500" />
+                <Clock className="w-4 h-4 text-slate-500 shrink-0" />
                 <span>Inscrição enviada em: <strong>{application.createdAt}</strong></span>
               </div>
               <span className={`text-xs font-bold px-2.5 py-1 rounded-md border ${

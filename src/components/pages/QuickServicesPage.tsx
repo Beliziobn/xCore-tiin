@@ -1491,7 +1491,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
   const totalSavedCount = drafts.length + myRequests.length;
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#002133] pb-16">
+    <div className="min-h-screen bg-[#FAFAFA] text-[#002133] pb-24 md:pb-16">
       {/* Formal SIGRE A4 Document CSS for Comprovativo Oficial */}
       <style>{`
         #quick-service-official-receipt,
@@ -1590,6 +1590,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
           font-size: 10pt;
           line-height: 1.35;
           color: #000000;
+          table-layout: fixed;
         }
         #quick-service-official-receipt table.receipt-formal-table th,
         #quick-service-official-receipt table.receipt-formal-table td {
@@ -1598,6 +1599,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
           font-size: 10pt;
           vertical-align: top;
           text-align: left;
+          overflow-wrap: break-word;
+          word-break: break-word;
         }
         #quick-service-official-receipt table.receipt-formal-table th {
           width: 34%;
@@ -1654,32 +1657,29 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
       {/* =====================================================================
           IN-FLOW HEADER (Evita sobreposição com o Navbar fixo)
           ===================================================================== */}
-      <div className="no-print max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8">
-        <div className="bg-white border border-[#e8e8ea] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-2xs">
+      <div className="no-print max-w-6xl mx-auto px-4 sm:px-6 pt-4 sm:pt-8">
+        <div className="bg-white border border-[#e8e8ea] rounded-2xl p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 shadow-2xs">
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={onNavigateHome}
-              className="min-h-[40px] px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 border border-[#e8e8ea] bg-[#FAFAFA] text-[#002133] hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="min-h-[40px] px-3 py-2 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 border border-[#e8e8ea] bg-[#FAFAFA] text-[#002133] hover:bg-slate-100 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <ArrowLeft className="w-4 h-4 text-[#f75142]" />
-              <span>Voltar ao Portal</span>
+              <span>Portal</span>
             </button>
 
             <div className="hidden sm:block h-6 w-px bg-[#e8e8ea]" />
 
             <div>
               <h2 className="m-0 text-sm sm:text-base font-extrabold text-[#002133] leading-tight">
-                Serviços Rápidos SIGRE
+                Serviços Rápidos
               </h2>
-              <p className="m-0 text-xs text-[#52606d]">
-                Solicitação de documentos escolares e administrativos online
-              </p>
             </div>
           </div>
 
           <nav
-            className="inline-flex items-center gap-1 bg-[#FAFAFA] border border-[#e8e8ea] p-1 rounded-xl self-start sm:self-auto"
+            className="inline-flex items-center gap-1 bg-[#FAFAFA] border border-[#e8e8ea] p-1 rounded-xl w-full sm:w-auto overflow-x-auto"
             aria-label="Navegação de serviços rápidos"
           >
             <button
@@ -1735,16 +1735,13 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             =================================================================== */}
         {activeTab === 'catalog' && (
           <section id="catalogSection" aria-labelledby="catalogTitle">
-            <div className="mb-5">
+            <div className="mb-4">
               <h1
                 id="catalogTitle"
-                className="m-0 text-2xl sm:text-3xl font-extrabold leading-[1.15] tracking-[-0.02em] text-[#002133]"
+                className="m-0 text-xl sm:text-3xl font-extrabold leading-[1.15] tracking-[-0.02em] text-[#002133]"
               >
                 Catálogo de serviços
               </h1>
-              <p className="mt-1.5 mb-0 text-sm text-[#52606d]">
-                Escolha o serviço pretendido para preencher a ficha oficial e obter o seu código de protocolo.
-              </p>
             </div>
 
             {/* Search & Audience Filter Toolbar */}
@@ -1858,15 +1855,15 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                         </div>
                       </div>
 
-                      <div className="pt-3.5 border-t border-[#e8e8ea] flex items-center justify-between gap-3">
-                        <span className="text-xs font-medium text-[#52606d] truncate">
+                      <div className="pt-3.5 border-t border-[#e8e8ea] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5">
+                        <span className="text-xs font-medium text-[#52606d] min-w-0 flex-1 break-words">
                           Destino: <strong className="text-[#002133]">{service.destination}</strong>
                         </span>
 
                         <button
                           type="button"
                           onClick={() => openServiceModal(service)}
-                          className="min-h-[38px] px-4 py-2 rounded-[10px] bg-[#f75142] hover:bg-[#d93f31] text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0"
+                          className="min-h-[42px] px-4 py-2 rounded-[10px] bg-[#f75142] hover:bg-[#d93f31] text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0"
                         >
                           <span>Solicitar</span>
                           <span aria-hidden="true">→</span>
@@ -1900,20 +1897,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             VIEW 2: MEUS PEDIDOS (RASCUNHOS + PEDIDOS SUBMETIDOS + CONSULTA)
             =================================================================== */}
         {activeTab === 'requests' && (
-          <section id="requestsSection" aria-labelledby="requestsTitle" className="space-y-7">
-            <div className="mb-2">
-              <p className="m-0 mb-1.5 text-xs font-extrabold uppercase tracking-[0.08em] text-[#176b5b]">
-                Guardados neste dispositivo
-              </p>
+          <section id="requestsSection" aria-labelledby="requestsTitle" className="space-y-6">
+            <div className="mb-1">
               <h1
                 id="requestsTitle"
-                className="m-0 text-[clamp(1.75rem,3vw,2.35rem)] font-extrabold leading-[1.15] tracking-[-0.02em] text-[#1c2927]"
+                className="m-0 text-xl sm:text-3xl font-extrabold leading-[1.15] tracking-[-0.02em] text-[#1c2927]"
               >
                 Meus pedidos
               </h1>
-              <p className="mt-2 mb-0 max-w-[62ch] text-[#64736f] text-sm sm:text-base">
-                Os rascunhos e pedidos enviados ficam guardados neste navegador para consulta, edição ou acompanhamento do despacho oficial.
-              </p>
             </div>
 
             {/* Rascunhos Guardados */}
@@ -1990,17 +1981,17 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                             </p>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <button
                               type="button"
                               disabled={isSubmitting}
                               onClick={() =>
                                 submitOfficialFromValues(catalogMatch, item.values, item.id)
                               }
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-[10px] bg-[#176b5b] hover:bg-[#115348] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-[#176b5b] hover:bg-[#115348] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                             >
                               <Send className="w-3.5 h-3.5" />
-                              <span>Enviar pedido oficial</span>
+                              <span>Enviar</span>
                             </button>
 
                             <button
@@ -2063,14 +2054,11 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             )}
 
             {/* Consulta por Protocolo Oficial */}
-            <div className="p-5 bg-white border border-[#dce4df] rounded-[14px] shadow-[0_10px_28px_rgba(20,36,33,0.06)] space-y-3">
+            <div className="p-4 sm:p-5 bg-white border border-[#dce4df] rounded-[14px] shadow-[0_10px_28px_rgba(20,36,33,0.06)] space-y-3">
               <div>
                 <h2 className="m-0 text-base font-extrabold text-[#1c2927]">
-                  Consultar pedido por código de protocolo
+                  Consultar por protocolo
                 </h2>
-                <p className="m-0 mt-1 text-xs sm:text-sm text-[#64736f]">
-                  Introduza o código oficial (ex.: SR-2026-8492) para verificar o estado do despacho na escola ou Direcção Municipal.
-                </p>
               </div>
 
               <form
@@ -2137,9 +2125,6 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                 <h2 className="m-0 text-base font-extrabold text-[#1c2927]">
                   Pedidos submetidos ({myRequests.length})
                 </h2>
-                <span className="text-[#64736f] text-xs sm:text-sm font-semibold">
-                  Sincronizado com a secretaria e Direcção Municipal
-                </span>
               </div>
 
               {myRequests.length === 0 && drafts.length === 0 ? (
@@ -2226,7 +2211,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                             </p>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                             <button
                               type="button"
                               onClick={() => {
@@ -2234,20 +2219,20 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                                 setActiveTab('receipt');
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              className="min-h-[36px] px-3 py-1.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-[#1c2927] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              className="min-h-[38px] px-3 py-1.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-[#1c2927] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                             >
                               <FileDown className="w-3.5 h-3.5 text-[#176b5b]" />
-                              <span>Comprovativo (PDF)</span>
+                              <span>PDF</span>
                             </button>
 
                             {!isConcluido && !isCancelado && (
                               <button
                                 type="button"
                                 onClick={() => openEditSubmittedModal(req)}
-                                className="min-h-[36px] px-3 py-1.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#176b5b] text-[#1c2927] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                className="min-h-[38px] px-3 py-1.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#176b5b] text-[#1c2927] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 <Edit3 className="w-3.5 h-3.5 text-[#176b5b]" />
-                                <span>Alterar pedido</span>
+                                <span>Alterar</span>
                               </button>
                             )}
 
@@ -2255,7 +2240,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               confirmCancelRequestId === req.id ? (
                                 <div className="inline-flex items-center gap-1.5 bg-[#fff2f1] border border-[#f2b9b5] px-2.5 py-1 rounded-[10px]">
                                   <span className="text-xs font-bold text-[#982c27]">
-                                    Cancelar pedido?
+                                    Cancelar?
                                   </span>
                                   <button
                                     type="button"
@@ -2277,10 +2262,10 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmCancelRequestId(req.id)}
-                                  className="min-h-[36px] px-3 py-1.5 rounded-[10px] border border-[#f2b9b5] bg-[#fff2f1] hover:bg-[#ffe4e2] text-[#982c27] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                  className="min-h-[38px] px-3 py-1.5 rounded-[10px] border border-[#f2b9b5] bg-[#fff2f1] hover:bg-[#ffe4e2] text-[#982c27] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                                 >
                                   <X className="w-3.5 h-3.5" />
-                                  <span>Cancelar pedido</span>
+                                  <span>Cancelar</span>
                                 </button>
                               )
                             )}
@@ -2823,7 +2808,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
           ===================================================================== */}
       {modalOpen && (
         <div
-          className="fixed inset-0 z-[150] bg-[#002133]/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-[150] bg-[#002133]/50 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
           aria-labelledby="modalTitle"
@@ -2834,19 +2819,19 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
           <div className="w-full max-w-[780px] bg-white border border-[#dce4df] rounded-[16px] shadow-[0_24px_60px_rgba(17,28,25,0.18)] overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
             <form onSubmit={handleSubmitOfficial} noValidate>
               {/* Modal Head */}
-              <div className="flex items-start justify-between gap-4 px-[22px] pt-5 pb-3.5 border-b border-[#dce4df]">
-                <div>
-                  <p className="m-0 mb-1 text-xs font-extrabold uppercase tracking-[0.08em] text-[#176b5b]">
+              <div className="flex items-start justify-between gap-3 px-4 sm:px-[22px] pt-4 sm:pt-5 pb-3.5 border-b border-[#dce4df]">
+                <div className="min-w-0">
+                  <p className="m-0 mb-1 text-xs font-extrabold uppercase tracking-[0.08em] text-[#176b5b] break-words">
                     {editingSubmittedRequest
                       ? `Alterar Pedido Submetido · ${editingSubmittedRequest.protocol}`
                       : editingDraftId
                       ? 'Editar rascunho'
                       : 'Ficha Oficial de Cadastro SIGRE'}
                   </p>
-                  <h2 id="modalTitle" className="m-0 text-xl font-extrabold text-[#1c2927]">
+                  <h2 id="modalTitle" className="m-0 text-lg sm:text-xl font-extrabold text-[#1c2927] break-words">
                     {activeService.title}
                   </h2>
-                  <p className="m-0 mt-1.5 text-sm text-[#64736f]">
+                  <p className="m-0 mt-1 text-xs sm:text-sm text-[#64736f] break-words">
                     Destino: {activeService.destination}
                   </p>
                 </div>
@@ -2855,14 +2840,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   type="button"
                   onClick={closeModal}
                   aria-label="Fechar janela"
-                  className="w-9 h-9 rounded-lg grid place-items-center text-[#64736f] hover:bg-[#edf2ef] hover:text-[#1c2927] cursor-pointer shrink-0"
+                  className="w-10 h-10 rounded-lg grid place-items-center text-[#64736f] hover:bg-[#edf2ef] hover:text-[#1c2927] cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
               {/* Modal Body */}
-              <div className="px-[22px] py-5 max-h-[72vh] overflow-y-auto space-y-3.5">
+              <div className="px-4 sm:px-[22px] py-4 sm:py-5 max-h-[72dvh] overflow-y-auto space-y-3.5">
                 {formError && (
                   <div
                     role="alert"
@@ -3980,18 +3965,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                     <option key={sc.id} value={sc.name} />
                   ))}
                 </datalist>
-
-                <p className="m-0 text-xs text-[#64736f]">
-                  Pode guardar um rascunho neste dispositivo para revisão ou submeter directamente o pedido oficial para a Direcção.
-                </p>
               </div>
 
               {/* Modal Foot */}
-              <div className="flex flex-wrap items-center justify-end gap-2.5 px-[22px] py-4 border-t border-[#dce4df] bg-[#fbfcfb]">
+              <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2.5 px-4 sm:px-[22px] py-4 border-t border-[#dce4df] bg-[#fbfcfb]">
                 <button
                   type="button"
                   onClick={closeModal}
-                  className="min-h-[42px] px-4 py-2.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-sm font-bold text-[#1c2927] cursor-pointer"
+                  className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-sm font-bold text-[#1c2927] cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -4000,7 +3981,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveDraft}
-                    className="min-h-[42px] px-4 py-2.5 rounded-[10px] border border-[#b7ddd1] bg-[#e8f4ef] hover:bg-[#d8ece4] text-sm font-bold text-[#115348] cursor-pointer transition-colors"
+                    className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-[10px] border border-[#b7ddd1] bg-[#e8f4ef] hover:bg-[#d8ece4] text-sm font-bold text-[#115348] cursor-pointer transition-colors"
                   >
                     {editingDraftId ? 'Guardar alterações' : 'Guardar rascunho'}
                   </button>
@@ -4009,7 +3990,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="min-h-[42px] px-4 py-2.5 rounded-[10px] bg-[#176b5b] hover:bg-[#115348] text-white text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
+                  className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-[10px] bg-[#176b5b] hover:bg-[#115348] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
                 >
                   {isSubmitting ? (
                     <>
@@ -4038,7 +4019,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed right-5 bottom-5 z-[160] max-w-[360px] px-4 py-3 rounded-xl bg-[#002133] text-white text-sm font-bold shadow-[0_14px_34px_rgba(0,33,51,0.28)] animate-in fade-in slide-in-from-bottom-2 duration-150"
+          className="fixed left-3 right-3 sm:left-auto sm:right-5 bottom-[76px] sm:bottom-5 z-[160] sm:max-w-[360px] px-4 py-3 rounded-xl bg-[#002133] text-white text-sm font-bold shadow-[0_14px_34px_rgba(0,33,51,0.28)] animate-in fade-in slide-in-from-bottom-2 duration-150"
         >
           {toastMessage}
         </div>

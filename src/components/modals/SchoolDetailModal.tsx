@@ -560,31 +560,21 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                 const q = getSchoolTeacherQuotaStatus(school);
                 return (
                   <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div>
-                        <h5 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                          Reconciliação de Pessoal Docente — Instrumento Complementar 2026/2027
-                        </h5>
-                        <p className="text-[11px] text-slate-600 mt-0.5">
-                          Os docentes declarados ficam como pendentes até que cada professor seja cadastrado no sistema.
-                        </p>
-                      </div>
-                      <span className="text-xs font-bold px-2.5 py-1 rounded-md bg-white border border-slate-300 text-slate-900">
-                        {q.pendingCount} Pendentes de Cadastro
-                      </span>
-                    </div>
+                    <h5 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+                      Reconciliação Docente · 2026/2027
+                    </h5>
                     <div className="grid grid-cols-3 gap-2.5 text-center">
-                      <div className="bg-white rounded-xl p-2.5 border border-slate-200">
-                        <span className="block text-[10px] font-bold uppercase text-slate-500">Quota Declarada</span>
-                        <span className="text-lg font-black text-slate-900">{q.declaredTotal}</span>
+                      <div className="bg-white rounded-xl p-2.5 border border-slate-200 min-w-0">
+                        <span className="block text-[10px] font-bold uppercase text-slate-500 truncate">Declarados</span>
+                        <span className="text-lg font-black text-slate-900 tabular-nums">{q.declaredTotal}</span>
                       </div>
-                      <div className="bg-white rounded-xl p-2.5 border border-slate-200">
-                        <span className="block text-[10px] font-bold uppercase text-slate-600">Cadastrados (Na Planilha)</span>
-                        <span className="text-lg font-black text-slate-900">{q.registeredCount}</span>
+                      <div className="bg-white rounded-xl p-2.5 border border-slate-200 min-w-0">
+                        <span className="block text-[10px] font-bold uppercase text-slate-600 truncate">Cadastrados</span>
+                        <span className="text-lg font-black text-slate-900 tabular-nums">{q.registeredCount}</span>
                       </div>
-                      <div className="bg-white rounded-xl p-2.5 border border-slate-300">
-                        <span className="block text-[10px] font-bold uppercase text-slate-700">Saldo Pendente</span>
-                        <span className="text-lg font-black text-slate-900">{q.pendingCount}</span>
+                      <div className="bg-white rounded-xl p-2.5 border border-slate-300 min-w-0">
+                        <span className="block text-[10px] font-bold uppercase text-slate-700 truncate">Pendentes</span>
+                        <span className="text-lg font-black text-slate-900 tabular-nums">{q.pendingCount}</span>
                       </div>
                     </div>
                   </div>
@@ -620,23 +610,17 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                   Formação Pedagógica do Corpo Docente
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl min-w-0">
                     <span className="text-xs font-bold text-slate-900 block">Com Formação Pedagógica</span>
-                    <span className="text-3xl font-black text-slate-900 block mt-1">
+                    <span className="text-3xl font-black text-slate-900 block mt-1 tabular-nums">
                       {data.pessoal.docentesComFormacaoPedagogica}
-                    </span>
-                    <span className="text-[11px] text-slate-600 mt-0.5 block">
-                      Magistério, IMNE ou Licenciatura em Ciências da Educação
                     </span>
                   </div>
 
-                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl min-w-0">
                     <span className="text-xs font-bold text-slate-900 block">Sem Formação Pedagógica</span>
-                    <span className="text-3xl font-black text-slate-900 block mt-1">
+                    <span className="text-3xl font-black text-slate-900 block mt-1 tabular-nums">
                       {data.pessoal.docentesSemFormacaoPedagogica}
-                    </span>
-                    <span className="text-[11px] text-slate-600 mt-0.5 block">
-                      Requerem capacitação pedagógica contínua e módulos de iniciação
                     </span>
                   </div>
                 </div>

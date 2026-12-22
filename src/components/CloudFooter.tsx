@@ -59,7 +59,7 @@ export const CloudFooter: React.FC<CloudFooterProps> = ({
           onClick={scrollToTop}
           aria-label="Voltar ao início da página"
           title="Voltar ao topo"
-          className="absolute z-20 left-[76%] sm:left-[77%] md:left-[78%] top-0 sm:top-1 md:top-2 -translate-x-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-full bg-[#002133] hover:bg-[#001726] active:scale-90 transition-all duration-300 flex items-center justify-center shadow-[0_8px_20px_rgba(0,33,51,0.45)] hover:shadow-[0_12px_28px_rgba(0,33,51,0.6)] cursor-pointer group hover:-translate-y-2/3"
+          className="absolute z-20 right-5 sm:right-auto sm:left-[77%] md:left-[78%] top-0 sm:top-1 md:top-2 sm:-translate-x-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-full bg-[#002133] hover:bg-[#001726] active:scale-90 transition-all duration-300 flex items-center justify-center shadow-[0_8px_20px_rgba(0,33,51,0.45)] hover:shadow-[0_12px_28px_rgba(0,33,51,0.6)] cursor-pointer group hover:-translate-y-2/3"
         >
           <ArrowUp
             className="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:-translate-y-0.5 transition-transform stroke-[2.6]"
@@ -84,7 +84,7 @@ export const CloudFooter: React.FC<CloudFooterProps> = ({
       </div>
 
       {/* Main Footer Container with #f75142 background */}
-      <div className="bg-[#f75142] text-white px-6 sm:px-12 pt-8 sm:pt-10 pb-10 border-t border-[#f75142]">
+      <div className="bg-[#f75142] text-white px-4 sm:px-12 pt-8 sm:pt-10 pb-10 border-t border-[#f75142]">
         <div className="max-w-6xl mx-auto">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 pb-10 border-b border-white/20">
             {/* Brand & Overview column */}

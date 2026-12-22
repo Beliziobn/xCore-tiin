@@ -2226,23 +2226,24 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         }
         .sigre-register-scope .choice-copy {
           min-width: 0;
+          flex: 1 1 auto;
         }
         .sigre-register-scope .choice-copy strong,
         .sigre-register-scope .choice-copy small {
           display: block;
-          overflow: hidden;
-          text-overflow: ellipsis;
+          overflow-wrap: break-word;
+          white-space: normal;
         }
         .sigre-register-scope .choice-copy strong {
           font-size: 13px;
           font-weight: 800;
-          white-space: nowrap;
+          line-height: 1.25;
         }
         .sigre-register-scope .choice-copy small {
           margin-top: 3px;
           color: var(--muted);
           font-size: 11px;
-          line-height: 1.25;
+          line-height: 1.3;
         }
         .sigre-register-scope .choice-card.is-selected .choice-copy small {
           color: #d6e6ed;
@@ -2615,14 +2616,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             padding: 38px clamp(24px, 5vw, 54px) 30px;
           }
         }
-        @media (max-width: 640px) {
+        @media (max-width: 767px) {
           .sigre-register-scope {
-            width: min(100% - 28px, 1240px);
-            margin-top: 15px;
-            margin-bottom: 32px;
+            width: min(100% - 20px, 1240px);
+            margin-top: 12px;
+            margin-bottom: 24px;
           }
           .sigre-register-scope .visual-panel {
-            min-height: 245px;
+            display: none;
           }
           .sigre-register-scope .visual-copy {
             right: 21px;
@@ -2691,37 +2692,38 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       {/* Top Header Bar (when standalone) */}
       {!hideHeader && (
         <header className="w-full bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-xs">
-          <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-[72px] flex items-center justify-between">
+          <div className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-[72px] flex items-center justify-between gap-2">
             {/* Logo */}
             <button
               id="auth-header-logo-btn"
               onClick={onBackToHome}
-              className="flex items-center gap-2.5 group cursor-pointer focus:outline-none"
+              className="flex items-center gap-2 group cursor-pointer focus:outline-none shrink-0"
             >
-              <div className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 p-1.5 flex items-center justify-center shadow-xs group-hover:scale-105 group-hover:rotate-2 transition-transform duration-300">
-                <img src="/favicon.webp" alt="Sigre" width={28} height={28} decoding="async" className="w-7 h-7 object-contain" />
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white border border-slate-200/80 p-1.5 flex items-center justify-center shadow-xs group-hover:scale-105 group-hover:rotate-2 transition-transform duration-300">
+                <img src="/favicon.webp" alt="Sigre" width={28} height={28} decoding="async" className="w-6 h-6 sm:w-7 sm:h-7 object-contain" />
               </div>
-              <span className="text-2xl font-black tracking-tight text-[#002133]">
+              <span className="text-xl sm:text-2xl font-black tracking-tight text-[#002133]">
                 Sigre
               </span>
             </button>
 
             {/* Navigation controls */}
-            <div className="flex items-center gap-3 sm:gap-4">
+            <div className="flex items-center gap-1.5 sm:gap-4 min-w-0">
               <button
                 id="auth-back-home-btn"
                 onClick={onBackToHome}
-                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-[#f75142] transition-colors cursor-pointer mr-1"
+                aria-label="Voltar ao Início"
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-600 hover:text-[#f75142] transition-colors cursor-pointer p-2 sm:p-0 min-h-[40px] rounded-xl"
               >
-                <ArrowLeft className="w-4 h-4" />
-                <span>Voltar ao Início</span>
+                <ArrowLeft className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">Voltar ao Início</span>
               </button>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 <button
                   id="tab-login-btn"
                   onClick={() => switchMode('login')}
-                  className={`text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-xl transition-all cursor-pointer ${
+                  className={`text-xs sm:text-sm font-semibold px-3 sm:px-3.5 py-2 min-h-[40px] rounded-xl transition-all cursor-pointer whitespace-nowrap ${
                     mode === 'login'
                       ? 'bg-slate-100 text-[#002133] font-bold'
                       : 'text-slate-600 hover:text-[#002133]'
@@ -2732,7 +2734,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <button
                   id="tab-register-btn"
                   onClick={() => switchMode('register')}
-                  className={`text-xs sm:text-sm font-bold px-4 py-2 rounded-xl transition-all cursor-pointer shadow-xs ${
+                  className={`text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 min-h-[40px] rounded-xl transition-all cursor-pointer shadow-xs whitespace-nowrap ${
                     mode === 'register'
                       ? 'bg-[#002133] text-white'
                       : 'bg-[#f75142] hover:bg-[#e04436] text-white'
@@ -2776,9 +2778,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                 <div>
                   <span className="eyebrow">REGISTO INSTITUCIONAL</span>
                   <h1>Crie a sua conta</h1>
-                  <p className="form-subtitle">
-                    Preencha apenas os dados necessários para solicitar o acesso.
-                  </p>
                 </div>
 
                 <div className="step-count">
@@ -2856,7 +2855,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         <span className="step-number">01</span>
                         <div>
                           <h2 id="step1-title">Defina o seu perfil</h2>
-                          <p>Escolha o contexto e a função que desempenha.</p>
                         </div>
                       </div>
 
@@ -3059,7 +3057,6 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         <span className="step-number">02</span>
                         <div>
                           <h2 id="step2-title">Associe a sua instituição</h2>
-                          <p>Escolha a escola onde exerce a sua função.</p>
                         </div>
                       </div>
 
@@ -3296,13 +3293,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                           </strong>
                           <span>
                             {institutionalScope === 'escola' && schoolRole !== 'diretor_geral'
-                              ? (() => {
-                                  const selectedSc = registeredSchools.find((s) => s.id === selectedSchoolId);
-                                  return selectedSc
-                                    ? `O(A) Director(a) da escola ${selectedSc.name} valida o seu pedido antes do primeiro acesso.`
-                                    : 'O(A) Director(a) da escola escolhida valida o seu pedido antes do primeiro acesso.';
-                                })()
-                              : 'O Director Municipal da Educação valida o pedido antes do primeiro acesso.'}
+                              ? 'Validado pela Direção da escola antes do primeiro acesso.'
+                              : 'Validado pela Direcção Municipal antes do primeiro acesso.'}
                           </span>
                         </div>
                       </div>
@@ -3343,8 +3335,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       <div className="step-heading">
                         <span className="step-number">03</span>
                         <div>
-                          <h2 id="step3-title">Finalize os seus dados</h2>
-                          <p>Utilize dados válidos para recuperar o acesso.</p>
+                          <h2 id="step3-title">Dados pessoais e acesso</h2>
                         </div>
                       </div>
 
@@ -3656,7 +3647,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   <h2>Pedido enviado</h2>
 
                   <p>
-                    {`Os seus dados foram registados e enviados diretamente à conta central da Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`}
+                    {`Registo enviado à Direcção Municipal (${OFFICIAL_DME_ADMIN_EMAIL}) para validação.`}
                   </p>
 
                   <div style={{ display: 'flex', justifyContent: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -3729,7 +3720,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             </div>
 
             {/* Right Column: High-Comfort Form */}
-            <div className="col-span-1 md:col-span-7 lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-center bg-white">
+            <div className="col-span-1 md:col-span-7 lg:col-span-7 p-5 sm:p-8 lg:p-10 flex flex-col justify-center bg-white">
               
               {/* Forgot Password Sub-view (BI-Verified Cloud Reset) */}
               {forgotPasswordOpen ? (
@@ -3739,7 +3730,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       Redefinir palavra-passe
                     </h2>
                     <p className="text-xs text-slate-500 mt-1">
-                      Confirme o seu e-mail e o número do Bilhete de Identidade (BI) registado na conta.
+                      Confirme o seu e-mail e número de BI.
                     </p>
                   </div>
 

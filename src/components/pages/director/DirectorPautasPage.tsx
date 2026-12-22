@@ -569,14 +569,14 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
             </div>
 
             {/* Botão Único de Exportação PDF */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-2 w-full lg:w-auto shrink-0">
               <button
                 id="btn-gerar-pauta-final-director"
                 type="button"
                 onClick={() => handleGeneratePdf(selectedPeriodo)}
-                className="inline-flex items-center gap-2 bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-all cursor-pointer active:scale-95"
+                className="w-full lg:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-all cursor-pointer active:scale-95"
               >
-                <FileDown className="w-4 h-4 text-neutral-300" />
+                <FileDown className="w-4 h-4 text-neutral-300 shrink-0" />
                 <span>
                   Baixar{' '}
                   {selectedPeriodo === 'FINAL'

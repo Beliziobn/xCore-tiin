@@ -35,38 +35,33 @@ export const StatCards: React.FC<StatCardsProps> = ({
   const nonClickableCount = session.cards.filter((c) => c.isClickable === false).length;
 
   return (
-    <section id="stats-section" className="reveal-up relative z-20 max-w-5xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-20">
+    <section id="stats-section" className="reveal-up relative z-20 max-w-5xl mx-auto px-4 sm:px-6 pt-6 sm:pt-14 pb-12 sm:pb-20">
       {/* Informative Banner when not logged in */}
       {!isLoggedIn && (
         <div 
           onClick={() => onRequireAuth?.('Autenticação no Sistema')}
-          className="mb-8 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-slate-800 transition-all cursor-pointer shadow-2xs"
+          className="mb-6 bg-slate-50 hover:bg-slate-100/80 border border-slate-200 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 text-slate-800 transition-all cursor-pointer shadow-2xs"
         >
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <div className="w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-2xs">
               <Lock className="w-4 h-4 text-white" />
             </div>
-            <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                Sessão Não Iniciada
-              </span>
-              <p className="text-xs sm:text-sm font-semibold text-slate-800">
-                Inicie sessão para desbloquear todos os dados de turmas, salas, alunos e professores.
-              </p>
-            </div>
+            <p className="text-xs sm:text-sm font-semibold text-slate-800 truncate">
+              Inicie sessão para aceder aos dados
+            </p>
           </div>
           <button 
             type="button"
-            className="shrink-0 bg-slate-900 text-white text-xs font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 hover:bg-black transition-colors cursor-pointer"
+            className="shrink-0 bg-slate-900 text-white text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 hover:bg-black transition-colors cursor-pointer"
           >
-            <span>Iniciar Sessão</span>
+            <span>Entrar</span>
             <ArrowRight className="w-3.5 h-3.5 text-white" />
           </button>
         </div>
       )}
 
       {/* Card Classification Filter Chips & Settings Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5 sm:mb-8">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
@@ -80,7 +75,7 @@ export const StatCards: React.FC<StatCardsProps> = ({
             onClick={() => setFilter('clickable')}
             className={`filter-chip ${filter === 'clickable' ? 'is-active' : ''}`}
           >
-            Módulos Clicáveis ({clickableCount})
+            Módulos ({clickableCount})
           </button>
           <button
             type="button"

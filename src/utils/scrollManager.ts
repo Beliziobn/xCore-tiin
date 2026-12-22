@@ -16,19 +16,18 @@ function updateHeaderState(scrollY: number) {
 }
 
 let activeObserver: IntersectionObserver | null = null;
+let cardScrollObserver: IntersectionObserver | null = null;
 
 export function refreshScrollReveals() {
   if (typeof window === 'undefined') return;
 
   const targets = document.querySelectorAll('.reveal-up:not(.is-visible)');
-  if (targets.length === 0) return;
+  const viewportH = window.innerHeight || 900;
 
   if (PREFERS_REDUCED_MOTION || !('IntersectionObserver' in window)) {
     targets.forEach((el) => el.classList.add('is-visible'));
     return;
   }
-
-  const viewportH = window.innerHeight || 900;
 
   if (!activeObserver) {
     activeObserver = new IntersectionObserver(
@@ -58,11 +57,39 @@ export function refreshScrollReveals() {
       activeObserver?.observe(htmlEl);
     }
   });
+
+  // Also observe below-fold cards/panels so scrolling into them gives fluid entrance without hiding initial paint
+  if (!cardScrollObserver) {
+    cardScrollObserver = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const target = entry.target as HTMLElement;
+            target.classList.add('sigre-scroll-in');
+            cardScrollObserver?.unobserve(target);
+          }
+        });
+      },
+      { threshold: 0.05, rootMargin: '0px 0px -24px 0px' }
+    );
+  }
+
+  const belowFoldCandidates = document.querySelectorAll(
+    '#main-content section:not(.reveal-up):not([data-scroll-bound]), #main-content article:not([data-scroll-bound]), #main-content .rams-card:not([data-scroll-bound]), #main-content .summary-card:not([data-scroll-bound])'
+  );
+  belowFoldCandidates.forEach((node) => {
+    const el = node as HTMLElement;
+    el.dataset.scrollBound = '1';
+    const rect = el.getBoundingClientRect();
+    if (rect.top > viewportH * 0.96) {
+      cardScrollObserver?.observe(el);
+    }
+  });
 }
 
 /**
  * Lightweight native scroll manager (zero continuous rAF loop).
- * Keeps scrolling crisp and native while ensuring lazy-loaded views never get stuck hidden.
+ * Keeps scrolling crisp and native while driving fluid scroll-reveal entrances across all screens.
  */
 export function initSmoothScroll(): () => void {
   if (typeof window === 'undefined') {
@@ -87,10 +114,8 @@ export function initSmoothScroll(): () => void {
       if (mutationTimer !== null) return;
       mutationTimer = window.setTimeout(() => {
         mutationTimer = null;
-        if (document.querySelector('.reveal-up:not(.is-visible)')) {
-          refreshScrollReveals();
-        }
-      }, 180);
+        refreshScrollReveals();
+      }, 150);
     });
     observer.observe(rootEl, { childList: true, subtree: true });
   }
@@ -105,6 +130,8 @@ export function initSmoothScroll(): () => void {
       window.clearTimeout(mutationTimer);
     }
     observer?.disconnect();
+    activeObserver?.disconnect();
+    cardScrollObserver?.disconnect();
   };
 }
 

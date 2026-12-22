@@ -246,24 +246,24 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
 
   return (
     <main id="teacher-profile-page" className="teacher-profile w-full min-h-screen bg-[#f7f5f4] pb-24 font-sans">
-      <div className="w-full max-w-[1180px] mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-16 relative">
+      <div className="w-full max-w-[1180px] mx-auto px-3.5 sm:px-6 pt-5 sm:pt-8 pb-16 relative">
         {/* Profile Toolbar */}
-        <div className="profile-toolbar flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+        <div className="profile-toolbar flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 mb-6">
           <button
             type="button"
             onClick={onBackToStats}
-            className="back-button inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-[#f75142] bg-white hover:bg-slate-50 border border-[#e2e8ef] px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer self-start"
+            className="back-button inline-flex items-center gap-2 text-xs font-bold text-slate-700 hover:text-[#f75142] bg-white hover:bg-slate-50 border border-[#e2e8ef] px-4 py-2.5 min-h-[40px] rounded-xl transition-all shadow-2xs cursor-pointer self-start"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Voltar ao painel</span>
           </button>
 
           {/* Center Tabs: Visão Geral | Configurações */}
-          <div className="flex items-center bg-white p-1 rounded-xl border border-[#e2e8ef] shadow-2xs self-start sm:self-auto">
+          <div className="flex items-center bg-white p-1 rounded-xl border border-[#e2e8ef] shadow-2xs w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setActiveTab('visao-geral')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`flex-1 sm:flex-initial justify-center px-4 py-2 min-h-[38px] rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center ${
                 activeTab === 'visao-geral'
                   ? 'bg-[#002133] text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -274,7 +274,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('configuracoes')}
-              className={`px-4 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+              className={`flex-1 sm:flex-initial justify-center px-4 py-2 min-h-[38px] rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 activeTab === 'configuracoes'
                   ? 'bg-[#002133] text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -286,11 +286,11 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
           </div>
 
           {/* Action buttons */}
-          <div className="profile-actions flex items-center gap-2.5 self-stretch sm:self-auto">
+          <div className="profile-actions flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 self-stretch sm:self-auto">
             <button
               type="button"
               onClick={() => setActiveModal('manage-profile')}
-              className="button button-secondary flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-950 bg-white hover:bg-slate-50 border border-[#e2e8ef] px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-98"
+              className="button button-secondary flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-950 bg-white hover:bg-slate-50 border border-[#e2e8ef] px-4 py-2.5 min-h-[42px] rounded-xl transition-all shadow-2xs cursor-pointer active:scale-98"
             >
               <User className="w-3.5 h-3.5 text-slate-500" />
               <span>Editar perfil</span>
@@ -298,7 +298,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
             <button
               type="button"
               onClick={onNavigateToClass}
-              className="button button-primary flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#f75142] hover:bg-[#e04436] px-4 py-2.5 rounded-xl transition-all shadow-xs cursor-pointer active:scale-98"
+              className="button button-primary flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#f75142] hover:bg-[#e04436] px-4 py-2.5 min-h-[42px] rounded-xl transition-all shadow-xs cursor-pointer active:scale-98"
             >
               <span>Aceder à minha turma</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -309,31 +309,31 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
         {activeTab === 'visao-geral' ? (
           <>
             {/* Profile Heading: Wide White Card */}
-            <section className="profile-heading bg-white rounded-3xl border border-[#e2e8ef] p-6 sm:p-8 shadow-[0_12px_30px_rgba(3,31,48,0.06)] flex flex-col sm:flex-row sm:items-center justify-between gap-6 mb-5">
-              <div>
+            <section className="profile-heading bg-white rounded-3xl border border-[#e2e8ef] p-4 sm:p-6 md:p-8 shadow-[0_12px_30px_rgba(3,31,48,0.06)] flex flex-col sm:flex-row sm:items-center justify-between gap-5 sm:gap-6 mb-5">
+              <div className="min-w-0">
                 <span className="eyebrow text-[#f75142] text-[11px] font-extrabold uppercase tracking-[0.12em] block">
                   Perfil do professor
                 </span>
-                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-[#03283c] tracking-tight leading-tight my-1.5">
+                <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-[#03283c] tracking-tight leading-tight my-1.5 break-words">
                   {teacherProfileData.name || teacher.name}
                 </h1>
-                <p className="text-sm font-medium text-[#61788b]">
+                <p className="text-sm font-medium text-[#61788b] break-words">
                   {teacherProfileData.roleTitle || buildDynamicRoleTitle()}
                 </p>
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-3 text-xs text-slate-500 font-medium">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-[#f75142]" />
-                    <span>{teacherProfileData.email || teacher.email || 'Sem email registado'}</span>
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <Mail className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
+                    <span className="break-all sm:break-normal">{teacherProfileData.email || teacher.email || 'Sem email registado'}</span>
                   </span>
                   <span className="text-slate-300 hidden sm:inline">·</span>
                   <span className="inline-flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-[#f75142]" />
+                    <Phone className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                     <span>{teacherProfileData.phone || teacher.telefone || '+244 931 224 550'}</span>
                   </span>
                   <span className="text-slate-300 hidden sm:inline">·</span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <School className="w-3.5 h-3.5 text-[#f75142]" />
-                    <span>{teacherProfileData.schoolName || teacher.escola}</span>
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <School className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
+                    <span className="break-words">{teacherProfileData.schoolName || teacher.escola}</span>
                   </span>
                 </div>
               </div>
@@ -355,8 +355,8 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
             </section>
 
             {/* Teacher Meta: 5 Columns */}
-            <section className="teacher-meta grid grid-cols-2 sm:grid-cols-5 border border-[#e2e8ef] rounded-2xl bg-white shadow-[0_8px_24px_rgba(3,31,48,0.04)] py-4 my-5 divide-y sm:divide-y-0 sm:divide-x divide-[#e8edf2]">
-              <div className="meta-item px-5 py-2.5 sm:py-0">
+            <section className="teacher-meta grid grid-cols-2 sm:grid-cols-5 border border-[#e2e8ef] rounded-2xl bg-white shadow-[0_8px_24px_rgba(3,31,48,0.04)] p-2 sm:py-4 sm:px-0 my-5 sm:divide-x divide-[#e8edf2]">
+              <div className="meta-item px-3 py-2.5 sm:px-5 sm:py-0 border-b sm:border-b-0 border-[#edf0f3]">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7890a2] block mb-1">
                   Turma
                 </span>
@@ -366,7 +366,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                 <small className="text-xs text-[#7890a2] block mt-0.5">Turma atribuída</small>
               </div>
 
-              <div className="meta-item px-5 py-2.5 sm:py-0">
+              <div className="meta-item px-3 py-2.5 sm:px-5 sm:py-0 border-b sm:border-b-0 border-[#edf0f3]">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7890a2] block mb-1">
                   Período
                 </span>
@@ -376,7 +376,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                 <small className="text-xs text-[#7890a2] block mt-0.5">Turno regular</small>
               </div>
 
-              <div className="meta-item px-5 py-2.5 sm:py-0">
+              <div className="meta-item px-3 py-2.5 sm:px-5 sm:py-0 border-b sm:border-b-0 border-[#edf0f3]">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7890a2] block mb-1">
                   Classe
                 </span>
@@ -386,7 +386,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                 <small className="text-xs text-[#7890a2] block mt-0.5">Ensino Primário</small>
               </div>
 
-              <div className="meta-item px-5 py-2.5 sm:py-0">
+              <div className="meta-item px-3 py-2.5 sm:px-5 sm:py-0 border-b sm:border-b-0 border-[#edf0f3]">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7890a2] block mb-1">
                   Sala
                 </span>
@@ -396,7 +396,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                 <small className="text-xs text-[#7890a2] block mt-0.5">Bloco de aulas</small>
               </div>
 
-              <div className="meta-item px-5 py-2.5 sm:py-0 col-span-2 sm:col-span-1">
+              <div className="meta-item px-3 py-2.5 sm:px-5 sm:py-0 col-span-2 sm:col-span-1">
                 <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7890a2] block mb-1">
                   Telefone
                 </span>
@@ -462,7 +462,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                 </section>
 
                 {/* Schedule Card (Horário Semanal) */}
-                <section className="schedule-card p-6 rounded-2xl bg-white border border-[#e2e8ef] shadow-[0_8px_24px_rgba(3,31,48,0.04)]">
+                <section className="schedule-card p-4 sm:p-6 rounded-2xl bg-white border border-[#e2e8ef] shadow-[0_8px_24px_rgba(3,31,48,0.04)]">
                   <div className="section-heading flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-5 border-b border-[#e8edf2]">
                     <div>
                       <span className="eyebrow text-[#f75142] text-[11px] font-extrabold uppercase tracking-[0.12em] block">
@@ -523,7 +523,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                 </section>
 
                 {/* About the Teacher Card */}
-                <section className="about-card p-6 rounded-2xl bg-white border border-[#e2e8ef] shadow-[0_8px_24px_rgba(3,31,48,0.04)]">
+                <section className="about-card p-4 sm:p-6 rounded-2xl bg-white border border-[#e2e8ef] shadow-[0_8px_24px_rgba(3,31,48,0.04)]">
                   <span className="eyebrow text-[#f75142] text-[11px] font-extrabold uppercase tracking-[0.12em] block mb-1">
                     Sobre o docente
                   </span>
@@ -536,7 +536,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
 
               {/* Side Column: Account Card */}
               <aside className="profile-side-column lg:col-span-4 min-w-0">
-                <section className="account-card p-6 rounded-2xl bg-white border border-[#e2e8ef] shadow-[0_8px_24px_rgba(3,31,48,0.04)] sticky top-24">
+                <section className="account-card p-4 sm:p-6 rounded-2xl bg-white border border-[#e2e8ef] shadow-[0_8px_24px_rgba(3,31,48,0.04)] lg:sticky lg:top-24">
                   {/* Account Card Header */}
                   <div className="account-card-header flex items-center gap-3.5 pb-5 border-b border-[#e8edf2]">
                     <div className="profile-avatar profile-avatar-small w-14 h-14 rounded-full bg-[#002133] text-white flex items-center justify-center font-bold text-xl shrink-0 border border-slate-200 overflow-hidden">
@@ -628,13 +628,13 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
           </>
         ) : (
           /* Settings Tab View: Full unified width */
-          <div id="zona-dados-senha" className="settings-tab-view scroll-mt-24 bg-white rounded-3xl border border-[#e2e8ef] p-6 sm:p-8 shadow-[0_12px_30px_rgba(3,31,48,0.06)]">
-            <div className="pb-4 mb-6 border-b border-slate-100 flex items-center justify-between">
+          <div id="zona-dados-senha" className="settings-tab-view scroll-mt-24 bg-white rounded-3xl border border-[#e2e8ef] p-4 sm:p-6 md:p-8 shadow-[0_12px_30px_rgba(3,31,48,0.06)]">
+            <div className="pb-4 mb-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <span className="eyebrow text-[#f75142] text-[11px] font-extrabold uppercase tracking-[0.12em] block">
                   Configurações da Conta & Segurança
                 </span>
-                <h2 className="text-xl font-black text-[#03283c] tracking-tight mt-0.5">
+                <h2 className="text-lg sm:text-xl font-black text-[#03283c] tracking-tight mt-0.5">
                   Zona de Alteração de Dados & Palavra-passe
                 </h2>
                 <p className="text-xs text-slate-500 font-medium mt-0.5">
@@ -645,7 +645,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('visao-geral')}
-                className="text-xs font-bold text-[#f75142] hover:underline cursor-pointer"
+                className="text-xs font-bold text-[#f75142] hover:underline cursor-pointer self-start sm:self-auto"
               >
                 Voltar à visão geral
               </button>

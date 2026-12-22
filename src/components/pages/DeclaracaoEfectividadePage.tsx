@@ -1484,17 +1484,17 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
       {/* Toast Alert */}
       {toastMessage && (
-        <div className="no-print fixed top-20 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold animate-in fade-in slide-in-from-top-2">
+        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold animate-in fade-in slide-in-from-top-2">
           <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toastMessage}</span>
+          <span className="min-w-0 break-words">{toastMessage}</span>
         </div>
       )}
 
       {/* ================================================================= */}
       {/* EXEMPLAR WORKSPACE SHELL: Left Sidebar Card + Right Content Panel */}
       {/* ================================================================= */}
-      <main className="flex-1 max-w-[1400px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-8">
-        <div className="flex flex-col lg:flex-row items-start gap-7">
+      <main className="flex-1 max-w-[1400px] mx-auto w-full px-3.5 sm:px-6 lg:px-8 py-5 sm:py-8">
+        <div className="flex flex-col lg:flex-row items-start gap-5 lg:gap-7">
           {/* LEFT SIDEBAR SELECTOR — VISÍVEL CONFORME CARGO AUTORIZADO */}
           {(canManageHrDocs || canAccessFichaAvaliacao || canAccessCadastroDocente || canManageQuickRequests) && (
             <aside
@@ -1698,11 +1698,11 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                 {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário */}
                 {/* ========================================================== */}
                 {isAdminOrDirector && (
-                  <div className="no-print flex flex-wrap items-center gap-2 bg-white p-2 rounded-full border border-slate-200 w-fit shadow-xs">
+                  <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-2xl sm:rounded-full border border-slate-200 w-full sm:w-fit shadow-xs">
                     <button
                       type="button"
                       onClick={() => setEfectividadeSubView('database')}
-                      className={`h-10 px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+                      className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                         efectividadeSubView === 'database'
                           ? 'bg-[#f2f4f7] text-slate-950 font-bold'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -1715,7 +1715,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     <button
                       type="button"
                       onClick={() => setEfectividadeSubView('preview')}
-                      className={`h-10 px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+                      className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                         efectividadeSubView === 'preview'
                           ? 'bg-[#f2f4f7] text-slate-950 font-bold'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -1728,7 +1728,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     <button
                       type="button"
                       onClick={() => setEfectividadeSubView('form')}
-                      className={`h-10 px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+                      className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                         efectividadeSubView === 'form'
                           ? 'bg-[#f2f4f7] text-slate-950 font-bold'
                           : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -1744,14 +1744,14 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                 {/* OPÇÃO 1: BASE DE DADOS DA DECLARAÇÃO DE EFECTIVIDADE       */}
                 {/* ========================================================== */}
                 {efectividadeSubView === 'database' && (
-                  <section className="no-print bg-white rounded-[24px] border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+                  <section className="no-print bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700 shrink-0">
                           <Database className="w-4 h-4" />
                         </div>
-                        <div>
-                          <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                        <div className="min-w-0">
+                          <h2 className="text-sm sm:text-base font-bold text-slate-900 break-words">
                             Base de Dados — Declaração de Efectividade ({records.length})
                           </h2>
                           <p className="text-xs text-slate-500">
@@ -1760,7 +1760,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                         <div className="relative w-full sm:w-64">
                           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                           <input
@@ -1775,7 +1775,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <select
                           value={schoolFilter}
                           onChange={(e) => setSchoolFilter(e.target.value)}
-                          className="h-9 px-3.5 rounded-full border border-slate-300 bg-white text-xs text-slate-800 outline-none focus:border-slate-900 max-w-[200px] truncate cursor-pointer"
+                          className="h-9 px-3.5 rounded-full border border-slate-300 bg-white text-xs text-slate-800 outline-none focus:border-slate-900 w-full sm:w-auto sm:max-w-[200px] truncate cursor-pointer"
                         >
                           <option value="ALL">Todas as Escolas</option>
                           {uniqueSchools.map((sc) => (
@@ -1938,19 +1938,19 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                   id="efectividade-live-preview-panel"
                   className={`${
                     efectividadeSubView === 'preview' ? 'block' : 'hidden print:block'
-                  } bg-white rounded-[24px] border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4 print:border-0 print:p-0 print:shadow-none`}
+                  } bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4 print:border-0 print:p-0 print:shadow-none`}
                 >
                   <div className="no-print flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700 shrink-0">
                         <FileText className="w-4 h-4" />
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                           <h2 className="text-sm sm:text-base font-bold text-slate-900">
                             Pré-visualização em Tempo Real — Declaração de Efectividade
                           </h2>
-                          <span className="text-xs font-bold text-[#c00000]">
+                          <span className="text-xs font-bold text-[#c00000] break-words">
                             · {liveEfectividadeRecord.nome}
                           </span>
                         </div>
@@ -2006,7 +2006,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     </div>
                   </div>
 
-                  <div className="bg-[#f8f9fa] p-3 sm:p-6 rounded-2xl border border-slate-200/70 print:bg-white print:p-0 print:border-0">
+                  <div className="overflow-x-auto bg-[#f8f9fa] p-2.5 sm:p-6 rounded-2xl border border-slate-200/70 print:overflow-visible print:bg-white print:p-0 print:border-0">
                     {renderOfficialEfectividadeSheet(liveEfectividadeRecord, manualTratamento)}
                   </div>
                 </section>
@@ -2015,7 +2015,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                 {/* OPÇÃO 3: FORMULÁRIO NO ESTILO DO EXEMPLAR                   */}
                 {/* ========================================================== */}
                 {efectividadeSubView === 'form' && (
-                  <div className="no-print bg-white rounded-[24px] border border-slate-200 p-6 sm:p-8 shadow-xs space-y-7">
+                  <div className="no-print bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs space-y-6 sm:space-y-7">
                   {/* Real-Time Duplicate Warning Alert */}
                   {currentDuplicate && currentDuplicate.duplicateRecord && (
                     <div
@@ -3092,7 +3092,9 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                   </div>
                 </div>
 
-                {renderOfficialEfectividadeSheet(selectedRecordForView, viewGenderOverride)}
+                <div className="overflow-x-auto bg-[#f8f9fa] p-2.5 sm:p-6 rounded-2xl border border-slate-200/70 print:overflow-visible print:bg-white print:p-0 print:border-0">
+                  {renderOfficialEfectividadeSheet(selectedRecordForView, viewGenderOverride)}
+                </div>
               </div>
             )}
           </div>
@@ -3101,8 +3103,8 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
       {/* Modal de Confirmação para Eliminar Registo Individual */}
       {recordToDelete && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200 space-y-5 animate-in zoom-in-95 duration-150">
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl p-5 sm:p-8 max-w-md w-full max-h-[92dvh] overflow-y-auto shadow-2xl border border-slate-200 space-y-5 animate-in zoom-in-95 duration-150">
             <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mx-auto">
               <Trash2 className="w-6 h-6" />
             </div>
@@ -3118,18 +3120,18 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
               </p>
             </div>
 
-            <div className="flex items-center gap-3 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setRecordToDelete(null)}
-                className="flex-1 h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                className="w-full sm:flex-1 h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={() => executeDeleteRecord(recordToDelete.id, recordToDelete.nome)}
-                className="flex-1 h-11 rounded-full bg-[#d92d20] hover:brightness-110 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
+                className="w-full sm:flex-1 h-11 rounded-full bg-[#d92d20] hover:brightness-110 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
               >
                 <Trash2 className="w-4 h-4" />
                 <span>Sim, Eliminar</span>
@@ -3141,8 +3143,8 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
       {/* Modal de Confirmação para Esvaziar Toda a Base de Dados (Exclusivo Belízio) */}
       {showClearAllModal && (
-        <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200 space-y-5 animate-in zoom-in-95 duration-150">
+        <div className="no-print fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl p-5 sm:p-8 max-w-md w-full max-h-[92dvh] overflow-y-auto shadow-2xl border border-slate-200 space-y-5 animate-in zoom-in-95 duration-150">
             <div className="w-12 h-12 rounded-2xl bg-red-100 text-red-600 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />
             </div>
@@ -3181,14 +3183,14 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
               </div>
             </div>
 
-            <div className="flex items-center gap-3 pt-2">
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => {
                   setShowClearAllModal(false);
                   setClearAllConfirmationCode('');
                 }}
-                className="flex-1 h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                className="w-full sm:flex-1 h-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
@@ -3196,7 +3198,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                 type="button"
                 onClick={executeClearDatabase}
                 disabled={clearAllConfirmationCode.trim() !== 'SIGRE-BELIZIO-2026'}
-                className="flex-1 h-11 rounded-full bg-[#d92d20] hover:brightness-110 disabled:opacity-40 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
+                className="w-full sm:flex-1 h-11 rounded-full bg-[#d92d20] hover:brightness-110 disabled:opacity-40 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
               >
                 <Trash2 className="w-4 h-4" />
                 <span>Esvaziar Tudo</span>

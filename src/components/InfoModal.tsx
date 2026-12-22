@@ -63,72 +63,41 @@ export const InfoModal: React.FC<InfoModalProps> = ({
           {type === 'about' && (
             <>
               <p>
-                O <strong className="text-[#1D1D1F]">Sigre (Sistema Integrado de Gestão Escolar)</strong> nasceu com o propósito de transformar a gestão educacional em redes públicas e privadas de ensino em todo o país.
+                O <strong className="text-[#1D1D1F]">Sigre</strong> é a plataforma integrada de gestão escolar para direcções municipais, escolas e docentes.
               </p>
-              <div className="bg-[#F5F5F7] border border-[#E5E5EA] rounded-[14px] p-4 text-xs text-[#1D1D1F]">
-                <p className="rams-badge-clean mb-1 block">
-                  &ldquo;Menos, mas melhor — Organização da Educação&rdquo;
-                </p>
-                Acreditamos que professores que gastam menos tempo com burocracias manuais têm mais tempo para inspirar e educar seus alunos.
-              </div>
-              <details className="rams-details" open>
-                <summary>Ver detalhes</summary>
-                <ul className="mt-3 space-y-2 text-xs">
-                  <li className="flex items-center gap-2">
-                    <CheckCircle className="w-4 h-4 text-[#1D1D1F] shrink-0" />
-                    <span><strong className="text-[#1D1D1F]">Simplicidade Operacional:</strong> Interfaces limpas e objetivas.</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle className="w-4 h-4 text-[#1D1D1F] shrink-0" />
-                    <span><strong className="text-[#1D1D1F]">Transparência Pedagógica:</strong> Acesso direto para pais e alunos.</span>
-                  </li>
-                  <li className="flex items-center gap-2">
-                    <CheckCircle className="w-4 h-4 text-[#1D1D1F] shrink-0" />
-                    <span><strong className="text-[#1D1D1F]">Segurança de Dados:</strong> Em conformidade com a Lei 22/11 da APD.</span>
-                  </li>
-                </ul>
-              </details>
+              <ul className="space-y-2 text-xs">
+                <li className="flex items-center gap-2">
+                  <CheckCircle className="w-4 h-4 text-[#1D1D1F] shrink-0" />
+                  <span><strong className="text-[#1D1D1F]">Gestão Centralizada:</strong> Matrículas, pautas e efectividade.</span>
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircle className="w-4 h-4 text-[#1D1D1F] shrink-0" />
+                  <span><strong className="text-[#1D1D1F]">Conformidade Legal:</strong> Protecção de dados (Lei 22/11 APD).</span>
+                </li>
+              </ul>
             </>
           )}
 
           {type === 'terms' && (
-            <>
-              <p>
-                O Sigre preza pela total transparência e proteção rigorosa de dados de estudantes, docentes e equipes gestoras.
-              </p>
-              <div className="space-y-3 text-xs">
-                <div className="p-3 bg-[#F5F5F7] rounded-[10px] border border-[#E5E5EA]">
-                  <h5 className="font-bold text-[#1D1D1F] text-xs uppercase tracking-wider">1. Privacidade dos Estudantes</h5>
-                  <p className="text-[#6E6E73] mt-1">
-                    Dados pessoais de menores são tratados exclusivamente para finalidades pedagógicas e de escrituração escolar legal.
-                  </p>
-                </div>
-                <details className="rams-details">
-                  <summary>Ver detalhes</summary>
-                  <div className="mt-2 space-y-2">
-                    <div className="p-3 bg-[#F5F5F7] rounded-[10px] border border-[#E5E5EA]">
-                      <h5 className="font-bold text-[#1D1D1F] text-xs uppercase tracking-wider">2. Proteção e Segurança de Dados</h5>
-                      <p className="text-[#6E6E73] mt-1">
-                        Criptografia de ponta a ponta para diários de classe, históricos escolares e relatórios socioeducacionais.
-                      </p>
-                    </div>
-                    <div className="p-3 bg-[#F5F5F7] rounded-[10px] border border-[#E5E5EA]">
-                      <h5 className="font-bold text-[#1D1D1F] text-xs uppercase tracking-wider">3. Responsabilidade das Instituições</h5>
-                      <p className="text-[#6E6E73] mt-1">
-                        Cada instituição escolar conectada ao Sigre mantém autonomia de controle de acesso de suas respectivas turmas e matrículas.
-                      </p>
-                    </div>
-                  </div>
-                </details>
+            <div className="space-y-2.5 text-xs">
+              <div className="p-3 bg-[#F5F5F7] rounded-[10px] border border-[#E5E5EA]">
+                <h5 className="font-bold text-[#1D1D1F] text-xs uppercase tracking-wider">1. Privacidade Escolar</h5>
+                <p className="text-[#6E6E73] mt-1">
+                  Dados de alunos e docentes são tratados exclusivamente para fins escolares oficiais.
+                </p>
               </div>
-            </>
+              <div className="p-3 bg-[#F5F5F7] rounded-[10px] border border-[#E5E5EA]">
+                <h5 className="font-bold text-[#1D1D1F] text-xs uppercase tracking-wider">2. Controlo de Acesso</h5>
+                <p className="text-[#6E6E73] mt-1">
+                  Cada instituição gere as suas próprias turmas, pautas e matrículas.
+                </p>
+              </div>
+            </div>
           )}
 
           {type === 'support' && (
             <>
-              <p>
-                Nossa equipe de suporte técnico e pedagógico está pronta para atender secretarias, escolas e professores.
-              </p>
+              <p>Contacte a equipa técnica para apoio escolar ou administrativo.</p>
               <div className="space-y-3 pt-2">
                 <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200/80">
                   <Mail className="w-5 h-5 text-[#f75142]" />

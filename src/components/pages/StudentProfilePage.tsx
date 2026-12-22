@@ -733,17 +733,17 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const displayCurrentNum = currentIndex >= 0 ? currentIndex + 1 : 1;
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-20 font-sans">
+    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 sm:pt-5 pb-24 md:pb-20 font-sans">
       {/* -------------------------------------------------------------
           1. Linha de Retorno e Navegação Superior
           ------------------------------------------------------------- */}
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6 pb-4 border-b border-[#e1e8ef]">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-6 pb-3 sm:pb-4 border-b border-[#e1e8ef]">
         <button
           onClick={handleBack}
           className="inline-flex items-center gap-2 text-xs font-semibold text-[#18364a] hover:text-[#002133] bg-white hover:bg-slate-50 border border-[#e1e8ef] px-3.5 py-2 rounded-lg transition-colors cursor-pointer group"
         >
           <ArrowLeft className="w-3.5 h-3.5 text-slate-600 group-hover:-translate-x-0.5 transition-transform" />
-          <span>Voltar para Minha Turma</span>
+          <span>Turma</span>
         </button>
 
         <div className="flex items-center gap-2">
@@ -855,28 +855,24 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               <div className="enrollment-item">
                 <div className="label">Turma</div>
                 <div className="value">{currentStudent.turma}</div>
-                <div className="caption">Turma Atribuída</div>
               </div>
 
               {/* Período */}
               <div className="enrollment-item">
                 <div className="label">Período</div>
                 <div className="value">{currentStudent.periodo}</div>
-                <div className="caption">Turno Regular</div>
               </div>
 
               {/* Classe */}
               <div className="enrollment-item">
                 <div className="label">Classe</div>
                 <div className="value">{currentStudent.classe}</div>
-                <div className="caption">Grau de Ensino</div>
               </div>
 
               {/* Sala */}
               <div className="enrollment-item">
                 <div className="label">Sala</div>
                 <div className="value">{currentStudent.sala}</div>
-                <div className="caption">Pavilhão de Aulas</div>
               </div>
 
               {/* Responsável / Encarregado */}
@@ -889,7 +885,6 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   className="w-full mt-1.5 bg-[#f8f6f5] hover:bg-slate-100/90 focus:bg-white border border-[#e1e8ef] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] transition-colors"
                   placeholder="Nome do encarregado"
                 />
-                <div className="caption">Encarregado Legal</div>
               </div>
 
               {/* Telefone */}
@@ -902,11 +897,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   className="w-full mt-1.5 bg-[#f8f6f5] hover:bg-slate-100/90 focus:bg-white border border-[#e1e8ef] rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] transition-colors"
                   placeholder="+244..."
                 />
-                <div className="caption">Linha de Emergência</div>
               </div>
             </div>
 
-            <div className="mt-5 pt-3 border-t border-[#e1e8ef] flex items-center justify-between text-xs text-[#7c8fa3]">
+            <div className="mt-5 pt-3 border-t border-[#e1e8ef] flex flex-wrap items-center justify-between gap-2 text-xs text-[#7c8fa3]">
               <span>ID Matrícula: <strong className="font-mono text-[#06283a]">UC-{currentStudent.numeroChamada || 1}-2026</strong></span>
               <span className="font-medium">Documento: {currentStudent.tipoDocumento || (currentStudent.temDocumentos ? 'Bilhete de Identidade' : 'Aguardando')}</span>
             </div>
@@ -918,7 +912,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           3. Indicadores Acadêmicos Rápidos (Linha de 4 Cartões)
           ------------------------------------------------------------- */}
       <div className="summary-metrics">
-          {/* 1. Média Geral */}
+        {/* 1. Média Geral */}
         <div className="metric-card highlight">
           <div className="label">Média Geral</div>
           <div className="value">
@@ -928,17 +922,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               <>
                 {overallAverage.toFixed(1).replace('.', ',')}
                 <span className="text-xs font-bold uppercase tracking-wider text-[#ff5148] ml-1.5">
-                  {activeRegime === 'primario_1_6' ? '/ 10 val' : '/ 20 val'}
+                  {activeRegime === 'primario_1_6' ? '/ 10' : '/ 20'}
                 </span>
               </>
             )}
-          </div>
-          <div className="text-xs text-[#7c8fa3] mt-2">
-            {activeRegime === 'iniciacao'
-              ? 'Escala Qualitativa (MB, B, S, M, P)'
-              : activeRegime === 'primario_1_6'
-              ? 'Escala 0 a 10 valores'
-              : 'Escala 0 a 20 valores'}
           </div>
         </div>
 
@@ -946,18 +933,12 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
         <div className="metric-card">
           <div className="label">Disciplinas</div>
           <div className="value">{grades.length}</div>
-          <div className="text-xs text-[#7c8fa3] mt-2">
-            Matérias curriculares
-          </div>
         </div>
 
         {/* 3. Frequência */}
         <div className="metric-card">
           <div className="label">Frequência</div>
           <div className="value">{currentStudent.presencaPercent ?? 94}%</div>
-          <div className="text-xs text-[#7c8fa3] mt-2">
-            Assiduidade registrada
-          </div>
         </div>
 
         {/* 4. Situação Acadêmica */}
@@ -971,9 +952,6 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             }`}>
               {overallApproved ? 'Aprovado' : 'Recuperação'}
             </span>
-          </div>
-          <div className="text-xs text-[#7c8fa3] mt-2">
-            {overallApproved ? 'Aproveitamento positivo' : 'Apoio pedagógico indicado'}
           </div>
         </div>
       </div>
@@ -1049,36 +1027,26 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
       {/* Alerta se lançamento de notas estiver bloqueado ou em modo consulta */}
       {isGradeEntryLocked && (activeTab === 'resumo' || activeTab === 'desempenho') && (
-        <div className="mb-6 p-4 rounded-2xl bg-white border border-rose-200 shadow-2xs flex items-start gap-3 text-xs text-[#18364a]">
+        <div className="mb-5 p-3.5 rounded-2xl bg-white border border-rose-200 shadow-2xs flex items-center gap-3 text-xs text-[#18364a]">
           <div className="w-8 h-8 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
             <Lock className="w-4 h-4 text-rose-600" />
           </div>
-          <div className="flex-1">
-            <p className="font-bold text-[#06283a] text-sm">
-              Prazo Oficial de Lançamento de Notas Encerrado
-            </p>
-            <p className="mt-0.5 text-[#5c7285] leading-relaxed">
-              {demandStatus.message || `O período para inserção e edição de notas encerrou em ${demandStatus.formattedExpirationDate}. O sistema bloqueou a gravação de novas notas nas pautas em conformidade com o edital regimental.`}
-            </p>
-          </div>
+          <p className="font-bold text-[#06283a] text-xs sm:text-sm">
+            {demandStatus.message || `Prazo de lançamento encerrado em ${demandStatus.formattedExpirationDate}.`}
+          </p>
         </div>
       )}
 
       {!isGradeEntryLocked && !canEditAnyGrade && (activeTab === 'resumo' || activeTab === 'desempenho') && (
-        <div className="mb-6 p-4 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-start gap-3 text-xs text-[#18364a]">
+        <div className="mb-5 p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3 text-xs text-[#18364a]">
           <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
             <Lock className="w-4 h-4 text-[#06283a]" />
           </div>
-          <div className="flex-1">
-            <p className="font-bold text-[#06283a] text-sm">
-              Consulta de Notas (Somente Leitura)
-            </p>
-            <p className="mt-0.5 text-[#5c7285] leading-relaxed">
-              {!isProfessorUser
-                ? 'Apenas o professor titular da turma e disciplina pode lançar ou editar notas. A direcção escolar e o subdirector pedagógico têm acesso exclusivo para consulta.'
-                : `Este aluno pertence à ${currentStudent.classe} · ${currentStudent.turma}, que não faz parte das suas turmas atribuídas para edição de notas.`}
-            </p>
-          </div>
+          <p className="font-semibold text-[#06283a] text-xs sm:text-sm">
+            {!isProfessorUser
+              ? 'Modo de consulta — edição exclusiva do professor titular.'
+              : `${currentStudent.classe} · ${currentStudent.turma} — apenas consulta.`}
+          </p>
         </div>
       )}
 
@@ -1112,20 +1080,20 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           {/* Pauta de Notas Unificada */}
           <div className="bg-white rounded-2xl border border-neutral-300 shadow-xs overflow-hidden">
             {/* Barra superior da Pauta */}
-            <div className="px-5 py-3.5 bg-neutral-50 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-neutral-900" />
+            <div className="px-3.5 sm:px-5 py-3.5 bg-neutral-50 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <BookOpen className="w-4 h-4 text-neutral-900 shrink-0" />
                 <span className="text-xs font-black uppercase tracking-wider text-neutral-900">
                   Pauta de Avaliação Curricular
                 </span>
-                <span className="text-[10px] font-bold text-neutral-700 bg-white border border-neutral-300 px-2 py-0.5 rounded-md">
+                <span className="text-[10px] font-bold text-neutral-700 bg-white border border-neutral-300 px-2 py-0.5 rounded-md max-w-full break-words">
                   {activeRegime === 'primario_1_6' && '5ª e 6ª Classe • Escala 1 a 10 (Positiva ≥ 5)'}
                   {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe • Escala 0 a 20 (Positiva ≥ 10)'}
                   {activeRegime === 'iniciacao' && 'Pré-Escolar e 1ª a 4ª Classe • Qualitativa (Anexo I)'}
                 </span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
                 {/* Seletor de Trimestre (I, II, III) vinculado à Mini-Pauta */}
                 <div className="inline-flex items-center bg-white border border-neutral-300 rounded-lg p-0.5 shadow-2xs">
                   {(['I', 'II', 'III'] as const).map((trim) => (
@@ -1133,7 +1101,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                       key={trim}
                       type="button"
                       onClick={() => setSelectedTrimestre(trim)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                      className={`px-2.5 py-1.5 min-h-[34px] rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
                         selectedTrimestre === trim
                           ? 'bg-neutral-900 text-white'
                           : 'text-neutral-600 hover:text-neutral-900'
@@ -1145,13 +1113,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 </div>
 
                 {/* Seletor de Regime Avaliativo */}
-                <div className="flex items-center gap-1.5 text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1 shadow-2xs">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Escala:</span>
+                <div className="flex items-center gap-1.5 text-xs bg-white border border-neutral-300 rounded-lg px-2.5 py-1.5 shadow-2xs w-full sm:w-auto max-w-full min-w-0">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-neutral-500 shrink-0">Escala:</span>
                   <select
                     value={activeRegime}
                     disabled={!canEditAnyGrade}
                     onChange={(e) => handleRegimeChange(e.target.value as EducationalRegime)}
-                    className="text-xs font-bold text-neutral-900 bg-transparent border-none focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 py-0.5 pr-1"
+                    className="flex-1 min-w-0 max-w-full text-xs font-bold text-neutral-900 bg-transparent border-none focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 py-0.5 pr-1 truncate"
                     title="Alterar regime avaliativo"
                   >
                     <option value="iniciacao">Pré-Escolar e 1ª a 4ª Classe (Qualitativa Anexo I)</option>

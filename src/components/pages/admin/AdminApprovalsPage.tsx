@@ -980,12 +980,12 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             </div>
 
             {/* School Filter Dropdown */}
-            <div className="min-w-[220px]">
+            <div className="w-full md:w-auto md:min-w-[220px]">
               <div className="relative">
                 <select
                   value={selectedSchoolFilter}
                   onChange={(e) => setSelectedSchoolFilter(e.target.value)}
-                  className="w-full pl-3 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer appearance-none"
+                  className="w-full pl-3 pr-8 py-2.5 min-h-[40px] bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer appearance-none truncate"
                 >
                   <option value="todas">Todas as Escolas ({availableSchoolOptions.length})</option>
                   {availableSchoolOptions.map((sName) => (
@@ -1069,23 +1069,23 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               return (
                 <article
                   key={app.id}
-                  className={`bg-white rounded-xl p-5 border border-slate-200 transition-colors hover:border-slate-300 ${
+                  className={`bg-white rounded-xl p-4 sm:p-5 border border-slate-200 transition-colors hover:border-slate-300 ${
                     isRejected ? 'opacity-80' : ''
                   }`}
                 >
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
                     
                     {/* Candidate Identity Column */}
-                    <div className="flex items-start gap-4">
+                    <div className="flex items-start gap-3 sm:gap-4 min-w-0">
                       {/* Avatar */}
-                      <div className="w-11 h-11 rounded-xl bg-[#002133] text-white font-bold text-sm flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#002133] text-white font-bold text-sm flex items-center justify-center shrink-0">
                         {app.fullName.charAt(0)}
                       </div>
 
-                      <div className="space-y-1">
+                      <div className="space-y-1 min-w-0 flex-1">
                         {/* Name, Role & Status */}
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-base font-bold text-slate-900 tracking-tight">
+                          <h3 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight break-words">
                             {app.fullName}
                           </h3>
 
@@ -1453,8 +1453,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
       {/* APPROVE MODAL - Refined Structure */}
       {isApproveModalOpen && appToApprove && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col p-6 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92dvh] flex flex-col p-4 sm:p-6 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
             {/* Header */}
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 shrink-0">
               <div className="flex items-center gap-3">
@@ -1863,11 +1863,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-end gap-2 shrink-0">
+            <div className="mt-5 pt-3 border-t border-slate-100 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsApproveModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 min-h-[42px] text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
               >
                 Cancelar
               </button>
@@ -1875,13 +1875,13 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 type="button"
                 disabled={isSubmitting}
                 onClick={handleConfirmApprove}
-                className="px-5 py-2 text-xs font-semibold bg-[#002133] hover:bg-[#003049] text-white rounded-xl cursor-pointer flex items-center gap-1.5"
+                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold bg-[#002133] hover:bg-[#003049] text-white rounded-xl cursor-pointer flex items-center justify-center gap-1.5"
               >
                 {isSubmitting ? (
                   <span>A homologar dados...</span>
                 ) : (
                   <>
-                    <Check className="w-4 h-4" />
+                    <Check className="w-4 h-4 shrink-0" />
                     <span>Confirmar Homologação com Documentos</span>
                   </>
                 )}
@@ -1893,8 +1893,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
       {/* REJECT MODAL */}
       {isRejectModalOpen && appToReject && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-md w-full p-4 sm:p-6 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <span className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
@@ -1961,59 +1961,59 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
       {/* DETAIL MODAL (Dossiê Institucional) */}
       {selectedApp && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <span className="w-10 h-10 rounded-xl bg-[#002133] text-white flex items-center justify-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-lg w-full max-h-[92dvh] flex flex-col p-4 sm:p-6 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-slate-100 shrink-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-10 h-10 rounded-xl bg-[#002133] text-white flex items-center justify-center shrink-0">
                   <FileCheck className="w-5 h-5 text-white" />
                 </span>
-                <div>
-                  <h3 className="text-base font-semibold text-[#002133]">Dossiê Institucional do Candidato</h3>
-                  <p className="text-xs text-slate-500">Registo nº {selectedApp.id}</p>
+                <div className="min-w-0">
+                  <h3 className="text-base font-semibold text-[#002133] truncate">Dossiê Institucional do Candidato</h3>
+                  <p className="text-xs text-slate-500 truncate">Registo nº {selectedApp.id}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedApp(null)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer"
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="mt-4 space-y-3 text-xs max-h-[70vh] overflow-y-auto pr-1">
+            <div className="mt-4 space-y-3 text-xs overflow-y-auto pr-1 flex-1">
               <div className="p-3.5 bg-slate-50 rounded-xl space-y-2.5 border border-slate-200">
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Nome Completo:</span>
-                  <span className="font-bold text-slate-900 text-right">{selectedApp.fullName}</span>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500 font-medium shrink-0">Nome Completo:</span>
+                  <span className="font-bold text-slate-900 text-right break-words min-w-0">{selectedApp.fullName}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Cargo Pretendido:</span>
-                  <span className="font-bold text-slate-900 text-right">{selectedApp.roleRequested || 'Diretor Geral'}</span>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500 font-medium shrink-0">Cargo Pretendido:</span>
+                  <span className="font-bold text-slate-900 text-right break-words min-w-0">{selectedApp.roleRequested || 'Diretor Geral'}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Nº do BI / NIF:</span>
-                  <span className="font-mono font-bold text-slate-900 text-right">{selectedApp.biNumber}</span>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500 font-medium shrink-0">Nº do BI / NIF:</span>
+                  <span className="font-mono font-bold text-slate-900 text-right break-all min-w-0">{selectedApp.biNumber}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Escola Afeta:</span>
-                  <span className="font-bold text-slate-900 text-right">{selectedApp.schoolName}</span>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500 font-medium shrink-0">Escola Afeta:</span>
+                  <span className="font-bold text-slate-900 text-right break-words min-w-0">{selectedApp.schoolName}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">E-mail:</span>
-                  <span className="text-slate-900 text-right">{selectedApp.email}</span>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500 font-medium shrink-0">E-mail:</span>
+                  <span className="text-slate-900 text-right break-all min-w-0">{selectedApp.email}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Telefone:</span>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500 font-medium shrink-0">Telefone:</span>
                   <span className="text-slate-900 text-right">{selectedApp.phone}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500 font-medium">Data de Submissão:</span>
+                <div className="flex justify-between gap-3">
+                  <span className="text-slate-500 font-medium shrink-0">Data de Submissão:</span>
                   <span className="text-slate-900 text-right">{selectedApp.createdAt}</span>
                 </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-slate-500 font-medium">Situação Atual:</span>
+                <div className="flex justify-between items-center gap-3">
+                  <span className="text-slate-500 font-medium shrink-0">Situação Atual:</span>
                   <span className={`px-2.5 py-0.5 rounded-md font-semibold capitalize text-[11px] border ${
                     selectedApp.status === 'aprovado'
                       ? 'bg-slate-100 text-[#002133] border-slate-300'
@@ -2030,49 +2030,49 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               {(selectedApp.nivelAcademico || typeof selectedApp.anosServico === 'number' || selectedApp.regimeTrabalho) && (
                 <div className="p-3.5 bg-slate-50 rounded-xl space-y-2 border border-slate-200 text-xs">
                   <div className="flex items-center gap-1.5 font-semibold text-[#002133] mb-1">
-                    <GraduationCap className="w-4 h-4 text-[#002133]" />
+                    <GraduationCap className="w-4 h-4 text-[#002133] shrink-0" />
                     <span>Dados de Enquadramento Oficial</span>
                   </div>
                   {selectedApp.nivelAcademico && (
-                    <div className="flex justify-between">
-                      <span className="text-slate-500 font-medium">Nível Académico:</span>
-                      <strong className="text-[#002133]">{selectedApp.nivelAcademico}</strong>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-500 font-medium shrink-0">Nível Académico:</span>
+                      <strong className="text-[#002133] text-right break-words min-w-0">{selectedApp.nivelAcademico}</strong>
                     </div>
                   )}
                   {typeof selectedApp.anosServico === 'number' && (
-                    <div className="flex justify-between">
-                      <span className="text-slate-500 font-medium">Tempo de Serviço:</span>
-                      <strong className="text-[#002133]">{selectedApp.anosServico} anos</strong>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-500 font-medium shrink-0">Tempo de Serviço:</span>
+                      <strong className="text-[#002133] text-right">{selectedApp.anosServico} anos</strong>
                     </div>
                   )}
                   {selectedApp.regimeTrabalho && (
-                    <div className="flex justify-between">
-                      <span className="text-slate-500 font-medium">Regime de Trabalho:</span>
-                      <strong className="text-[#002133]">{selectedApp.regimeTrabalho}</strong>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-500 font-medium shrink-0">Regime de Trabalho:</span>
+                      <strong className="text-[#002133] text-right break-words min-w-0">{selectedApp.regimeTrabalho}</strong>
                     </div>
                   )}
                   {selectedApp.classificacaoPedagogica && (
-                    <div className="flex justify-between">
-                      <span className="text-slate-500 font-medium">Classif. Pedagógica:</span>
-                      <span className="text-[#002133] font-medium text-right max-w-[220px]">{selectedApp.classificacaoPedagogica}</span>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-500 font-medium shrink-0">Classif. Pedagógica:</span>
+                      <span className="text-[#002133] font-medium text-right break-words min-w-0">{selectedApp.classificacaoPedagogica}</span>
                     </div>
                   )}
                   {selectedApp.especialidadeCurso && (
-                    <div className="flex justify-between">
-                      <span className="text-slate-500 font-medium">Especialidade / Curso:</span>
-                      <span className="text-[#002133] font-medium text-right max-w-[220px]">{selectedApp.especialidadeCurso}</span>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-500 font-medium shrink-0">Especialidade / Curso:</span>
+                      <span className="text-[#002133] font-medium text-right break-words min-w-0">{selectedApp.especialidadeCurso}</span>
                     </div>
                   )}
                   {selectedApp.numeroCertificadoDiploma && (
-                    <div className="flex justify-between">
-                      <span className="text-slate-500 font-medium">Diploma / Certificado:</span>
-                      <span className="font-mono text-[#002133] font-semibold">{selectedApp.numeroCertificadoDiploma}</span>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-500 font-medium shrink-0">Diploma / Certificado:</span>
+                      <span className="font-mono text-[#002133] font-semibold text-right break-all min-w-0">{selectedApp.numeroCertificadoDiploma}</span>
                     </div>
                   )}
                   {selectedApp.numeroMecanograficoOuNif && (
-                    <div className="flex justify-between">
-                      <span className="text-slate-500 font-medium">Mecanográfico / NIF:</span>
-                      <span className="font-mono text-[#002133] font-semibold">{selectedApp.numeroMecanograficoOuNif}</span>
+                    <div className="flex justify-between gap-3">
+                      <span className="text-slate-500 font-medium shrink-0">Mecanográfico / NIF:</span>
+                      <span className="font-mono text-[#002133] font-semibold text-right break-all min-w-0">{selectedApp.numeroMecanograficoOuNif}</span>
                     </div>
                   )}
                   {selectedApp.documentosConferidosPresencialmente && (
@@ -2301,22 +2301,22 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       )}
       {/* EDIT / REASSIGN CARGO MODAL */}
       {appToEditCargo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <span className="w-10 h-10 rounded-xl bg-slate-100 text-[#002133] border border-slate-200 flex items-center justify-center">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-black/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-lg border border-slate-200 animate-in fade-in zoom-in-95 duration-200 max-h-[92dvh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-10 h-10 rounded-xl bg-slate-100 text-[#002133] border border-slate-200 flex items-center justify-center shrink-0">
                   <Briefcase className="w-5 h-5" />
                 </span>
-                <div>
-                  <h3 className="text-base font-semibold text-[#002133]">Atribuir / Alterar Cargo Funcional</h3>
-                  <p className="text-xs text-slate-500">{appToEditCargo.fullName}</p>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-semibold text-[#002133]">Atribuir / Alterar Cargo Funcional</h3>
+                  <p className="text-xs text-slate-500 truncate">{appToEditCargo.fullName}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setAppToEditCargo(null)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer"
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -2400,12 +2400,12 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               )}
             </div>
 
-            <div className="mt-6 flex items-center justify-end gap-2">
+            <div className="mt-6 flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2">
               <button
                 type="button"
                 disabled={isSavingCargo}
                 onClick={() => setAppToEditCargo(null)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
+                className="w-full sm:w-auto min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl cursor-pointer"
               >
                 Cancelar
               </button>
@@ -2413,7 +2413,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 type="button"
                 disabled={isSavingCargo}
                 onClick={handleConfirmEditCargo}
-                className="px-5 py-2 text-xs font-semibold bg-[#002133] hover:bg-[#003049] disabled:opacity-50 text-white rounded-xl flex items-center gap-1.5 cursor-pointer"
+                className="w-full sm:w-auto min-h-[40px] px-5 py-2 text-xs font-semibold bg-[#002133] hover:bg-[#003049] disabled:opacity-50 text-white rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Check className="w-4 h-4 text-white" />
                 <span>{isSavingCargo ? 'A sincronizar...' : 'Guardar & Sincronizar Cargo'}</span>

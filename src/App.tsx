@@ -106,9 +106,9 @@ import { Sparkles, X } from 'lucide-react';
 // Core entry & shell components imported statically for instant initial render and unified React pre-bundling
 const AuthPage = lazyWithChunkRetry(() => import('./components/pages/AuthPage').then((m) => ({ default: m.AuthPage })));
 import { PublicLandingPage } from './components/pages/PublicLandingPage';
+import { MobileFloatingNav } from './components/MobileFloatingNav';
 import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
 import { CookieConsentBanner } from './components/cookies/CookieConsentBanner';
-import { FloatingChatButton } from './components/chat/FloatingChatButton';
 import {
   PageRouteSkeleton,
   CyanCardsSkeleton,
@@ -5150,17 +5150,17 @@ export default function App() {
               </div>
 
               {/* Sugestões de cliques rápidos */}
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <div className="mt-4 flex overflow-x-auto sm:flex-wrap sm:justify-center items-center gap-2 pb-1">
                 <button
                   type="button"
                   onClick={() => {
                     setRagInitialQuery('Como é calculada a nota trimestral (MT) e qual o peso da MAC no Ensino Geral?');
                     setIsRagModalOpen(true);
                   }}
-                  className="text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-1.5 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer flex items-center gap-1.5"
+                  className="shrink-0 text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-2 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer flex items-center gap-1.5"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-[#1D1D1F]" />
-                  <span>Pareceres & RAG Inteligente MED</span>
+                  <span>Pareceres MED</span>
                 </button>
                 {activeRole === 'diretor' && currentUser && canUserAccessView(currentUser, 'diretor-pautas').allowed && (
                   <button
@@ -5169,9 +5169,9 @@ export default function App() {
                       setCurrentView('diretor-pautas');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="text-xs font-semibold bg-[#1D1D1F] hover:bg-black text-white px-3.5 py-1.5 rounded-[10px] border border-[#1D1D1F] transition-colors cursor-pointer"
+                    className="shrink-0 text-xs font-semibold bg-[#1D1D1F] hover:bg-black text-white px-3.5 py-2 rounded-[10px] border border-[#1D1D1F] transition-colors cursor-pointer"
                   >
-                    Aba de Mini-Pautas & Pauta Final (Por Turma)
+                    Mini-Pautas
                   </button>
                 )}
                 {currentUser && canUserAccessView(currentUser, 'diretor-presenca').allowed && (
@@ -5181,24 +5181,24 @@ export default function App() {
                       setCurrentView('diretor-presenca');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-1.5 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer"
+                    className="shrink-0 text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-2 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer"
                   >
-                    Abrir Livro de Ponto (Calendário)
+                    Livro de Ponto
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => handleHomeAICommand('Resumo de presenças dos professores')}
-                  className="text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-1.5 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer"
+                  className="shrink-0 text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-2 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer"
                 >
-                  Resumo de Presenças Docentes
+                  Presenças
                 </button>
                 <button
                   type="button"
                   onClick={() => handleHomeAICommand('Panorama de turmas e alunos')}
-                  className="text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-1.5 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer"
+                  className="shrink-0 text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-2 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer"
                 >
-                  Panorama Geral de Alunos
+                  Alunos
                 </button>
               </div>
 
@@ -5277,7 +5277,7 @@ export default function App() {
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          className="fixed bottom-6 right-6 z-50 max-w-sm bg-[#002133]/95 backdrop-blur-md text-white pl-4 pr-3 py-3 rounded-2xl shadow-[0_12px_36px_rgba(0,0,0,0.3)] border border-white/20 text-xs font-medium tracking-wide animate-in fade-in slide-in-from-bottom-5 flex items-center justify-between gap-3 pointer-events-auto"
+          className="fixed bottom-[76px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 sm:max-w-sm bg-[#002133]/95 backdrop-blur-md text-white pl-4 pr-3 py-3 rounded-2xl shadow-[0_12px_36px_rgba(0,0,0,0.3)] border border-white/20 text-xs font-medium tracking-wide animate-in fade-in slide-in-from-bottom-5 flex items-center justify-between gap-3 pointer-events-auto"
         >
           <div className="flex items-center gap-2.5">
             <span className="w-2 h-2 rounded-full bg-[#f75142] shrink-0" aria-hidden="true" />
@@ -5387,7 +5387,7 @@ export default function App() {
             ? `aluno-perfil-${selectedStudent?.id || 'current'}`
             : `${activeRole}-${currentView}`
         }
-        className="w-full flex-1 flex flex-col focus:outline-none animate-in fade-in duration-150"
+        className="w-full flex-1 flex flex-col focus:outline-none sigre-scene-enter pb-24 md:pb-0"
       >
         <GlobalErrorBoundary
           onResetToHome={() => {
@@ -5468,16 +5468,6 @@ export default function App() {
           }}
         />
       </Suspense>
-
-      {/* Floating Support Chat Button (only visible when session is started) */}
-      {isSessionStarted && (
-        <Suspense fallback={null}>
-          <FloatingChatButton
-            onClick={() => setIsChatOpen(true)}
-            unreadCount={unreadChatCount}
-          />
-        </Suspense>
-      )}
 
       {/* Lazy-mounted Modals — rendered & bundled strictly when opened */}
       {isDemoModalOpen && (
@@ -5734,6 +5724,22 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      {/* Floating Native-App Mobile Navigation & Quick Actions */}
+      <MobileFloatingNav
+        currentUser={currentUser}
+        activeRole={activeRole}
+        currentView={currentView}
+        currentPage={currentPage}
+        onNavigate={handleSelectPage}
+        onOpenAuth={(mode) => handleOpenAuth(mode)}
+        onOpenQuickServices={() => {
+          setCurrentPage('home');
+          setCurrentView('servicos-rapidos');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
+        onOpenAdminModal={(type) => setAdminModalType(type)}
+      />
     </div>
   );
 }

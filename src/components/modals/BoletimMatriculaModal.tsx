@@ -236,7 +236,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
         )}
 
         {/* ================= FOLHA A4 OFICIAL DO BOLETIM (ESTILO DOCUMENTO ESCOLAR) ================= */}
-        <div className="p-4 sm:p-8 overflow-y-auto max-h-[calc(90vh-80px)] print:max-h-none print:overflow-visible print:p-0 print:m-0 print:bg-white bg-slate-200/70 flex justify-center">
+        <div className="p-2.5 sm:p-8 overflow-y-auto overflow-x-auto max-h-[calc(90dvh-80px)] print:max-h-none print:overflow-visible print:p-0 print:m-0 print:bg-white bg-slate-200/70 flex justify-start sm:justify-center">
           <div
             ref={printableRef}
             id="boletim-a4-document"

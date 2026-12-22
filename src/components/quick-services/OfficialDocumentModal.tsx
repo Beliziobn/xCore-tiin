@@ -679,7 +679,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
 
         {/* Collapsible Quick Editor for Declaração de Efectividade fields (Hidden in print) */}
         {showQuickEdit && editableEfectividade && request.serviceType === 'DECLARACAO_EFECTIVIDADE' && (
-          <div className="px-6 py-4 bg-slate-800 border-b border-slate-700 text-white grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs shrink-0 print:hidden">
+          <div className="px-4 sm:px-6 py-4 bg-slate-800 border-b border-slate-700 text-white grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs shrink-0 print:hidden">
             <div>
               <label className="block text-[10px] font-bold text-slate-300 uppercase mb-1">Nome Completo</label>
               <input
@@ -790,7 +790,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
         )}
 
         {/* Document Printable Sheet */}
-        <div className="flex-1 overflow-y-auto p-6 sm:p-10 bg-slate-100 print:bg-white print:p-0 print:overflow-visible">
+        <div className="flex-1 overflow-y-auto overflow-x-auto p-3 sm:p-10 bg-slate-100 print:bg-white print:p-0 print:overflow-visible">
           <div
             id="official-modal-print-sheet"
             ref={printRef}

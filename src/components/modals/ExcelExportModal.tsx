@@ -413,7 +413,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                   title="Baixar planilha de Professores"
                 >
                   <Download className="w-3.5 h-3.5 text-slate-600" />
-                  <span className="hidden xs:inline">Baixar</span>
+                  <span className="hidden sm:inline">Baixar</span>
                 </button>
               </div>
 
@@ -441,7 +441,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                   title="Baixar planilha de Diretores"
                 >
                   <Download className="w-3.5 h-3.5 text-slate-600" />
-                  <span className="hidden xs:inline">Baixar</span>
+                  <span className="hidden sm:inline">Baixar</span>
                 </button>
               </div>
 
@@ -469,7 +469,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                   title="Baixar planilha de Alunos"
                 >
                   <Download className="w-3.5 h-3.5 text-slate-600" />
-                  <span className="hidden xs:inline">Baixar</span>
+                  <span className="hidden sm:inline">Baixar</span>
                 </button>
               </div>
 
@@ -497,7 +497,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                   title="Baixar planilha de Escolas"
                 >
                   <Download className="w-3.5 h-3.5 text-slate-600" />
-                  <span className="hidden xs:inline">Baixar</span>
+                  <span className="hidden sm:inline">Baixar</span>
                 </button>
               </div>
             </div>

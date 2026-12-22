@@ -492,7 +492,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
         <div className="no-print print:hidden p-4 sm:p-5 bg-neutral-50 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2.5">
             {/* 1. Seletor de Período (Iº, IIº, IIIº Trimestre ou Pauta Final) */}
-            <div className="flex items-center bg-white border border-neutral-200 rounded-xl p-1 shadow-2xs">
+            <div className="flex flex-wrap items-center bg-white border border-neutral-200 rounded-xl p-1 shadow-2xs w-full sm:w-auto gap-1">
               {(
                 [
                   { id: 'I', label: 'Iº Trimestre' },
@@ -504,7 +504,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                 <button
                   key={p.id}
                   onClick={() => setSelectedPeriodo(p.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     selectedPeriodo === p.id
                       ? 'bg-neutral-900 text-white shadow-xs'
                       : 'text-neutral-600 hover:text-neutral-900'
@@ -684,10 +684,10 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
         )}
 
         {/* Modal Body: Documento Escolar Único (Folha de Mini-Pauta / Pauta em Escala Monocromática) */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-6 bg-neutral-200/80 print:p-0 print:bg-white print:overflow-visible">
+        <div className="flex-1 overflow-y-auto overflow-x-auto p-2.5 sm:p-6 bg-neutral-200/80 print:p-0 print:bg-white print:overflow-visible">
           <div
             id="pauta-pdf-export-sheet"
-            className="bg-white w-full max-w-4xl mx-auto shadow-md border border-neutral-300 p-4 sm:p-8 text-black overflow-hidden box-border print:max-w-none print:border-0 print:shadow-none print:p-0 print:overflow-visible"
+            className="bg-white w-full max-w-4xl mx-auto shadow-md border border-neutral-300 p-3.5 sm:p-8 text-black overflow-x-auto box-border print:max-w-none print:border-0 print:shadow-none print:p-0 print:overflow-visible"
           >
             {/* Cabeçalho Institucional Oficial MED — Quêssua / Malanje */}
             <div className="text-center font-serif space-y-0.5 mb-3">

@@ -726,22 +726,22 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
               </div>
 
               {/* Metrics */}
-              <div className="grid grid-cols-3 gap-2 bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-xl p-3 mb-4">
-                <div className="text-center border-r border-slate-700/60 pr-1">
-                  <div className="text-[10px] uppercase font-semibold text-slate-400">Distância</div>
-                  <div className="text-base sm:text-lg font-black text-white">{calculatedRoute.distanceKm} km</div>
+              <div className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-gradient-to-br from-slate-900 to-slate-800 text-white rounded-xl p-2.5 sm:p-3 mb-4">
+                <div className="text-center border-r border-slate-700/60 pr-1 min-w-0">
+                  <div className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-400 truncate">Distância</div>
+                  <div className="text-sm sm:text-lg font-black text-white tabular-nums">{calculatedRoute.distanceKm} km</div>
                 </div>
-                <div className="text-center border-r border-slate-700/60 px-1">
-                  <div className="text-[10px] uppercase font-semibold text-slate-400">Tempo Estimado</div>
-                  <div className="text-base sm:text-lg font-black text-[#f75142]">
+                <div className="text-center border-r border-slate-700/60 px-1 min-w-0">
+                  <div className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-400 truncate">Tempo Est.</div>
+                  <div className="text-sm sm:text-lg font-black text-[#f75142] tabular-nums">
                     {calculatedRoute.durationFormatted}
                   </div>
                 </div>
-                <div className="text-center pl-1">
-                  <div className="text-[10px] uppercase font-semibold text-slate-400">
-                    {travelMode === 'walking' ? 'Passos Aprox.' : 'Combustível'}
+                <div className="text-center pl-1 min-w-0">
+                  <div className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-400 truncate">
+                    {travelMode === 'walking' ? 'Passos' : 'Combustível'}
                   </div>
-                  <div className="text-base sm:text-lg font-black text-emerald-400">
+                  <div className="text-sm sm:text-lg font-black text-emerald-400 tabular-nums">
                     {travelMode === 'walking'
                       ? `${Math.round(calculatedRoute.distanceKm * 1320).toLocaleString()} p`
                       : `${calculatedRoute.fuelEstimateLiters} L`}

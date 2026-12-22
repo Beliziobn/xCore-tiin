@@ -550,12 +550,12 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
       <main className="w-full max-w-6xl mx-auto px-4 sm:px-8 lg:px-12 py-8 sm:py-10 space-y-6">
         {/* Top Navigation & Sub-View Switcher (Clean, uncluttered toolbar matching TeacherProfilePage) */}
         <div className="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-gray-200">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
             {onBackToHome && (
               <button
                 type="button"
                 onClick={onBackToHome}
-                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white border border-gray-200 text-[#002133] hover:bg-gray-50 font-medium text-xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-lg bg-white border border-gray-200 text-[#002133] hover:bg-gray-50 font-medium text-xs transition-colors cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4 text-[#002133]" />
                 <span>Voltar ao painel</span>
@@ -566,7 +566,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('visao-geral')}
-                className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`px-3.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   activeTab === 'visao-geral'
                     ? 'bg-white text-[#002133] shadow-xs'
                     : 'text-gray-600 hover:text-[#002133]'
@@ -577,7 +577,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('configuracoes')}
-                className={`px-3.5 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`px-3.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium transition-colors cursor-pointer ${
                   activeTab === 'configuracoes'
                     ? 'bg-white text-[#002133] shadow-xs'
                     : 'text-gray-600 hover:text-[#002133]'
@@ -588,11 +588,11 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setActiveModal('manage-profile')}
-              className="px-3.5 py-2 rounded-lg bg-white border border-gray-200 text-[#002133] hover:bg-gray-50 font-medium text-xs transition-colors flex items-center gap-2 cursor-pointer"
+              className="flex-1 sm:flex-initial justify-center px-3.5 py-2 min-h-[40px] rounded-lg bg-white border border-gray-200 text-[#002133] hover:bg-gray-50 font-medium text-xs transition-colors flex items-center gap-2 cursor-pointer"
             >
               <Edit3 className="w-3.5 h-3.5 text-gray-500" />
               <span>Editar perfil</span>
@@ -601,11 +601,11 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               <button
                 type="button"
                 onClick={onNavigateToStatistics}
-                className="px-4 py-2 rounded-lg bg-[#002133] hover:bg-[#003049] text-white font-medium text-xs transition-colors flex items-center gap-2 cursor-pointer"
+                className="flex-1 sm:flex-initial justify-center px-4 py-2 min-h-[40px] rounded-lg bg-[#002133] hover:bg-[#003049] text-white font-medium text-xs transition-colors flex items-center gap-2 cursor-pointer"
               >
-                <BarChart3 className="w-3.5 h-3.5 text-[#f75142]" />
+                <BarChart3 className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                 <span>Estatísticas da rede</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </button>
             )}
           </div>
@@ -615,19 +615,19 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
         <section
           id="admin-profile-summary"
           aria-label="Resumo do Perfil do Administrador Geral"
-          className="bg-white rounded-xl p-6 sm:p-8 border border-gray-200"
+          className="bg-white rounded-xl p-5 sm:p-8 border border-gray-200"
         >
-          <div className="flex flex-col-reverse sm:flex-row items-center sm:items-start justify-between gap-6">
-            <div className="flex-1 text-center sm:text-left min-w-0">
-              <p className="text-xs font-medium text-gray-500 mb-1">
+          <div className="flex flex-col-reverse sm:flex-row items-center sm:items-start justify-between gap-5 sm:gap-6">
+            <div className="flex-1 text-center sm:text-left min-w-0 w-full">
+              <p className="text-xs font-medium text-gray-500 mb-1 break-words">
                 {isMasterAdminUser
                   ? 'Administrador Geral • Direcção Municipal da Educação de Quêssua'
                   : `${adminData.roleTitle} • Direcção Municipal da Educação de Quêssua`}
               </p>
-              <h1 className="text-2xl sm:text-3xl font-bold text-[#002133] tracking-tight truncate">
+              <h1 className="text-xl sm:text-3xl font-bold text-[#002133] tracking-tight break-words">
                 {adminData.name}
               </h1>
-              <p className="text-sm text-gray-600 mt-1">{adminData.roleTitle}</p>
+              <p className="text-sm text-gray-600 mt-1 break-words">{adminData.roleTitle}</p>
 
               {/* Contact & Identity Row — Unboxed inline text */}
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 mt-4 pt-4 border-t border-gray-100 text-xs text-gray-600">
@@ -844,22 +844,22 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     {dmeStaff.map((member) => (
                       <div
                         key={member.id}
-                        className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-gray-50/60 transition-colors"
+                        className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:bg-gray-50/60 transition-colors"
                       >
                         <div className="min-w-0">
-                          <p className="text-sm font-bold text-[#002133] truncate">
+                          <p className="text-sm font-bold text-[#002133] break-words">
                             {member.name}
                           </p>
-                          <p className="text-xs text-gray-600 mt-0.5">
+                          <p className="text-xs text-gray-600 mt-0.5 break-words">
                             {member.cargoTitle} • {member.department}
                           </p>
-                          <p className="text-xs text-gray-400 mt-0.5 font-mono">
+                          <p className="text-xs text-gray-400 mt-0.5 font-mono break-all">
                             {member.email} · {member.phone}
                           </p>
                         </div>
 
                         {canManageDmeStaff && (
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0 self-start sm:self-center">
                             <button
                               type="button"
                               onClick={() => {
@@ -867,7 +867,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                                 setEditMemberRole(member.role || 'chefe_reparticao');
                               }}
                               title="Atribuir / alterar cargo deste funcionário"
-                              className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[#002133] hover:bg-slate-100 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                              className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 text-[#002133] hover:bg-slate-100 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                             >
                               <Briefcase className="w-3.5 h-3.5 text-slate-600" />
                               <span>Alterar Cargo</span>
@@ -876,7 +876,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                               type="button"
                               onClick={() => handleDeleteStaff(member)}
                               title="Remover funcionário e revogar acesso DME"
-                              className="p-1.5 rounded-lg text-gray-400 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
+                              className="p-2 rounded-lg text-gray-400 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
                             >
                               <X className="w-4 h-4" />
                             </button>

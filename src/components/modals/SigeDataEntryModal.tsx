@@ -886,7 +886,7 @@ print("Ficheiro gerado:", resultado["arquivo_gerado"])
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
                   <span className="font-bold text-xs text-slate-800">Escolas por Tipologia (Rede Pública)</span>
-                  <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-center">
                     <div className="p-2 bg-white rounded-lg border border-slate-200">
                       <span className="text-[10px] text-slate-500">Primárias</span>
                       <div className="text-base font-bold text-slate-900">{data.infraestruturas?.escolas?.Pública?.primarias || 0}</div>

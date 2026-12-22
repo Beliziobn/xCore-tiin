@@ -19,10 +19,10 @@ export const AuthRecommendationModal: React.FC<AuthRecommendationModalProps> = (
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
       <div 
         id="auth-recommendation-modal"
-        className="relative w-full max-w-lg bg-white rounded-3xl shadow-[0_25px_60px_rgba(0,0,0,0.3)] border border-slate-100 overflow-hidden text-slate-900 animate-in zoom-in-95 duration-200"
+        className="relative w-full max-w-lg max-h-[92dvh] overflow-y-auto bg-white rounded-3xl shadow-[0_25px_60px_rgba(0,0,0,0.3)] border border-slate-100 text-slate-900 animate-in zoom-in-95 duration-200"
       >
         {/* Decorative Top Banner */}
         <div className="h-3 bg-[#f75142]" />
@@ -30,13 +30,13 @@ export const AuthRecommendationModal: React.FC<AuthRecommendationModalProps> = (
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-6 right-6 p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+          className="absolute top-5 right-4 sm:top-6 sm:right-6 p-2 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
           title="Fechar"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="p-6 sm:p-8">
+        <div className="p-5 sm:p-8">
           {/* Top Icon and Badge */}
           <div className="flex items-center gap-3 mb-4">
             <div className="w-12 h-12 rounded-2xl bg-[#fef2f1] text-[#f75142] flex items-center justify-center shadow-inner">

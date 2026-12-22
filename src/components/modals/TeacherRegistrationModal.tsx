@@ -1291,7 +1291,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                         <label className="text-[13px] font-bold text-[#132238]">
                           Sexo <span className="text-[#b42318]">*</span>
                         </label>
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {(['Feminino', 'Masculino', 'Outro'] as const).map((s) => {
                             const selected = sexo === s;
                             return (
@@ -1538,7 +1538,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                         <label className="text-[13px] font-bold text-[#132238]">
                           Natureza da escola <span className="text-[#b42318]">*</span>
                         </label>
-                        <div className="grid grid-cols-3 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           {(['Pública', 'Público-Privada', 'Privada'] as const).map((nat) => {
                             const selected = naturezaEscola === nat;
                             return (
@@ -2504,7 +2504,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                         <label className="text-[13px] font-bold text-[#132238]">
                           Turnos de actuação <span className="text-[#b42318]">*</span>
                         </label>
-                        <div className="grid grid-cols-3 gap-2.5">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           {(['Manhã', 'Tarde', 'Noite'] as const).map((turnoItem) => {
                             const isSelected = turnos.includes(turnoItem);
                             return (

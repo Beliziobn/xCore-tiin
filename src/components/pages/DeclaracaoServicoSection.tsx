@@ -696,9 +696,9 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
     <div id="declaracao-servico-module" className="w-full space-y-6 animate-in fade-in duration-150">
       {/* Toast Feedback */}
       {toastMsg && (
-        <div className="no-print fixed top-20 right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
           <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-          <span>{toastMsg}</span>
+          <span className="min-w-0 break-words">{toastMsg}</span>
         </div>
       )}
 
@@ -756,11 +756,11 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
       {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário */}
       {/* ================================================================= */}
       {isAdminOrDirector && (
-        <div className="no-print flex flex-wrap items-center gap-2 bg-white p-2 rounded-full border border-slate-200 w-fit shadow-xs">
+        <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-2xl sm:rounded-full border border-slate-200 w-full sm:w-fit shadow-xs">
           <button
             type="button"
             onClick={() => setServicoSubView('database')}
-            className={`h-10 px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               servicoSubView === 'database'
                 ? 'bg-[#f2f4f7] text-slate-950 font-bold'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -773,7 +773,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
           <button
             type="button"
             onClick={() => setServicoSubView('preview')}
-            className={`h-10 px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               servicoSubView === 'preview'
                 ? 'bg-[#f2f4f7] text-slate-950 font-bold'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -786,7 +786,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
           <button
             type="button"
             onClick={() => setServicoSubView('form')}
-            className={`h-10 px-5 rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+            className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
               servicoSubView === 'form'
                 ? 'bg-[#f2f4f7] text-slate-950 font-bold'
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -804,7 +804,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
       {servicoSubView === 'database' && (
         <section
           id="servico-admin-list"
-          className="no-print bg-white rounded-[24px] border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4"
+          className="no-print bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5">
@@ -1039,7 +1039,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
           </div>
         </div>
 
-        <div className="flex justify-center w-full bg-[#f8f9fa] p-3 sm:p-6 rounded-2xl border border-slate-200/70 print:bg-white print:block print:m-0 print:p-0 print:border-0">
+        <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#f8f9fa] p-2.5 sm:p-6 rounded-2xl border border-slate-200/70 print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0">
           <div
             id="declaracao-servico-a4-sheet"
             className="bg-white w-full max-w-[210mm] min-h-[297mm] p-6 sm:p-10 md:px-[20mm] md:py-[18mm] border border-slate-200/90 print:border-0 shadow-xs print:shadow-none text-black mx-auto flex flex-col justify-between"
@@ -1177,7 +1177,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
       {/* OPÇÃO 3: FORMULÁRIO NO ESTILO DO EXEMPLAR                         */}
       {/* ================================================================= */}
       {servicoSubView === 'form' && (
-        <div className="no-print bg-white rounded-[24px] border border-slate-200 p-6 sm:p-8 shadow-xs space-y-7">
+        <div className="no-print bg-white rounded-[24px] border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs space-y-6 sm:space-y-7">
         {/* Duplicate Alert */}
         {duplicateWarning && duplicateWarning.duplicateRecord && (
           <div

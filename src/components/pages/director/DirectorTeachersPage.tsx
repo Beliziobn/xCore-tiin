@@ -773,14 +773,14 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
         {/* Notificação Toast de Homologação */}
         {approvalToast && (
-          <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between shadow-xs animate-in fade-in">
-            <div className="flex items-center gap-3">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-              <p className="text-sm font-semibold text-emerald-900">{approvalToast}</p>
+          <div className="p-3.5 sm:p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 shadow-xs animate-in fade-in">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
+              <p className="text-xs sm:text-sm font-semibold text-emerald-900 break-words">{approvalToast}</p>
             </div>
             <button
               onClick={() => setApprovalToast(null)}
-              className="text-emerald-700 hover:text-emerald-900 text-xs font-bold px-2 py-1"
+              className="text-emerald-700 hover:text-emerald-900 text-xs font-bold px-2.5 py-1.5 shrink-0 cursor-pointer"
             >
               Fechar
             </button>
@@ -789,14 +789,14 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
 
         {/* Notificação Toast de Edição de Docente */}
         {editToast && (
-          <div className="p-4 bg-blue-50 border border-blue-200 rounded-2xl flex items-center justify-between shadow-xs animate-in fade-in">
-            <div className="flex items-center gap-3">
-              <CheckCircle className="w-5 h-5 text-blue-600 shrink-0" />
-              <p className="text-sm font-semibold text-blue-950">{editToast}</p>
+          <div className="p-3.5 sm:p-4 bg-blue-50 border border-blue-200 rounded-2xl flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 shadow-xs animate-in fade-in">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <CheckCircle className="w-5 h-5 text-blue-600 shrink-0 mt-0.5 sm:mt-0" />
+              <p className="text-xs sm:text-sm font-semibold text-blue-950 break-words">{editToast}</p>
             </div>
             <button
               onClick={() => setEditToast(null)}
-              className="text-blue-700 hover:text-blue-900 text-xs font-bold px-2 py-1"
+              className="text-blue-700 hover:text-blue-900 text-xs font-bold px-2.5 py-1.5 shrink-0 cursor-pointer"
             >
               Fechar
             </button>
@@ -808,54 +808,54 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
           <button
             id="tab-quadro-docente"
             onClick={() => setActiveTab('quadro')}
-            className={`px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-2 border ${
+            className={`min-h-[40px] px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-2 border ${
               activeTab === 'quadro'
                 ? 'bg-[#002133] text-white border-[#002133]'
                 : 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200'
             }`}
           >
-            <Users className="w-4 h-4" />
+            <Users className="w-4 h-4 shrink-0" />
             <span className="tabular-nums">Quadro Docente ({teachingOnlyFilteredTeachers.length})</span>
           </button>
 
           <button
             id="tab-distribuicao-turmas"
             onClick={() => setActiveTab('distribuicao')}
-            className={`px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-2 border ${
+            className={`min-h-[40px] px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-2 border ${
               activeTab === 'distribuicao'
                 ? 'bg-[#002133] text-white border-[#002133]'
                 : 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200'
             }`}
           >
-            <BookOpen className="w-4 h-4" />
+            <BookOpen className="w-4 h-4 shrink-0" />
             <span>Distribuir & Redefinir Turmas</span>
           </button>
 
           <button
             id="tab-candidaturas-docentes"
             onClick={() => setActiveTab('candidaturas')}
-            className={`px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-2 border ${
+            className={`min-h-[40px] px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-2 border ${
               activeTab === 'candidaturas'
                 ? 'bg-[#002133] text-white border-[#002133]'
                 : 'bg-white text-slate-700 hover:bg-slate-50 border-slate-200'
             }`}
           >
-            <Clock className="w-4 h-4" />
+            <Clock className="w-4 h-4 shrink-0" />
             <span className="tabular-nums">
               Candidaturas Pendentes{pendingApplications.length > 0 ? ` (${pendingApplications.length})` : ''}
             </span>
           </button>
 
-          <div className="sm:ml-auto flex flex-wrap items-center gap-2">
+          <div className="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2">
             {onOpenExcelExport && (
               <button
                 id="btn-director-teachers-export-sige"
                 type="button"
                 onClick={onOpenExcelExport}
-                className="px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200"
+                className="flex-1 sm:flex-initial min-h-[40px] px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200"
                 title="Exportar Relatório Estatístico SIGE 2026/2027 desta Escola (.xlsx)"
               >
-                <FileSpreadsheet className="w-4 h-4 text-slate-600" />
+                <FileSpreadsheet className="w-4 h-4 text-slate-600 shrink-0" />
                 <span>Exportar Excel (SIGE)</span>
               </button>
             )}
@@ -864,9 +864,9 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
               <button
                 id="btn-goto-full-approvals"
                 onClick={onNavigateToApprovals}
-                className="px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200"
+                className="flex-1 sm:flex-initial min-h-[40px] px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200"
               >
-                <ShieldCheck className="w-4 h-4 text-slate-600" />
+                <ShieldCheck className="w-4 h-4 text-slate-600 shrink-0" />
                 <span>Central de Inscrições</span>
               </button>
             )}
@@ -1188,18 +1188,18 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         {activeTab === 'candidaturas' && (
           <div className="space-y-4">
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-              <div className="flex items-center justify-between mb-4">
-                <div>
+              <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 mb-4">
+                <div className="min-w-0">
                   <h3 className="text-sm font-bold text-slate-900">
                     Candidaturas de Professores Aguardando Validação da Direção
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-500 mt-0.5 break-words">
                     Como Diretor(a), compete-lhe homologar os docentes da sua escola ({schoolName}) e alocar turma e sala.
                   </p>
                 </div>
                 <button
                   onClick={refreshPending}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg transition-colors cursor-pointer shrink-0"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Atualizar
@@ -1207,10 +1207,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
               </div>
 
               {pendingApplications.length === 0 ? (
-                <div className="p-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                <div className="p-6 sm:p-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
                   <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
                   <p className="text-sm font-bold text-slate-800">Homologações Centralizadas na DME</p>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-slate-500 mt-1 break-words">
                     Todas as novas inscrições de professores e funcionários são encaminhadas diretamente para homologação central na Direcção Municipal da Educação ({OFFICIAL_DME_ADMIN_EMAIL}).
                   </p>
                 </div>
@@ -1219,50 +1219,50 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                   {pendingApplications.map((app) => (
                     <div
                       key={app.id}
-                      className="p-4 rounded-xl border border-slate-200 bg-white flex flex-col justify-between gap-3"
+                      className="p-4 rounded-xl border border-slate-200 bg-white flex flex-col justify-between gap-3 min-w-0"
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 flex items-center justify-center font-bold text-sm">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 flex items-center justify-center font-bold text-sm shrink-0">
                             {app.fullName.charAt(0).toUpperCase()}
                           </div>
-                          <div>
-                            <h4 className="text-sm font-bold text-slate-900">{app.fullName}</h4>
-                            <p className="text-xs text-slate-500">{app.email}</p>
+                          <div className="min-w-0">
+                            <h4 className="text-sm font-bold text-slate-900 break-words">{app.fullName}</h4>
+                            <p className="text-xs text-slate-500 break-all">{app.email}</p>
                           </div>
                         </div>
-                        <span className="text-[11px] font-semibold text-amber-700">
+                        <span className="text-[11px] font-semibold text-amber-700 shrink-0">
                           Aguardando Diretor
                         </span>
                       </div>
 
                       <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 text-xs space-y-1">
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-500">Disciplina:</span>
-                          <span className="font-semibold text-slate-800">{app.subject || 'Língua Portuguesa'}</span>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-slate-500 shrink-0">Disciplina:</span>
+                          <span className="font-semibold text-slate-800 text-right break-words min-w-0">{app.subject || 'Língua Portuguesa'}</span>
                         </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-500">Classe:</span>
-                          <span className="font-semibold text-slate-700">{app.gradeClass || '6ª Classe'}</span>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-slate-500 shrink-0">Classe:</span>
+                          <span className="font-semibold text-slate-700 text-right break-words min-w-0">{app.gradeClass || '6ª Classe'}</span>
                         </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-500">BI:</span>
-                          <span className="font-mono text-slate-800">{app.biNumber || '008892144LA012'}</span>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-slate-500 shrink-0">BI:</span>
+                          <span className="font-mono text-slate-800 text-right break-all min-w-0">{app.biNumber || '008892144LA012'}</span>
                         </div>
-                        <div className="flex items-center justify-between">
-                          <span className="text-slate-500">Telemóvel:</span>
-                          <span className="text-slate-700 tabular-nums">{app.phone}</span>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-slate-500 shrink-0">Telemóvel:</span>
+                          <span className="text-slate-700 tabular-nums text-right min-w-0">{app.phone}</span>
                         </div>
                       </div>
 
-                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                        <span className="text-[11px] text-slate-500">
+                      <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-500 break-words min-w-0">
                           {app.schoolName}
                         </span>
                         <button
                           id={`btn-validar-docente-${app.id}`}
                           onClick={() => setSelectedApplication(app)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+                          className="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
                         >
                           <UserCheck className="w-3.5 h-3.5" />
                           <span>Validar Candidatura</span>
@@ -1315,22 +1315,24 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         )}
 
         {/* Filter Bar matching 11.png: Filtro: Professores v, Search, Cadastrar button */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs">
           {/* Left: Filtro Dropdown */}
           <div className="relative">
             <button
               onClick={() => setFilterDropdownOpen((prev) => !prev)}
-              className="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
+              className="w-full md:w-auto min-h-[42px] inline-flex items-center justify-between md:justify-start gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
             >
-              <Filter className="w-3.5 h-3.5 text-[#f75142]" />
-              <span>
-                Filtro: {filterShift === 'all' ? 'Professores' : `Turno ${filterShift}`}
+              <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                <Filter className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
+                <span className="truncate">
+                  Filtro: {filterShift === 'all' ? 'Professores' : `Turno ${filterShift}`}
+                </span>
               </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             </button>
 
             {filterDropdownOpen && (
-              <div className="absolute top-full left-0 mt-2 w-52 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-30 animate-in fade-in">
+              <div className="absolute top-full left-0 mt-2 w-full md:w-52 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-30 animate-in fade-in">
                 <button
                   onClick={() => {
                     setFilterShift('all');
@@ -1363,26 +1365,26 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
           </div>
 
           {/* Middle: Search input */}
-          <div className="flex-1 max-w-lg relative">
+          <div className="flex-1 md:max-w-lg relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Pesquisar por nome, classe, sala ou disciplina..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/20 outline-none text-xs text-slate-800 placeholder:text-slate-400 transition-all bg-white"
+              className="w-full min-h-[42px] pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/20 outline-none text-xs text-slate-800 placeholder:text-slate-400 transition-all bg-white"
             />
           </div>
 
           {/* Right: Actions */}
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5">
             {/* View Mode Toggle */}
             <div className="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200">
               <button
                 type="button"
                 id="btn-view-cards"
                 onClick={() => setViewMode('cards')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                   viewMode === 'cards'
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-800'
@@ -1396,7 +1398,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                 type="button"
                 id="btn-view-table"
                 onClick={() => setViewMode('table')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
+                className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                   viewMode === 'table'
                     ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-500 hover:text-slate-800'
@@ -1411,7 +1413,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             <button
               id="btn-cadastrar-professor"
               onClick={() => setIsModalOpen(true)}
-              className="bg-[#f75142] hover:bg-[#e04436] text-white font-black text-xs uppercase tracking-wider px-5 py-2.5 rounded-xl transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-95 flex items-center justify-center gap-2"
+              className="flex-1 md:flex-initial min-h-[42px] bg-[#f75142] hover:bg-[#e04436] text-white font-black text-xs uppercase tracking-wider px-5 py-2.5 rounded-xl transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-95 flex items-center justify-center gap-2"
             >
               <Plus className="w-4 h-4" />
               <span>Cadastrar</span>
@@ -1602,20 +1604,13 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
           const currentRoleProfile = getSubdirectorRoleProfile(currentTeacher);
           const isCurrentSubdirector = currentRoleProfile.isNonTeaching;
           return (
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 mb-6">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 mb-6 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                {isCurrentSubdirector
-                  ? `${currentRoleProfile.cargoLabel}`
-                  : 'Ficha do Docente'}
-              </h3>
-              <p className="text-xs text-slate-500">
-                {isCurrentSubdirector
-                  ? 'Cargo de Direcção · Sem regência de turma'
-                  : 'Docente Regular · Alocação pedagógica'}
-              </p>
-            </div>
+            <h3 className="text-sm font-bold text-slate-900">
+              {isCurrentSubdirector
+                ? `${currentRoleProfile.cargoLabel}`
+                : 'Ficha do Docente'}
+            </h3>
 
             <div className="flex items-center gap-2 flex-wrap">
               {!isCurrentSubdirector && (
@@ -1623,131 +1618,104 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                   id="btn-editar-docente-selecionado"
                   type="button"
                   onClick={() => currentTeacher && handleOpenEditModal(currentTeacher, 'alocacao')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#002133] hover:bg-black text-white text-xs font-semibold transition-colors cursor-pointer"
+                  className="sigre-icon-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#002133] hover:bg-black text-white text-xs font-semibold transition-colors cursor-pointer"
                   title="Distribuir e Redefinir Turmas, Sala e Horários do Professor"
                 >
-                  <Edit3 className="w-3.5 h-3.5" />
-                  <span>Distribuir / Redefinir Turmas</span>
+                  <Edit3 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Distribuir Turmas</span>
                 </button>
               )}
               <button
                 id="btn-editar-dossie-docente-selecionado"
                 type="button"
                 onClick={() => currentTeacher && handleOpenFullDossier(currentTeacher)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
+                className="sigre-icon-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs font-semibold transition-colors cursor-pointer"
                 title="Re-editar Dossiê de 8 Etapas (SIGE/MED) com Habilitações e Documentação"
               >
-                <GraduationCap className="w-3.5 h-3.5 text-slate-600" />
-                <span>Dossiê Ministerial</span>
+                <GraduationCap className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+                <span>Dossiê</span>
               </button>
               <button
                 id="btn-apagar-docente-selecionado"
                 type="button"
                 onClick={() => currentTeacher && setTeacherToDelete(currentTeacher)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-slate-200 hover:border-rose-200 text-xs font-semibold transition-colors cursor-pointer"
+                className="sigre-icon-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-rose-50 text-rose-700 border border-slate-200 hover:border-rose-200 text-xs font-semibold transition-colors cursor-pointer"
                 title="Apagar do Quadro"
               >
-                <Trash2 className="w-3.5 h-3.5" />
+                <Trash2 className="w-3.5 h-3.5 shrink-0" />
                 <span>Apagar</span>
               </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-y-4 gap-x-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-y-4 gap-x-4 sm:gap-x-6">
             {/* 1. Nome */}
-            <div className="flex flex-col">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+            <div className="flex flex-col min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 truncate">
                 Nome
               </span>
               <span className="text-sm font-bold text-slate-900 break-words">
                 {currentTeacher.name}
               </span>
-              <span className="text-xs text-slate-500 mt-0.5">
-                {currentTeacher.shift}
-              </span>
             </div>
 
-            {/* 2. Nome da Escola */}
-            <div className="flex flex-col">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                Nome da Escola
+            {/* 2. Escola */}
+            <div className="flex flex-col min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 truncate">
+                Escola
               </span>
-              <span className="text-sm font-bold text-slate-900 leading-snug">
+              <span className="text-sm font-bold text-slate-900 leading-snug break-words">
                 {currentTeacher.schoolName || schoolName}
               </span>
-              <span className="text-xs text-slate-500 mt-0.5">
-                Rede Pública
-              </span>
             </div>
 
-            {/* 3. Classe ou Área de Atuação */}
-            <div className="flex flex-col">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                {isCurrentSubdirector ? 'Área de Atuação' : 'Classe Principal'}
+            {/* 3. Classe ou Área */}
+            <div className="flex flex-col min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 truncate">
+                {isCurrentSubdirector ? 'Área' : 'Classe'}
               </span>
-              <span className="text-sm font-black text-slate-900">
+              <span className="text-sm font-black text-slate-900 break-words">
                 {isCurrentSubdirector ? currentRoleProfile.areaAtuacao : currentTeacher.gradeClass || '---'}
-              </span>
-              <span className="text-xs text-slate-500 mt-0.5">
-                {isCurrentSubdirector
-                  ? currentRoleProfile.cargoLabel
-                  : getEffectiveTeacherAssignments(currentTeacher).length === 0
-                  ? 'Aguardando atribuição pela Direção'
-                  : getEffectiveTeacherAssignments(currentTeacher).length > 1
-                  ? `+${getEffectiveTeacherAssignments(currentTeacher).length - 1} outra(s) turma(s)`
-                  : 'Regência Principal'}
               </span>
             </div>
 
             {/* 4. Sala ou Gabinete */}
-            <div className="flex flex-col">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                {isCurrentSubdirector ? 'Gabinete / Sector' : 'Sala'}
+            <div className="flex flex-col min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 truncate">
+                {isCurrentSubdirector ? 'Gabinete' : 'Sala'}
               </span>
-              <span className="text-sm font-black text-slate-900">
+              <span className="text-sm font-black text-slate-900 break-words">
                 {isCurrentSubdirector ? currentRoleProfile.gabinete : currentTeacher.room || '---'}
               </span>
-              <span className="text-xs text-slate-500 mt-0.5">
-                {isCurrentSubdirector ? 'Órgão Diretivo Escolar' : 'Capacidade 45'}
+            </div>
+
+            {/* 5. Turma */}
+            <div className="flex flex-col min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 truncate">
+                Turma
+              </span>
+              <span className={`text-sm font-black break-words ${isCurrentSubdirector ? 'text-indigo-700' : 'text-slate-900'}`}>
+                {isCurrentSubdirector ? 'Sem Turma' : currentTeacher.turma || '---'}
               </span>
             </div>
 
-            {/* 5. Turma ou Estatuto de Regência */}
-            <div className="flex flex-col">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                {isCurrentSubdirector ? 'Regência de Turma' : 'Turma Principal'}
+            {/* 6. Director */}
+            <div className="flex flex-col min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 truncate">
+                Director
               </span>
-              <span className={`text-sm font-black ${isCurrentSubdirector ? 'text-indigo-700' : 'text-slate-900'}`}>
-                {isCurrentSubdirector ? 'Sem Turma (0 Turmas)' : currentTeacher.turma || '---'}
-              </span>
-              <span className="text-xs text-slate-500 mt-0.5">
-                {isCurrentSubdirector ? 'Não lecciona turmas' : 'Ano Letivo 2026'}
-              </span>
-            </div>
-
-            {/* 6. Nome dos Directores */}
-            <div className="flex flex-col">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
-                Nome dos Directores
-              </span>
-              <span className="text-sm font-bold text-slate-900 leading-tight">
+              <span className="text-sm font-bold text-slate-900 leading-tight break-words">
                 {currentTeacher.directorName || directorName}
-              </span>
-              <span className="text-xs text-slate-500 mt-0.5">
-                Diretor Geral
               </span>
             </div>
 
             {/* 7. Localização */}
-            <div className="flex flex-col">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+            <div className="flex flex-col min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 truncate">
                 Localização
               </span>
-              <span className="text-sm font-bold text-slate-900 leading-tight">
+              <span className="text-sm font-bold text-slate-900 leading-tight break-words">
                 {currentTeacher.location || '---'}
-              </span>
-              <span className="text-xs text-slate-500 mt-0.5">
-                Unidade Escolar
               </span>
             </div>
           </div>
@@ -2022,35 +1990,35 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
 
       {/* Modal de Confirmação de Exclusão de Professor */}
       {teacherToDelete && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-md w-full p-6 border border-slate-200 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full p-4 sm:p-6 border border-slate-200 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
                 <AlertCircle className="w-5 h-5" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <h3 className="text-sm font-black text-slate-900">
                   Apagar Professor(a) do Quadro?
                 </h3>
-                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed break-words">
                   Tem a certeza que deseja apagar o registo de{' '}
                   <strong className="text-slate-900">{teacherToDelete.name}</strong>? Esta ação remove o docente do quadro da escola e liberta o respetivo número do BI para novo registo se necessário.
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2 pt-3 border-t border-slate-100">
               <button
                 type="button"
                 onClick={() => setTeacherToDelete(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                className="w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={handleConfirmDeleteTeacher}
-                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
+                className="w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-xs"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Confirmar e Apagar</span>

@@ -1776,7 +1776,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
               >
                 <div className="popover-header">
                   <strong>Notificações</strong>
-                  <small>Actividade recente do sistema</small>
                 </div>
 
                 <button
@@ -1784,14 +1783,12 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   type="button"
                   onClick={() => {
                     closePopovers();
-                    showToast('A área de homologações será aberta.');
                     onNavigateView(approvalsView);
                   }}
                 >
                   <ShieldCheck className="lucide-icon" />
                   <span>
                     <strong>3 homologações pendentes</strong>
-                    <small>Requerem revisão da direcção</small>
                   </span>
                 </button>
 
@@ -1800,14 +1797,12 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   type="button"
                   onClick={() => {
                     closePopovers();
-                    showToast('A configuração de turmas está pendente.');
                     onNavigateView(classesView);
                   }}
                 >
                   <TriangleAlert className="lucide-icon" />
                   <span>
-                    <strong>Turmas ainda não configuradas</strong>
-                    <small>Complete o próximo passo do período lectivo</small>
+                    <strong>Turmas por configurar</strong>
                   </span>
                 </button>
               </div>
@@ -1820,7 +1815,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
               >
                 <div className="popover-header">
                   <strong>{displayName}</strong>
-                  <small>Administrador do sistema</small>
                 </div>
 
                 <button
@@ -1828,14 +1822,12 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   type="button"
                   onClick={() => {
                     closePopovers();
-                    showToast('O perfil será aberto.');
                     onOpenProfile();
                   }}
                 >
                   <UserRound className="lucide-icon" />
                   <span>
                     <strong>Meu perfil</strong>
-                    <small>Dados e permissões de acesso</small>
                   </span>
                 </button>
 
@@ -1844,14 +1836,12 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   type="button"
                   onClick={() => {
                     closePopovers();
-                    showToast('Sessão terminada.');
                     onLogout();
                   }}
                 >
                   <LogOut className="lucide-icon" />
                   <span>
                     <strong>Terminar sessão</strong>
-                    <small>Sair da conta actual</small>
                   </span>
                 </button>
               </div>
@@ -1863,7 +1853,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
               <div>
                 <span className="eyebrow">Painel de gestão</span>
                 <h1>Bom dia, {displayName}</h1>
-                <p>Acompanhe o estado da rede escolar num único lugar.</p>
               </div>
 
               <div className="page-meta">
@@ -1875,18 +1864,14 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
             <section className="hero-panel" aria-label="Próximo passo">
               <div className="hero-copy">
                 <span className="eyebrow">Próximo passo</span>
-                <h2>Prepare o novo período lectivo</h2>
-                <p>Configure as turmas para activar os indicadores de acompanhamento.</p>
+                <h2>Período lectivo 2026</h2>
 
                 <div className="hero-actions">
                   {(activeRole === 'admin' || activeRole === 'diretor') && (
                     <button
                       className="button button-primary"
                       type="button"
-                      onClick={() => {
-                        showToast('A área de matrículas de alunos será aberta.');
-                        onNavigateView(studentsView);
-                      }}
+                      onClick={() => onNavigateView(studentsView)}
                     >
                       Matricular aluno
                       <ArrowUpRight className="lucide-icon" />
@@ -1896,10 +1881,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <button
                     className={activeRole === 'professor' ? 'button button-primary' : 'button button-ghost'}
                     type="button"
-                    onClick={() => {
-                      showToast('A configuração de turmas será aberta.');
-                      onNavigateView(classesView);
-                    }}
+                    onClick={() => onNavigateView(classesView)}
                   >
                     Configurar turmas
                     <ArrowUpRight className="lucide-icon" />
@@ -1957,16 +1939,11 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <strong className="metric-value">{studentsCount}</strong>
 
                   <div className="metric-bottom">
-                    <span className="metric-status">
-                      {studentsCount === 0 ? 'Sem registos activos' : 'Registados no sistema'}
-                    </span>
+                    <span className="metric-status" />
                     <button
                       className="metric-link"
                       type="button"
-                      onClick={() => {
-                        showToast('O módulo de alunos será aberto.');
-                        onNavigateView(studentsView);
-                      }}
+                      onClick={() => onNavigateView(studentsView)}
                     >
                       Ver
                       <ArrowUpRight className="lucide-icon" />
@@ -1985,14 +1962,11 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <strong className="metric-value">{classesCount}</strong>
 
                   <div className="metric-bottom">
-                    <span className="metric-status">Configuração pendente</span>
+                    <span className="metric-status" />
                     <button
                       className="metric-link"
                       type="button"
-                      onClick={() => {
-                        showToast('A configuração de turmas será aberta.');
-                        onNavigateView(classesView);
-                      }}
+                      onClick={() => onNavigateView(classesView)}
                     >
                       Configurar
                       <ArrowUpRight className="lucide-icon" />
@@ -2011,16 +1985,11 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <strong className="metric-value">{schoolsCount}</strong>
 
                   <div className="metric-bottom">
-                    <span className="metric-status">
-                      {schoolsCount === 1 ? 'Escola registada' : 'Escolas registadas'}
-                    </span>
+                    <span className="metric-status" />
                     <button
                       className="metric-link"
                       type="button"
-                      onClick={() => {
-                        showToast('A lista de escolas será aberta.');
-                        onNavigateView(schoolsView);
-                      }}
+                      onClick={() => onNavigateView(schoolsView)}
                     >
                       Ver
                       <ArrowUpRight className="lucide-icon" />
@@ -2039,14 +2008,11 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <strong className="metric-value">{teachersCount}</strong>
 
                   <div className="metric-bottom">
-                    <span className="metric-status">Registados no sistema</span>
+                    <span className="metric-status" />
                     <button
                       className="metric-link"
                       type="button"
-                      onClick={() => {
-                        showToast('A lista de professores será aberta.');
-                        onNavigateView(teachersView);
-                      }}
+                      onClick={() => onNavigateView(teachersView)}
                     >
                       Ver
                       <ArrowUpRight className="lucide-icon" />
@@ -2065,7 +2031,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <strong className="metric-value">0%</strong>
 
                   <div className="metric-bottom">
-                    <span className="metric-status">Sem dados disponíveis</span>
                     <span className="state-badge neutral">Aguardando</span>
                   </div>
                 </article>
@@ -2081,7 +2046,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <strong className="metric-value">0</strong>
 
                   <div className="metric-bottom">
-                    <span className="metric-status">Nenhum alerta crítico</span>
                     <span className="state-badge success">Regular</span>
                   </div>
                 </article>
@@ -2184,17 +2148,13 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
 
                     <span className="action-copy">
                       <strong>Adicionar professor</strong>
-                      <small>Registar novo docente na rede</small>
                     </span>
 
                     <button
                       className="action-arrow"
                       type="button"
                       aria-label="Adicionar professor"
-                      onClick={() => {
-                        showToast('O formulário de novo professor será aberto.');
-                        onAddTeacher();
-                      }}
+                      onClick={() => onAddTeacher()}
                     >
                       <Plus className="lucide-icon" />
                     </button>
@@ -2207,17 +2167,13 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
 
                     <span className="action-copy">
                       <strong>Configurar turmas</strong>
-                      <small>Organizar classes e períodos</small>
                     </span>
 
                     <button
                       className="action-arrow"
                       type="button"
                       aria-label="Configurar turmas"
-                      onClick={() => {
-                        showToast('A configuração de turmas será aberta.');
-                        onNavigateView(classesView);
-                      }}
+                      onClick={() => onNavigateView(classesView)}
                     >
                       <ArrowUpRight className="lucide-icon" />
                     </button>
@@ -2230,17 +2186,13 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
 
                     <span className="action-copy">
                       <strong>Gerar relatório</strong>
-                      <small>Consultar resumo da rede escolar</small>
                     </span>
 
                     <button
                       className="action-arrow"
                       type="button"
                       aria-label="Gerar relatório"
-                      onClick={() => {
-                        showToast('O relatório está a ser preparado.');
-                        onOpenExport();
-                      }}
+                      onClick={() => onOpenExport()}
                     >
                       <Download className="lucide-icon" />
                     </button>
@@ -2253,17 +2205,13 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
 
                     <span className="action-copy">
                       <strong>Abrir calendário</strong>
-                      <small>Consultar agenda e actividades</small>
                     </span>
 
                     <button
                       className="action-arrow"
                       type="button"
                       aria-label="Abrir calendário"
-                      onClick={() => {
-                        showToast('O calendário será aberto.');
-                        onNavigateView(attendanceView);
-                      }}
+                      onClick={() => onNavigateView(attendanceView)}
                     >
                       <ArrowUpRight className="lucide-icon" />
                     </button>
@@ -2278,15 +2226,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <span className="eyebrow">Sistemas integrados</span>
                   <h2 id="modules-title">Módulos principais</h2>
                 </div>
-
-                <button
-                  className="text-button"
-                  type="button"
-                  onClick={() => showToast('Todos os módulos já estão visíveis.')}
-                >
-                  Ver todos
-                  <ArrowRight className="lucide-icon" />
-                </button>
               </div>
 
               <div className="module-list">
@@ -2297,7 +2236,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
 
                   <span className="module-copy">
                     <strong>Gestão escolar</strong>
-                    <small>Escolas, matrizes curriculares e organização administrativa.</small>
                   </span>
 
                   <span className="state-badge success module-status">Activo</span>
@@ -2305,10 +2243,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <button
                     className="module-action"
                     type="button"
-                    onClick={() => {
-                      showToast('O módulo de gestão escolar será aberto.');
-                      onNavigateView(schoolsView);
-                    }}
+                    onClick={() => onNavigateView(schoolsView)}
                   >
                     Aceder
                     <ArrowUpRight className="lucide-icon" />
@@ -2322,7 +2257,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
 
                   <span className="module-copy">
                     <strong>Professores e aulas</strong>
-                    <small>Docentes, horários, planos e registo de aulas.</small>
                   </span>
 
                   <span className="state-badge success module-status">Activo</span>
@@ -2330,10 +2264,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <button
                     className="module-action"
                     type="button"
-                    onClick={() => {
-                      showToast('O módulo de professores será aberto.');
-                      onNavigateView(teachersView);
-                    }}
+                    onClick={() => onNavigateView(teachersView)}
                   >
                     Aceder
                     <ArrowUpRight className="lucide-icon" />
@@ -2347,7 +2278,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
 
                   <span className="module-copy">
                     <strong>Notas e presença</strong>
-                    <small>Acompanhamento de frequência, avaliações e desempenho.</small>
                   </span>
 
                   <span className="state-badge neutral module-status">Sem dados</span>
@@ -2355,10 +2285,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <button
                     className="module-action"
                     type="button"
-                    onClick={() => {
-                      showToast('O módulo de notas e presença será aberto.');
-                      onNavigateView(attendanceView);
-                    }}
+                    onClick={() => onNavigateView(attendanceView)}
                   >
                     Aceder
                     <ArrowUpRight className="lucide-icon" />
@@ -2372,7 +2299,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
 
                   <span className="module-copy">
                     <strong>Comunicação</strong>
-                    <small>Mensagens, avisos e comunicação com a comunidade escolar.</small>
                   </span>
 
                   <span className="state-badge success module-status">Activo</span>
@@ -2380,10 +2306,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <button
                     className="module-action"
                     type="button"
-                    onClick={() => {
-                      showToast('O módulo de comunicação será aberto.');
-                      onOpenChat();
-                    }}
+                    onClick={() => onOpenChat()}
                   >
                     Aceder
                     <ArrowUpRight className="lucide-icon" />
@@ -2397,7 +2320,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
 
                   <span className="module-copy">
                     <strong>Relatórios e indicadores</strong>
-                    <small>Consultas consolidadas para apoio à decisão.</small>
                   </span>
 
                   <span className="state-badge success module-status">Activo</span>
@@ -2405,10 +2327,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <button
                     className="module-action"
                     type="button"
-                    onClick={() => {
-                      showToast('O módulo de relatórios será aberto.');
-                      onNavigateView(reportsView);
-                    }}
+                    onClick={() => onNavigateView(reportsView)}
                   >
                     Aceder
                     <ArrowUpRight className="lucide-icon" />

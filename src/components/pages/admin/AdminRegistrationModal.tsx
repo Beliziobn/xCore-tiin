@@ -304,21 +304,21 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
       <div 
-        className="bg-white w-full max-w-2xl rounded-2xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
+        className="bg-white w-full max-w-2xl rounded-2xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="bg-[#f75142] px-6 py-4 flex items-center justify-between text-white">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center border border-white/20">
+        <div className="bg-[#f75142] px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3 text-white">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center border border-white/20 shrink-0">
               {type === 'school' && <School className="w-5 h-5 text-white" />}
               {type === 'teacher' && <User className="w-5 h-5 text-white" />}
               {type === 'student' && <Users className="w-5 h-5 text-white" />}
               {type === 'director' && <User className="w-5 h-5 text-white" />}
             </div>
-            <h3 className="text-base font-semibold">
+            <h3 className="text-sm sm:text-base font-semibold truncate">
               {type === 'school' && 'Cadastrar Nova Escola na Rede'}
               {type === 'teacher' && 'Cadastrar Novo Professor'}
               {type === 'student' && 'Matricular / Cadastrar Novo Aluno'}
@@ -327,14 +327,14 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-6 overflow-y-auto space-y-4 flex-1">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1">
           {/* SCHOOL FORM */}
           {type === 'school' && (
             <form onSubmit={handleSubmitSchool} className="space-y-4">
@@ -602,7 +602,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                     Classe
@@ -774,7 +774,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                     Classe

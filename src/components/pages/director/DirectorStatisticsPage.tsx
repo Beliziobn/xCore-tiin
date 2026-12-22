@@ -323,23 +323,23 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                 <span aria-hidden="true">·</span>
                 <span>SIGE 2026/2027</span>
               </div>
-              <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight break-all">
+              <h3 className="text-sm sm:text-lg font-bold text-slate-900 tracking-tight break-words">
                 {officialSchoolFileName}
               </h3>
               <p className="text-xs text-slate-600 tabular-nums">
-                {totalStudentsCount} alunos · {totalTeachersCount} professores · {totalTurmasCount} turmas
+                {totalStudentsCount} alunos · {totalTeachersCount} docentes · {totalTurmasCount} turmas
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 w-full lg:w-auto shrink-0">
               <button
                 type="button"
                 onClick={() => setIsSigeViewerOpen(true)}
-                className="h-10 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="sigre-icon-btn w-full sm:w-auto h-10 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 title="Visualizar as abas oficiais SIGE 2026/2027 filtradas para esta escola"
               >
                 <Table className="w-4 h-4 text-slate-600 shrink-0" />
-                <span>Visualizar Relatório SIGE</span>
+                <span>Pré-visualizar</span>
               </button>
 
               <button
@@ -347,18 +347,18 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                 id="btn-director-export-sige-excel"
                 onClick={handleDirectSchoolSigeExport}
                 disabled={isExportingSige}
-                className="h-10 px-4 rounded-xl bg-[#002133] hover:bg-[#0b3d5c] text-white font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="sigre-icon-btn w-full sm:w-auto h-10 px-4 rounded-xl bg-[#002133] hover:bg-[#0b3d5c] text-white font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 title={`Baixar ${officialSchoolFileName}`}
               >
                 <ArrowDownToLine className="w-4 h-4 shrink-0" />
-                <span>{isExportingSige ? 'Gerando Excel...' : 'Exportar Dados Excel (.xlsx)'}</span>
+                <span>{isExportingSige ? 'Gerando Excel...' : 'Exportar Excel (.xlsx)'}</span>
               </button>
 
               {onOpenExcelExport && (
                 <button
                   type="button"
                   onClick={onOpenExcelExport}
-                  className="h-10 px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="sigre-icon-btn w-full sm:w-auto h-10 px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   title="Abrir Central de Exportação da Escola"
                 >
                   <FileSpreadsheet className="w-4 h-4 text-slate-600 shrink-0" />
@@ -370,7 +370,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
         </section>
 
         {/* Metric Cards featuring harmonious equal-height cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8 max-w-5xl mx-auto mb-14 items-stretch">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6 max-w-5xl mx-auto mb-12 items-stretch">
           <StatCardItem
             id="dir-stat-card-alunos"
             card={{
@@ -379,8 +379,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
               value: String(totalStudentsCount),
               icon: 'users',
               isClickable: true,
-              actionText: 'Ver mais',
-              subtitle: 'Matrículas Regulares',
+              actionText: 'Ver',
             }}
             onSelect={onNavigateToStudents}
           />
@@ -392,10 +391,6 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
               value: String(totalTurmasCount),
               icon: 'home',
               isClickable: false,
-              subtitle:
-                declaredTurmasCount > 0
-                  ? `Activas (Previstas SIGE: ${declaredTurmasCount})`
-                  : 'Turmas Activas na Unidade',
             }}
           />
           <StatCardItem
@@ -406,8 +401,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
               value: String(totalSalasCount),
               icon: 'home',
               isClickable: true,
-              actionText: 'Ver mais',
-              subtitle: 'Espaços Físicos',
+              actionText: 'Ver',
             }}
             onSelect={onNavigateToRooms}
           />

@@ -520,8 +520,8 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
           <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight stagger-2">
             Conta criada com sucesso
           </h1>
-          <p className="text-sm sm:text-base text-slate-500 mt-2 max-w-lg font-normal leading-relaxed stagger-2">
-            Processo de validação de identidade e vinculação institucional em andamento.
+          <p className="text-sm sm:text-base text-slate-500 mt-1.5 max-w-lg font-normal leading-relaxed stagger-2">
+            A aguardar validação pela Direcção Municipal.
           </p>
         </div>
 
@@ -537,18 +537,18 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
             <div className="absolute top-5 left-[50%] right-[15%] -translate-y-1/2 h-1 bg-slate-200 z-0 rounded-sm" />
 
             {/* Passo 1: Cadastro */}
-            <div className="flex flex-col items-center relative z-10 w-24">
+            <div className="flex flex-col items-center relative z-10 w-20 sm:w-24">
               <div className="w-10 h-10 rounded-full bg-[#002133] text-white flex items-center justify-center shadow-xs anim-check-bounce">
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
                   <polyline points="20 6 9 17 4 12" className="anim-check-draw" />
                 </svg>
               </div>
-              <span className="text-xs font-bold text-slate-900 mt-2">1. Cadastro</span>
-              <span className="text-[11px] text-[#002133] font-semibold">(concluído)</span>
+              <span className="text-xs font-bold text-slate-900 mt-2">1. Registo</span>
+              <span className="text-[11px] text-[#002133] font-semibold">concluído</span>
             </div>
 
             {/* Passo 2: Validação */}
-            <div className="flex flex-col items-center relative z-10 w-24">
+            <div className="flex flex-col items-center relative z-10 w-20 sm:w-24">
               <div className="relative flex items-center justify-center">
                 <svg className="absolute -inset-1 w-12 h-12 anim-step-ring" viewBox="0 0 48 48">
                   <circle
@@ -571,17 +571,17 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               <span className="text-xs font-bold text-slate-900 mt-2">2. Validação</span>
               <span className="text-[11px] text-[#002133] font-bold flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#f75142] animate-pulse" />
-                <span>(em análise)</span>
+                <span>em análise</span>
               </span>
             </div>
 
             {/* Passo 3: Acesso */}
-            <div className="flex flex-col items-center relative z-10 w-24 opacity-60">
+            <div className="flex flex-col items-center relative z-10 w-20 sm:w-24 opacity-60">
               <div className="w-10 h-10 rounded-full bg-white text-slate-400 border-2 border-slate-200 flex items-center justify-center font-bold text-xs shadow-2xs">
                 3
               </div>
               <span className="text-xs font-medium text-slate-500 mt-2">3. Acesso</span>
-              <span className="text-[11px] text-slate-400 font-normal">(pendente)</span>
+              <span className="text-[11px] text-slate-400 font-normal">pendente</span>
             </div>
           </div>
         </div>
@@ -601,16 +601,14 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
             </h2>
           </div>
           <div className="pl-6 space-y-1">
-            <p className="text-xs font-bold text-[#002133] flex items-center gap-1.5">
-              <span>Mesa de Despacho Responsável:</span>
+            <p className="text-xs font-bold text-[#002133] flex flex-wrap items-center gap-1.5">
+              <span>Mesa Responsável:</span>
               <span className="font-mono bg-white text-[#002133] px-2 py-0.5 rounded-md border border-slate-300">
                 {approverRole}
               </span>
             </p>
-            <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed font-normal pt-1">
-              <>
-                A sua conta foi registada com sucesso na rede Sigre e encaminhada diretamente para a fila central de homologação do <strong>Administrador Central da Direção Municipal ({OFFICIAL_DME_ADMIN_EMAIL})</strong>. <em>Não parou em um vazio:</em> a sua ficha já está disponível no painel de homologações oficiais da DME para validação e liberação de acesso.
-              </>
+            <p className="text-xs text-slate-700 leading-relaxed font-normal pt-1">
+              Ficha enviada para homologação oficial na fila central da DME ({OFFICIAL_DME_ADMIN_EMAIL}).
             </p>
           </div>
         </div>

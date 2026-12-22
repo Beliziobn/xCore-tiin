@@ -93,22 +93,22 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-6 overflow-y-auto bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div 
-        className="relative w-full max-w-xl bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden my-8"
+        className="relative w-full max-w-xl bg-white rounded-2xl shadow-xl border border-slate-200 overflow-y-auto max-h-[92dvh] my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Close Button */}
         <button
           onClick={handleReset}
-          className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer z-10"
+          className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer z-10"
           aria-label="Fechar"
         >
           <X className="w-5 h-5" />
         </button>
 
         {!submitted ? (
-          <div className="p-6 sm:p-8">
+          <div className="p-5 sm:p-8">
             <div className="flex items-center gap-2 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-semibold w-fit mb-3 border border-slate-200/80">
               <Sparkles className="w-3.5 h-3.5 text-slate-500" />
               <span>Agendamento Pedagógico Especializado</span>
@@ -283,7 +283,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
           </div>
         ) : (
           /* Confirmation State */
-          <div className="p-8 sm:p-10 text-center animate-in zoom-in-95 duration-200">
+          <div className="p-5 sm:p-10 text-center animate-in zoom-in-95 duration-200">
             <div className="w-16 h-16 rounded-2xl bg-slate-100 text-[#002133] border border-slate-200 flex items-center justify-center mx-auto mb-4 shadow-sm">
               <CheckCircle2 className="w-9 h-9" />
             </div>

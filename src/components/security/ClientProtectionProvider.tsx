@@ -406,7 +406,7 @@ export const ClientProtectionProvider: React.FC<ClientProtectionProviderProps> =
         <div
           role="alert"
           aria-live="assertive"
-          className="fixed bottom-6 right-6 z-[99999] max-w-sm w-[calc(100vw-3rem)] animate-in fade-in slide-in-from-bottom-5 duration-200"
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-[99999] sm:max-w-sm animate-in fade-in slide-in-from-bottom-5 duration-200"
         >
           <div className="bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-white flex items-start gap-3">
             <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center shrink-0 text-amber-400">

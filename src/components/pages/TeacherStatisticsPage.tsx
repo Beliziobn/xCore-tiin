@@ -62,10 +62,10 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
     ? assignedTurmas
         .map((a) => `${a.gradeClass} • ${a.turma} (${a.room || 'Sala 01'} • ${a.shift || 'Manhã'})`)
         .join(' | ')
-    : 'Sem turma atribuída • Aguardando atribuição pela Direção da Escola';
+    : 'Sem turma atribuída';
 
   return (
-    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-24 font-sans">
+    <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-6 pb-24 font-sans">
       {/* Drill Down Inspection Modal */}
       <ChartDrillDownModal
         isOpen={isDrillDownOpen}
@@ -79,7 +79,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
       />
 
       {/* Top Header & Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-8 pb-4 border-b border-slate-200">
+      <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 mb-6 sm:mb-8 pb-4 border-b border-slate-200">
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
           <span className="font-semibold text-slate-900">
             {hasAssignedTurmas ? headerAssignmentLabel : 'Sem turma atribuída'}
@@ -102,7 +102,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Rede ({effectiveStudents.length} Alunos)
+            Rede ({effectiveStudents.length})
           </button>
           <button
             onClick={() => setDataView('turma')}
@@ -112,7 +112,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Minha Turma ({effectiveStudents.length} Alunos)
+            Turma ({effectiveStudents.length})
           </button>
         </div>
       </div>
@@ -120,15 +120,15 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
       {/* Pedagogical Announcements Banner for Teachers */}
       <SchoolAnnouncementsBanner
         filterType="notas"
-        title="Editais, Prazos & Demandas Pedagógicas em Vigor"
-        className="mb-8 shadow-xs"
+        title="Editais & Prazos"
+        className="mb-6 sm:mb-8 shadow-xs"
         onActionClick={() => {
           onNavigateToClass();
         }}
       />
 
       {/* Metric Cards featuring harmonious equal-height cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8 max-w-5xl mx-auto mb-14 items-stretch">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6 lg:gap-8 max-w-5xl mx-auto mb-10 sm:mb-14 items-stretch">
         <StatCardItem
           id="teacher-stat-card-alunos"
           card={{
@@ -137,8 +137,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
             value: String(effectiveStudents.length),
             icon: 'users',
             isClickable: true,
-            actionText: 'Ver mais',
-            subtitle: hasAssignedTurmas ? 'Alunos matriculados nas suas turmas' : 'Sem alunos (aguardando turma)',
+            actionText: 'Ver',
           }}
           onSelect={onNavigateToClass}
         />
@@ -150,10 +149,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
             value: String(assignedTurmas.length),
             icon: 'home',
             isClickable: true,
-            actionText: 'Ver mais',
-            subtitle: hasAssignedTurmas
-              ? `${assignedTurmas.length} ${assignedTurmas.length === 1 ? 'turma atribuída pela Direção' : 'turmas atribuídas pela Direção'}`
-              : 'Nenhuma turma atribuída',
+            actionText: 'Ver',
           }}
           onSelect={onNavigateToClass}
         />
@@ -165,10 +161,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
             value: turmasListLabel,
             icon: 'home',
             isClickable: true,
-            actionText: 'Ver mais',
-            subtitle: primaryAsg
-              ? `${primaryAsg.room || 'Sala 01'} • Turno ${primaryAsg.shift || 'Manhã'}`
-              : 'Aguardando atribuição pela Direção',
+            actionText: 'Ver',
           }}
           onSelect={onNavigateToClass}
         />
@@ -180,10 +173,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
             value: uniqueClassesLabel,
             icon: 'flag',
             isClickable: true,
-            actionText: 'Ver mais',
-            subtitle: primaryAsg
-              ? primaryAsg.subject || 'Regente de Turma'
-              : 'Aguardando atribuição pela Direção',
+            actionText: 'Ver',
           }}
           onSelect={onNavigateToClass}
         />

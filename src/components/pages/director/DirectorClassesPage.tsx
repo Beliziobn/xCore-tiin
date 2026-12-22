@@ -410,43 +410,45 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       {/* Main Content Area */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         {redefineToast && (
-          <div className="mb-6 p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex items-center justify-between shadow-2xs animate-in fade-in">
-            <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-              <span className="text-xs sm:text-sm font-bold text-emerald-950">{redefineToast}</span>
+          <div className="mb-6 p-3.5 sm:p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 shadow-2xs animate-in fade-in">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
+              <span className="text-xs sm:text-sm font-bold text-emerald-950 break-words">{redefineToast}</span>
             </div>
             <button
               type="button"
               onClick={() => setRedefineToast(null)}
-              className="text-xs font-bold text-emerald-700 hover:text-emerald-900"
+              className="text-xs font-bold text-emerald-700 hover:text-emerald-900 shrink-0 cursor-pointer"
             >
               Fechar
             </button>
           </div>
         )}
         {/* Filter Bar matching 20.png: Filtro: classes v, Search, Cadastrar button */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs">
           {/* Left: Filtro Dropdown */}
           <div className="relative">
             <button
               onClick={() => setFilterDropdownOpen((prev) => !prev)}
-              className="inline-flex items-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
+              className="w-full md:w-auto min-h-[42px] inline-flex items-center justify-between md:justify-start gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
             >
-              <Filter className="w-3.5 h-3.5 text-[#f75142]" />
-              <span>
-                Filtro: {
-                  filterCycle === 'all' ? 'Todas as Classes' :
-                  filterCycle === 'primario' ? '1ª à 4ª Classe' :
-                  filterCycle === 'secundario' ? '5ª à 9ª Classe' :
-                  filterCycle === 'modulo' ? 'Módulos 1, 2 e 3' :
-                  'PRAEER Etapas 1, 2 e 3'
-                }
+              <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                <Filter className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
+                <span className="truncate">
+                  Filtro: {
+                    filterCycle === 'all' ? 'Todas as Classes' :
+                    filterCycle === 'primario' ? '1ª à 4ª Classe' :
+                    filterCycle === 'secundario' ? '5ª à 9ª Classe' :
+                    filterCycle === 'modulo' ? 'Módulos 1, 2 e 3' :
+                    'PRAEER Etapas 1, 2 e 3'
+                  }
+                </span>
               </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+              <ChevronDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
             </button>
 
             {filterDropdownOpen && (
-              <div className="absolute top-full left-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-30 animate-in fade-in">
+              <div className="absolute top-full left-0 mt-2 w-full md:w-64 bg-white rounded-xl shadow-xl border border-slate-200 py-2 z-30 animate-in fade-in">
                 <button
                   onClick={() => {
                     setFilterCycle('all');
@@ -497,19 +499,19 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
           </div>
 
           {/* Middle: Search input */}
-          <div className="flex-1 max-w-lg relative">
+          <div className="flex-1 md:max-w-lg relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Pesquisar classe por nome, sala ou professor regente..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/20 outline-none text-xs text-slate-800 placeholder:text-slate-400 transition-all bg-white"
+              className="w-full min-h-[42px] pl-9 pr-4 py-2.5 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-2 focus:ring-[#f75142]/20 outline-none text-xs text-slate-800 placeholder:text-slate-400 transition-all bg-white"
             />
           </div>
 
           {/* Actions */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
             {onNavigateToPautas && (
               <button
                 id="btn-abrir-central-pautas-director"
@@ -519,10 +521,10 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                     currentClass?.turmas?.[0] || 'Turma A'
                   )
                 }
-                className="bg-[#002133] hover:bg-[#00314d] text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
+                className="w-full sm:w-auto min-h-[42px] bg-[#002133] hover:bg-[#00314d] text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
                 title="Abrir aba de Mini-Pautas dos Professores (Iº, IIº, IIIº Trimestre) e Pauta Final por Turma"
               >
-                <Award className="w-4 h-4" />
+                <Award className="w-4 h-4 shrink-0" />
                 <span>Mini-Pautas & Pauta Final</span>
               </button>
             )}
@@ -534,19 +536,19 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                 setPdfModalTurma('Turma A');
                 setIsPdfModalOpen(true);
               }}
-              className="bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer border border-slate-200 flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-h-[42px] bg-white hover:bg-slate-50 text-slate-800 font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer border border-slate-200 flex items-center justify-center gap-2"
               title="Baixar lista de alunos de qualquer turma em PDF organizada de A a Z"
             >
-              <FileDown className="w-4 h-4 text-slate-600" />
+              <FileDown className="w-4 h-4 text-slate-600 shrink-0" />
               <span>Baixar Listas em PDF (A-Z)</span>
             </button>
 
             <button
               id="btn-cadastrar-classe"
               onClick={() => setIsModalOpen(true)}
-              className="bg-[#f75142] hover:bg-[#e04436] text-white font-semibold text-xs px-5 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-h-[42px] bg-[#f75142] hover:bg-[#e04436] text-white font-semibold text-xs px-5 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>Cadastrar</span>
             </button>
           </div>
@@ -572,8 +574,8 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
           ))}
         </div>
 
-        {/* Metric Cards featuring harmonious equal-height cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6 mb-8 items-stretch">
+        {/* Metric Cards */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-5 mb-8 items-stretch">
           <StatCardItem
             id="dc-card-nome"
             size="sm"
@@ -582,7 +584,6 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
               title: currentClass?.name || 'Classes',
               value: String(classesList.length),
               isClickable: false,
-              subtitle: 'Classes Registadas',
             }}
           />
           <StatCardItem
@@ -590,10 +591,9 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
             size="sm"
             card={{
               id: 'periodo',
-              title: 'Periodo',
+              title: 'Período',
               value: currentClass ? currentClass.period?.split(' ')[0] || '---' : '---',
               isClickable: false,
-              subtitle: currentClass?.period || 'Aguardando turmas',
             }}
           />
           <StatCardItem
@@ -601,10 +601,9 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
             size="sm"
             card={{
               id: 'sala',
-              title: currentClass?.room || 'Sala',
-              value: currentClass ? '1' : '0',
+              title: 'Sala',
+              value: currentClass?.room || '---',
               isClickable: false,
-              subtitle: currentClass ? `Sala: ${currentClass.room}` : 'Nenhuma sala',
             }}
           />
           <StatCardItem
@@ -615,8 +614,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
               title: 'Nº Alunos',
               value: String(currentClass?.studentCount || 0),
               isClickable: true,
-              actionText: 'Ver mais',
-              subtitle: `${currentClass?.studentCount || 0} alunos matriculados`,
+              actionText: 'Ver',
             }}
             onSelect={() => {
               document.getElementById('class-syllabus-section')?.scrollIntoView({ behavior: 'smooth' });
@@ -630,13 +628,12 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
               title: 'Professores',
               value: String(currentClass?.teachers?.length || 0),
               isClickable: false,
-              subtitle: currentClass?.teachers?.[0] || 'Nenhum regente alocado',
             }}
           />
         </div>
 
         {/* Detailed Class Syllabus & Assessment Overview */}
-        <div id="class-syllabus-section" className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs">
+        <div id="class-syllabus-section" className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xs">
           {currentClass ? (
             <>
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
@@ -694,8 +691,8 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                         key={turmaItem.name}
                         className="p-4 rounded-xl border border-slate-200 bg-white space-y-3"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                             <span className="font-bold text-sm text-slate-900">
                               {turmaItem.name}
                             </span>
@@ -703,7 +700,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                               · {turmaItem.shift || currentClass.period} · {turmaItem.room || currentClass.room}
                             </span>
                           </div>
-                          <span className={`text-xs font-semibold tabular-nums ${isFull ? 'text-rose-700' : 'text-slate-600'}`}>
+                          <span className={`text-xs font-semibold tabular-nums shrink-0 ${isFull ? 'text-rose-700' : 'text-slate-600'}`}>
                             {isFull ? 'Lotada' : `${remaining} vagas`}
                           </span>
                         </div>

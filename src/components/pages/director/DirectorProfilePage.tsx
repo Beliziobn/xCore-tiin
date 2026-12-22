@@ -281,15 +281,15 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
       {/* Top Navigation & Tab Switcher */}
       <div className="bg-white border-b border-slate-200 sticky top-16 z-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-slate-700">Direção Escolar • {profile.schoolName}</span>
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 min-h-[3.5rem] py-2 sm:py-0 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs font-bold text-slate-700 truncate">Direção Escolar • {profile.schoolName}</span>
           </div>
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab('visao-geral')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'visao-geral'
                   ? 'bg-white text-slate-900 shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -300,7 +300,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('configuracoes')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
                 activeTab === 'configuracoes'
                   ? 'bg-white text-[#f75142] shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -343,19 +343,19 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                 </p>
 
                 <div className="mt-6 pt-5 border-t border-white/20 w-full text-xs text-white/90 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-white/70">E-mail:</span>
-                    <span className="font-semibold truncate max-w-[190px]">{profile.email}</span>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-white/70 shrink-0">E-mail:</span>
+                    <span className="font-semibold truncate min-w-0 text-right">{profile.email}</span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-white/70">B.I. / Agente:</span>
-                    <span className="font-mono font-semibold">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-white/70 shrink-0">B.I. / Agente:</span>
+                    <span className="font-mono font-semibold text-right break-all min-w-0">
                       {profile.biNumber || '—'} {profile.agentNumber ? `• ${profile.agentNumber}` : ''}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-white/70">Status:</span>
-                    <span className="bg-emerald-400/20 text-emerald-200 border border-emerald-400/30 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-white/70 shrink-0">Status:</span>
+                    <span className="bg-emerald-400/20 text-emerald-200 border border-emerald-400/30 px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0">
                       Ativo no Sigre
                     </span>
                   </div>
@@ -615,8 +615,8 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
       {/* Edit Profile & School Registration Modal */}
       {isEditing && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
-          <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 max-h-[92vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-slate-200 max-h-[92dvh] overflow-y-auto">
             <h3 className="text-lg font-black text-slate-900 mb-1">Editar Perfil e Registo da Escola</h3>
             <p className="text-xs text-slate-500 mb-4">
               Altere o nome do diretor, contactos, documentos ou capacidade da unidade escolar.
@@ -724,17 +724,17 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                   />
                 </div>
               </div>
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-100">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-end gap-2.5 sm:gap-3 pt-3 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setIsEditing(false)}
-                  className="px-4 py-2 rounded-full text-slate-600 hover:bg-slate-100 font-bold cursor-pointer"
+                  className="w-full sm:w-auto min-h-[40px] px-4 py-2 rounded-full text-slate-600 hover:bg-slate-100 font-bold cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-full bg-[#e04436] hover:bg-[#c9372a] text-white font-black uppercase tracking-wider cursor-pointer"
+                  className="w-full sm:w-auto min-h-[40px] px-5 py-2 rounded-full bg-[#e04436] hover:bg-[#c9372a] text-white font-black uppercase tracking-wider cursor-pointer"
                 >
                   Salvar Alterações
                 </button>

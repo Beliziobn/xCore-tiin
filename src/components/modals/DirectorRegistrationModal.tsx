@@ -898,7 +898,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                         <label className="text-[13px] font-bold text-[#132238]">
                           Sexo <span className="text-[#b42318]">*</span>
                         </label>
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {(['Feminino', 'Masculino', 'Outro'] as const).map((s) => {
                             const selected = sexo === s;
                             return (
@@ -1145,7 +1145,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                         <label className="text-[13px] font-bold text-[#132238]">
                           Natureza da escola <span className="text-[#b42318]">*</span>
                         </label>
-                        <div className="grid grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {(['Pública', 'Público-Privada', 'Privada'] as const).map((nat) => {
                             const selected = naturezaEscola === nat;
                             return (
@@ -1940,7 +1940,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                       <label className="block text-[13px] font-bold text-[#132238] mb-2">
                         Disponibilidade para formação contínua em gestão escolar
                       </label>
-                      <div className="grid grid-cols-3 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         {(['Total', 'Parcial', 'Não Disponível'] as const).map((disp) => {
                           const selected = disponibilidadeFormacaoContinua === disp;
                           return (

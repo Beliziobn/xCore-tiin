@@ -826,7 +826,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                           <label className="block text-xs font-semibold text-slate-600 mb-1.5">
                             Turno
                           </label>
-                          <div className="grid grid-cols-3 gap-1.5">
+                          <div className="flex flex-wrap gap-1.5">
                             {(['Manhã', 'Tarde', 'Integral'] as const).map((sh) => {
                               const active = selectedShift === sh;
                               return (
@@ -834,7 +834,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                                   key={sh}
                                   type="button"
                                   onClick={() => setSelectedShift(sh)}
-                                  className={`min-h-[42px] px-2 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center justify-center gap-1 ${
+                                  className={`flex-1 min-w-[82px] min-h-[42px] px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer flex items-center justify-center gap-1 ${
                                     active
                                       ? 'bg-[#002133] text-white border-[#002133]'
                                       : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'

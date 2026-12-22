@@ -551,10 +551,10 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
           </div>
 
           {/* Tier 2: Scope Summary Metrics, Official File Badge & Secondary Tools */}
-          <div className="px-5 sm:px-6 py-3.5 bg-slate-50/80 border-t border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
+          <div className="px-4 sm:px-6 py-3.5 bg-slate-50/80 border-t border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
             {/* Left: Live Scope Counters & Filename */}
-            <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 font-medium">
+            <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums min-w-0">
+              <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-medium max-w-full">
                 <span className="font-bold text-slate-900">{totalSchools}</span>
                 <span className="text-slate-500">Escola{totalSchools === 1 ? '' : 's'}</span>
                 <span className="text-slate-300">·</span>
@@ -569,7 +569,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               </div>
 
               <span
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px] truncate max-w-xs sm:max-w-md"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px] truncate max-w-full sm:max-w-md"
                 title={officialMacroFileName}
               >
                 <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500 shrink-0" />
@@ -645,18 +645,17 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
           isExporting={isExporting}
         />
 
-        {/* Metric Cards featuring harmonious equal-height cards with Filter Context */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8 max-w-5xl mx-auto mb-14 items-stretch">
+        {/* Metric Cards featuring harmonious equal-height cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6 max-w-5xl mx-auto mb-12 items-stretch">
           <StatCardItem
             id="admin-stat-card-alunos"
             card={{
               id: 'alunos',
               title: 'Nº Alunos',
               value: String(totalStudents),
-              subtitle: `${totalStudents} alunos · ${filterStats.contextLabel}`,
               icon: 'users',
               isClickable: true,
-              actionText: 'Ver alunos',
+              actionText: 'Ver',
             }}
             onSelect={onNavigateToStudents}
           />
@@ -666,10 +665,6 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               id: 'turmas',
               title: 'Nº Turmas',
               value: String(uniqueTurmas),
-              subtitle:
-                filterStats.declaredTurmasCount > 0
-                  ? `${uniqueTurmas} activas (Previstas SIGE: ${filterStats.declaredTurmasCount})`
-                  : `${uniqueTurmas} turmas · ${filterStats.contextLabel}`,
               icon: 'home',
               isClickable: false,
             }}
@@ -680,10 +675,9 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               id: 'escolas',
               title: 'Escolas',
               value: String(totalSchools),
-              subtitle: `${totalSchools} escola${totalSchools === 1 ? '' : 's'} · ${filterStats.contextLabel}`,
               icon: 'home',
               isClickable: true,
-              actionText: 'Ver escolas',
+              actionText: 'Ver',
             }}
             onSelect={onNavigateToSchools}
           />
@@ -693,10 +687,9 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               id: 'professores',
               title: 'Professores',
               value: String(totalTeachers),
-              subtitle: `${totalTeachers} professores · ${filterStats.contextLabel}`,
               icon: 'user',
               isClickable: true,
-              actionText: 'Ver professores',
+              actionText: 'Ver',
             }}
             onSelect={onNavigateToTeachers}
           />
@@ -830,15 +823,15 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center gap-2.5">
-              <div className="relative w-full sm:w-64">
+            <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
+              <div className="relative flex-1 sm:w-64 min-w-0">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={schoolTableSearch}
                   onChange={(e) => setSchoolTableSearch(e.target.value)}
                   placeholder="Filtrar escola na tabela..."
-                  className="w-full h-9 pl-8 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
+                  className="w-full h-10 sm:h-9 pl-8 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
                 />
               </div>
               {!filters.schools.includes('all') && (
@@ -852,7 +845,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                       turma: 'all',
                     }))
                   }
-                  className="h-9 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold shrink-0 cursor-pointer transition-colors"
+                  className="h-10 sm:h-9 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold shrink-0 cursor-pointer transition-colors"
                 >
                   Ver Todas ({unifiedDataset.schools.length})
                 </button>

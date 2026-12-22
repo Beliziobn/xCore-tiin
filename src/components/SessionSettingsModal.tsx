@@ -170,19 +170,19 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white text-slate-900 rounded-3xl max-w-2xl w-full shadow-[0_25px_70px_rgba(0,0,0,0.3)] border border-slate-200 overflow-hidden relative max-h-[92vh] flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
+      <div className="bg-white text-slate-900 rounded-3xl max-w-2xl w-full shadow-[0_25px_70px_rgba(0,0,0,0.3)] border border-slate-200 overflow-hidden relative max-h-[92dvh] flex flex-col">
         {/* Header */}
-        <div className="bg-[#f75142] text-white p-6 relative shrink-0">
+        <div className="bg-[#f75142] text-white p-4 sm:p-6 relative shrink-0">
           <button
             onClick={onClose}
-            className="absolute top-4 right-4 p-2 text-white/80 hover:text-white rounded-full hover:bg-white/10 transition-colors cursor-pointer"
+            className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 p-2 text-white/80 hover:text-white rounded-full hover:bg-white/10 transition-colors cursor-pointer"
             aria-label="Fechar configurações"
           >
             <X className="w-5 h-5" />
           </button>
 
-          <div className="flex items-center gap-2 mb-1.5">
+          <div className="flex flex-wrap items-center gap-2 mb-1.5 pr-9">
             <span className="text-[10px] font-black uppercase tracking-[0.25em] bg-white/20 px-2.5 py-0.5 rounded-full">
               Sessão: {session.role.toUpperCase()}
             </span>
@@ -191,9 +191,9 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
             </span>
           </div>
 
-          <h3 className="text-2xl font-black uppercase tracking-tight text-white flex items-center gap-2">
-            <Settings className="w-6 h-6" />
-            Definições da Sessão
+          <h3 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-white flex items-center gap-2 pr-8">
+            <Settings className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
+            <span>Definições da Sessão</span>
           </h3>
           <p className="text-xs text-white/90 mt-1">
             Gestão de preferências operacionais, palavra-passe e segurança da conta.

@@ -256,15 +256,15 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
       id="turma-student-list-pdf-modal"
       className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-slate-950/65 backdrop-blur-xs animate-in fade-in duration-150"
     >
-      <div className="bg-[#f8f9fa] rounded-2xl shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[94vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
+      <div className="bg-[#f8f9fa] rounded-2xl shadow-2xl border border-slate-200 w-full max-w-6xl max-h-[94dvh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150">
         {toastMsg && (
-          <div className="no-print fixed top-6 right-6 z-60 bg-[#002133] text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+          <div className="no-print fixed top-4 left-4 right-4 sm:left-auto sm:top-6 sm:right-6 z-60 bg-[#002133] text-white px-4 py-3 rounded-xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
             <Check className="w-4 h-4 text-white shrink-0" />
-            <span>{toastMsg}</span>
+            <span className="min-w-0 break-words">{toastMsg}</span>
           </div>
         )}
 
-        <div className="no-print bg-white px-5 sm:px-7 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 shrink-0">
+        <div className="no-print bg-white px-4 sm:px-7 py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4 border-b border-slate-200 shrink-0">
           <div className="flex items-center gap-3.5 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-800 shrink-0">
               <ClipboardList className="w-5 h-5" />
@@ -336,13 +336,13 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-6 space-y-4 sm:space-y-5">
           <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200 w-fit shadow-xs">
+            <div className="flex flex-wrap items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200 w-full sm:w-fit shadow-xs">
               <button
                 type="button"
                 onClick={() => setSubView('database')}
-                className={`h-9 px-4 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+                className={`flex-1 sm:flex-initial justify-center h-9 px-3.5 sm:px-4 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                   subView === 'database'
                     ? 'bg-[#002133] text-white font-bold'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -355,7 +355,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
               <button
                 type="button"
                 onClick={() => setSubView('preview')}
-                className={`h-9 px-4 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
+                className={`flex-1 sm:flex-initial justify-center h-9 px-3.5 sm:px-4 rounded-lg text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
                   subView === 'preview'
                     ? 'bg-[#002133] text-white font-bold'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
@@ -409,7 +409,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                 </select>
               </div>
 
-              <div className="relative flex-1 sm:w-60 min-w-[200px]">
+              <div className="relative w-full sm:w-60 sm:flex-1">
                 <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="search"
@@ -424,7 +424,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
           </div>
 
           {subView === 'database' && (
-            <section className="no-print bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs space-y-4">
+            <section className="no-print bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-lg bg-slate-100 flex items-center justify-center text-slate-700">
@@ -544,7 +544,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
               </div>
             </div>
 
-            <div className="flex justify-center w-full bg-[#f8f9fa] p-4 sm:p-8 rounded-2xl border border-slate-200/70 print:bg-white print:block print:m-0 print:p-0 print:border-0">
+            <div className="flex justify-start sm:justify-center overflow-x-auto w-full bg-[#f8f9fa] p-2.5 sm:p-8 rounded-2xl border border-slate-200/70 print:overflow-visible print:bg-white print:block print:m-0 print:p-0 print:border-0">
               <div
                 id="turma-lista-a4-sheet"
                 className="bg-white w-full max-w-[210mm] p-6 sm:p-10 md:px-[16mm] md:py-[14mm] border border-slate-200/90 print:border-0 shadow-xs print:shadow-none text-black mx-auto font-normal"

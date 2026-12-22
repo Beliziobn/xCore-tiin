@@ -90,7 +90,9 @@
     font-family: var(--font-sans);
     color: #002133;
     background-color: var(--canvas, #fafafa);
+    max-width: 100%;
     overflow-x: hidden;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
@@ -260,9 +262,13 @@
   display: block;
 }
 
-/* ---------- Smooth scroll (Lenis) housekeeping ---------- */
-/* Recommended by Lenis: while it's driving the scroll, native
-   scroll-behavior must stay off or the two fight each other. */
+/* ---------- Smooth scroll & motion housekeeping ---------- */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.lenis) {
+    scroll-behavior: smooth;
+  }
+}
+
 html.lenis, html.lenis body {
   height: auto;
 }
@@ -285,18 +291,100 @@ html.lenis.lenis-stopped {
   box-shadow: 0 8px 24px rgba(14, 27, 44, 0.18);
 }
 
-/* ---------- Scroll reveal ---------- */
+/* ---------- Scroll reveal & Scene transitions ---------- */
+@keyframes sigre-scene-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sigre-scroll-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes sigre-dock-pop {
+  0% {
+    transform: translate3d(0, 0, 0) scale(0.92);
+  }
+  55% {
+    transform: translate3d(0, -3px, 0) scale(1.16);
+  }
+  100% {
+    transform: translate3d(0, -1px, 0) scale(1.04);
+  }
+}
+
+.sigre-scene-enter {
+  animation: sigre-scene-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sigre-scroll-in {
+  animation: sigre-scroll-up 0.46s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sigre-icon-btn {
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+              background-color 0.18s ease,
+              color 0.18s ease,
+              border-color 0.18s ease;
+}
+
+.sigre-icon-btn svg {
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (hover: hover) {
+  .sigre-icon-btn:not(:disabled):hover svg {
+    transform: translate3d(0, -1px, 0) scale(1.1);
+  }
+}
+
+.sigre-icon-btn:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+.sigre-icon-btn:not(:disabled):active svg {
+  transform: scale(0.92);
+}
+
+.sigre-dock-tab[aria-current="page"] .sigre-dock-icon {
+  animation: sigre-dock-pop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
 .reveal-up {
   opacity: 0;
-  transform: translateY(14px);
-  transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1),
-              transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translate3d(0, 14px, 0);
+  transition: opacity 0.5s cubic-bezier(0.16, 1, 0.3, 1),
+              transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
   transition-delay: var(--reveal-delay, 0s);
 }
 
 .reveal-up.is-visible {
   opacity: 1;
   transform: none;
+}
+
+@media print {
+  .reveal-up,
+  .sigre-scene-enter,
+  .sigre-scroll-in {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -309,10 +397,13 @@ html.lenis.lenis-stopped {
   .nav-link, .cta-button, .site-header {
     transition: none;
   }
-  .reveal-up {
+  .reveal-up,
+  .sigre-scene-enter,
+  .sigre-scroll-in {
     opacity: 1;
     transform: none;
     transition: none;
+    animation: none;
   }
 }
 
@@ -327,15 +418,18 @@ html.lenis.lenis-stopped {
 .hero-heading {
   font-family: 'Manrope', 'Inter', sans-serif !important;
   font-weight: 800 !important;
-  font-size: clamp(2.5rem, 7vw, 4.5rem) !important;
+  font-size: clamp(1.75rem, 6.8vw, 4.5rem) !important;
+  line-height: 1.12 !important;
   letter-spacing: -0.02em !important;
   color: var(--navy) !important;
   margin: 0 !important;
+  max-width: 100% !important;
+  overflow-wrap: break-word !important;
 }
 
 .hero-subtitle {
   margin: 0.75rem 0 0 !important;
-  font-size: clamp(1.05rem, 2vw, 1.3rem) !important;
+  font-size: clamp(0.95rem, 2.2vw, 1.3rem) !important;
   color: rgba(14, 27, 44, 0.55) !important;
 }
 
@@ -430,6 +524,9 @@ html.lenis.lenis-stopped {
 
 .hover-text {
   display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
   cursor: default;
 }
 
@@ -654,9 +751,34 @@ html.lenis.lenis-stopped {
 @media (max-width: 560px) {
   .enrollment-grid {
     grid-template-columns: 1fr;
+    gap: 16px;
   }
   .summary-metrics {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .enrollment-card,
+  .student-card {
+    padding: 16px;
+    border-radius: 16px;
+  }
+  .biographic-item {
+    min-height: auto;
+    padding: 14px 16px;
+  }
+  .profile-modal {
+    padding: 24px 18px 20px;
+    border-radius: 20px;
+  }
+  .kpi {
+    padding: 16px;
+  }
+}
+
+@media screen and (max-width: 640px) {
+  .rams-card,
+  .rams-modal {
+    padding: 16px !important;
   }
 }
 
@@ -1207,6 +1329,8 @@ html.lenis.lenis-stopped {
   #ucore-hero-section,
   #ucore-cloud-footer,
   #btn-floating-support-chat,
+  #mobile-floating-bottom-bar,
+  #mobile-floating-fab,
   #system-toast-notification,
   #page-tabs-bar,
   .skip-to-content-link,
