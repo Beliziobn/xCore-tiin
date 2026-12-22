@@ -97,7 +97,17 @@ export class AuditLogger {
       } catch {}
     }
 
-    // 3. Persistir no Supabase (se configurado) ou Firestore
+    // 3. Persistir no Supabase (se configurado) ou Firestore (Quota Shield: apenas eventos críticos/segurança/homologação)
+    const shouldPersistToFirestore =
+      logItem.severity !== 'INFO' ||
+      logItem.action === 'AUTH_FAILED' ||
+      logItem.action === 'ROLE_ELEVATION_ATTEMPT' ||
+      logItem.action === 'USER_STATUS_CHANGE' ||
+      logItem.action === 'PAUTA_HOMOLOGATED' ||
+      logItem.action === 'TRANSACTION_ROLLBACK' ||
+      logItem.action === 'INTEGRITY_CHECK_FAILED' ||
+      String(logItem.action).startsWith('SECURITY_');
+
     if (typeof window !== 'undefined' && isSupabaseConfigured()) {
       try {
         await Promise.race([
@@ -122,6 +132,7 @@ export class AuditLogger {
         ]);
       } catch {}
     } else if (
+      shouldPersistToFirestore &&
       typeof window !== 'undefined' &&
       currentUserId &&
       currentUserId === actorId &&

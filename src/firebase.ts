@@ -3,6 +3,9 @@ import { getAuth, GoogleAuthProvider, Auth } from 'firebase/auth';
 import {
   getFirestore,
   initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  persistentSingleTabManager,
   memoryLocalCache,
   setLogLevel,
   doc,
@@ -44,7 +47,7 @@ try {
   setLogLevel('silent');
 } catch {}
 
-// Clear any orphaned Firestore WebStorage multi-tab keys that may have exhausted localStorage quota
+// Clear any orphaned legacy Firestore WebStorage keys that could crowd localStorage
 function purgeLegacyFirestoreWebStorage(): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
   try {
@@ -63,19 +66,45 @@ function purgeLegacyFirestoreWebStorage(): void {
   } catch {}
 }
 
-// Initialize Firestore with in-memory local cache and automatic long-polling fallback
-// (prevents WebStorageSharedClientState QuotaExceededError b815 and WebChannel 10s proxy timeouts behind Cloudflare)
+// 50 MB bounded IndexedDB cache keeps reads offline/local across page reloads & tabs (0 Firestore read units)
+const PERSISTENT_CACHE_SIZE_BYTES = 50 * 1024 * 1024;
+
 function initDurableFirestore(): Firestore {
   purgeLegacyFirestoreWebStorage();
   const databaseId = (firebaseConfig as Record<string, any>).firestoreDatabaseId;
+  const initWithSettings = (settings: Parameters<typeof initializeFirestore>[1]) =>
+    databaseId ? initializeFirestore(app, settings, databaseId) : initializeFirestore(app, settings);
+
+  // 1. Prefer IndexedDB persistent cache shared across browser tabs
+  if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
+    try {
+      return initWithSettings({
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+          cacheSizeBytes: PERSISTENT_CACHE_SIZE_BYTES,
+        }),
+        experimentalAutoDetectLongPolling: true,
+      });
+    } catch {
+      // 2. Fallback to single-tab IndexedDB persistence if multi-tab coordination is unavailable
+      try {
+        return initWithSettings({
+          localCache: persistentLocalCache({
+            tabManager: persistentSingleTabManager({ forceOwnership: false }),
+            cacheSizeBytes: PERSISTENT_CACHE_SIZE_BYTES,
+          }),
+          experimentalAutoDetectLongPolling: true,
+        });
+      } catch {}
+    }
+  }
+
+  // 3. Final fallback for SSR / Node tests / private browsing without IndexedDB
   try {
-    const settings = {
+    return initWithSettings({
       localCache: memoryLocalCache(),
       experimentalAutoDetectLongPolling: true,
-    };
-    return databaseId
-      ? initializeFirestore(app, settings, databaseId)
-      : initializeFirestore(app, settings);
+    });
   } catch {
     return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
   }

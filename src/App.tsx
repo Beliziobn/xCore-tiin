@@ -43,7 +43,6 @@ import {
 import { initRealtimeQuickRequestsSync } from './utils/quickServicesStorage';
 import {
   initViewScopedRealtimeSync,
-  fetchDashboardStats,
   subscribeToDashboardStats,
   fetchSchoolsFromFirestore,
   type DashboardStats,
@@ -754,25 +753,42 @@ export default function App() {
         isInitialSyncCompleteRef.current = true;
       });
 
-    // Non-blocking background Firestore schools hydration for static CDN / custom domain deployments
-    fetchSchoolsFromFirestore()
-      .then((cloudSchools) => {
-        if (Array.isArray(cloudSchools) && cloudSchools.length > 0) {
-          setAdminSchools((prev) => {
-            const merged = deduplicateSchoolsCanonical([...prev, ...cloudSchools]);
-            if (merged.length > 0) {
-              try {
-                const nextJson = JSON.stringify(merged);
-                lastRawSyncRef.current.schools = nextJson;
-                localStorage.setItem('ucore_admin_schools', nextJson);
-              } catch {}
-              return merged;
-            }
-            return prev;
-          });
-        }
-      })
-      .catch(() => {});
+    // Quota Shield: Only hydrate schools from Firestore on startup if local cache is empty
+    // or last Firestore hydration was > 10 minutes ago (avoids ~60 reads on every reload).
+    const shouldHydrateSchoolsFromFirestore = (() => {
+      try {
+        const cachedSchoolsRaw = localStorage.getItem('ucore_admin_schools');
+        const hasCachedSchools = Boolean(cachedSchoolsRaw && JSON.parse(cachedSchoolsRaw).length > 0);
+        const lastHydratedAt = Number(sessionStorage.getItem('sigre_schools_fs_hydrated_at') || '0');
+        return !hasCachedSchools || Date.now() - lastHydratedAt > 10 * 60_000;
+      } catch {
+        return true;
+      }
+    })();
+
+    if (shouldHydrateSchoolsFromFirestore) {
+      fetchSchoolsFromFirestore()
+        .then((cloudSchools) => {
+          try {
+            sessionStorage.setItem('sigre_schools_fs_hydrated_at', String(Date.now()));
+          } catch {}
+          if (Array.isArray(cloudSchools) && cloudSchools.length > 0) {
+            setAdminSchools((prev) => {
+              const merged = deduplicateSchoolsCanonical([...prev, ...cloudSchools]);
+              if (merged.length > 0) {
+                try {
+                  const nextJson = JSON.stringify(merged);
+                  lastRawSyncRef.current.schools = nextJson;
+                  localStorage.setItem('ucore_admin_schools', nextJson);
+                } catch {}
+                return merged;
+              }
+              return prev;
+            });
+          }
+        })
+        .catch(() => {});
+    }
 
     const handleStudentsOrMiniPautas = () => {
       scheduleCoalescedSync(true);
@@ -1275,14 +1291,8 @@ export default function App() {
 
     const cleanups: Array<() => void> = [];
 
-    fetchDashboardStats()
-      .then((stats) => {
-        if (stats) setDashboardStats(stats);
-      })
-      .catch((err) => {
-        console.error('[App] Erro ao obter estatísticas do dashboard (getDoc):', err);
-      });
-
+    // Quota Shield: subscribeToDashboardStats (single-doc onSnapshot) already delivers the initial
+    // stats/dashboard snapshot in 1 read (or 0 reads from IndexedDB cache); no duplicate getDoc needed.
     const unsubStats = subscribeToDashboardStats(
       (stats) => {
         setDashboardStats(stats);
