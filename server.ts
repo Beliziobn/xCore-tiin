@@ -4825,6 +4825,124 @@ async function startServer() {
     }
   });
 
+  // Read-only Real SQL Migration Export API (strict allowlist + Super Admin authorization)
+  const migrationsSqlDir = path.resolve(process.cwd(), "supabase", "migrations_sql");
+  const combinedRealSqlPath = path.resolve(process.cwd(), "supabase_dados_reais_completo.sql");
+  const realSqlManifestPath = path.join(migrationsSqlDir, "manifest.json");
+
+  const loadRealSqlManifest = () => {
+    try {
+      if (!fs.existsSync(realSqlManifestPath)) return null;
+      const parsed = JSON.parse(fs.readFileSync(realSqlManifestPath, "utf-8"));
+      if (!parsed || !Array.isArray(parsed.files)) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  };
+
+  app.get("/api/backup/real-sql-manifest", (req, res) => {
+    const manifest = loadRealSqlManifest();
+    if (!manifest) {
+      return res.status(404).json({
+        success: false,
+        error: "Ficheiros SQL reais ainda não gerados no servidor.",
+      });
+    }
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      success: true,
+      generatedAt: manifest.generatedAt,
+      totalDomainRows: manifest.totalDomainRows,
+      totalStatements: manifest.totalStatements,
+      combinedFile: manifest.combinedFile,
+      files: manifest.files.map((f: any) => ({
+        filename: String(f.filename),
+        table: String(f.table),
+        title: String(f.title),
+        rows: Number(f.rows || 0),
+        bytes: Number(f.bytes || 0),
+        kind: String(f.kind || "data"),
+      })),
+    });
+  });
+
+  const SQL_EXPORT_ADMIN_EMAILS = new Set([
+    "beliziodos20@gmail.com",
+    "dmedoquessua@gmail.com",
+    "socienciadaeduca2018@gmail.com",
+  ]);
+
+  app.post("/api/backup/export-real-sql", sensitiveApiLimiter, (req, res) => {
+    const { filename, adminEmail, confirmationCode } = req.body || {};
+    const cleanEmail = String(adminEmail || "").trim().toLowerCase();
+    const cleanCode = String(confirmationCode || "").trim();
+
+    if (!SQL_EXPORT_ADMIN_EMAILS.has(cleanEmail) || cleanCode !== "SIGRE-BELIZIO-2026") {
+      return res.status(403).json({
+        success: false,
+        error: "Acesso Negado: a descarga dos ficheiros SQL reais requer uma conta de Administrador autorizada e o código de autorização válido.",
+      });
+    }
+
+    const manifest = loadRealSqlManifest();
+    if (!manifest) {
+      return res.status(404).json({
+        success: false,
+        error: "Ficheiros SQL reais não encontrados no servidor.",
+      });
+    }
+
+    const requestedName = String(filename || "supabase_dados_reais_completo.sql").trim();
+    const allowlist = new Set<string>([
+      "supabase_dados_reais_completo.sql",
+      ...manifest.files.map((f: any) => String(f.filename || "")).filter(Boolean),
+    ]);
+
+    if (!allowlist.has(requestedName) || path.basename(requestedName) !== requestedName) {
+      return res.status(400).json({
+        success: false,
+        error: "Ficheiro SQL solicitado não é permitido.",
+      });
+    }
+
+    const targetPath =
+      requestedName === "supabase_dados_reais_completo.sql"
+        ? combinedRealSqlPath
+        : path.resolve(migrationsSqlDir, requestedName);
+
+    const isAllowedBoundary =
+      targetPath === combinedRealSqlPath ||
+      targetPath.startsWith(migrationsSqlDir + path.sep);
+
+    if (!isAllowedBoundary || !fs.existsSync(targetPath)) {
+      return res.status(404).json({
+        success: false,
+        error: "Ficheiro SQL indisponível no disco.",
+      });
+    }
+
+    try {
+      const stat = fs.statSync(targetPath);
+      res.setHeader("Content-Type", "application/sql; charset=utf-8");
+      res.setHeader("Content-Disposition", `attachment; filename="${requestedName}"`);
+      res.setHeader("Content-Length", String(stat.size));
+      res.setHeader("Cache-Control", "no-store");
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      const stream = fs.createReadStream(targetPath);
+      stream.on("error", () => {
+        if (!res.headersSent) {
+          res.status(500).json({ success: false, error: "Erro ao ler o ficheiro SQL." });
+        } else {
+          res.end();
+        }
+      });
+      stream.pipe(res);
+    } catch {
+      res.status(500).json({ success: false, error: "Erro ao preparar descarga do ficheiro SQL." });
+    }
+  });
+
   // Audit Logs API (Append-only & Query with limits)
   app.get("/api/audit/logs", (req, res) => {
     const limit = Math.min(100, Math.max(1, parseInt((req.query.limit as string) || "50", 10)));

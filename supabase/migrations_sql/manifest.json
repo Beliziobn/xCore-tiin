@@ -1,0 +1,243 @@
+{
+  "generatedAt": "2026-12-22T22:27:42.830Z",
+  "totalDomainRows": 1390,
+  "totalStatements": 1393,
+  "combinedFile": {
+    "filename": "supabase_dados_reais_completo.sql",
+    "rows": 1393,
+    "bytes": 3115317,
+    "jsonbChecked": 1393
+  },
+  "countsByTable": {
+    "schools": 59,
+    "directors": 104,
+    "dme_staff": 4,
+    "staff": 71,
+    "teachers": 31,
+    "users": 131,
+    "applications": 130,
+    "efectividade": 705,
+    "declaracao_servico": 3,
+    "guias_ferias": 6,
+    "cadastro_docente": 17,
+    "chat_messages": 2,
+    "tombstones": 127
+  },
+  "files": [
+    {
+      "filename": "00_schema_e_rls.sql",
+      "table": "schema_e_rls",
+      "title": "Estrutura de 32 tabelas + RLS",
+      "rows": 0,
+      "bytes": 44530,
+      "kind": "schema"
+    },
+    {
+      "filename": "01_schools_parte1.sql",
+      "table": "schools",
+      "title": "Escolas (Parte 1/2)",
+      "rows": 51,
+      "bytes": 222105,
+      "jsonbChecked": 51,
+      "kind": "data"
+    },
+    {
+      "filename": "01_schools_parte2.sql",
+      "table": "schools",
+      "title": "Escolas (Parte 2/2)",
+      "rows": 8,
+      "bytes": 33670,
+      "jsonbChecked": 8,
+      "kind": "data"
+    },
+    {
+      "filename": "02_directors_parte1.sql",
+      "table": "directors",
+      "title": "Directores (Parte 1/3)",
+      "rows": 5,
+      "bytes": 217929,
+      "jsonbChecked": 5,
+      "kind": "data"
+    },
+    {
+      "filename": "02_directors_parte2.sql",
+      "table": "directors",
+      "title": "Directores (Parte 2/3)",
+      "rows": 74,
+      "bytes": 225515,
+      "jsonbChecked": 74,
+      "kind": "data"
+    },
+    {
+      "filename": "02_directors_parte3.sql",
+      "table": "directors",
+      "title": "Directores (Parte 3/3)",
+      "rows": 25,
+      "bytes": 35035,
+      "jsonbChecked": 25,
+      "kind": "data"
+    },
+    {
+      "filename": "03_dme_staff.sql",
+      "table": "dme_staff",
+      "title": "Quadro Técnico DME",
+      "rows": 4,
+      "bytes": 4535,
+      "jsonbChecked": 4,
+      "kind": "data"
+    },
+    {
+      "filename": "04_staff.sql",
+      "table": "staff",
+      "title": "Funcionários Não-Docentes",
+      "rows": 71,
+      "bytes": 130245,
+      "jsonbChecked": 71,
+      "kind": "data"
+    },
+    {
+      "filename": "05_teachers.sql",
+      "table": "teachers",
+      "title": "Professores / Docentes",
+      "rows": 31,
+      "bytes": 177198,
+      "jsonbChecked": 31,
+      "kind": "data"
+    },
+    {
+      "filename": "06_users_parte1.sql",
+      "table": "users",
+      "title": "Contas de Utilizadores (Parte 1/2)",
+      "rows": 22,
+      "bytes": 225560,
+      "jsonbChecked": 22,
+      "kind": "data"
+    },
+    {
+      "filename": "06_users_parte2.sql",
+      "table": "users",
+      "title": "Contas de Utilizadores (Parte 2/2)",
+      "rows": 109,
+      "bytes": 196215,
+      "jsonbChecked": 109,
+      "kind": "data"
+    },
+    {
+      "filename": "07_applications_parte1.sql",
+      "table": "applications",
+      "title": "Candidaturas e Homologações (Parte 1/2)",
+      "rows": 76,
+      "bytes": 224839,
+      "jsonbChecked": 76,
+      "kind": "data"
+    },
+    {
+      "filename": "07_applications_parte2.sql",
+      "table": "applications",
+      "title": "Candidaturas e Homologações (Parte 2/2)",
+      "rows": 54,
+      "bytes": 153735,
+      "jsonbChecked": 54,
+      "kind": "data"
+    },
+    {
+      "filename": "08_efectividade_parte1.sql",
+      "table": "efectividade",
+      "title": "Declarações de Efectividade (Parte 1/5)",
+      "rows": 143,
+      "bytes": 224999,
+      "jsonbChecked": 143,
+      "kind": "data"
+    },
+    {
+      "filename": "08_efectividade_parte2.sql",
+      "table": "efectividade",
+      "title": "Declarações de Efectividade (Parte 2/5)",
+      "rows": 143,
+      "bytes": 224795,
+      "jsonbChecked": 143,
+      "kind": "data"
+    },
+    {
+      "filename": "08_efectividade_parte3.sql",
+      "table": "efectividade",
+      "title": "Declarações de Efectividade (Parte 3/5)",
+      "rows": 143,
+      "bytes": 224659,
+      "jsonbChecked": 143,
+      "kind": "data"
+    },
+    {
+      "filename": "08_efectividade_parte4.sql",
+      "table": "efectividade",
+      "title": "Declarações de Efectividade (Parte 4/5)",
+      "rows": 143,
+      "bytes": 225209,
+      "jsonbChecked": 143,
+      "kind": "data"
+    },
+    {
+      "filename": "08_efectividade_parte5.sql",
+      "table": "efectividade",
+      "title": "Declarações de Efectividade (Parte 5/5)",
+      "rows": 133,
+      "bytes": 209389,
+      "jsonbChecked": 133,
+      "kind": "data"
+    },
+    {
+      "filename": "09_declaracao_servico.sql",
+      "table": "declaracao_servico",
+      "title": "Declarações de Serviço",
+      "rows": 3,
+      "bytes": 6126,
+      "jsonbChecked": 3,
+      "kind": "data"
+    },
+    {
+      "filename": "10_guias_ferias.sql",
+      "table": "guias_ferias",
+      "title": "Guias de Férias",
+      "rows": 6,
+      "bytes": 8868,
+      "jsonbChecked": 6,
+      "kind": "data"
+    },
+    {
+      "filename": "11_cadastro_docente.sql",
+      "table": "cadastro_docente",
+      "title": "Cadastro Docente",
+      "rows": 17,
+      "bytes": 28598,
+      "jsonbChecked": 17,
+      "kind": "data"
+    },
+    {
+      "filename": "12_chat_messages.sql",
+      "table": "chat_messages",
+      "title": "Mensagens de Chat",
+      "rows": 2,
+      "bytes": 2378,
+      "jsonbChecked": 2,
+      "kind": "data"
+    },
+    {
+      "filename": "13_tombstones.sql",
+      "table": "tombstones",
+      "title": "Marcadores de Exclusão (Tombstones)",
+      "rows": 127,
+      "bytes": 113777,
+      "jsonbChecked": 127,
+      "kind": "data"
+    },
+    {
+      "filename": "14_stats_e_system_health.sql",
+      "table": "stats_e_system_health",
+      "title": "Contadores dashboard e failover system_health",
+      "rows": 3,
+      "bytes": 4548,
+      "jsonbChecked": 3,
+      "kind": "meta"
+    }
+  ]
+}

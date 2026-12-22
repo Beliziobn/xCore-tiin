@@ -29,14 +29,36 @@ export function hasSupabaseCredentials(): boolean {
   );
 }
 
+const FAILOVER_STORAGE_KEY = 'sigre_supabase_emergency_failover_v1';
+
+function readEmergencyFailoverFlag(): boolean {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false;
+  try {
+    return localStorage.getItem(FAILOVER_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setSupabaseEmergencyFailover(active: boolean): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+  try {
+    if (active) {
+      localStorage.setItem(FAILOVER_STORAGE_KEY, '1');
+    } else {
+      localStorage.removeItem(FAILOVER_STORAGE_KEY);
+    }
+  } catch {}
+}
+
 /**
  * Single Unified Cloud Database Guard (Rule 2):
  * Prevents split-brain where one device writes to Supabase and another writes to Firestore.
  * Firestore is the SINGLE active database across all devices unless VITE_ACTIVE_DB=supabase
- * is explicitly set alongside valid Supabase credentials.
+ * or emergency quota failover is activated alongside valid Supabase credentials.
  */
 export function isSupabaseConfigured(): boolean {
-  return envActiveDb === 'supabase' && hasSupabaseCredentials();
+  return (envActiveDb === 'supabase' || readEmergencyFailoverFlag()) && hasSupabaseCredentials();
 }
 
 export function getActiveCloudBackend(): 'supabase' | 'firestore' {

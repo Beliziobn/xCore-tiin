@@ -347,6 +347,9 @@ export function buildSupabaseRow(
       ? cleanData.supabaseStatus
       : 'online';
     row.failover_active = Boolean(cleanData.failoverActive);
+    row.firestore_quota_exceeded = Boolean(
+      cleanData.firestoreQuotaExceeded ?? cleanData.firestore_quota_exceeded ?? false
+    );
     row.last_error = cleanData.lastError ? String(cleanData.lastError).slice(0, 1000) : null;
     row.pending_sync_count = Number(cleanData.pendingSyncCount || 0);
     row.updated_at = updatedAtIso;
@@ -625,6 +628,77 @@ export async function supabaseBatchUpsert(
     confirmCount: false,
   });
   return res.upsertedCount;
+}
+
+/**
+ * Updates system_health/primary in Supabase marking firestore_quota_exceeded = true
+ * and activating Supabase failover immediately.
+ * Falls back cleanly if the optional top-level firestore_quota_exceeded column
+ * has not been added yet (still persists the flag inside data JSONB + status columns).
+ */
+export async function supabaseMarkFirestoreQuotaExceeded(meta?: {
+  reason?: string;
+  totalMigratedRecords?: number;
+  source?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ok: false, error: 'Cliente Supabase não inicializado.' };
+  }
+  const nowIso = new Date().toISOString();
+  const reason = meta?.reason || 'Cota diária de leituras do Firestore esgotada';
+  const payloadData = {
+    id: 'primary',
+    activeBackend: 'supabase',
+    firestoreStatus: 'quota_exceeded',
+    supabaseStatus: 'online',
+    failoverActive: true,
+    firestoreQuotaExceeded: true,
+    firestore_quota_exceeded: true,
+    lastError: reason.slice(0, 1000),
+    lastFailoverAt: nowIso,
+    lastMigrationSource: meta?.source || 'indexeddb_cache',
+    totalMigratedRecords: Number(meta?.totalMigratedRecords || 0),
+    updatedAt: nowIso,
+  };
+
+  const baseRow: Record<string, any> = {
+    id: 'primary',
+    active_backend: 'supabase',
+    firestore_status: 'quota_exceeded',
+    supabase_status: 'online',
+    failover_active: true,
+    last_error: reason.slice(0, 1000),
+    last_failover_at: nowIso,
+    last_supabase_check: nowIso,
+    updated_at: nowIso,
+    sync_source: 'supabase',
+    pending_firestore_sync: false,
+    data: payloadData,
+  };
+
+  const rowWithColumn = { ...baseRow, firestore_quota_exceeded: true };
+
+  try {
+    const first = await client.from('system_health').upsert(rowWithColumn, { onConflict: 'id' });
+    if (!first.error) {
+      return { ok: true };
+    }
+    const errMsg = String(first.error.message || '');
+    const missingCol =
+      errMsg.includes('firestore_quota_exceeded') &&
+      (errMsg.includes('schema cache') || errMsg.includes('does not exist') || first.error.code === 'PGRST204');
+    if (missingCol) {
+      const retry = await client.from('system_health').upsert(baseRow, { onConflict: 'id' });
+      if (!retry.error) {
+        return { ok: true };
+      }
+      return { ok: false, error: retry.error.message || 'Falha ao atualizar system_health.' };
+    }
+    return { ok: false, error: errMsg || 'Falha ao atualizar system_health.' };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Erro ao atualizar system_health.' };
+  }
 }
 
 export async function supabaseDeleteAllFiltered(

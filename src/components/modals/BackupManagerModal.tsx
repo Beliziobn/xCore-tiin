@@ -36,6 +36,8 @@ import {
 import {
   getSupabaseSchemaSql,
   migrateAllFirestoreToSupabase,
+  migrateFromFirestoreCacheToSupabase,
+  exportFirestoreCacheToSqlFile,
   MigrationProgress,
   FullMigrationReport,
 } from '../../utils/supabaseMigration';
@@ -62,11 +64,28 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
   const [confirmationInput, setConfirmationInput] = useState('');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [isMigrating, setIsMigrating] = useState(false);
+  const [migrationMode, setMigrationMode] = useState<'server' | 'cache' | 'sql_export' | null>(null);
   const [migrationProgress, setMigrationProgress] = useState<MigrationProgress | null>(null);
   const [migrationReport, setMigrationReport] = useState<FullMigrationReport | null>(null);
   const [copiedSchema, setCopiedSchema] = useState(false);
+  const [serverSqlManifest, setServerSqlManifest] = useState<{
+    generatedAt: string;
+    totalDomainRows: number;
+    totalStatements: number;
+    combinedFile: { filename: string; rows: number; bytes: number };
+    files: Array<{ filename: string; table: string; title: string; rows: number; bytes: number; kind: string }>;
+  } | null>(null);
+  const [showServerSqlDrawer, setShowServerSqlDrawer] = useState(false);
+  const [serverSqlCode, setServerSqlCode] = useState('');
+  const [downloadingSqlFile, setDownloadingSqlFile] = useState<string | null>(null);
+  const [copiedSqlFile, setCopiedSqlFile] = useState<string | null>(null);
 
   const isSuperAdmin = currentUser?.email?.toLowerCase().trim() === SUPER_ADMIN_EMAIL;
+  const isSqlExportAdmin = [
+    SUPER_ADMIN_EMAIL,
+    'dmedoquessua@gmail.com',
+    'socienciadaeduca2018@gmail.com',
+  ].includes((currentUser?.email || '').toLowerCase().trim());
   const supabaseReady = hasSupabaseCredentials();
   const activeBackend = getActiveCloudBackend();
 
@@ -84,12 +103,27 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
     }
   };
 
+  const loadServerSqlManifest = async () => {
+    try {
+      const res = await fetch('/api/backup/real-sql-manifest');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.success && Array.isArray(data.files)) {
+        setServerSqlManifest(data);
+      }
+    } catch {
+      // Ignore when running without Express backend
+    }
+  };
+
   useEffect(() => {
     if (isOpen) {
       loadBackups();
+      loadServerSqlManifest();
       setFeedback(null);
       setSelectedBackupForRestore(null);
       setConfirmationInput('');
+      setServerSqlCode('');
     }
   }, [isOpen]);
 
@@ -219,6 +253,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
   const handleMigrateToSupabase = async () => {
     if (!supabaseReady || isMigrating) return;
     setIsMigrating(true);
+    setMigrationMode('server');
     setMigrationProgress(null);
     setMigrationReport(null);
     setFeedback(null);
@@ -247,6 +282,183 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
       });
     } finally {
       setIsMigrating(false);
+      setMigrationMode(null);
+    }
+  };
+
+  const handleMigrateFromCacheToSupabase = async () => {
+    if (!supabaseReady || isMigrating) return;
+    setIsMigrating(true);
+    setMigrationMode('cache');
+    setMigrationProgress(null);
+    setMigrationReport(null);
+    setFeedback(null);
+    try {
+      const report = await migrateFromFirestoreCacheToSupabase((prog) => {
+        setMigrationProgress(prog);
+      });
+      setMigrationReport(report);
+      if (report.failoverActivated) {
+        setFeedback({
+          type: report.errors.length === 0 ? 'success' : 'error',
+          message:
+            report.errors.length === 0
+              ? `Migração via Cache Local concluída: ${report.totalMigrated} registos enviados, ${report.totalConfirmed} confirmados no Supabase e failover ativado (firestore_quota_exceeded = true).`
+              : `Failover ativado no Supabase com ${report.totalMigrated} registos enviados (${report.errors.length} aviso(s)).`,
+        });
+      } else {
+        setFeedback({
+          type: 'error',
+          message:
+            report.errors[0] ||
+            `Migração via Cache Local parcial: ${report.totalMigrated} enviados.`,
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        type: 'error',
+        message: err?.message || 'Erro ao migrar a partir do cache local.',
+      });
+    } finally {
+      setIsMigrating(false);
+      setMigrationMode(null);
+    }
+  };
+
+  const handleExportCacheSql = async () => {
+    if (isMigrating) return;
+    setIsMigrating(true);
+    setMigrationMode('sql_export');
+    setMigrationProgress(null);
+    setMigrationReport(null);
+    setFeedback(null);
+    try {
+      const report = await exportFirestoreCacheToSqlFile(
+        (prog) => setMigrationProgress(prog),
+        { autoDownload: true }
+      );
+      setMigrationReport(report);
+      if (report.totalMigrated > 0) {
+        setFeedback({
+          type: 'success',
+          message: `Ficheiro ${report.filename} descarregado com ${report.totalMigrated} registo(s) real(is) do cache local (zero cota gasta).`,
+        });
+      } else {
+        setFeedback({
+          type: report.errors.length > 0 ? 'error' : 'success',
+          message:
+            report.errors[0] ||
+            `Ficheiro ${report.filename} gerado sem registos no cache local deste navegador (apenas atualização system_health incluída).`,
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        type: 'error',
+        message: err?.message || 'Erro ao exportar SQL do cache local.',
+      });
+    } finally {
+      setIsMigrating(false);
+      setMigrationMode(null);
+    }
+  };
+
+  const fetchServerRealSqlText = async (targetFilename: string): Promise<string | null> => {
+    if (!isSqlExportAdmin) {
+      setFeedback({
+        type: 'error',
+        message: 'Apenas contas de Administrador autorizadas podem aceder aos ficheiros SQL reais.',
+      });
+      return null;
+    }
+    if (serverSqlCode.trim() !== MASTER_CONFIRMATION_CODE) {
+      setFeedback({
+        type: 'error',
+        message: `Introduza o código de autorização "${MASTER_CONFIRMATION_CODE}".`,
+      });
+      return null;
+    }
+    const res = await fetch('/api/backup/export-real-sql', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-sigre-client-request': 'sigre-quessua-2026',
+      },
+      body: JSON.stringify({
+        filename: targetFilename,
+        adminEmail: currentUser?.email || '',
+        confirmationCode: serverSqlCode.trim(),
+      }),
+    });
+    if (!res.ok) {
+      let errMsg = 'Falha ao obter o ficheiro SQL.';
+      try {
+        const errJson = await res.json();
+        if (errJson?.error) errMsg = errJson.error;
+      } catch {}
+      setFeedback({ type: 'error', message: errMsg });
+      return null;
+    }
+    return await res.text();
+  };
+
+  const handleCopyServerRealSql = async (targetFilename: string) => {
+    if (downloadingSqlFile) return;
+    setDownloadingSqlFile(targetFilename);
+    setFeedback(null);
+    try {
+      const sqlText = await fetchServerRealSqlText(targetFilename);
+      if (!sqlText) return;
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(sqlText);
+        setCopiedSqlFile(targetFilename);
+        setTimeout(() => setCopiedSqlFile((prev) => (prev === targetFilename ? null : prev)), 2500);
+        setFeedback({
+          type: 'success',
+          message: `${targetFilename} copiado. Cole no SQL Editor do Supabase e clique em Run.`,
+        });
+      } else {
+        setFeedback({
+          type: 'error',
+          message: 'Use o botão Baixar neste navegador.',
+        });
+      }
+    } catch {
+      setFeedback({
+        type: 'error',
+        message: 'Erro ao copiar o ficheiro SQL do servidor.',
+      });
+    } finally {
+      setDownloadingSqlFile(null);
+    }
+  };
+
+  const handleDownloadServerRealSql = async (targetFilename: string) => {
+    if (downloadingSqlFile) return;
+    setDownloadingSqlFile(targetFilename);
+    setFeedback(null);
+    try {
+      const sqlText = await fetchServerRealSqlText(targetFilename);
+      if (!sqlText) return;
+      const blob = new Blob([sqlText], { type: 'application/sql;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = targetFilename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setFeedback({
+        type: 'success',
+        message: `Ficheiro ${targetFilename} descarregado com sucesso.`,
+      });
+    } catch {
+      setFeedback({
+        type: 'error',
+        message: 'Erro de ligação ao descarregar o ficheiro SQL do servidor.',
+      });
+    } finally {
+      setDownloadingSqlFile(null);
     }
   };
 
@@ -392,13 +604,174 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                   onClick={handleMigrateToSupabase}
                   disabled={!supabaseReady || isMigrating}
                   className="px-3.5 py-1.5 rounded-xl bg-[#002133] hover:bg-[#00314d] disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                  title={supabaseReady ? 'Transferir registos para PostgreSQL' : 'Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY'}
+                  title={supabaseReady ? 'Transferir registos diretamente do servidor Firestore' : 'Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY'}
                 >
-                  {isMigrating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRightLeft className="w-3.5 h-3.5" />}
-                  <span>{isMigrating ? 'A migrar...' : 'Migrar Firestore → Supabase'}</span>
+                  {isMigrating && migrationMode === 'server' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <ArrowRightLeft className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isMigrating && migrationMode === 'server'
+                      ? 'A migrar...'
+                      : 'Migrar Firestore → Supabase'}
+                  </span>
                 </button>
+
+                <button
+                  type="button"
+                  onClick={handleMigrateFromCacheToSupabase}
+                  disabled={!supabaseReady || isMigrating}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#f75142] hover:bg-[#e04436] disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title={
+                    supabaseReady
+                      ? 'Lê o cache IndexedDB local sem consumir cota do Firestore e ativa o failover no Supabase'
+                      : 'Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY'
+                  }
+                >
+                  {isMigrating && migrationMode === 'cache' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Database className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isMigrating && migrationMode === 'cache'
+                      ? 'A ler cache...'
+                      : 'Migrar via Cache Local (Sem Cota) → Supabase'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportCacheSql}
+                  disabled={isMigrating}
+                  className="px-3.5 py-1.5 rounded-xl bg-white border border-[#002133] hover:bg-slate-100 disabled:opacity-45 text-[#002133] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title="Lê o cache IndexedDB local sem gastar cota e descarrega migracao_sigre_real.sql"
+                >
+                  {isMigrating && migrationMode === 'sql_export' ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>
+                    {isMigrating && migrationMode === 'sql_export'
+                      ? 'A gerar SQL...'
+                      : 'Exportar SQL Real (Cache Local → Supabase)'}
+                  </span>
+                </button>
+
+                {serverSqlManifest && (
+                  <button
+                    type="button"
+                    onClick={() => setShowServerSqlDrawer((prev) => !prev)}
+                    className="px-3.5 py-1.5 rounded-xl bg-[#002133] hover:bg-[#00314d] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>SQL Real do Servidor ({serverSqlManifest.totalDomainRows})</span>
+                  </button>
+                )}
               </div>
             </div>
+
+            {showServerSqlDrawer && serverSqlManifest && (
+              <div className="pt-3 border-t border-slate-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#002133]">
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Ficheiros SQL Reais ({serverSqlManifest.totalDomainRows} registos)</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowServerSqlDrawer(false)}
+                    className="text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                  >
+                    Fechar
+                  </button>
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                  <input
+                    type="password"
+                    value={serverSqlCode}
+                    onChange={(e) => setServerSqlCode(e.target.value)}
+                    placeholder="Código de autorização"
+                    className="w-full sm:flex-1 h-9 px-3 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold text-slate-900 outline-none focus:border-[#002133]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadServerRealSql('supabase_dados_reais_completo.sql')}
+                    disabled={
+                      !isSqlExportAdmin ||
+                      serverSqlCode.trim() !== MASTER_CONFIRMATION_CODE ||
+                      Boolean(downloadingSqlFile)
+                    }
+                    className="w-full sm:w-auto justify-center h-9 px-4 rounded-xl bg-[#f75142] hover:bg-[#e04436] disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    {downloadingSqlFile === 'supabase_dados_reais_completo.sql' ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      Completo ({Math.max(1, Math.round(serverSqlManifest.combinedFile.bytes / 1024))} KB)
+                    </span>
+                  </button>
+                </div>
+
+                <div className="border border-slate-200 rounded-xl bg-white overflow-hidden">
+                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100">
+                    {serverSqlManifest.files.map((f) => (
+                      <div
+                        key={f.filename}
+                        className="px-3 py-2 flex items-center justify-between gap-2 text-xs hover:bg-slate-50"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="font-mono font-semibold text-[#002133] truncate">{f.filename}</div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {f.title} {f.rows > 0 ? `${f.rows} registos` : 'Estrutura'} {Math.max(1, Math.round(f.bytes / 1024))} KB
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyServerRealSql(f.filename)}
+                            disabled={
+                              !isSqlExportAdmin ||
+                              serverSqlCode.trim() !== MASTER_CONFIRMATION_CODE ||
+                              Boolean(downloadingSqlFile)
+                            }
+                            className="h-8 px-2.5 rounded-lg border border-[#002133] bg-white hover:bg-slate-100 disabled:opacity-40 text-[#002133] text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedSqlFile === f.filename ? (
+                              <Check className="w-3 h-3" />
+                            ) : (
+                              <Copy className="w-3 h-3" />
+                            )}
+                            <span>{copiedSqlFile === f.filename ? 'Copiado' : 'Copiar'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadServerRealSql(f.filename)}
+                            disabled={
+                              !isSqlExportAdmin ||
+                              serverSqlCode.trim() !== MASTER_CONFIRMATION_CODE ||
+                              Boolean(downloadingSqlFile)
+                            }
+                            className="h-8 px-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 text-[#002133] text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                          >
+                            {downloadingSqlFile === f.filename ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <Download className="w-3 h-3" />
+                            )}
+                            <span>Baixar</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {isMigrating && migrationProgress && (
               <div className="space-y-1.5 pt-2 border-t border-slate-200">
@@ -406,7 +779,9 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                   <span>
                     Coleção: <strong className="text-[#002133]">{migrationProgress.collection}</strong>{' '}
                     {migrationProgress.phase === 'reading'
-                      ? '(a ler servidor Firestore)'
+                      ? migrationMode === 'cache' || migrationMode === 'sql_export'
+                        ? '(a ler cache IndexedDB sem cota)'
+                        : '(a ler servidor Firestore)'
                       : migrationProgress.phase === 'uploading'
                       ? `(lote ${migrationProgress.batchesDone}/${Math.max(1, migrationProgress.totalBatches)})`
                       : '(concluído)'}
@@ -420,7 +795,9 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                 </div>
                 <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-[#002133] transition-all duration-200"
+                    className={`h-full transition-all duration-200 ${
+                      migrationMode === 'cache' ? 'bg-[#f75142]' : 'bg-[#002133]'
+                    }`}
                     style={{
                       width: `${Math.round(
                         (migrationProgress.completedCollections / Math.max(1, migrationProgress.totalCollections)) * 100
@@ -434,9 +811,20 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
             {migrationReport && (
               <div className="pt-3 border-t border-slate-200 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold text-[#002133]">
-                    Relatório de Migração
-                  </h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-xs font-bold text-[#002133]">
+                      {migrationReport.mode === 'sql_export'
+                        ? `Resumo do Ficheiro SQL (${migrationReport.filename || 'migracao_sigre_real.sql'})`
+                        : migrationReport.mode === 'cache'
+                        ? 'Relatório de Migração via Cache Local (Sem Cota)'
+                        : 'Relatório de Migração'}
+                    </h3>
+                    {migrationReport.failoverActivated && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-[#002133] text-white">
+                        Failover Supabase Ativo
+                      </span>
+                    )}
+                  </div>
                   <span className="text-[11px] font-semibold text-slate-600">
                     {(migrationReport.durationMs / 1000).toFixed(1)}s
                   </span>
@@ -444,16 +832,28 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <div className="p-2.5 bg-white border border-slate-200 rounded-xl">
-                    <div className="text-[10px] font-bold uppercase text-slate-500">Firestore</div>
+                    <div className="text-[10px] font-bold uppercase text-slate-500">
+                      {migrationReport.mode === 'cache' || migrationReport.mode === 'sql_export'
+                        ? 'Cache Local'
+                        : 'Firestore'}
+                    </div>
                     <div className="text-base font-bold text-[#002133]">{migrationReport.totalFirestoreRead}</div>
                   </div>
                   <div className="p-2.5 bg-white border border-slate-200 rounded-xl">
-                    <div className="text-[10px] font-bold uppercase text-slate-500">Transferidos</div>
+                    <div className="text-[10px] font-bold uppercase text-slate-500">
+                      {migrationReport.mode === 'sql_export' ? 'No Ficheiro SQL' : 'Transferidos'}
+                    </div>
                     <div className="text-base font-bold text-[#002133]">{migrationReport.totalMigrated}</div>
                   </div>
                   <div className="p-2.5 bg-white border border-slate-200 rounded-xl">
-                    <div className="text-[10px] font-bold uppercase text-slate-500">Confirmados</div>
-                    <div className="text-base font-bold text-[#002133]">{migrationReport.totalConfirmed}</div>
+                    <div className="text-[10px] font-bold uppercase text-slate-500">
+                      {migrationReport.mode === 'sql_export' ? 'Tabelas Com Dados' : 'Confirmados'}
+                    </div>
+                    <div className="text-base font-bold text-[#002133]">
+                      {migrationReport.mode === 'sql_export'
+                        ? migrationReport.collections.filter((c) => c.transferredCount > 0).length
+                        : migrationReport.totalConfirmed}
+                    </div>
                   </div>
                   <div className="p-2.5 bg-white border border-slate-200 rounded-xl">
                     <div className="text-[10px] font-bold uppercase text-slate-500">Erros</div>
@@ -469,9 +869,15 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                       <thead className="bg-slate-100 text-slate-600 font-bold sticky top-0">
                         <tr>
                           <th className="py-2 px-3">Coleção / Tabela</th>
-                          <th className="py-2 px-2 text-right">Firestore</th>
-                          <th className="py-2 px-2 text-right">Enviados</th>
-                          <th className="py-2 px-2 text-right">Confirmados</th>
+                          <th className="py-2 px-2 text-right">
+                            {migrationReport.mode === 'sql_export' ? 'Cache' : 'Firestore'}
+                          </th>
+                          <th className="py-2 px-2 text-right">
+                            {migrationReport.mode === 'sql_export' ? 'No SQL' : 'Enviados'}
+                          </th>
+                          <th className="py-2 px-2 text-right">
+                            {migrationReport.mode === 'sql_export' ? 'Linhas' : 'Confirmados'}
+                          </th>
                           <th className="py-2 px-3 text-right">Estado</th>
                         </tr>
                       </thead>

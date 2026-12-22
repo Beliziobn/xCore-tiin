@@ -687,6 +687,7 @@ CREATE TABLE IF NOT EXISTS public.system_health (
   supabase_status text NOT NULL DEFAULT 'online'
     CHECK (supabase_status IN ('online', 'degraded', 'offline')),
   failover_active boolean NOT NULL DEFAULT false,
+  firestore_quota_exceeded boolean NOT NULL DEFAULT false,
   last_error text,
   last_firestore_check timestamptz,
   last_supabase_check timestamptz,
@@ -698,8 +699,11 @@ CREATE TABLE IF NOT EXISTS public.system_health (
   data jsonb NOT NULL DEFAULT '{}'::jsonb
 );
 
-INSERT INTO public.system_health (id, active_backend, firestore_status, supabase_status, failover_active, sync_source, pending_firestore_sync, data)
-VALUES ('primary', 'firestore', 'online', 'online', false, 'supabase', false, '{}'::jsonb)
+ALTER TABLE public.system_health
+  ADD COLUMN IF NOT EXISTS firestore_quota_exceeded boolean NOT NULL DEFAULT false;
+
+INSERT INTO public.system_health (id, active_backend, firestore_status, supabase_status, failover_active, firestore_quota_exceeded, sync_source, pending_firestore_sync, data)
+VALUES ('primary', 'firestore', 'online', 'online', false, false, 'supabase', false, '{}'::jsonb)
 ON CONFLICT (id) DO NOTHING;
 
 -- ----------------------------------------------------------------------------
