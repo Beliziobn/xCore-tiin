@@ -22,7 +22,11 @@ import { fmtDateDeclaracaoServico, fmtKz } from './declaracaoServicoStorage';
 import type { GuiaFeriasRecord } from './guiaFeriasStorage';
 import { formatDateExtenso } from './guiaFeriasStorage';
 import type { GuiaColocacaoRecord } from './guiaColocacaoStorage';
-import { formatColocacaoDateExtenso, formatCategoriaGrauColocacao } from './guiaColocacaoStorage';
+import {
+  formatColocacaoDateExtenso,
+  formatCategoriaGrauColocacao,
+  resolveGuiaColocacaoTratamento,
+} from './guiaColocacaoStorage';
 import type { FichaAvaliacaoRecord } from './fichaAvaliacaoStorage';
 import {
   INDICADORES_AVALIACAO,
@@ -2104,8 +2108,8 @@ export async function downloadGuiaColocacaoPdf(
 
   y += 12;
 
-  const isFem = record.trat === 'F';
-  const tratLabel = isFem ? 'a senhora professora' : 'o senhor professor';
+  const tratInfo = resolveGuiaColocacaoTratamento(record.trat);
+  const tratLabel = tratInfo.bodyText;
   const catGrau = formatCategoriaGrauColocacao(record.cat, record.grau) || '[categoria e grau]';
   const dataExt = formatColocacaoDateExtenso(record.data) || '[data]';
 
@@ -2120,7 +2124,7 @@ export async function downloadGuiaColocacaoPdf(
     { text: catGrau, bold: true },
     { text: ', titular de agente nº ' },
     { text: record.agente?.trim() || '[nº de agente]', bold: true },
-    { text: ', para reiniciar as suas funções de professor.' },
+    { text: `, para reiniciar as suas funções de ${tratInfo.funcao}.` },
   ];
 
   const p2: TextSegment[] = [

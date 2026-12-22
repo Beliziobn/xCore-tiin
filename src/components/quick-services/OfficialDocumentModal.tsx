@@ -39,6 +39,7 @@ import {
   getStoredGuiaColocacaoRecords,
   formatColocacaoDateExtenso,
   formatCategoriaGrauColocacao,
+  resolveGuiaColocacaoTratamento,
 } from '../../utils/guiaColocacaoStorage';
 import {
   downloadQuickServiceDocumentPdf,
@@ -1527,10 +1528,12 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   (details.employeeAgente && r.agente === details.employeeAgente) ||
                   (details.employeeName && r.nome.toLowerCase() === details.employeeName.toLowerCase())
               );
+              const rawTrat = sigre.trat || details.tratamento || matched?.trat || (isFeminino ? 'F' : 'M');
+              const tratInfo = resolveGuiaColocacaoTratamento(rawTrat);
               const rec = {
                 num: sigre.num || matched?.num || '01',
                 ano: sigre.ano || matched?.ano || '2026',
-                trat: isFeminino ? 'F' : 'M',
+                trat: tratInfo.value,
                 nome: sigre.nome || details.employeeName || request.requesterName || matched?.nome || '',
                 cat: sigre.cat || details.employeeCategory || matched?.cat || 'P.E.P.E.S.',
                 grau: sigre.grau || details.grau || matched?.grau || '13º Grau',
@@ -1542,7 +1545,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 prov: sigre.prov || matched?.prov || 'Malanje',
                 mun: sigre.mun || matched?.mun || 'Quêssua',
               };
-              const tratTexto = isFeminino ? 'a senhora professora' : 'o senhor professor';
+              const tratTexto = tratInfo.bodyText;
               const catGrau = formatCategoriaGrauColocacao(rec.cat, rec.grau) || rec.cat;
               const dataExtenso = formatColocacaoDateExtenso(rec.data) || '[data]';
               const prepMun = rec.mun.toLowerCase().includes('quêssua') || rec.mun.toLowerCase().includes('quessua') ? 'DO' : 'DE';
@@ -1570,7 +1573,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                       que, segue viagem desta Direcção para <strong>{rec.escola}</strong>, {tratTexto}{' '}
                       <strong className="a4-cadastrado-nome" style={{ color: '#c00000' }}>{rec.nome}</strong>, com a categoria de{' '}
                       <strong>{catGrau}</strong>, titular de agente nº <strong>{rec.agente}</strong>, para
-                      reiniciar as suas funções de professor.
+                      reiniciar as suas funções de {tratInfo.funcao}.
                     </p>
 
                     <p

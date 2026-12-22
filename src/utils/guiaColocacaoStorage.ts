@@ -11,12 +11,174 @@ import {
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
 
+export type GuiaColocacaoTratamento =
+  | 'M'
+  | 'F'
+  | 'AUX_LIMP_M'
+  | 'AUX_LIMP_F'
+  | 'AUX_ADM_M'
+  | 'AUX_ADM_F'
+  | 'TEC_M'
+  | 'TEC_F'
+  | 'SEC_M'
+  | 'SEC_F'
+  | 'VIG_M'
+  | 'VIG_F'
+  | 'OP_M'
+  | 'OP_F'
+  | 'DIR_M'
+  | 'DIR_F'
+  | 'FUNC_M'
+  | 'FUNC_F';
+
+export interface GuiaColocacaoTratamentoOption {
+  value: GuiaColocacaoTratamento;
+  label: string;
+  bodyText: string;
+  funcao: string;
+  roleTitle: string;
+}
+
+export const GUIA_COLOCACAO_TRATAMENTO_OPTIONS: GuiaColocacaoTratamentoOption[] = [
+  {
+    value: 'M',
+    label: 'Senhor professor',
+    bodyText: 'o senhor professor',
+    funcao: 'professor',
+    roleTitle: 'Professor',
+  },
+  {
+    value: 'F',
+    label: 'Senhora professora',
+    bodyText: 'a senhora professora',
+    funcao: 'professora',
+    roleTitle: 'Professora',
+  },
+  {
+    value: 'AUX_LIMP_M',
+    label: 'Senhor auxiliar de limpeza',
+    bodyText: 'o senhor auxiliar de limpeza',
+    funcao: 'auxiliar de limpeza',
+    roleTitle: 'Auxiliar de Limpeza',
+  },
+  {
+    value: 'AUX_LIMP_F',
+    label: 'Senhora auxiliar de limpeza',
+    bodyText: 'a senhora auxiliar de limpeza',
+    funcao: 'auxiliar de limpeza',
+    roleTitle: 'Auxiliar de Limpeza',
+  },
+  {
+    value: 'AUX_ADM_M',
+    label: 'Senhor auxiliar administrativo',
+    bodyText: 'o senhor auxiliar administrativo',
+    funcao: 'auxiliar administrativo',
+    roleTitle: 'Auxiliar Administrativo',
+  },
+  {
+    value: 'AUX_ADM_F',
+    label: 'Senhora auxiliar administrativa',
+    bodyText: 'a senhora auxiliar administrativa',
+    funcao: 'auxiliar administrativa',
+    roleTitle: 'Auxiliar Administrativa',
+  },
+  {
+    value: 'TEC_M',
+    label: 'Senhor técnico administrativo',
+    bodyText: 'o senhor técnico administrativo',
+    funcao: 'técnico administrativo',
+    roleTitle: 'Técnico Administrativo',
+  },
+  {
+    value: 'TEC_F',
+    label: 'Senhora técnica administrativa',
+    bodyText: 'a senhora técnica administrativa',
+    funcao: 'técnica administrativa',
+    roleTitle: 'Técnica Administrativa',
+  },
+  {
+    value: 'SEC_M',
+    label: 'Senhor secretário',
+    bodyText: 'o senhor secretário',
+    funcao: 'secretário',
+    roleTitle: 'Secretário',
+  },
+  {
+    value: 'SEC_F',
+    label: 'Senhora secretária',
+    bodyText: 'a senhora secretária',
+    funcao: 'secretária',
+    roleTitle: 'Secretária',
+  },
+  {
+    value: 'VIG_M',
+    label: 'Senhor vigilante',
+    bodyText: 'o senhor vigilante',
+    funcao: 'vigilante',
+    roleTitle: 'Vigilante',
+  },
+  {
+    value: 'VIG_F',
+    label: 'Senhora vigilante',
+    bodyText: 'a senhora vigilante',
+    funcao: 'vigilante',
+    roleTitle: 'Vigilante',
+  },
+  {
+    value: 'OP_M',
+    label: 'Senhor operário qualificado',
+    bodyText: 'o senhor operário qualificado',
+    funcao: 'operário qualificado',
+    roleTitle: 'Operário Qualificado',
+  },
+  {
+    value: 'OP_F',
+    label: 'Senhora operária qualificada',
+    bodyText: 'a senhora operária qualificada',
+    funcao: 'operária qualificada',
+    roleTitle: 'Operária Qualificada',
+  },
+  {
+    value: 'DIR_M',
+    label: 'Senhor director',
+    bodyText: 'o senhor director',
+    funcao: 'director',
+    roleTitle: 'Director',
+  },
+  {
+    value: 'DIR_F',
+    label: 'Senhora directora',
+    bodyText: 'a senhora directora',
+    funcao: 'directora',
+    roleTitle: 'Directora',
+  },
+  {
+    value: 'FUNC_M',
+    label: 'Senhor funcionário',
+    bodyText: 'o senhor funcionário',
+    funcao: 'funcionário',
+    roleTitle: 'Funcionário',
+  },
+  {
+    value: 'FUNC_F',
+    label: 'Senhora funcionária',
+    bodyText: 'a senhora funcionária',
+    funcao: 'funcionária',
+    roleTitle: 'Funcionária',
+  },
+];
+
+export function resolveGuiaColocacaoTratamento(trat?: string): GuiaColocacaoTratamentoOption {
+  const found = GUIA_COLOCACAO_TRATAMENTO_OPTIONS.find((opt) => opt.value === trat);
+  return found || GUIA_COLOCACAO_TRATAMENTO_OPTIONS[0];
+}
+
 export interface GuiaColocacaoRecord {
   id: string;
   num: string; // Número da guia (opcional, pode ficar em branco na emissão)
   ano: string; // Ano da guia (ex: 2026)
-  trat: 'M' | 'F'; // 'M' = o senhor professor | 'F' = a senhora professora
-  nome: string; // Nome completo do professor
+  trat: GuiaColocacaoTratamento;
+  nome: string; // Nome completo do agente
   cat: string; // Categoria profissional (ex: P.E.P.E.S.)
   grau: string; // Grau (ex: 13º Grau, Auxiliar 3º Grau)
   agente: string; // Número de agente (apenas algarismos)

@@ -23,6 +23,9 @@ import {
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import {
   GuiaColocacaoRecord,
+  GuiaColocacaoTratamento,
+  GUIA_COLOCACAO_TRATAMENTO_OPTIONS,
+  resolveGuiaColocacaoTratamento,
   GRAUS_COLOCACAO_SUGGESTIONS,
   ESCOLAS_COLOCACAO_SUGGESTIONS,
   getTodayIsoColocacao,
@@ -58,8 +61,8 @@ interface GuiaColocacaoFormState {
   num: string;
   ano: string;
 
-  // II. Professor
-  trat: 'M' | 'F';
+  // II. Agente / Professor
+  trat: GuiaColocacaoTratamento;
   nome: string;
   cat: string;
   grau: string;
@@ -359,12 +362,13 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
         prov: formData.prov.trim() || 'Malanje',
         mun: formData.mun.trim() || 'Quêssua',
       };
+      const tratInfo = resolveGuiaColocacaoTratamento(formData.trat);
       await submitQuickServiceRequest({
         serviceType: 'GUIA_COLOCACAO',
         title: `Guia de Colocação - ${formData.nome.trim()}`,
         requesterName: formData.nome.trim(),
         requesterPhone: '923000000',
-        requesterRoleTitle: formData.trat === 'F' ? 'Professora' : 'Professor',
+        requesterRoleTitle: tratInfo.roleTitle,
         targetSchoolName: formData.escola.trim(),
         details: {
           employeeName: formData.nome.trim(),
@@ -372,7 +376,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
           employeeSchoolOrDepartment: formData.escola.trim(),
           employeeCategory: catGrau,
           referenceMonthYear: formData.data.trim(),
-          purpose: 'Reiniciar as suas funções de professor',
+          purpose: `Reiniciar as suas funções de ${tratInfo.funcao}`,
           tratamento: formData.trat,
           grau: formData.grau.trim(),
           dataEmissao: formData.data.trim(),
@@ -814,30 +818,20 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center bg-[#f2f4f7] p-1 rounded-full border border-slate-200">
-              <button
-                type="button"
-                onClick={() => handleFieldChange('trat', 'M')}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                  livePreviewRecord.trat !== 'F'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Senhor professor
-              </button>
-              <button
-                type="button"
-                onClick={() => handleFieldChange('trat', 'F')}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
-                  livePreviewRecord.trat === 'F'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Senhora professora
-              </button>
-            </div>
+            <select
+              aria-label="Selecionar tratamento na pré-visualização"
+              value={livePreviewRecord.trat}
+              onChange={(e) =>
+                handleFieldChange('trat', e.target.value as GuiaColocacaoTratamento)
+              }
+              className="h-9 px-3 rounded-full bg-[#f2f4f7] border border-slate-200 text-xs font-semibold text-slate-800 cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-300"
+            >
+              {GUIA_COLOCACAO_TRATAMENTO_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
 
             <button
               type="button"
@@ -905,8 +899,8 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
               </div>
 
               {(() => {
-                const isFem = livePreviewRecord.trat === 'F';
-                const tratTexto = isFem ? 'a senhora professora' : 'o senhor professor';
+                const tratInfo = resolveGuiaColocacaoTratamento(livePreviewRecord.trat);
+                const tratTexto = tratInfo.bodyText;
                 const catGrau =
                   formatCategoriaGrauColocacao(livePreviewRecord.cat, livePreviewRecord.grau) ||
                   '[categoria e grau]';
@@ -928,7 +922,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                         <strong className="a4-cadastrado-nome" style={{ color: '#c00000' }}>{livePreviewRecord.nome}</strong>, com a categoria de{' '}
                         <strong>{catGrau}</strong>, titular de agente nº{' '}
                         <strong>{livePreviewRecord.agente}</strong>, para reiniciar as suas
-                        funções de professor.
+                        funções de {tratInfo.funcao}.
                       </p>
 
                       <p
@@ -1120,11 +1114,16 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                   <select
                     id="f-colocacao-trat"
                     value={formData.trat}
-                    onChange={(e) => handleFieldChange('trat', e.target.value as 'M' | 'F')}
+                    onChange={(e) =>
+                      handleFieldChange('trat', e.target.value as GuiaColocacaoTratamento)
+                    }
                     className={pillInputClass(false)}
                   >
-                    <option value="M">Senhor professor</option>
-                    <option value="F">Senhora professora</option>
+                    {GUIA_COLOCACAO_TRATAMENTO_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

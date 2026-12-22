@@ -2343,24 +2343,27 @@ async function startServer() {
     } catch {}
   }
 
-  // Persist sanitized store immediately on startup & clean any backup snapshots of eliminated records
-  persistNetworkStore();
-  try {
-    if (fs.existsSync(backupsDir)) {
-      const bkpFiles = fs.readdirSync(backupsDir).filter((f) => f.endsWith(".json"));
-      for (const bf of bkpFiles) {
-        try {
-          const bfPath = path.join(backupsDir, bf);
-          const raw = fs.readFileSync(bfPath, "utf-8");
-          const parsed = JSON.parse(raw);
-          if (parsed && parsed.store && typeof parsed.store === "object") {
-            parsed.store = normalizeStoreObject(parsed.store);
-            fs.writeFileSync(bfPath, JSON.stringify(parsed, null, 2), "utf-8");
-          }
-        } catch {}
+  // Defer heavy disk persistence & backup snapshot sanitization until after port 3000 is listening
+  // so dev server startup is instant and never times out on cold boots.
+  setTimeout(() => {
+    persistNetworkStore();
+    try {
+      if (fs.existsSync(backupsDir)) {
+        const bkpFiles = fs.readdirSync(backupsDir).filter((f) => f.endsWith(".json"));
+        for (const bf of bkpFiles) {
+          try {
+            const bfPath = path.join(backupsDir, bf);
+            const raw = fs.readFileSync(bfPath, "utf-8");
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.store && typeof parsed.store === "object") {
+              parsed.store = normalizeStoreObject(parsed.store);
+              fs.writeFileSync(bfPath, JSON.stringify(parsed, null, 2), "utf-8");
+            }
+          } catch {}
+        }
       }
-    }
-  } catch {}
+    } catch {}
+  }, 4000);
 
   // ============================================================================
   // BACKUP ENGINE & DATA PRESERVATION VAULT (DAILY SNAPSHOTS & 1-CLICK RESTORE)
@@ -2535,7 +2538,9 @@ async function startServer() {
       console.warn("[Backup] checkDailyBackup error:", e);
     }
   }
-  checkDailyBackup();
+  setTimeout(() => {
+    checkDailyBackup();
+  }, 6000);
 
   function isPlaceholderSchoolValue(value: unknown): boolean {
     const low = String(value || "")
@@ -5293,4 +5298,7 @@ async function startServer() {
   });
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error("[Server] Fatal error during startup:", err);
+  process.exit(1);
+});
