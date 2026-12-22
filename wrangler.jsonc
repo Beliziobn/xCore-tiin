@@ -18,8 +18,9 @@
     "not_found_handling": "single-page-application"
   },
   // Apenas variáveis públicas não sensíveis.
-  // Secrets (ex.: RESEND_API_KEY) devem permanecer configurados no painel da Cloudflare
-  // (Settings > Variables and Secrets) e são preservados via "keep_vars": true.
+  // Quando criar o projecto Supabase, adicione VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY
+  // (assim como secrets como SUPABASE_SERVICE_ROLE_KEY e RESEND_API_KEY) no painel da Cloudflare
+  // (Settings > Variables and Secrets), preservados via "keep_vars": true.
   "vars": {
     "VITE_FIREBASE_PROJECT_ID": "sigre-7b309"
   },

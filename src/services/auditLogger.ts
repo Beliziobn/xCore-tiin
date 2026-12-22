@@ -7,6 +7,8 @@
 import { AuditLog, AuditAction, AuditSeverity } from '../types/audit';
 import { auth, db } from '../firebase';
 import { collection, doc, setDoc } from 'firebase/firestore';
+import { isSupabaseConfigured } from '../supabase';
+import { supabaseSetDoc } from '../utils/supabaseSync';
 import { isExpressApiAvailable } from '../utils/apiAvailability';
 import {
   isFirestoreWriteQuotaExhausted,
@@ -95,8 +97,31 @@ export class AuditLogger {
       } catch {}
     }
 
-    // 3. Tentar persistir no Firestore se autenticado no browser (conforme RLS de audit_logs)
-    if (
+    // 3. Persistir no Supabase (se configurado) ou Firestore
+    if (typeof window !== 'undefined' && isSupabaseConfigured()) {
+      try {
+        await Promise.race([
+          supabaseSetDoc(
+            'audit_logs',
+            id,
+            {
+              id: logItem.id,
+              action: logItem.action,
+              severity: logItem.severity,
+              actorId: logItem.actorId,
+              actorRole: logItem.actorRole,
+              targetId: logItem.targetId || null,
+              targetType: logItem.targetType || null,
+              details: logItem.details,
+              timestamp: logItem.timestamp,
+              updatedAt: logItem.timestamp,
+            },
+            false
+          ),
+          new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+        ]);
+      } catch {}
+    } else if (
       typeof window !== 'undefined' &&
       currentUserId &&
       currentUserId === actorId &&

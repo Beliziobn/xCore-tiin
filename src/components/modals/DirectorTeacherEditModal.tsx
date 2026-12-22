@@ -19,7 +19,12 @@ import {
   Layers,
 } from 'lucide-react';
 import type { DirectorTeacher, TeacherTurmaAssignment } from '../../types';
-import { getDisciplinasForClass } from '../../utils/miniPautaStorage';
+import {
+  getAssignableDisciplinasForClass,
+  getAssignedDisciplinasForTeacherTurma,
+  NO_DISCIPLINES_LABEL,
+  isZeroDisciplinesMarker,
+} from '../../utils/miniPautaStorage';
 import {
   isSubdirectorOrNonTeachingRole,
   getSubdirectorRoleProfile,
@@ -122,7 +127,8 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
   const [selectedTurma, setSelectedTurma] = useState('Turma A');
   const [selectedRoom, setSelectedRoom] = useState('Sala 01');
   const [selectedShift, setSelectedShift] = useState<'Manhã' | 'Tarde' | 'Integral'>('Manhã');
-  const [selectedSubject, setSelectedSubject] = useState('Regente (Todas as Disciplinas)');
+  const [selectedSubjects, setSelectedSubjects] = useState<string[]>([]);
+  const [editingAssignedIdx, setEditingAssignedIdx] = useState<number | null>(null);
   const [selectedIsRegent, setSelectedIsRegent] = useState(true);
   const [justAddedNotice, setJustAddedNotice] = useState<string | null>(null);
 
@@ -215,11 +221,17 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       setSelectedTurma(firstFree);
       setSelectedRoom(primaryAsg?.room && ROOM_PRESETS.includes(primaryAsg.room) ? primaryAsg.room : 'Sala 01');
       setSelectedShift(primaryAsg?.shift || teacher.shift || 'Manhã');
-      setSelectedSubject(
-        isPrimaryGrade(preferredGrade)
-          ? 'Regente (Todas as Disciplinas)'
-          : teacher.subject || getDisciplinasForClass(preferredGrade)[0] || 'Língua Portuguesa'
+      const initialDiscs = getAssignedDisciplinasForTeacherTurma(
+        primaryAsg?.subject || teacher.subject,
+        teacher.registrationData?.disciplinas,
+        preferredGrade
       );
+      setSelectedSubjects(
+        isZeroDisciplinesMarker(primaryAsg?.subject || teacher.subject)
+          ? []
+          : initialDiscs
+      );
+      setEditingAssignedIdx(null);
       setSelectedIsRegent(true);
     }
   }, [teacher, schoolName, isOpen, initialTab, allSchoolTeachers]);
@@ -271,30 +283,87 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     );
     setSelectedTurma(firstFree);
 
-    // Smart subject default: Primary -> Regente, Secondary -> Teacher's own subject or class first subject
-    if (isPrimaryGrade(grade)) {
-      setSelectedSubject('Regente (Todas as Disciplinas)');
+    // Pre-populate disciplines from teacher's existing assignment/registration (supports 0..7+ subjects)
+    const assignableForGrade = getAssignableDisciplinasForClass(grade);
+    if (isZeroDisciplinesMarker(teacher.subject)) {
+      setSelectedSubjects([]);
+    } else if (isPrimaryGrade(grade)) {
+      const matched = getAssignedDisciplinasForTeacherTurma(
+        teacher.subject,
+        teacher.registrationData?.disciplinas,
+        grade
+      ).filter((d) => assignableForGrade.includes(d));
+      setSelectedSubjects(matched.length > 0 ? matched : assignableForGrade);
     } else {
-      const classSubjects = getDisciplinasForClass(grade);
-      if (teacher.subject && classSubjects.includes(teacher.subject)) {
-        setSelectedSubject(teacher.subject);
-      } else if (classSubjects.length > 0) {
-        setSelectedSubject(classSubjects[0]);
-      }
+      const matched = getAssignedDisciplinasForTeacherTurma(
+        teacher.subject,
+        teacher.registrationData?.disciplinas,
+        grade
+      ).filter((d) => assignableForGrade.includes(d));
+      setSelectedSubjects(matched.length > 0 ? matched : assignableForGrade.slice(0, 1));
     }
+  };
+
+  const formatSubjectsLabel = (list: string[]): string => {
+    const clean = Array.from(new Set(list.map((s) => s.trim()).filter(Boolean)));
+    if (clean.length === 0) return NO_DISCIPLINES_LABEL;
+    return clean.join(', ');
+  };
+
+  const handleTogglePendingSubject = (disc: string) => {
+    setSelectedSubjects((prev) =>
+      prev.includes(disc) ? prev.filter((d) => d !== disc) : [...prev, disc]
+    );
+  };
+
+  const handleToggleExistingTurmaSubject = (idx: number, disc: string) => {
+    setAssignedTurmas((prev) =>
+      prev.map((asg, i) => {
+        if (i !== idx) return asg;
+        const assignable = getAssignableDisciplinasForClass(asg.gradeClass);
+        const current = getAssignedDisciplinasForTeacherTurma(asg.subject, undefined, asg.gradeClass);
+        const nextSet = new Set(current);
+        if (nextSet.has(disc)) {
+          nextSet.delete(disc);
+        } else {
+          nextSet.add(disc);
+        }
+        const ordered = assignable.filter((d) => nextSet.has(d));
+        return {
+          ...asg,
+          subject: formatSubjectsLabel(ordered),
+        };
+      })
+    );
+  };
+
+  const handleSetExistingTurmaSubjects = (idx: number, nextList: string[]) => {
+    setAssignedTurmas((prev) =>
+      prev.map((asg, i) =>
+        i === idx
+          ? {
+              ...asg,
+              subject: formatSubjectsLabel(nextList),
+            }
+          : asg
+      )
+    );
   };
 
   const buildPendingEntry = (): TeacherTurmaAssignment | null => {
     if (!selectedGrade || !selectedTurma) return null;
     if (hasInternalDuplicate(selectedGrade, selectedTurma)) return null;
     if (getConflictForPair(selectedGrade, selectedTurma).hasConflict) return null;
+    const orderedSubjects = getAssignableDisciplinasForClass(selectedGrade).filter((d) =>
+      selectedSubjects.includes(d)
+    );
     return {
       id: `asg-${teacher.id}-${Date.now()}`,
       gradeClass: selectedGrade.trim(),
       turma: selectedTurma.trim(),
       room: selectedRoom.trim() || 'Sala 01',
       shift: selectedShift,
-      subject: selectedSubject.trim() || subject || 'Regente (Todas as Disciplinas)',
+      subject: formatSubjectsLabel(orderedSubjects),
       isClassRegent: selectedIsRegent,
     };
   };
@@ -452,7 +521,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       gradeClass: a.gradeClass.trim(),
       turma: a.turma.trim(),
       room: a.room.trim() || 'Sala 01',
-      subject: a.subject.trim() || subject.trim() || 'Regente (Todas as Disciplinas)',
+      subject: a.subject.trim() || NO_DISCIPLINES_LABEL,
     }));
 
     const primary = finalAssignments[0];
@@ -467,7 +536,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
       room: primary ? primary.room : 'A definir',
       turma: primary ? primary.turma : '---',
       shift: primary ? primary.shift : shift,
-      subject: primary?.subject || subject.trim() || 'Ensino Geral',
+      subject: primary?.subject || subject.trim() || NO_DISCIPLINES_LABEL,
       location: location.trim(),
       presenceRate: Number(presenceRate) || 98,
       directorName: teacher.directorName || directorName,
@@ -482,7 +551,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
     onClose();
   };
 
-  const availableSubjectsForGrade = getDisciplinasForClass(selectedGrade);
+  const availableSubjectsForGrade = getAssignableDisciplinasForClass(selectedGrade);
   const canAddSelected = Boolean(buildPendingEntry());
   const willAutoAssignOnSave = assignedTurmas.length === 0 && canAddSelected && !isNonTeaching;
 
@@ -617,52 +686,141 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                       </div>
                     ) : (
                       <div className="divide-y divide-slate-200 border border-slate-200 rounded-xl bg-white overflow-hidden">
-                        {assignedTurmas.map((asg, idx) => (
-                          <div
-                            key={asg.id || idx}
-                            className="p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors"
-                          >
-                            <div className="space-y-0.5">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-bold text-slate-900 text-sm sm:text-base">
-                                  {asg.gradeClass} · {asg.turma}
-                                </span>
-                                {idx === 0 && (
-                                  <span className="text-xs font-semibold text-[#f75142]">
-                                    Principal
-                                  </span>
-                                )}
-                              </div>
-                              <div className="text-xs text-slate-600 flex items-center gap-1.5 flex-wrap">
-                                <span>{asg.room}</span>
-                                <span aria-hidden="true">·</span>
-                                <span>Turno da {asg.shift}</span>
-                                <span aria-hidden="true">·</span>
-                                <span>{asg.subject}</span>
-                              </div>
-                            </div>
+                        {assignedTurmas.map((asg, idx) => {
+                          const turmaDiscPool = getAssignableDisciplinasForClass(asg.gradeClass);
+                          const turmaDiscsActive = getAssignedDisciplinasForTeacherTurma(
+                            asg.subject,
+                            undefined,
+                            asg.gradeClass
+                          );
+                          const isEditingThis = editingAssignedIdx === idx;
+                          return (
+                            <div
+                              key={asg.id || idx}
+                              className="p-3.5 sm:p-4 space-y-3 hover:bg-slate-50/70 transition-colors"
+                            >
+                              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div className="space-y-0.5 min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className="font-bold text-slate-900 text-sm sm:text-base">
+                                      {asg.gradeClass} · {asg.turma}
+                                    </span>
+                                    {idx === 0 && (
+                                      <span className="text-xs font-semibold text-[#f75142]">
+                                        Principal
+                                      </span>
+                                    )}
+                                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 tabular-nums">
+                                      {turmaDiscsActive.length}{' '}
+                                      {turmaDiscsActive.length === 1 ? 'disciplina' : 'disciplinas'}
+                                    </span>
+                                  </div>
+                                  <div className="text-xs text-slate-600 flex items-center gap-1.5 flex-wrap">
+                                    <span>{asg.room}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>Turno da {asg.shift}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="truncate max-w-full">
+                                      {turmaDiscsActive.length > 0
+                                        ? turmaDiscsActive.join(', ')
+                                        : NO_DISCIPLINES_LABEL}
+                                    </span>
+                                  </div>
+                                </div>
 
-                            <div className="flex items-center gap-2 shrink-0">
-                              {idx > 0 && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleSetPrimaryTurma(idx)}
-                                  className="min-h-[40px] px-3 py-2 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-                                >
-                                  Tornar principal
-                                </button>
+                                <div className="flex items-center gap-2 flex-wrap shrink-0">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEditingAssignedIdx(isEditingThis ? null : idx)
+                                    }
+                                    className={`min-h-[38px] px-3 py-1.5 text-xs font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap border ${
+                                      isEditingThis
+                                        ? 'bg-[#002133] text-white border-[#002133]'
+                                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                  >
+                                    Disciplinas ({turmaDiscsActive.length})
+                                  </button>
+                                  {idx > 0 && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSetPrimaryTurma(idx)}
+                                      className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                                    >
+                                      Principal
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      if (editingAssignedIdx === idx) setEditingAssignedIdx(null);
+                                      handleRemoveAssignedTurma(idx);
+                                    }}
+                                    className="min-h-[38px] px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
+                                  >
+                                    <Trash2 className="w-4 h-4" />
+                                    <span>Retirar</span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {isEditingThis && (
+                                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <span className="text-xs font-bold text-slate-800">
+                                      Disciplinas atribuídas ({turmaDiscsActive.length} de {turmaDiscPool.length})
+                                    </span>
+                                    <div className="flex items-center gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSetExistingTurmaSubjects(idx, turmaDiscPool)}
+                                        className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-800 cursor-pointer"
+                                      >
+                                        Todas ({turmaDiscPool.length})
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSetExistingTurmaSubjects(idx, [])}
+                                        className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-600 cursor-pointer"
+                                      >
+                                        Limpar (0)
+                                      </button>
+                                    </div>
+                                  </div>
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5">
+                                    {turmaDiscPool.map((disc) => {
+                                      const checked = turmaDiscsActive.includes(disc);
+                                      return (
+                                        <button
+                                          key={disc}
+                                          type="button"
+                                          onClick={() => handleToggleExistingTurmaSubject(idx, disc)}
+                                          className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-left text-xs font-semibold transition cursor-pointer ${
+                                            checked
+                                              ? 'bg-[#002133] text-white border-[#002133]'
+                                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                          }`}
+                                        >
+                                          <span
+                                            className={`w-3.5 h-3.5 rounded-[3px] grid place-items-center border shrink-0 ${
+                                              checked
+                                                ? 'bg-white border-white text-[#002133]'
+                                                : 'border-slate-300 bg-white'
+                                            }`}
+                                          >
+                                            {checked && <Check className="w-2.5 h-2.5" />}
+                                          </span>
+                                          <span className="truncate">{disc}</span>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
                               )}
-                              <button
-                                type="button"
-                                onClick={() => handleRemoveAssignedTurma(idx)}
-                                className="min-h-[40px] px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50 border border-rose-200 rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                                <span>Retirar</span>
-                              </button>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -820,7 +978,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                         Passo 3. Confirme o Turno, Sala e Disciplina
                       </span>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {/* Shift buttons */}
                         <div>
                           <label className="block text-xs font-semibold text-slate-600 mb-1.5">
@@ -867,26 +1025,59 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                             ))}
                           </select>
                         </div>
+                      </div>
 
-                        {/* Subject */}
-                        <div>
-                          <label className="block text-xs font-semibold text-slate-600 mb-1.5">
-                            Disciplina
+                      {/* Multi-discipline picker (0, 1, 2, 3, 4, 5, 6, 7+ disciplines) */}
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="text-xs font-bold text-slate-800 tabular-nums">
+                            Disciplinas ({selectedSubjects.length} de {availableSubjectsForGrade.length})
                           </label>
-                          <select
-                            value={selectedSubject}
-                            onChange={(e) => setSelectedSubject(e.target.value)}
-                            className="w-full min-h-[42px] px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#f75142]"
-                          >
-                            <option value="Regente (Todas as Disciplinas)">
-                              Regente (Todas as Disciplinas)
-                            </option>
-                            {availableSubjectsForGrade.map((dName) => (
-                              <option key={dName} value={dName}>
-                                {dName}
-                              </option>
-                            ))}
-                          </select>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedSubjects([...availableSubjectsForGrade])}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-800 cursor-pointer"
+                            >
+                              Todas ({availableSubjectsForGrade.length})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setSelectedSubjects([])}
+                              className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-bold text-slate-600 cursor-pointer"
+                            >
+                              Limpar (0)
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5">
+                          {availableSubjectsForGrade.map((dName) => {
+                            const checked = selectedSubjects.includes(dName);
+                            return (
+                              <button
+                                key={dName}
+                                type="button"
+                                onClick={() => handleTogglePendingSubject(dName)}
+                                className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border text-left text-xs font-semibold transition cursor-pointer ${
+                                  checked
+                                    ? 'bg-[#002133] text-white border-[#002133]'
+                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
+                                }`}
+                              >
+                                <span
+                                  className={`w-3.5 h-3.5 rounded-[3px] grid place-items-center border shrink-0 ${
+                                    checked
+                                      ? 'bg-white border-white text-[#002133]'
+                                      : 'border-slate-300 bg-white'
+                                  }`}
+                                >
+                                  {checked && <Check className="w-2.5 h-2.5" />}
+                                </span>
+                                <span className="truncate">{dName}</span>
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>
@@ -897,7 +1088,8 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                         <p className="text-xs text-slate-500 font-medium">Resumo da escolha:</p>
                         {canAddSelected ? (
                           <p className="text-sm font-bold text-slate-900">
-                            {selectedGrade} · {selectedTurma} · {selectedRoom} · Turno da {selectedShift}
+                            {selectedGrade} · {selectedTurma} · {selectedRoom} · {selectedSubjects.length}{' '}
+                            {selectedSubjects.length === 1 ? 'disciplina' : 'disciplinas'}
                           </p>
                         ) : (
                           <p className="text-xs font-semibold text-slate-700">

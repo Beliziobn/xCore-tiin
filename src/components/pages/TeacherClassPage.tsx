@@ -555,10 +555,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
   }, [activeAssignment, teacherAssignedTurmas, selectedMiniPautaClasse, selectedMiniPautaTurma]);
 
   useEffect(() => {
-    if (
-      allowedModalDisciplines.length > 0 &&
-      !allowedModalDisciplines.includes(selectedDiscipline)
-    ) {
+    if (allowedModalDisciplines.length === 0) {
+      if (selectedDiscipline !== '') setSelectedDiscipline('');
+    } else if (!allowedModalDisciplines.includes(selectedDiscipline)) {
       setSelectedDiscipline(allowedModalDisciplines[0]);
     }
   }, [allowedModalDisciplines, selectedDiscipline]);
@@ -1990,11 +1989,16 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
               <select
                 value={selectedDiscipline}
                 onChange={(e) => setSelectedDiscipline(e.target.value)}
-                className="w-full text-xs font-bold text-neutral-900 bg-neutral-50 border border-neutral-300 rounded-lg px-2.5 py-1.5 outline-none cursor-pointer"
+                disabled={allowedModalDisciplines.length === 0}
+                className="w-full text-xs font-bold text-neutral-900 bg-neutral-50 border border-neutral-300 rounded-lg px-2.5 py-1.5 outline-none cursor-pointer disabled:opacity-60"
               >
-                {allowedModalDisciplines.map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
+                {allowedModalDisciplines.length === 0 ? (
+                  <option value="">Sem disciplinas atribuídas (0)</option>
+                ) : (
+                  allowedModalDisciplines.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -2077,7 +2081,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             <div className="px-5 py-2.5 bg-neutral-100 border-b border-neutral-300 text-xs font-bold text-neutral-900 flex items-center gap-2">
               <Lock className="w-4 h-4 shrink-0 text-neutral-700" />
               <span>
-                {!isOwnMiniPauta && existingMiniPautaForTarget
+                {allowedModalDisciplines.length === 0
+                  ? 'Nenhuma disciplina atribuída a esta turma pela Direcção.'
+                  : !isOwnMiniPauta && existingMiniPautaForTarget
                   ? `Edição bloqueada: esta mini-pauta pertence ao(à) professor(a) ${existingMiniPautaForTarget.teacherName}.`
                   : 'Apenas o professor titular atribuído a esta turma e disciplina pode lançar ou editar estas notas.'}
               </span>

@@ -175,7 +175,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
             schoolId: teacherData.escolaId,
             status: teacherData.status || 'Ativo',
             presenceRate: 99.0,
-            subject: teacherData.disciplinas || 'Língua Portuguesa & Matemática',
+            subject: teacherData.disciplinas || 'Sem disciplinas atribuídas',
             assignedTurmas: existingAssignments,
             _clearAssignments: existingAssignments.length === 0,
             registrationData: teacherData,

@@ -1,13 +1,18 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Plus, Filter, BookOpen, Layers, Users, ChevronDown, CheckCircle2, Award, Ban, AlertCircle, FileDown } from 'lucide-react';
+import { Search, Plus, Filter, BookOpen, Layers, Users, ChevronDown, CheckCircle2, Award, Ban, AlertCircle, FileDown, Edit3 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { directorClassesData as initialClasses, directorTeachersData as initialTeachers } from '../../../data/directorData';
 import { DirectorRegistrationModal } from './DirectorRegistrationModal';
 import { TurmaStudentListPdfModal } from '../../modals/TurmaStudentListPdfModal';
-import type { AdminTeacher, DirectorClass, DirectorTeacher } from '../../../types';
+import { DirectorTurmaGradeLaunchModal } from '../../modals/DirectorTurmaGradeLaunchModal';
+import type { AdminTeacher, DirectorClass, DirectorTeacher, UserAccount } from '../../../types';
 import { StatCardItem } from '../../StatCardItem';
 import { MAX_TURMA_CAPACITY } from '../../../data/classesConfig';
-import { getDisciplinasForClass, getGradingScaleForClass } from '../../../utils/miniPautaStorage';
+import {
+  canDirectorOrSubdirectorLaunchGrades,
+  getDisciplinasForClass,
+  getGradingScaleForClass,
+} from '../../../utils/miniPautaStorage';
 import { saveClassToFirestore } from '../../../utils/firestoreSync';
 import {
   assignResponsibleTeacherToClassTurma,
@@ -34,6 +39,7 @@ interface DirectorClassesPageProps {
   onNavigateToPautas?: (classe?: string, turma?: string) => void;
   onTeacherUpdated?: (teacher: AdminTeacher) => void;
   schoolName?: string;
+  currentUser?: UserAccount | null;
 }
 
 export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
@@ -42,6 +48,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
   onNavigateToPautas,
   onTeacherUpdated,
   schoolName = '',
+  currentUser = null,
 }) => {
   const [classesList, setClassesList] = useState<DirectorClass[]>(() =>
     getOrInitializeSchoolClasses(schoolName)
@@ -54,7 +61,16 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [pdfModalClass, setPdfModalClass] = useState<string>('');
   const [pdfModalTurma, setPdfModalTurma] = useState<string>('');
+  const [gradeLaunchTarget, setGradeLaunchTarget] = useState<{
+    classe: string;
+    turma: string;
+    sala: string;
+    turno: 'Manhã' | 'Tarde' | 'Noite';
+    responsibleTeacherId?: string;
+    responsibleTeacherName?: string;
+  } | null>(null);
   const [redefineToast, setRedefineToast] = useState<string | null>(null);
+  const canLaunchGradesByTurma = canDirectorOrSubdirectorLaunchGrades(currentUser);
 
   const [rawTeachers, setRawTeachers] = useState<DirectorTeacher[]>(() => {
     try {
@@ -752,80 +768,103 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                           ) as 'Manhã' | 'Tarde';
 
                           return (
-                            <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
-                              <label className="block text-xs font-medium text-slate-600">
-                                Professor responsável
-                              </label>
-                              <select
-                                value={responsibleTeacher?.id || ''}
-                                onChange={(e) =>
-                                  handleAssignTeacherToTurma({
-                                    gradeClass: currentClass.name,
-                                    turma: turmaItem.name,
-                                    room: turmaItem.room || currentClass.room || 'Sala 01',
-                                    shift: shiftVal,
-                                    newTeacherId: e.target.value,
-                                  })
-                                }
-                                className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:border-slate-400 outline-none cursor-pointer"
-                              >
-                                <option value="">Sem professor atribuído</option>
-                                {[...schoolTeachers]
-                                  .filter((t) => !isSubdirectorOrNonTeachingRole(t))
-                                  .sort((a, b) => {
-                                    const aFree = getEffectiveTeacherAssignments(a).length === 0 ? 0 : 1;
-                                    const bFree = getEffectiveTeacherAssignments(b).length === 0 ? 0 : 1;
-                                    if (aFree !== bFree) return aFree - bFree;
-                                    return a.name.localeCompare(b.name);
-                                  })
-                                  .map((t) => {
-                                    const tAsg = getEffectiveTeacherAssignments(t);
-                                    const statusLabel =
-                                      tAsg.length === 0
-                                        ? 'Disponível'
-                                        : `${tAsg.map((a) => `${a.gradeClass} ${a.turma}`).join(', ')}`;
-                                    return (
-                                      <option key={t.id} value={t.id}>
-                                        {t.name} ({statusLabel})
-                                      </option>
-                                    );
-                                  })}
-                              </select>
-                            </div>
+                            <>
+                              <div className="pt-2.5 border-t border-slate-100 space-y-1.5">
+                                <label className="block text-xs font-medium text-slate-600">
+                                  Professor responsável
+                                </label>
+                                <select
+                                  value={responsibleTeacher?.id || ''}
+                                  onChange={(e) =>
+                                    handleAssignTeacherToTurma({
+                                      gradeClass: currentClass.name,
+                                      turma: turmaItem.name,
+                                      room: turmaItem.room || currentClass.room || 'Sala 01',
+                                      shift: shiftVal,
+                                      newTeacherId: e.target.value,
+                                    })
+                                  }
+                                  className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:border-slate-400 outline-none cursor-pointer"
+                                >
+                                  <option value="">Sem professor atribuído</option>
+                                  {[...schoolTeachers]
+                                    .filter((t) => !isSubdirectorOrNonTeachingRole(t))
+                                    .sort((a, b) => {
+                                      const aFree = getEffectiveTeacherAssignments(a).length === 0 ? 0 : 1;
+                                      const bFree = getEffectiveTeacherAssignments(b).length === 0 ? 0 : 1;
+                                      if (aFree !== bFree) return aFree - bFree;
+                                      return a.name.localeCompare(b.name);
+                                    })
+                                    .map((t) => {
+                                      const tAsg = getEffectiveTeacherAssignments(t);
+                                      const statusLabel =
+                                        tAsg.length === 0
+                                          ? 'Disponível'
+                                          : `${tAsg.map((a) => `${a.gradeClass} ${a.turma}`).join(', ')}`;
+                                      return (
+                                        <option key={t.id} value={t.id}>
+                                          {t.name} ({statusLabel})
+                                        </option>
+                                      );
+                                    })}
+                                </select>
+                              </div>
+
+                              <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-end gap-1.5">
+                                {canLaunchGradesByTurma && (
+                                  <button
+                                    type="button"
+                                    id={`btn-lancar-notas-turma-${turmaItem.name.replace(/\s+/g, '-').toLowerCase()}`}
+                                    onClick={() =>
+                                      setGradeLaunchTarget({
+                                        classe: currentClass.name || '4ª Classe',
+                                        turma: turmaItem.name,
+                                        sala: turmaItem.room || currentClass.room || 'Sala 01',
+                                        turno: shiftVal,
+                                        responsibleTeacherId: responsibleTeacher?.id,
+                                        responsibleTeacherName: responsibleTeacher?.name,
+                                      })
+                                    }
+                                    className="inline-flex items-center gap-1.5 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                                    title="Lançar notas diretamente nesta turma específica"
+                                  >
+                                    <Edit3 className="w-3.5 h-3.5" />
+                                    <span>Lançar Notas</span>
+                                  </button>
+                                )}
+                                {onNavigateToPautas && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      onNavigateToPautas(
+                                        currentClass.name || '4ª Classe',
+                                        turmaItem.name
+                                      )
+                                    }
+                                    className="inline-flex items-center gap-1.5 bg-[#002133] hover:bg-[#00314d] text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                                    title="Ver Mini-Pautas dos Professores e Gerar Pauta desta Turma"
+                                  >
+                                    <Award className="w-3.5 h-3.5" />
+                                    <span>Mini-Pautas & Pauta Final</span>
+                                  </button>
+                                )}
+                                <button
+                                  id={`btn-baixar-lista-turma-${turmaItem.name.replace(/\s+/g, '-').toLowerCase()}`}
+                                  onClick={() => {
+                                    setPdfModalClass(currentClass.name || 'Classe');
+                                    setPdfModalTurma(turmaItem.name);
+                                    setIsPdfModalOpen(true);
+                                  }}
+                                  className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                                  title="Baixar lista completa de alunos da turma em PDF organizada de A a Z"
+                                >
+                                  <FileDown className="w-3.5 h-3.5 text-slate-600" />
+                                  <span>Lista A-Z</span>
+                                </button>
+                              </div>
+                            </>
                           );
                         })()}
-
-                        <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-end gap-1.5">
-                          {onNavigateToPautas && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onNavigateToPautas(
-                                  currentClass.name || '4ª Classe',
-                                  turmaItem.name
-                                )
-                              }
-                              className="inline-flex items-center gap-1.5 bg-[#002133] hover:bg-[#00314d] text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
-                              title="Ver Mini-Pautas dos Professores e Gerar Pauta desta Turma"
-                            >
-                              <Award className="w-3.5 h-3.5" />
-                              <span>Mini-Pautas & Pauta Final</span>
-                            </button>
-                          )}
-                          <button
-                            id={`btn-baixar-lista-turma-${turmaItem.name.replace(/\s+/g, '-').toLowerCase()}`}
-                            onClick={() => {
-                              setPdfModalClass(currentClass.name || 'Classe');
-                              setPdfModalTurma(turmaItem.name);
-                              setIsPdfModalOpen(true);
-                            }}
-                            className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
-                            title="Baixar lista completa de alunos da turma em PDF organizada de A a Z"
-                          >
-                            <FileDown className="w-3.5 h-3.5 text-slate-600" />
-                            <span>Lista A-Z</span>
-                          </button>
-                        </div>
                       </div>
                     );
                   })}
@@ -860,6 +899,26 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
         initialTurma={pdfModalTurma}
         schoolName={schoolName || 'Unidade Escolar Municipal de Quêssua'}
       />
+
+      {/* Lançamento de Notas por Turma Específica (Exclusivo Directores & Subdirectores) */}
+      {gradeLaunchTarget && canLaunchGradesByTurma && (
+        <DirectorTurmaGradeLaunchModal
+          isOpen={Boolean(gradeLaunchTarget)}
+          onClose={() => setGradeLaunchTarget(null)}
+          classe={gradeLaunchTarget.classe}
+          turma={gradeLaunchTarget.turma}
+          sala={gradeLaunchTarget.sala}
+          turno={gradeLaunchTarget.turno}
+          schoolName={schoolName || 'Unidade Escolar Municipal de Quêssua'}
+          currentUser={currentUser}
+          responsibleTeacherId={gradeLaunchTarget.responsibleTeacherId}
+          responsibleTeacherName={gradeLaunchTarget.responsibleTeacherName}
+          onSaved={(msg) => {
+            setRedefineToast(msg);
+            setTimeout(() => setRedefineToast(null), 4500);
+          }}
+        />
+      )}
     </div>
   );
 };

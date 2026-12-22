@@ -50,6 +50,23 @@ import {
   isRetiredDuplicateOrPlaceholderSchoolId,
   resolveCanonicalSchool,
 } from './schoolMatcher';
+import { isSupabaseConfigured } from '../supabase';
+import {
+  supabaseGetDoc,
+  supabaseDocExists,
+  supabaseSetDoc,
+  supabaseDeleteDoc,
+  supabaseBatchUpsert,
+  supabaseDeleteAllFiltered,
+  supabaseFetchCollectionCount,
+  supabaseFetchCollectionPage,
+  supabaseFetchCollectionPaginated,
+  supabaseSubscribeCollection,
+  supabaseSubscribeSingleDoc,
+  supabaseIncrementDashboardStats,
+  supabaseLookupByEmail,
+  type SupabaseFilter,
+} from './supabaseSync';
 
 const APPLICATIONS_COL = 'applications';
 const QUICK_REQUESTS_COL = 'quickRequests';
@@ -130,6 +147,7 @@ function notifyFirestoreQuotaStatus(readExhausted: boolean, writeExhausted: bool
 }
 
 export function isFirestoreReadQuotaExhausted(): boolean {
+  if (isSupabaseConfigured()) return false;
   if (firestoreReadCooldownUntil === 0) return false;
   if (Date.now() >= firestoreReadCooldownUntil) {
     firestoreReadCooldownUntil = 0;
@@ -139,6 +157,7 @@ export function isFirestoreReadQuotaExhausted(): boolean {
 }
 
 export function isFirestoreWriteQuotaExhausted(): boolean {
+  if (isSupabaseConfigured()) return false;
   if (firestoreWriteCooldownUntil === 0) return false;
   if (Date.now() >= firestoreWriteCooldownUntil) {
     firestoreWriteCooldownUntil = 0;
@@ -241,6 +260,9 @@ export interface DashboardStats {
 }
 
 export async function fetchDashboardStats(): Promise<DashboardStats | null> {
+  if (isSupabaseConfigured()) {
+    return supabaseGetDoc<DashboardStats>(STATS_COL, DASHBOARD_STATS_DOC_ID);
+  }
   if (isFirestoreReadQuotaExhausted()) return null;
   try {
     const snap = await Promise.race([
@@ -261,6 +283,9 @@ export function subscribeToDashboardStats(
   onUpdate: (stats: DashboardStats) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeSingleDoc<DashboardStats>(STATS_COL, DASHBOARD_STATS_DOC_ID, onUpdate, onError);
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     return onSnapshot(
@@ -285,6 +310,14 @@ export function subscribeToDashboardStats(
 export async function incrementDashboardStats(
   deltas: Partial<Record<Exclude<keyof DashboardStats, 'updatedAt'>, number>>
 ): Promise<void> {
+  if (isSupabaseConfigured()) {
+    const cleanDeltas: Record<string, number> = {};
+    for (const [k, v] of Object.entries(deltas)) {
+      if (typeof v === 'number' && v !== 0) cleanDeltas[k] = v;
+    }
+    await supabaseIncrementDashboardStats(cleanDeltas);
+    return;
+  }
   if (isFirestoreWriteQuotaExhausted()) return;
   try {
     const updatePayload: Record<string, any> = {
@@ -308,6 +341,9 @@ export async function fetchCollectionCount(
   colName: string,
   filters?: Array<{ field: string; op?: '==' | 'in'; value: any }>
 ): Promise<number> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionCount(colName, filters);
+  }
   if (isFirestoreReadQuotaExhausted()) return 0;
   try {
     const constraints: QueryConstraint[] = [];
@@ -378,7 +414,9 @@ export async function refreshDashboardStatsFromServerCounts(): Promise<Dashboard
       updatedAt: new Date().toISOString(),
     };
 
-    if (!isFirestoreWriteQuotaExhausted()) {
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(STATS_COL, DASHBOARD_STATS_DOC_ID, payload, true).catch(() => {});
+    } else if (!isFirestoreWriteQuotaExhausted()) {
       await setDoc(doc(db, STATS_COL, DASHBOARD_STATS_DOC_ID), payload, { merge: true }).catch(() => {});
     }
     return payload;
@@ -687,7 +725,18 @@ export function addEntityTombstone(col: string, id: string, skipRemotePropagatio
     localStorage.setItem(DELETED_ENTITIES_KEY, JSON.stringify(Array.from(set)));
 
     if (!skipRemotePropagation) {
-      if (!isFirestoreWriteQuotaExhausted()) {
+      if (isSupabaseConfigured()) {
+        const tombDocId = sanitizeDocId(tombKey);
+        if (tombDocId) {
+          const { nowTs, nowIso } = resolveNowTimestamp();
+          supabaseSetDoc(
+            TOMBSTONES_COL,
+            tombDocId,
+            { key: tombKey, col, id: cleanId, deletedAt: nowIso, updatedAt: nowIso, _updatedAt: nowTs },
+            true
+          ).catch(() => {});
+        }
+      } else if (!isFirestoreWriteQuotaExhausted()) {
         const tombDocId = sanitizeDocId(tombKey);
         if (tombDocId) {
           const { nowTs, nowIso } = resolveNowTimestamp();
@@ -731,7 +780,14 @@ export function removeEntityTombstone(col: string, id: string): void {
     if (removed) {
       localStorage.setItem(DELETED_ENTITIES_KEY, JSON.stringify(Array.from(set)));
     }
-    if (!isFirestoreWriteQuotaExhausted()) {
+    if (isSupabaseConfigured()) {
+      const candidateDocIds = new Set(
+        [sanitizeDocId(`${col}::${cleanId}`), sanitizeDocId(`${col}:${rawClean}`)].filter(Boolean)
+      );
+      candidateDocIds.forEach((tombDocId) => {
+        supabaseDeleteDoc(TOMBSTONES_COL, tombDocId).catch(() => {});
+      });
+    } else if (!isFirestoreWriteQuotaExhausted()) {
       const candidateDocIds = new Set(
         [sanitizeDocId(`${col}::${cleanId}`), sanitizeDocId(`${col}:${rawClean}`)].filter(Boolean)
       );
@@ -822,6 +878,40 @@ export async function saveApplicationToFirestore(app: PendingApplication): Promi
       }
     });
 
+    if (isSupabaseConfigured()) {
+      let prevStatus: string | null = null;
+      const existing = await supabaseGetDoc<Record<string, any>>(APPLICATIONS_COL, docId);
+      if (existing) prevStatus = String(existing.status || 'pendente');
+      const ok = await supabaseSetDoc(APPLICATIONS_COL, docId, cleanObject(rawPayload), true);
+      if (!ok) return false;
+      if (prevStatus === null) {
+        incrementDashboardStats({
+          totalApplications: 1,
+          ...(safeStatus === 'pendente'
+            ? { pendingApplications: 1 }
+            : safeStatus === 'aprovado'
+            ? { approvedApplications: 1 }
+            : { rejectedApplications: 1 }),
+        }).catch(() => {});
+      } else if (prevStatus !== safeStatus) {
+        incrementDashboardStats({
+          ...(prevStatus === 'pendente'
+            ? { pendingApplications: -1 }
+            : prevStatus === 'aprovado'
+            ? { approvedApplications: -1 }
+            : prevStatus === 'rejeitado'
+            ? { rejectedApplications: -1 }
+            : {}),
+          ...(safeStatus === 'pendente'
+            ? { pendingApplications: 1 }
+            : safeStatus === 'aprovado'
+            ? { approvedApplications: 1 }
+            : { rejectedApplications: 1 }),
+        }).catch(() => {});
+      }
+      return true;
+    }
+
     const ref = doc(db, APPLICATIONS_COL, docId);
     let prevStatus: string | null = null;
     if (!isFirestoreReadQuotaExhausted()) {
@@ -886,6 +976,23 @@ export async function fetchApplicationsByStatusPage(options?: {
   cursor?: QueryDocumentSnapshot<DocumentData> | null;
 }): Promise<FirestorePageResult<PendingApplication>> {
   const status = options?.status || 'pendente';
+  if (isSupabaseConfigured()) {
+    const filters: SupabaseFilter[] = status !== 'todos' ? [{ field: 'status', value: status }] : [];
+    const res = await supabaseFetchCollectionPage<PendingApplication>(APPLICATIONS_COL, {
+      pageSize: options?.pageSize ?? PAGINATION_PAGE_SIZE,
+      cursor: options?.cursor ?? null,
+      filters,
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+    return {
+      items: res.items,
+      lastDoc: res.lastDoc,
+      hasMore: res.hasMore,
+      ok: res.ok,
+      quotaExhausted: false,
+    };
+  }
   const constraints: QueryConstraint[] =
     status !== 'todos' ? [where('status', '==', status)] : [];
   return fetchCollectionPage<PendingApplication>(APPLICATIONS_COL, {
@@ -927,6 +1034,15 @@ export async function fetchApplicationsFromFirestoreWithStatus(
 }
 
 export async function fetchApplicationsFromFirestore(maxItems: number = 300): Promise<PendingApplication[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<PendingApplication>(APPLICATIONS_COL, {
+      pageSize: 50,
+      maxItems,
+      filters: [{ field: 'status', value: 'pendente' }],
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   return fetchCollectionPaginated<PendingApplication>(APPLICATIONS_COL, {
     pageSize: 50,
     maxItems,
@@ -944,8 +1060,42 @@ export async function updateApplicationInFirestore(
   try {
     const docId = sanitizeDocId(appId);
     if (!docId) return;
-    const ref = doc(db, APPLICATIONS_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      let prevStatus: string | null = null;
+      if (updates.status) {
+        const existing = await supabaseGetDoc<Record<string, any>>(APPLICATIONS_COL, docId);
+        if (existing) prevStatus = String(existing.status || 'pendente');
+      }
+      await supabaseSetDoc(
+        APPLICATIONS_COL,
+        docId,
+        cleanObject({ ...updates, updatedAt: nowIso, _updatedAt: nowTs }),
+        true
+      );
+      if (updates.status && prevStatus !== null && prevStatus !== updates.status) {
+        const nextStatus = updates.status;
+        incrementDashboardStats({
+          ...(prevStatus === 'pendente'
+            ? { pendingApplications: -1 }
+            : prevStatus === 'aprovado'
+            ? { approvedApplications: -1 }
+            : prevStatus === 'rejeitado'
+            ? { rejectedApplications: -1 }
+            : {}),
+          ...(nextStatus === 'pendente'
+            ? { pendingApplications: 1 }
+            : nextStatus === 'aprovado'
+            ? { approvedApplications: 1 }
+            : nextStatus === 'rejeitado'
+            ? { rejectedApplications: 1 }
+            : {}),
+        }).catch(() => {});
+      }
+      return;
+    }
+
+    const ref = doc(db, APPLICATIONS_COL, docId);
     let prevStatus: string | null = null;
     if (updates.status && !isFirestoreReadQuotaExhausted()) {
       try {
@@ -987,6 +1137,24 @@ export async function deleteApplicationFromFirestore(appId: string): Promise<voi
     const docId = sanitizeDocId(appId);
     if (!docId) return;
     addEntityTombstone(APPLICATIONS_COL, docId);
+    if (isSupabaseConfigured()) {
+      const existing = await supabaseGetDoc<Record<string, any>>(APPLICATIONS_COL, docId);
+      const prevStatus = existing ? String(existing.status || 'pendente') : null;
+      await supabaseDeleteDoc(APPLICATIONS_COL, docId);
+      if (prevStatus !== null) {
+        incrementDashboardStats({
+          totalApplications: -1,
+          ...(prevStatus === 'pendente'
+            ? { pendingApplications: -1 }
+            : prevStatus === 'aprovado'
+            ? { approvedApplications: -1 }
+            : prevStatus === 'rejeitado'
+            ? { rejectedApplications: -1 }
+            : {}),
+        }).catch(() => {});
+      }
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     const ref = doc(db, APPLICATIONS_COL, docId);
     let prevStatus: string | null = null;
@@ -1015,6 +1183,17 @@ export async function deleteApplicationFromFirestore(appId: string): Promise<voi
 }
 
 export async function clearApprovedApplicationsFromFirestore(): Promise<number> {
+  if (isSupabaseConfigured()) {
+    const deleted = await supabaseDeleteAllFiltered(APPLICATIONS_COL, [{ field: 'status', value: 'aprovado' }]);
+    deleted.forEach((d) => addEntityTombstone(APPLICATIONS_COL, d.id));
+    if (deleted.length > 0) {
+      incrementDashboardStats({
+        totalApplications: -deleted.length,
+        approvedApplications: -deleted.length,
+      }).catch(() => {});
+    }
+    return deleted.length;
+  }
   if (isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted()) return 0;
   try {
     let totalDeleted = 0;
@@ -1057,6 +1236,19 @@ export function subscribeToApplications(
   onUpdate: (apps: PendingApplication[]) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<PendingApplication>(
+      APPLICATIONS_COL,
+      {
+        filters: [{ field: 'status', value: 'pendente' }],
+        limitCount: REALTIME_LISTENER_LIMIT,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      },
+      onUpdate,
+      onError
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   let fallbackUnsub: Unsubscribe | null = null;
   try {
@@ -1134,8 +1326,36 @@ export async function saveQuickRequestToFirestore(request: QuickServiceRequest):
     const docId = sanitizeDocId(request.id);
     if (!docId) return;
     removeEntityTombstone(QUICK_REQUESTS_COL, docId);
-    const ref = doc(db, QUICK_REQUESTS_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      const existing = await supabaseGetDoc<Record<string, any>>(QUICK_REQUESTS_COL, docId);
+      const prevStatus: string | null = existing ? String(existing.status || '') : null;
+      await supabaseSetDoc(
+        QUICK_REQUESTS_COL,
+        docId,
+        cleanObject({ ...request, updatedAt: nowIso, _updatedAt: nowTs }),
+        true
+      );
+      const isNowActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(request.status as any);
+      const isNowCompleted = request.status === 'CONCLUIDO';
+      if (prevStatus === null) {
+        incrementDashboardStats({
+          totalQuickRequests: 1,
+          ...(isNowActive ? { pendingQuickRequests: 1 } : {}),
+          ...(isNowCompleted ? { completedQuickRequests: 1 } : {}),
+        }).catch(() => {});
+      } else if (prevStatus !== request.status) {
+        const wasActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(prevStatus as any);
+        const wasCompleted = prevStatus === 'CONCLUIDO';
+        const deltas: Partial<Record<Exclude<keyof DashboardStats, 'updatedAt'>, number>> = {};
+        if (wasActive !== isNowActive) deltas.pendingQuickRequests = isNowActive ? 1 : -1;
+        if (wasCompleted !== isNowCompleted) deltas.completedQuickRequests = isNowCompleted ? 1 : -1;
+        if (Object.keys(deltas).length > 0) incrementDashboardStats(deltas).catch(() => {});
+      }
+      return;
+    }
+
+    const ref = doc(db, QUICK_REQUESTS_COL, docId);
     let prevStatus: string | null = null;
     if (!isFirestoreReadQuotaExhausted()) {
       try {
@@ -1183,6 +1403,33 @@ export async function fetchQuickRequestsByStatusPage(options?: {
   pageSize?: number;
   cursor?: QueryDocumentSnapshot<DocumentData> | null;
 }): Promise<FirestorePageResult<QuickServiceRequest>> {
+  if (isSupabaseConfigured()) {
+    const filters: SupabaseFilter[] = [];
+    if (options?.protocol) {
+      filters.push({ field: 'protocol', value: options.protocol.toUpperCase() });
+    } else if (options?.statuses && options.statuses.length > 0) {
+      filters.push({ field: 'status', op: 'in', value: options.statuses });
+    } else if (options?.status && options.status !== 'TODOS') {
+      filters.push({ field: 'status', value: options.status });
+    }
+    if (options?.schoolId) {
+      filters.push({ field: 'targetSchoolId', value: options.schoolId });
+    }
+    const res = await supabaseFetchCollectionPage<QuickServiceRequest>(QUICK_REQUESTS_COL, {
+      pageSize: options?.pageSize ?? PAGINATION_PAGE_SIZE,
+      cursor: options?.cursor ?? null,
+      filters,
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+    return {
+      items: res.items,
+      lastDoc: res.lastDoc,
+      hasMore: res.hasMore,
+      ok: res.ok,
+      quotaExhausted: false,
+    };
+  }
   const constraints: QueryConstraint[] = [];
   if (options?.protocol) {
     constraints.push(where('protocol', '==', options.protocol.toUpperCase()));
@@ -1234,8 +1481,33 @@ export async function updateQuickRequestInFirestore(
   try {
     const docId = sanitizeDocId(id);
     if (!docId) return;
-    const ref = doc(db, QUICK_REQUESTS_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      let prevStatus: string | null = null;
+      if (updates.status) {
+        const existing = await supabaseGetDoc<Record<string, any>>(QUICK_REQUESTS_COL, docId);
+        if (existing) prevStatus = String(existing.status || '');
+      }
+      await supabaseSetDoc(
+        QUICK_REQUESTS_COL,
+        docId,
+        cleanObject({ ...updates, updatedAt: nowIso, _updatedAt: nowTs }),
+        true
+      );
+      if (updates.status && prevStatus !== null && prevStatus !== updates.status) {
+        const wasActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(prevStatus as any);
+        const isNowActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(updates.status as any);
+        const wasCompleted = prevStatus === 'CONCLUIDO';
+        const isNowCompleted = updates.status === 'CONCLUIDO';
+        const deltas: Partial<Record<Exclude<keyof DashboardStats, 'updatedAt'>, number>> = {};
+        if (wasActive !== isNowActive) deltas.pendingQuickRequests = isNowActive ? 1 : -1;
+        if (wasCompleted !== isNowCompleted) deltas.completedQuickRequests = isNowCompleted ? 1 : -1;
+        if (Object.keys(deltas).length > 0) incrementDashboardStats(deltas).catch(() => {});
+      }
+      return;
+    }
+
+    const ref = doc(db, QUICK_REQUESTS_COL, docId);
     let prevStatus: string | null = null;
     if (updates.status && !isFirestoreReadQuotaExhausted()) {
       try {
@@ -1274,6 +1546,21 @@ export async function deleteQuickRequestFromFirestore(id: string): Promise<void>
     const docId = sanitizeDocId(id);
     if (!docId) return;
     addEntityTombstone(QUICK_REQUESTS_COL, docId);
+    if (isSupabaseConfigured()) {
+      const existing = await supabaseGetDoc<Record<string, any>>(QUICK_REQUESTS_COL, docId);
+      const st = existing?.status;
+      const wasActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(st);
+      const wasCompleted = st === 'CONCLUIDO';
+      await supabaseDeleteDoc(QUICK_REQUESTS_COL, docId);
+      if (existing) {
+        incrementDashboardStats({
+          totalQuickRequests: -1,
+          ...(wasActive ? { pendingQuickRequests: -1 } : {}),
+          ...(wasCompleted ? { completedQuickRequests: -1 } : {}),
+        }).catch(() => {});
+      }
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     const ref = doc(db, QUICK_REQUESTS_COL, docId);
     let wasActive = false;
@@ -1304,6 +1591,25 @@ export async function deleteQuickRequestFromFirestore(id: string): Promise<void>
 }
 
 export async function clearAllQuickRequestsFromFirestore(): Promise<number> {
+  if (isSupabaseConfigured()) {
+    const deleted = await supabaseDeleteAllFiltered(QUICK_REQUESTS_COL);
+    let deletedActive = 0;
+    let deletedCompleted = 0;
+    deleted.forEach((d) => {
+      const st = d.data?.status;
+      if (ACTIVE_QUICK_REQUEST_STATUSES.includes(st)) deletedActive++;
+      if (st === 'CONCLUIDO') deletedCompleted++;
+      addEntityTombstone(QUICK_REQUESTS_COL, d.id);
+    });
+    if (deleted.length > 0) {
+      incrementDashboardStats({
+        totalQuickRequests: -deleted.length,
+        ...(deletedActive > 0 ? { pendingQuickRequests: -deletedActive } : {}),
+        ...(deletedCompleted > 0 ? { completedQuickRequests: -deletedCompleted } : {}),
+      }).catch(() => {});
+    }
+    return deleted.length;
+  }
   if (isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted()) return 0;
   try {
     let totalDeleted = 0;
@@ -1348,6 +1654,19 @@ export function subscribeToQuickRequests(
   onUpdate: (requests: QuickServiceRequest[]) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<QuickServiceRequest>(
+      QUICK_REQUESTS_COL,
+      {
+        filters: [{ field: 'status', op: 'in', value: [...ACTIVE_QUICK_REQUEST_STATUSES] }],
+        limitCount: REALTIME_LISTENER_LIMIT,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      },
+      onUpdate,
+      onError
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   let fallbackUnsub: Unsubscribe | null = null;
   try {
@@ -1455,6 +1774,13 @@ export async function saveUserToFirestore(user: UserAccount): Promise<void> {
         delete rawUser[k];
       }
     });
+    if (isSupabaseConfigured()) {
+      const existing = await supabaseGetDoc<UserAccount>(USERS_COL, docId);
+      const isNew = !existing;
+      await supabaseSetDoc(USERS_COL, docId, cleanObject(rawUser), true);
+      if (isNew) incrementDashboardStats({ totalUsers: 1 }).catch(() => {});
+      return;
+    }
     const ref = doc(db, USERS_COL, docId);
     let isNew = false;
     if (!isFirestoreReadQuotaExhausted()) {
@@ -1499,6 +1825,17 @@ export async function fetchUserFromFirestore(userIdOrEmail: string): Promise<Use
           (data.id && isEntityTombstoned(USERS_COL, data.id)) ||
           (data.id && isEntityTombstoned(APPLICATIONS_COL, data.id))
       );
+
+    if (isSupabaseConfigured()) {
+      const direct = await supabaseGetDoc<UserAccount>(USERS_COL, key);
+      if (direct && !isTombstonedUser(direct)) return direct;
+      if (cleanLower.includes('@')) {
+        const rows = await supabaseLookupByEmail(USERS_COL, ['email'], cleanLower);
+        const valid = rows.find((r) => !isTombstonedUser(r as UserAccount));
+        if (valid) return valid as UserAccount;
+      }
+      return null;
+    }
 
     // 1. Direct doc lookup by sanitized email/id
     const ref = doc(db, USERS_COL, key);
@@ -1574,6 +1911,97 @@ export async function fetchAccountRecordsByEmailFromFirestore(
   const key = sanitizeDocId(cleanEmail);
   if (isEntityTombstoned(USERS_COL, key) || isEntityTombstoned(APPLICATIONS_COL, key)) {
     return empty;
+  }
+
+  if (isSupabaseConfigured()) {
+    const pickBest = <T extends Record<string, any>>(
+      colName: string,
+      items: T[],
+      filterFn?: (item: T) => boolean
+    ): T | null => {
+      const candidates = items.filter((data) => {
+        if (!data) return false;
+        if (data.id && isEntityTombstoned(colName, String(data.id))) return false;
+        if (data.email && isEntityTombstoned(colName, String(data.email))) return false;
+        if (filterFn && !filterFn(data)) return false;
+        return true;
+      });
+      if (candidates.length === 0) return null;
+      candidates.sort((a, b) => {
+        const tsA = Number(a._cargoUpdatedAt || a._updatedAt || Date.parse(String(a.updatedAt || '')) || 0);
+        const tsB = Number(b._cargoUpdatedAt || b._updatedAt || Date.parse(String(b.updatedAt || '')) || 0);
+        if (tsB !== tsA) return tsB - tsA;
+        const aActive = a.status === 'ativo' || a.status === 'aprovado' || Boolean(a.approvedAt) ? 1 : 0;
+        const bActive = b.status === 'ativo' || b.status === 'aprovado' || Boolean(b.approvedAt) ? 1 : 0;
+        return bActive - aActive;
+      });
+      return candidates[0];
+    };
+
+    try {
+      const lookupPromise = (async (): Promise<CloudAccountLookupResult> => {
+        const [directUser, userRows, appRows, dirRows, teacherRows, dmeRows] = await Promise.all([
+          supabaseGetDoc<UserAccount>(USERS_COL, key),
+          supabaseLookupByEmail(USERS_COL, ['email'], cleanEmail),
+          supabaseLookupByEmail(APPLICATIONS_COL, ['email'], cleanEmail),
+          supabaseLookupByEmail(DIRECTORS_COL, ['email', 'email_pessoal'], cleanEmail),
+          supabaseLookupByEmail(TEACHERS_COL, ['email'], cleanEmail),
+          supabaseLookupByEmail(DME_STAFF_COL, ['email'], cleanEmail),
+        ]);
+
+        const safeDirectUser =
+          directUser &&
+          !(
+            (directUser.email && isEntityTombstoned(USERS_COL, directUser.email)) ||
+            (directUser.id && isEntityTombstoned(USERS_COL, directUser.id)) ||
+            (directUser.id && isEntityTombstoned(APPLICATIONS_COL, directUser.id))
+          )
+            ? directUser
+            : null;
+
+        const queriedUser = pickBest<UserAccount>(
+          USERS_COL,
+          userRows,
+          (u) =>
+            !(
+              (u.id && isEntityTombstoned(APPLICATIONS_COL, u.id)) ||
+              (u.email && isEntityTombstoned(APPLICATIONS_COL, u.email))
+            )
+        );
+        let resolvedUser = safeDirectUser || queriedUser;
+        if (safeDirectUser && queriedUser) {
+          const dTs = Number((safeDirectUser as any)._cargoUpdatedAt || (safeDirectUser as any)._updatedAt || 0);
+          const qTs = Number((queriedUser as any)._cargoUpdatedAt || (queriedUser as any)._updatedAt || 0);
+          resolvedUser = qTs > dTs ? queriedUser : safeDirectUser;
+        }
+
+        return {
+          user: resolvedUser,
+          application: pickBest<PendingApplication>(
+            APPLICATIONS_COL,
+            appRows,
+            (a) =>
+              !(
+                (a.id && isEntityTombstoned(USERS_COL, a.id)) ||
+                (a.userId && isEntityTombstoned(USERS_COL, a.userId))
+              )
+          ),
+          director: pickBest<any>(DIRECTORS_COL, dirRows),
+          teacher: pickBest<any>(TEACHERS_COL, teacherRows),
+          dmeStaff: pickBest<any>(DME_STAFF_COL, dmeRows),
+          timedOut: false,
+        };
+      })();
+
+      return await Promise.race([
+        lookupPromise,
+        new Promise<CloudAccountLookupResult>((resolve) =>
+          setTimeout(() => resolve({ ...empty, timedOut: true }), timeoutMs)
+        ),
+      ]);
+    } catch {
+      return empty;
+    }
   }
 
   const emailVariants = trimmed !== cleanEmail ? [cleanEmail, trimmed] : [cleanEmail];
@@ -1692,6 +2120,12 @@ export async function deleteUserFromFirestore(userIdOrEmail: string): Promise<vo
     const docId = sanitizeDocId((userIdOrEmail || '').trim().toLowerCase());
     if (!docId) return;
     addEntityTombstone(USERS_COL, docId);
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(USERS_COL, docId);
+      await supabaseDeleteDoc(USERS_COL, docId);
+      if (existed) incrementDashboardStats({ totalUsers: -1 }).catch(() => {});
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     const ref = doc(db, USERS_COL, docId);
     let existed = false;
@@ -1716,6 +2150,11 @@ export function subscribeToSingleUserStatus(
   onUpdate: (user: UserAccount) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    const docId = sanitizeDocId((userIdOrEmail || '').trim().toLowerCase());
+    if (!docId) return () => {};
+    return supabaseSubscribeSingleDoc<UserAccount>(USERS_COL, docId, onUpdate, onError);
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const docId = sanitizeDocId((userIdOrEmail || '').trim().toLowerCase());
@@ -1744,6 +2183,19 @@ export function subscribeToUsers(
   onUpdate: (users: UserAccount[]) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<UserAccount>(
+      USERS_COL,
+      {
+        filters: [{ field: 'status', value: 'pendente' }],
+        limitCount: REALTIME_LISTENER_LIMIT,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      },
+      onUpdate,
+      onError
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -1789,6 +2241,21 @@ export async function saveSchoolToFirestore(school: AdminSchool): Promise<void> 
       removeEntityTombstone(SCHOOLS_COL, school.codigoSIGE);
     }
     const { nowTs, nowIso } = resolveNowTimestamp((school as any)._updatedAt);
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(SCHOOLS_COL, docId);
+      await supabaseSetDoc(
+        SCHOOLS_COL,
+        docId,
+        cleanObject({
+          ...school,
+          _updatedAt: nowTs,
+          updatedAt: nowIso,
+        }),
+        true
+      );
+      if (!existed) incrementDashboardStats({ totalSchools: 1 }).catch(() => {});
+      return;
+    }
     const ref = doc(db, SCHOOLS_COL, docId);
     let isNew = false;
     if (!isFirestoreReadQuotaExhausted()) {
@@ -1817,6 +2284,23 @@ export async function saveSchoolToFirestore(school: AdminSchool): Promise<void> 
 export async function deleteSchoolFromFirestore(schoolId: string, schoolName?: string): Promise<void> {
   try {
     const docId = sanitizeDocId(schoolId);
+    if (isSupabaseConfigured()) {
+      let existed = false;
+      if (docId) {
+        addEntityTombstone(SCHOOLS_COL, docId);
+        existed = await supabaseDocExists(SCHOOLS_COL, docId);
+        await supabaseDeleteDoc(SCHOOLS_COL, docId);
+      }
+      if (schoolName) {
+        const nameId = sanitizeDocId(schoolName.trim().toLowerCase());
+        addEntityTombstone(SCHOOLS_COL, schoolName.trim().toLowerCase());
+        if (nameId && nameId !== docId) {
+          await supabaseDeleteDoc(SCHOOLS_COL, nameId);
+        }
+      }
+      if (existed) incrementDashboardStats({ totalSchools: -1 }).catch(() => {});
+      return;
+    }
     let existed = false;
     if (docId) {
       addEntityTombstone(SCHOOLS_COL, docId);
@@ -1847,6 +2331,16 @@ export async function deleteSchoolFromFirestore(schoolId: string, schoolName?: s
 }
 
 export async function fetchSchoolsFromFirestore(limitCount: number = 300): Promise<AdminSchool[]> {
+  if (isSupabaseConfigured()) {
+    const rawList = await supabaseFetchCollectionPaginated<AdminSchool>(SCHOOLS_COL, {
+      maxItems: Math.max(limitCount, SCHOOLS_LIST_LIMIT),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+    return rawList.filter(
+      (data) => data && data.name && !data.name.toLowerCase().includes('modelo central')
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const rawList = await fetchCollectionPaginated<AdminSchool>(SCHOOLS_COL, {
@@ -1869,6 +2363,16 @@ export function subscribeToSchools(
   onUpdate: (schools: AdminSchool[]) => void,
   maxLimit: number = SCHOOLS_LIST_LIMIT
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    const safeLimit = Math.min(Math.max(maxLimit, 1), SCHOOLS_LIST_LIMIT);
+    return supabaseSubscribeCollection<AdminSchool>(
+      SCHOOLS_COL,
+      { limitCount: safeLimit, orderField: 'updatedAt', orderDirection: 'desc' },
+      (rows) => {
+        onUpdate(rows.filter((data) => data && data.name && !data.name.toLowerCase().includes('modelo central')));
+      }
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const safeLimit = Math.min(Math.max(maxLimit, 1), SCHOOLS_LIST_LIMIT);
@@ -1955,24 +2459,25 @@ export async function saveTeacherToFirestore(
     }
 
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const teacherPayload = cleanObject({
+      ...mergedPayload,
+      id,
+      name: rawName || (cleanTeacher as any).name,
+      nomeCompleto: rawName || (cleanTeacher as any).nomeCompleto,
+      schoolName: resolvedSchoolName,
+      nomeEscola: resolvedSchoolName,
+      ...(resolvedSchoolId ? { schoolId: resolvedSchoolId, escolaId: resolvedSchoolId } : {}),
+      status: cleanStatus,
+      ...(rawBi && rawBi !== '004928172ME041' ? { biNif: rawBi } : {}),
+      _updatedAt: nowTs,
+      updatedAt: nowIso,
+    });
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(TEACHERS_COL, id, teacherPayload, true);
+      return;
+    }
     const ref = doc(db, TEACHERS_COL, id);
-    await setDoc(
-      ref,
-      cleanObject({
-        ...mergedPayload,
-        id,
-        name: rawName || (cleanTeacher as any).name,
-        nomeCompleto: rawName || (cleanTeacher as any).nomeCompleto,
-        schoolName: resolvedSchoolName,
-        nomeEscola: resolvedSchoolName,
-        ...(resolvedSchoolId ? { schoolId: resolvedSchoolId, escolaId: resolvedSchoolId } : {}),
-        status: cleanStatus,
-        ...(rawBi && rawBi !== '004928172ME041' ? { biNif: rawBi } : {}),
-        _updatedAt: nowTs,
-        updatedAt: nowIso,
-      }),
-      { merge: true }
-    );
+    await setDoc(ref, teacherPayload, { merge: true });
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, TEACHERS_COL);
   }
@@ -1983,6 +2488,12 @@ export async function deleteTeacherFromFirestore(teacherId: string): Promise<voi
     const docId = sanitizeDocId(teacherId);
     if (!docId) return;
     addEntityTombstone(TEACHERS_COL, docId);
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(TEACHERS_COL, docId);
+      await supabaseDeleteDoc(TEACHERS_COL, docId);
+      if (existed) incrementDashboardStats({ totalTeachers: -1 }).catch(() => {});
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     const ref = doc(db, TEACHERS_COL, docId);
     let existed = false;
@@ -2002,6 +2513,12 @@ export async function deleteTeacherFromFirestore(teacherId: string): Promise<voi
 }
 
 export async function clearAllTeachersFromFirestore(): Promise<number> {
+  if (isSupabaseConfigured()) {
+    const deleted = await supabaseDeleteAllFiltered(TEACHERS_COL);
+    deleted.forEach((d) => addEntityTombstone(TEACHERS_COL, d.id));
+    if (deleted.length > 0) incrementDashboardStats({ totalTeachers: -deleted.length }).catch(() => {});
+    return deleted.length;
+  }
   if (isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted()) return 0;
   try {
     let totalDeleted = 0;
@@ -2057,6 +2574,30 @@ export async function fetchTeachersFromFirestore(options?: {
   schoolName?: string;
   limitCount?: number;
 }): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    const maxItems = Math.max(options?.limitCount ?? 500, 50);
+    const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
+    const mergedMap = new Map<string, any>();
+    const [recent, scopedList] = await Promise.all([
+      supabaseFetchCollectionPaginated<any>(TEACHERS_COL, {
+        maxItems,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      }),
+      canonicalScopeId
+        ? supabaseFetchCollectionPaginated<any>(TEACHERS_COL, {
+            maxItems,
+            filters: [{ field: 'schoolId', value: canonicalScopeId }],
+          })
+        : Promise.resolve([]),
+    ]);
+    [...recent, ...scopedList].forEach((data) => {
+      const key = String(data?.id || '');
+      if (key) mergedMap.set(key, data);
+    });
+    const scoped = filterCloudTeachersForSchoolScope(Array.from(mergedMap.values()), options);
+    return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const maxItems = Math.max(options?.limitCount ?? 500, 50);
@@ -2103,6 +2644,24 @@ export function subscribeToTeachers(
   onUpdate: (teachers: any[]) => void,
   options?: { schoolId?: string; schoolName?: string; limitCount?: number }
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    const safeLimit = Math.min(Math.max(options?.limitCount ?? REALTIME_LISTENER_LIMIT, 1), 200);
+    const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
+    return supabaseSubscribeCollection<any>(
+      TEACHERS_COL,
+      {
+        limitCount: safeLimit,
+        filters: canonicalScopeId ? [{ field: 'schoolId', value: canonicalScopeId }] : undefined,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      },
+      (rows) => {
+        const scoped = filterCloudTeachersForSchoolScope(rows, options);
+        scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
+        onUpdate(scoped);
+      }
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const safeLimit = Math.min(Math.max(options?.limitCount ?? REALTIME_LISTENER_LIMIT, 1), 50);
@@ -2243,6 +2802,25 @@ export async function saveStudentToFirestore(
       delete mergedPayload.foto;
     }
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const studentPayload = cleanObject({
+      ...mergedPayload,
+      id,
+      nomeCompleto,
+      name: nomeCompleto,
+      escola: resolvedSchoolName,
+      schoolName: resolvedSchoolName,
+      schoolId,
+      turma,
+      classe,
+      _updatedAt: nowTs,
+      updatedAt: nowIso,
+    });
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(STUDENTS_COL, id);
+      await supabaseSetDoc(STUDENTS_COL, id, studentPayload, true);
+      if (!existed) incrementDashboardStats({ totalStudents: 1 }).catch(() => {});
+      return;
+    }
     const ref = doc(db, STUDENTS_COL, id);
     let isNew = false;
     if (!isFirestoreReadQuotaExhausted()) {
@@ -2251,23 +2829,7 @@ export async function saveStudentToFirestore(
         isNew = !snap.exists();
       } catch {}
     }
-    await setDoc(
-      ref,
-      cleanObject({
-        ...mergedPayload,
-        id,
-        nomeCompleto,
-        name: nomeCompleto,
-        escola: resolvedSchoolName,
-        schoolName: resolvedSchoolName,
-        schoolId,
-        turma,
-        classe,
-        _updatedAt: nowTs,
-        updatedAt: nowIso,
-      }),
-      { merge: true }
-    );
+    await setDoc(ref, studentPayload, { merge: true });
     if (isNew) {
       incrementDashboardStats({ totalStudents: 1 }).catch(() => {});
     }
@@ -2281,6 +2843,12 @@ export async function deleteStudentFromFirestore(studentId: string): Promise<voi
     const docId = sanitizeDocId(studentId);
     if (!docId) return;
     addEntityTombstone(STUDENTS_COL, docId);
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(STUDENTS_COL, docId);
+      await supabaseDeleteDoc(STUDENTS_COL, docId);
+      if (existed) incrementDashboardStats({ totalStudents: -1 }).catch(() => {});
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     const ref = doc(db, STUDENTS_COL, docId);
     let existed = false;
@@ -2300,6 +2868,12 @@ export async function deleteStudentFromFirestore(studentId: string): Promise<voi
 }
 
 export async function clearAllStudentsFromFirestore(): Promise<number> {
+  if (isSupabaseConfigured()) {
+    const deleted = await supabaseDeleteAllFiltered(STUDENTS_COL);
+    deleted.forEach((d) => addEntityTombstone(STUDENTS_COL, d.id));
+    if (deleted.length > 0) incrementDashboardStats({ totalStudents: -deleted.length }).catch(() => {});
+    return deleted.length;
+  }
   if (isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted()) return 0;
   try {
     let totalDeleted = 0;
@@ -2368,6 +2942,30 @@ export async function fetchStudentsFromFirestore(options?: {
   schoolName?: string;
   limitCount?: number;
 }): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    const maxItems = Math.max(options?.limitCount ?? 1000, 50);
+    const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
+    const mergedMap = new Map<string, any>();
+    const [recent, scopedList] = await Promise.all([
+      supabaseFetchCollectionPaginated<any>(STUDENTS_COL, {
+        maxItems,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      }),
+      canonicalScopeId
+        ? supabaseFetchCollectionPaginated<any>(STUDENTS_COL, {
+            maxItems,
+            filters: [{ field: 'schoolId', value: canonicalScopeId }],
+          })
+        : Promise.resolve([]),
+    ]);
+    [...recent, ...scopedList].forEach((data) => {
+      const key = String(data?.id || '');
+      if (key) mergedMap.set(key, data);
+    });
+    const scoped = filterCloudStudentsForSchoolScope(Array.from(mergedMap.values()), options);
+    return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const maxItems = Math.max(options?.limitCount ?? 1000, 50);
@@ -2414,6 +3012,24 @@ export function subscribeToStudents(
   onUpdate: (students: any[]) => void,
   options?: { schoolId?: string; schoolName?: string; limitCount?: number }
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    const safeLimit = Math.min(Math.max(options?.limitCount ?? 100, 1), 300);
+    const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
+    return supabaseSubscribeCollection<any>(
+      STUDENTS_COL,
+      {
+        limitCount: safeLimit,
+        filters: canonicalScopeId ? [{ field: 'schoolId', value: canonicalScopeId }] : undefined,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      },
+      (rows) => {
+        const scoped = filterCloudStudentsForSchoolScope(rows, options);
+        scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
+        onUpdate(scoped);
+      }
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const safeLimit = Math.min(Math.max(options?.limitCount ?? 50, 1), 50);
@@ -2502,6 +3118,20 @@ export async function saveDirectorToFirestore(
     if (rawName) removeEntityTombstone(DIRECTORS_COL, String(rawName));
     const cleanDirector = stripNestedRegistrationData(director as any);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const directorPayload = cleanObject({
+      ...cleanDirector,
+      id,
+      name: rawName || (cleanDirector as any).name,
+      nomeCompleto: rawName || (cleanDirector as any).nomeCompleto,
+      _updatedAt: nowTs,
+      updatedAt: nowIso,
+    });
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(DIRECTORS_COL, id);
+      await supabaseSetDoc(DIRECTORS_COL, id, directorPayload, true);
+      if (!existed) incrementDashboardStats({ totalDirectors: 1 }).catch(() => {});
+      return;
+    }
     const ref = doc(db, DIRECTORS_COL, id);
     let isNew = false;
     if (!isFirestoreReadQuotaExhausted()) {
@@ -2510,18 +3140,7 @@ export async function saveDirectorToFirestore(
         isNew = !snap.exists();
       } catch {}
     }
-    await setDoc(
-      ref,
-      cleanObject({
-        ...cleanDirector,
-        id,
-        name: rawName || (cleanDirector as any).name,
-        nomeCompleto: rawName || (cleanDirector as any).nomeCompleto,
-        _updatedAt: nowTs,
-        updatedAt: nowIso,
-      }),
-      { merge: true }
-    );
+    await setDoc(ref, directorPayload, { merge: true });
     if (isNew) {
       incrementDashboardStats({ totalDirectors: 1 }).catch(() => {});
     }
@@ -2535,6 +3154,12 @@ export async function deleteDirectorFromFirestore(directorId: string): Promise<v
     const docId = sanitizeDocId(directorId);
     if (!docId) return;
     addEntityTombstone(DIRECTORS_COL, docId);
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(DIRECTORS_COL, docId);
+      await supabaseDeleteDoc(DIRECTORS_COL, docId);
+      if (existed) incrementDashboardStats({ totalDirectors: -1 }).catch(() => {});
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     const ref = doc(db, DIRECTORS_COL, docId);
     let existed = false;
@@ -2554,6 +3179,13 @@ export async function deleteDirectorFromFirestore(directorId: string): Promise<v
 }
 
 export async function fetchDirectorsFromFirestore(limitCount: number = 250): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<any>(DIRECTORS_COL, {
+      maxItems: Math.max(limitCount, 50),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   return fetchCollectionPaginated<any>(DIRECTORS_COL, {
     pageSize: 50,
     maxItems: Math.max(limitCount, 50),
@@ -2563,6 +3195,13 @@ export async function fetchDirectorsFromFirestore(limitCount: number = 250): Pro
 }
 
 export function subscribeToDirectors(onUpdate: (directors: any[]) => void): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      DIRECTORS_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -2594,6 +3233,10 @@ export async function saveDmeStaffToFirestore(staff: Record<string, any>): Promi
     if (!id) return;
     removeEntityTombstone(DME_STAFF_COL, id);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(DME_STAFF_COL, id, cleanObject({ ...staff, id, _updatedAt: nowTs, updatedAt: nowIso }), true);
+      return;
+    }
     const ref = doc(db, DME_STAFF_COL, id);
     await setDoc(ref, cleanObject({ ...staff, id, _updatedAt: nowTs, updatedAt: nowIso }), { merge: true });
   } catch (error) {
@@ -2606,6 +3249,10 @@ export async function deleteDmeStaffFromFirestore(staffId: string): Promise<void
     const docId = sanitizeDocId(staffId);
     if (!docId) return;
     addEntityTombstone(DME_STAFF_COL, docId);
+    if (isSupabaseConfigured()) {
+      await supabaseDeleteDoc(DME_STAFF_COL, docId);
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     await deleteDoc(doc(db, DME_STAFF_COL, docId));
   } catch (error) {
@@ -2614,6 +3261,13 @@ export async function deleteDmeStaffFromFirestore(staffId: string): Promise<void
 }
 
 export async function fetchDmeStaffFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<any>(DME_STAFF_COL, {
+      maxItems: Math.min(Math.max(limitCount, 1), 100),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(limitCount, 1), 50);
@@ -2633,6 +3287,13 @@ export async function fetchDmeStaffFromFirestore(limitCount: number = PAGINATION
 }
 
 export function subscribeToDmeStaff(onUpdate: (staff: any[]) => void): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      DME_STAFF_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -2674,6 +3335,22 @@ export async function saveStaffToFirestore(staffMember: Record<string, any>): Pr
     const schoolName =
       staffMember.schoolName || staffMember.escola || staffMember.nomeEscola || 'Direcção Municipal de Educação';
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const staffPayload = cleanObject({
+      ...staffMember,
+      id,
+      nomeCompleto,
+      name: nomeCompleto,
+      funcao,
+      schoolName,
+      _updatedAt: nowTs,
+      updatedAt: nowIso,
+    });
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(STAFF_COL, id);
+      await supabaseSetDoc(STAFF_COL, id, staffPayload, true);
+      if (!existed) incrementDashboardStats({ totalStaff: 1 }).catch(() => {});
+      return;
+    }
     const ref = doc(db, STAFF_COL, id);
     let isNew = false;
     if (!isFirestoreReadQuotaExhausted()) {
@@ -2682,20 +3359,7 @@ export async function saveStaffToFirestore(staffMember: Record<string, any>): Pr
         isNew = !snap.exists();
       } catch {}
     }
-    await setDoc(
-      ref,
-      cleanObject({
-        ...staffMember,
-        id,
-        nomeCompleto,
-        name: nomeCompleto,
-        funcao,
-        schoolName,
-        _updatedAt: nowTs,
-        updatedAt: nowIso,
-      }),
-      { merge: true }
-    );
+    await setDoc(ref, staffPayload, { merge: true });
     if (isNew) {
       incrementDashboardStats({ totalStaff: 1 }).catch(() => {});
     }
@@ -2709,6 +3373,12 @@ export async function deleteStaffFromFirestore(staffId: string): Promise<void> {
     const docId = sanitizeDocId(staffId);
     if (!docId) return;
     addEntityTombstone(STAFF_COL, docId);
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(STAFF_COL, docId);
+      await supabaseDeleteDoc(STAFF_COL, docId);
+      if (existed) incrementDashboardStats({ totalStaff: -1 }).catch(() => {});
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     const ref = doc(db, STAFF_COL, docId);
     let existed = false;
@@ -2728,6 +3398,13 @@ export async function deleteStaffFromFirestore(staffId: string): Promise<void> {
 }
 
 export async function fetchStaffFromFirestore(limitCount: number = 250): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<any>(STAFF_COL, {
+      maxItems: Math.max(limitCount, 50),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   return fetchCollectionPaginated<any>(STAFF_COL, {
     pageSize: 50,
     maxItems: Math.max(limitCount, 50),
@@ -2737,6 +3414,13 @@ export async function fetchStaffFromFirestore(limitCount: number = 250): Promise
 }
 
 export function subscribeToStaff(onUpdate: (staff: any[]) => void): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      STAFF_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -2769,8 +3453,40 @@ export async function saveBatchStudentsToFirestore(students: Record<string, any>
   const existingIds = new Set(
     safeReadJsonArray<any>('ucore_admin_students').map((s) => sanitizeDocId(s?.id || s?.nomeCompleto || s?.name))
   );
-  const CHUNK_SIZE = 450;
   const { nowTs, nowIso } = resolveNowTimestamp();
+  if (isSupabaseConfigured()) {
+    const entries: Array<{ id: string; data: Record<string, any> }> = [];
+    students.forEach((student) => {
+      const id = sanitizeDocId(student.id || student.nomeCompleto || student.name);
+      if (!id) return;
+      if (!existingIds.has(id)) {
+        existingIds.add(id);
+        newCount++;
+      }
+      const nomeCompleto = student.nomeCompleto || student.name || 'Estudante';
+      const schoolId = student.schoolId || student.escola || student.schoolName || 'escola_municipal';
+      const turma = student.turma || 'Turma A';
+      const classe = student.classe || student.gradeClass || student.classeEtapaModulo || '1ª Classe';
+      entries.push({
+        id,
+        data: cleanObject({
+          ...student,
+          id,
+          nomeCompleto,
+          name: nomeCompleto,
+          schoolId,
+          turma,
+          classe,
+          _updatedAt: nowTs,
+          updatedAt: nowIso,
+        }),
+      });
+    });
+    saved = await supabaseBatchUpsert(STUDENTS_COL, entries);
+    if (newCount > 0) incrementDashboardStats({ totalStudents: newCount }).catch(() => {});
+    return saved;
+  }
+  const CHUNK_SIZE = 450;
   for (let i = 0; i < students.length; i += CHUNK_SIZE) {
     const chunk = students.slice(i, i + CHUNK_SIZE);
     const batch = writeBatch(db);
@@ -2818,8 +3534,23 @@ export async function saveBatchTeachersToFirestore(teachers: Record<string, any>
   const existingIds = new Set(
     safeReadJsonArray<any>('ucore_admin_teachers').map((t) => sanitizeDocId(t?.id || t?.nomeCompleto || t?.name))
   );
-  const CHUNK_SIZE = 450;
   const { nowTs, nowIso } = resolveNowTimestamp();
+  if (isSupabaseConfigured()) {
+    const entries: Array<{ id: string; data: Record<string, any> }> = [];
+    teachers.forEach((teacher) => {
+      const id = sanitizeDocId(teacher.id || teacher.nomeCompleto || teacher.name);
+      if (!id) return;
+      if (!existingIds.has(id)) {
+        existingIds.add(id);
+        newCount++;
+      }
+      entries.push({ id, data: cleanObject({ ...teacher, id, _updatedAt: nowTs, updatedAt: nowIso }) });
+    });
+    saved = await supabaseBatchUpsert(TEACHERS_COL, entries);
+    if (newCount > 0) incrementDashboardStats({ totalTeachers: newCount }).catch(() => {});
+    return saved;
+  }
+  const CHUNK_SIZE = 450;
   for (let i = 0; i < teachers.length; i += CHUNK_SIZE) {
     const chunk = teachers.slice(i, i + CHUNK_SIZE);
     const batch = writeBatch(db);
@@ -2855,8 +3586,41 @@ export async function saveBatchStaffToFirestore(staffList: Record<string, any>[]
       sanitizeDocId(s?.id || s?.bi || s?.agente || s?.nomeCompleto || s?.name)
     )
   );
-  const CHUNK_SIZE = 450;
   const { nowTs, nowIso } = resolveNowTimestamp();
+  if (isSupabaseConfigured()) {
+    const entries: Array<{ id: string; data: Record<string, any> }> = [];
+    staffList.forEach((staffMember) => {
+      const id = sanitizeDocId(
+        staffMember.id || staffMember.bi || staffMember.agente || staffMember.nomeCompleto || staffMember.name
+      );
+      if (!id) return;
+      if (!existingIds.has(id)) {
+        existingIds.add(id);
+        newCount++;
+      }
+      const nomeCompleto = staffMember.nomeCompleto || staffMember.name || 'Funcionário';
+      const funcao = staffMember.funcao || staffMember.role || staffMember.cargo || 'Administrativo / Apoio';
+      const schoolName =
+        staffMember.schoolName || staffMember.escola || staffMember.nomeEscola || 'Direcção Municipal de Educação';
+      entries.push({
+        id,
+        data: cleanObject({
+          ...staffMember,
+          id,
+          nomeCompleto,
+          name: nomeCompleto,
+          funcao,
+          schoolName,
+          _updatedAt: nowTs,
+          updatedAt: nowIso,
+        }),
+      });
+    });
+    saved = await supabaseBatchUpsert(STAFF_COL, entries);
+    if (newCount > 0) incrementDashboardStats({ totalStaff: newCount }).catch(() => {});
+    return saved;
+  }
+  const CHUNK_SIZE = 450;
   for (let i = 0; i < staffList.length; i += CHUNK_SIZE) {
     const chunk = staffList.slice(i, i + CHUNK_SIZE);
     const batch = writeBatch(db);
@@ -2909,6 +3673,13 @@ export async function saveEfectividadeToFirestore(record: Record<string, any>): 
     if (!docId) return;
     removeEntityTombstone(EFECTIVIDADE_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(EFECTIVIDADE_COL, docId);
+      await supabaseSetDoc(EFECTIVIDADE_COL, docId, payload, true);
+      if (!existed) incrementDashboardStats({ totalEfectividade: 1 }).catch(() => {});
+      return;
+    }
     const ref = doc(db, EFECTIVIDADE_COL, docId);
     let isNew = false;
     if (!isFirestoreReadQuotaExhausted()) {
@@ -2917,11 +3688,7 @@ export async function saveEfectividadeToFirestore(record: Record<string, any>): 
         isNew = !snap.exists();
       } catch {}
     }
-    await setDoc(
-      ref,
-      cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
-      { merge: true }
-    );
+    await setDoc(ref, payload, { merge: true });
     if (isNew) {
       incrementDashboardStats({ totalEfectividade: 1 }).catch(() => {});
     }
@@ -2935,6 +3702,12 @@ export async function deleteEfectividadeFromFirestore(id: string): Promise<void>
     const docId = sanitizeDocId(id);
     if (!docId) return;
     addEntityTombstone(EFECTIVIDADE_COL, docId);
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(EFECTIVIDADE_COL, docId);
+      await supabaseDeleteDoc(EFECTIVIDADE_COL, docId);
+      if (existed) incrementDashboardStats({ totalEfectividade: -1 }).catch(() => {});
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     const ref = doc(db, EFECTIVIDADE_COL, docId);
     let existed = false;
@@ -2954,6 +3727,12 @@ export async function deleteEfectividadeFromFirestore(id: string): Promise<void>
 }
 
 export async function clearAllEfectividadeFromFirestore(): Promise<number> {
+  if (isSupabaseConfigured()) {
+    const deleted = await supabaseDeleteAllFiltered(EFECTIVIDADE_COL);
+    deleted.forEach((d) => addEntityTombstone(EFECTIVIDADE_COL, d.id));
+    if (deleted.length > 0) incrementDashboardStats({ totalEfectividade: -deleted.length }).catch(() => {});
+    return deleted.length;
+  }
   if (isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted()) return 0;
   try {
     let totalDeleted = 0;
@@ -2982,6 +3761,13 @@ export async function clearAllEfectividadeFromFirestore(): Promise<number> {
 }
 
 export async function fetchEfectividadeFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<any>(EFECTIVIDADE_COL, {
+      maxItems: Math.min(Math.max(limitCount, 1), 500),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(limitCount, 1), 50);
@@ -3001,6 +3787,13 @@ export async function fetchEfectividadeFromFirestore(limitCount: number = PAGINA
 }
 
 export function subscribeToEfectividade(onUpdate: (records: any[]) => void): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      EFECTIVIDADE_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3036,6 +3829,13 @@ export async function saveDeclaracaoServicoToFirestore(record: Record<string, an
     if (!docId) return;
     removeEntityTombstone(DECLARACAO_SERVICO_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(DECLARACAO_SERVICO_COL, docId);
+      await supabaseSetDoc(DECLARACAO_SERVICO_COL, docId, payload, true);
+      if (!existed) incrementDashboardStats({ totalDeclaracaoServico: 1 }).catch(() => {});
+      return;
+    }
     const ref = doc(db, DECLARACAO_SERVICO_COL, docId);
     let isNew = false;
     if (!isFirestoreReadQuotaExhausted()) {
@@ -3044,11 +3844,7 @@ export async function saveDeclaracaoServicoToFirestore(record: Record<string, an
         isNew = !snap.exists();
       } catch {}
     }
-    await setDoc(
-      ref,
-      cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
-      { merge: true }
-    );
+    await setDoc(ref, payload, { merge: true });
     if (isNew) {
       incrementDashboardStats({ totalDeclaracaoServico: 1 }).catch(() => {});
     }
@@ -3062,6 +3858,12 @@ export async function deleteDeclaracaoServicoFromFirestore(id: string): Promise<
     const docId = sanitizeDocId(id);
     if (!docId) return;
     addEntityTombstone(DECLARACAO_SERVICO_COL, docId);
+    if (isSupabaseConfigured()) {
+      const existed = await supabaseDocExists(DECLARACAO_SERVICO_COL, docId);
+      await supabaseDeleteDoc(DECLARACAO_SERVICO_COL, docId);
+      if (existed) incrementDashboardStats({ totalDeclaracaoServico: -1 }).catch(() => {});
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     const ref = doc(db, DECLARACAO_SERVICO_COL, docId);
     let existed = false;
@@ -3081,6 +3883,12 @@ export async function deleteDeclaracaoServicoFromFirestore(id: string): Promise<
 }
 
 export async function clearAllDeclaracaoServicoFromFirestore(): Promise<number> {
+  if (isSupabaseConfigured()) {
+    const deleted = await supabaseDeleteAllFiltered(DECLARACAO_SERVICO_COL);
+    deleted.forEach((d) => addEntityTombstone(DECLARACAO_SERVICO_COL, d.id));
+    if (deleted.length > 0) incrementDashboardStats({ totalDeclaracaoServico: -deleted.length }).catch(() => {});
+    return deleted.length;
+  }
   if (isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted()) return 0;
   try {
     let totalDeleted = 0;
@@ -3109,6 +3917,13 @@ export async function clearAllDeclaracaoServicoFromFirestore(): Promise<number> 
 }
 
 export async function fetchDeclaracaoServicoFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<any>(DECLARACAO_SERVICO_COL, {
+      maxItems: Math.min(Math.max(limitCount, 1), 500),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(limitCount, 1), 50);
@@ -3131,6 +3946,14 @@ export function subscribeToDeclaracaoServico(
   onUpdate: (records: any[]) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      DECLARACAO_SERVICO_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate,
+      onError
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3190,23 +4013,31 @@ export async function saveMiniPautaToFirestore(record: Record<string, any>): Pro
       typeof record.updatedAt === 'string' && !Number.isNaN(Date.parse(record.updatedAt))
         ? record.updatedAt
         : nowIso;
+    const payload = cleanObject({
+      ...record,
+      id: record.id || docId,
+      _updatedAt: Number(record._updatedAt) || nowTs,
+      updatedAt: validUpdatedAt,
+    });
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(GRADES_COL, docId, payload, true);
+      return;
+    }
     const ref = doc(db, GRADES_COL, docId);
-    await setDoc(
-      ref,
-      cleanObject({
-        ...record,
-        id: record.id || docId,
-        _updatedAt: Number(record._updatedAt) || nowTs,
-        updatedAt: validUpdatedAt,
-      }),
-      { merge: true }
-    );
+    await setDoc(ref, payload, { merge: true });
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, GRADES_COL);
   }
 }
 
 export async function fetchMiniPautasFromFirestore(limitCount: number = 300): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<any>(GRADES_COL, {
+      maxItems: Math.max(limitCount, 50),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   return fetchCollectionPaginated<any>(GRADES_COL, {
     pageSize: 50,
     maxItems: Math.max(limitCount, 50),
@@ -3216,6 +4047,13 @@ export async function fetchMiniPautasFromFirestore(limitCount: number = 300): Pr
 }
 
 export function subscribeToMiniPautas(onUpdate: (records: any[]) => void): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      GRADES_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3254,12 +4092,13 @@ export async function saveAttendanceToFirestore(
     const docId = sanitizeDocId(`${kind}_${targetId}_${record.date}`);
     if (!docId) return;
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const payload = cleanObject({ ...record, attendanceKind: kind, docId, _updatedAt: nowTs, updatedAt: nowIso });
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(ATTENDANCE_COL, docId, payload, true);
+      return;
+    }
     const ref = doc(db, ATTENDANCE_COL, docId);
-    await setDoc(
-      ref,
-      cleanObject({ ...record, attendanceKind: kind, docId, _updatedAt: nowTs, updatedAt: nowIso }),
-      { merge: true }
-    );
+    await setDoc(ref, payload, { merge: true });
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, ATTENDANCE_COL);
   }
@@ -3273,6 +4112,21 @@ export async function saveBatchAttendanceToFirestore(
   try {
     if (!Array.isArray(records) || records.length === 0) return;
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      const entries = records
+        .map((record) => {
+          const targetId = kind === 'student' ? record.studentId : record.teacherId;
+          const docId = sanitizeDocId(`${kind}_${targetId}_${record.date}`);
+          if (!docId) return null;
+          return {
+            id: docId,
+            data: cleanObject({ ...record, attendanceKind: kind, docId, _updatedAt: nowTs, updatedAt: nowIso }),
+          };
+        })
+        .filter(Boolean) as Array<{ id: string; data: Record<string, any> }>;
+      await supabaseBatchUpsert(ATTENDANCE_COL, entries);
+      return;
+    }
     const batch = writeBatch(db);
     records.forEach((record) => {
       const targetId = kind === 'student' ? record.studentId : record.teacherId;
@@ -3293,6 +4147,13 @@ export async function saveBatchAttendanceToFirestore(
 }
 
 export async function fetchAttendanceFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<any>(ATTENDANCE_COL, {
+      maxItems: Math.min(Math.max(limitCount, 1), 500),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(limitCount, 1), 50);
@@ -3312,6 +4173,13 @@ export async function fetchAttendanceFromFirestore(limitCount: number = PAGINATI
 }
 
 export function subscribeToAttendance(onUpdate: (records: any[]) => void): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      ATTENDANCE_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3347,6 +4215,10 @@ export async function saveAnnouncementToFirestore(announcement: SchoolAnnounceme
     if (!docId) return;
     removeEntityTombstone(ANNOUNCEMENTS_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(ANNOUNCEMENTS_COL, docId, cleanObject({ ...announcement, _updatedAt: nowTs, updatedAt: nowIso }), true);
+      return;
+    }
     const ref = doc(db, ANNOUNCEMENTS_COL, docId);
     await setDoc(
       ref,
@@ -3363,6 +4235,10 @@ export async function deleteAnnouncementFromFirestore(id: string): Promise<void>
     const docId = sanitizeDocId(id);
     if (!docId) return;
     addEntityTombstone(ANNOUNCEMENTS_COL, docId);
+    if (isSupabaseConfigured()) {
+      await supabaseDeleteDoc(ANNOUNCEMENTS_COL, docId);
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     await deleteDoc(doc(db, ANNOUNCEMENTS_COL, docId));
   } catch (error) {
@@ -3373,6 +4249,13 @@ export async function deleteAnnouncementFromFirestore(id: string): Promise<void>
 export async function fetchAnnouncementsFromFirestore(
   limitCount: number = ANNOUNCEMENTS_LIMIT
 ): Promise<SchoolAnnouncement[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<SchoolAnnouncement>(ANNOUNCEMENTS_COL, {
+      maxItems: Math.min(Math.max(limitCount, 1), ANNOUNCEMENTS_LIMIT),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(limitCount, 1), ANNOUNCEMENTS_LIMIT);
@@ -3392,6 +4275,13 @@ export async function fetchAnnouncementsFromFirestore(
 }
 
 export function subscribeToAnnouncements(onUpdate: (list: SchoolAnnouncement[]) => void): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<SchoolAnnouncement>(
+      ANNOUNCEMENTS_COL,
+      { limitCount: ANNOUNCEMENTS_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3423,6 +4313,10 @@ export async function saveRoomToFirestore(room: DirectorRoom): Promise<void> {
     if (!docId) return;
     removeEntityTombstone(ROOMS_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(ROOMS_COL, docId, cleanObject({ ...room, _updatedAt: nowTs, updatedAt: nowIso }), true);
+      return;
+    }
     const ref = doc(db, ROOMS_COL, docId);
     await setDoc(ref, cleanObject({ ...room, _updatedAt: nowTs, updatedAt: nowIso }), { merge: true });
   } catch (error) {
@@ -3435,6 +4329,10 @@ export async function deleteRoomFromFirestore(id: string): Promise<void> {
     const docId = sanitizeDocId(id);
     if (!docId) return;
     addEntityTombstone(ROOMS_COL, docId);
+    if (isSupabaseConfigured()) {
+      await supabaseDeleteDoc(ROOMS_COL, docId);
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     await deleteDoc(doc(db, ROOMS_COL, docId));
   } catch (error) {
@@ -3443,6 +4341,13 @@ export async function deleteRoomFromFirestore(id: string): Promise<void> {
 }
 
 export async function fetchRoomsFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<DirectorRoom[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<DirectorRoom>(ROOMS_COL, {
+      maxItems: Math.min(Math.max(limitCount, 1), 200),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(limitCount, 1), 50);
@@ -3462,6 +4367,13 @@ export async function fetchRoomsFromFirestore(limitCount: number = PAGINATION_PA
 }
 
 export function subscribeToRooms(onUpdate: (list: DirectorRoom[]) => void): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<DirectorRoom>(
+      ROOMS_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3493,6 +4405,10 @@ export async function saveClassToFirestore(cls: DirectorClass): Promise<void> {
     if (!docId) return;
     removeEntityTombstone(CLASSES_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(CLASSES_COL, docId, cleanObject({ ...cls, _updatedAt: nowTs, updatedAt: nowIso }), true);
+      return;
+    }
     const ref = doc(db, CLASSES_COL, docId);
     await setDoc(ref, cleanObject({ ...cls, _updatedAt: nowTs, updatedAt: nowIso }), { merge: true });
   } catch (error) {
@@ -3505,6 +4421,10 @@ export async function deleteClassFromFirestore(id: string): Promise<void> {
     const docId = sanitizeDocId(id);
     if (!docId) return;
     addEntityTombstone(CLASSES_COL, docId);
+    if (isSupabaseConfigured()) {
+      await supabaseDeleteDoc(CLASSES_COL, docId);
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     await deleteDoc(doc(db, CLASSES_COL, docId));
   } catch (error) {
@@ -3513,6 +4433,13 @@ export async function deleteClassFromFirestore(id: string): Promise<void> {
 }
 
 export async function fetchClassesFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<DirectorClass[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<DirectorClass>(CLASSES_COL, {
+      maxItems: Math.min(Math.max(limitCount, 1), 200),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(limitCount, 1), 50);
@@ -3532,6 +4459,13 @@ export async function fetchClassesFromFirestore(limitCount: number = PAGINATION_
 }
 
 export function subscribeToClasses(onUpdate: (list: DirectorClass[]) => void): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<DirectorClass>(
+      CLASSES_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3562,6 +4496,10 @@ export async function saveChatMessageToFirestore(message: ChatMessage): Promise<
     const docId = sanitizeDocId(message.id);
     if (!docId) return;
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(CHAT_MESSAGES_COL, docId, cleanObject({ ...message, _updatedAt: nowTs, updatedAt: nowIso }), true);
+      return;
+    }
     const ref = doc(db, CHAT_MESSAGES_COL, docId);
     await setDoc(
       ref,
@@ -3577,6 +4515,14 @@ export function subscribeToChatMessages(
   onUpdate: (list: ChatMessage[]) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<ChatMessage>(
+      CHAT_MESSAGES_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate,
+      onError
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3614,6 +4560,15 @@ export async function saveGuiaFeriasToFirestore(record: Record<string, any>): Pr
     if (!docId) return;
     removeEntityTombstone(GUIAS_FERIAS_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(
+        GUIAS_FERIAS_COL,
+        docId,
+        cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
+        true
+      );
+      return;
+    }
     const ref = doc(db, GUIAS_FERIAS_COL, docId);
     await setDoc(
       ref,
@@ -3630,6 +4585,10 @@ export async function deleteGuiaFeriasFromFirestore(id: string): Promise<void> {
     const docId = sanitizeDocId(id);
     if (!docId) return;
     addEntityTombstone(GUIAS_FERIAS_COL, docId);
+    if (isSupabaseConfigured()) {
+      await supabaseDeleteDoc(GUIAS_FERIAS_COL, docId);
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     await deleteDoc(doc(db, GUIAS_FERIAS_COL, docId));
   } catch (error) {
@@ -3638,6 +4597,13 @@ export async function deleteGuiaFeriasFromFirestore(id: string): Promise<void> {
 }
 
 export async function fetchGuiasFeriasFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<any>(GUIAS_FERIAS_COL, {
+      maxItems: Math.min(Math.max(limitCount, 1), 200),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(limitCount, 1), 50);
@@ -3660,6 +4626,14 @@ export function subscribeToGuiasFerias(
   onUpdate: (records: any[]) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      GUIAS_FERIAS_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate,
+      onError
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3693,6 +4667,15 @@ export async function saveGuiaColocacaoToFirestore(record: Record<string, any>):
     if (!docId) return;
     removeEntityTombstone(GUIAS_COLOCACAO_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(
+        GUIAS_COLOCACAO_COL,
+        docId,
+        cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
+        true
+      );
+      return;
+    }
     const ref = doc(db, GUIAS_COLOCACAO_COL, docId);
     await setDoc(
       ref,
@@ -3709,6 +4692,10 @@ export async function deleteGuiaColocacaoFromFirestore(id: string): Promise<void
     const docId = sanitizeDocId(id);
     if (!docId) return;
     addEntityTombstone(GUIAS_COLOCACAO_COL, docId);
+    if (isSupabaseConfigured()) {
+      await supabaseDeleteDoc(GUIAS_COLOCACAO_COL, docId);
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     await deleteDoc(doc(db, GUIAS_COLOCACAO_COL, docId));
   } catch (error) {
@@ -3717,6 +4704,13 @@ export async function deleteGuiaColocacaoFromFirestore(id: string): Promise<void
 }
 
 export async function fetchGuiasColocacaoFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<any>(GUIAS_COLOCACAO_COL, {
+      maxItems: Math.min(Math.max(limitCount, 1), 200),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(limitCount, 1), 50);
@@ -3739,6 +4733,14 @@ export function subscribeToGuiasColocacao(
   onUpdate: (records: any[]) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      GUIAS_COLOCACAO_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate,
+      onError
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3772,6 +4774,15 @@ export async function saveFichaAvaliacaoToFirestore(record: Record<string, any>)
     if (!docId) return;
     removeEntityTombstone(FICHAS_AVALIACAO_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(
+        FICHAS_AVALIACAO_COL,
+        docId,
+        cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
+        true
+      );
+      return;
+    }
     const ref = doc(db, FICHAS_AVALIACAO_COL, docId);
     await setDoc(
       ref,
@@ -3788,6 +4799,10 @@ export async function deleteFichaAvaliacaoFromFirestore(id: string): Promise<voi
     const docId = sanitizeDocId(id);
     if (!docId) return;
     addEntityTombstone(FICHAS_AVALIACAO_COL, docId);
+    if (isSupabaseConfigured()) {
+      await supabaseDeleteDoc(FICHAS_AVALIACAO_COL, docId);
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     await deleteDoc(doc(db, FICHAS_AVALIACAO_COL, docId));
   } catch (error) {
@@ -3796,6 +4811,13 @@ export async function deleteFichaAvaliacaoFromFirestore(id: string): Promise<voi
 }
 
 export async function fetchFichasAvaliacaoFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<any>(FICHAS_AVALIACAO_COL, {
+      maxItems: Math.min(Math.max(limitCount, 1), 200),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(limitCount, 1), 50);
@@ -3818,6 +4840,14 @@ export function subscribeToFichasAvaliacao(
   onUpdate: (records: any[]) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      FICHAS_AVALIACAO_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate,
+      onError
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3851,6 +4881,15 @@ export async function saveCadastroDocenteToFirestore(record: Record<string, any>
     if (!docId) return;
     removeEntityTombstone(CADASTRO_DOCENTE_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(
+        CADASTRO_DOCENTE_COL,
+        docId,
+        cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
+        true
+      );
+      return;
+    }
     const ref = doc(db, CADASTRO_DOCENTE_COL, docId);
     await setDoc(
       ref,
@@ -3867,6 +4906,10 @@ export async function deleteCadastroDocenteFromFirestore(id: string): Promise<vo
     const docId = sanitizeDocId(id);
     if (!docId) return;
     addEntityTombstone(CADASTRO_DOCENTE_COL, docId);
+    if (isSupabaseConfigured()) {
+      await supabaseDeleteDoc(CADASTRO_DOCENTE_COL, docId);
+      return;
+    }
     if (isFirestoreWriteQuotaExhausted()) return;
     await deleteDoc(doc(db, CADASTRO_DOCENTE_COL, docId));
   } catch (error) {
@@ -3875,6 +4918,13 @@ export async function deleteCadastroDocenteFromFirestore(id: string): Promise<vo
 }
 
 export async function fetchCadastroDocenteFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<any>(CADASTRO_DOCENTE_COL, {
+      maxItems: Math.min(Math.max(limitCount, 1), 200),
+      orderField: 'updatedAt',
+      orderDirection: 'desc',
+    });
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(limitCount, 1), 50);
@@ -3897,6 +4947,14 @@ export function subscribeToCadastroDocente(
   onUpdate: (records: any[]) => void,
   onError?: (err: unknown) => void
 ): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      CADASTRO_DOCENTE_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      onUpdate,
+      onError
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3924,6 +4982,13 @@ export function subscribeToCadastroDocente(
 }
 
 export async function fetchAuditLogsFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
+  if (isSupabaseConfigured()) {
+    return supabaseFetchCollectionPaginated<any>(AUDIT_LOGS_COL, {
+      maxItems: Math.min(Math.max(limitCount, 1), 200),
+      orderField: 'timestamp',
+      orderDirection: 'desc',
+    });
+  }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
     const safeLimit = Math.min(Math.max(limitCount, 1), 50);
@@ -3943,6 +5008,13 @@ export async function fetchAuditLogsFromFirestore(limitCount: number = PAGINATIO
 }
 
 export function subscribeToAuditLogs(onUpdate: (logs: any[]) => void): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      AUDIT_LOGS_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'timestamp', orderDirection: 'desc' },
+      onUpdate
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(
@@ -3968,6 +5040,23 @@ export function subscribeToAuditLogs(onUpdate: (logs: any[]) => void): Unsubscri
 }
 
 export function subscribeToTombstones(onUpdate: (keys: string[]) => void): Unsubscribe {
+  if (isSupabaseConfigured()) {
+    return supabaseSubscribeCollection<any>(
+      TOMBSTONES_COL,
+      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      (rows) => {
+        const keys: string[] = [];
+        rows.forEach((data) => {
+          if (data && typeof data.key === 'string') {
+            keys.push(data.key);
+          } else if (data && data.col && data.id) {
+            keys.push(`${data.col}::${sanitizeDocId(data.id).toLowerCase()}`);
+          }
+        });
+        onUpdate(keys);
+      }
+    );
+  }
   if (isFirestoreReadQuotaExhausted()) return () => {};
   try {
     const q = query(

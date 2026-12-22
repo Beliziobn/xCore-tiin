@@ -282,6 +282,89 @@ export function getDisciplinasForClass(classe: string = ''): string[] {
   ];
 }
 
+export const NO_DISCIPLINES_LABEL = 'Sem disciplinas atribuídas';
+
+export function isZeroDisciplinesMarker(value?: string): boolean {
+  const norm = String(value || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return (
+    norm === 'sem disciplinas atribuidas' ||
+    norm === 'sem disciplinas' ||
+    norm === 'sem disciplina' ||
+    norm === 'nenhuma' ||
+    norm === 'nenhuma disciplina' ||
+    norm === '0 disciplinas'
+  );
+}
+
+/**
+ * Lista de disciplinas atribuíveis a um docente na classe.
+ * Mantém a grelha oficial do MED/INIDE e assegura que turmas monodocentes
+ * possam ter 0, 1, 2, 3, 4, 5, 6 ou 7+ disciplinas atribuídas (incluindo
+ * disciplinas complementares do Ensino Primário como Educação Moral e Cívica).
+ */
+export function getAssignableDisciplinasForClass(classe: string = ''): string[] {
+  const official = getDisciplinasForClass(classe);
+  const norm = classe
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+
+  const complementaryMonodocente = [
+    'Educação Moral e Cívica',
+    'Ciências da Natureza',
+    'História',
+    'Geografia',
+  ];
+
+  const isPrimaryOrMono =
+    norm.includes('iniciacao') ||
+    norm.includes('pre-escolar') ||
+    norm.includes('pre escolar') ||
+    norm.startsWith('1') ||
+    norm.startsWith('2') ||
+    norm.startsWith('3') ||
+    norm.startsWith('4') ||
+    norm.includes('praeer') ||
+    norm.includes('modulo');
+
+  if (!isPrimaryOrMono || official.length >= 7) {
+    return official;
+  }
+
+  const extended = [...official];
+  for (const extra of complementaryMonodocente) {
+    if (extended.length >= 7) break;
+    if (!extended.includes(extra)) {
+      extended.push(extra);
+    }
+  }
+  return extended;
+}
+
+/**
+ * Apenas Directores e Subdirectores escolares podem lançar notas de apoio
+ * em turmas específicas quando um professor se atrasa.
+ */
+export function canDirectorOrSubdirectorLaunchGrades(
+  user?: { role?: string; schoolRole?: string } | null
+): boolean {
+  if (!user || user.role !== 'diretor') return false;
+  const sr = user.schoolRole;
+  if (!sr) return true;
+  return (
+    sr === 'diretor_geral' ||
+    sr === 'subdiretor_pedagogico' ||
+    sr === 'subdiretor_administrativo'
+  );
+}
+
 /**
  * Regras oficiais de avaliação por classe — Art. 16.º e Anexos I–II do Decreto Executivo n.º 424/25:
  * - Pré-Escolar (Iniciação) e 1.ª–4.ª Classe (e PRAEER Etapas 1–2) -> Exclusivamente Qualitativa (Anexo I: Excelente, Bom, Suficiente, Insuficiente)
@@ -516,6 +599,9 @@ export interface TeacherMiniPautaRecord {
   status: 'rascunho' | 'submetida' | 'homologada';
   updatedAt: string;
   _updatedAt?: number;
+  launchedByLeadership?: boolean;
+  lastEditedByName?: string;
+  lastEditedByRole?: string;
   rows: StudentMiniPautaRow[];
 }
 
@@ -2744,8 +2830,21 @@ export function getAssignedDisciplinasForTeacherTurma(
   classe: string
 ): string[] {
   const official = getDisciplinasForClass(classe);
+  const assignable = getAssignableDisciplinasForClass(classe);
+
+  if (isZeroDisciplinesMarker(assignmentSubject)) {
+    return [];
+  }
+  if (!String(assignmentSubject || '').trim() && isZeroDisciplinesMarker(teacherFallbackDisciplinas)) {
+    return [];
+  }
+
   const raw = (assignmentSubject || teacherFallbackDisciplinas || '').trim();
   const normRaw = normalizeDisciplineToken(raw);
+
+  if (isZeroDisciplinesMarker(raw)) {
+    return [];
+  }
 
   if (
     !normRaw ||
@@ -2792,7 +2891,9 @@ export function getAssignedDisciplinasForTeacherTurma(
     'filosofia': ['filosofia', 'fil'],
   };
 
-  const matched = official.filter((disc) => {
+  const catalogPool = Array.from(new Set([...official, ...assignable]));
+
+  const matched = catalogPool.filter((disc) => {
     const normDisc = normalizeDisciplineToken(disc);
     const discAliases = aliases[normDisc] || [];
     return tokens.some((tok) => {
@@ -2835,6 +2936,7 @@ export function isTeacherOwnerOfMiniPautaRecord(
   extraIdentity?: { email?: string; biNif?: string; schoolName?: string }
 ): boolean {
   if (!record) return true;
+  if (record.launchedByLeadership) return true;
   const recId = (record.teacherId || '').trim();
   const userId = (teacherId || '').trim();
   if (recId && userId) {

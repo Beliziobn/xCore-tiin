@@ -81,7 +81,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
             room: primaryAsg?.room || 'A definir',
             turma: primaryAsg?.turma || '---',
             shift: primaryAsg?.shift || teacherData.primaryShift || teacherData.turnos[0] || 'Manhã',
-            subject: teacherData.disciplinas || 'Educação Geral',
+            subject: teacherData.disciplinas || 'Sem disciplinas atribuídas',
             phone: teacherData.telefone,
             email: teacherData.email,
             status: teacherData.status || 'Ativo',

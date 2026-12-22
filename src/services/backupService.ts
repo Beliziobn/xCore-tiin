@@ -5,6 +5,8 @@
 
 import { collection, doc, getDoc, getDocs, limit, query, setDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import { isSupabaseConfigured } from '../supabase';
+import { supabaseFetchCollectionPaginated, supabaseGetDoc, supabaseSetDoc } from '../utils/supabaseSync';
 import { flushAllLocalDataToCloudAndServer } from '../utils/firestoreSync';
 import { syncSchoolsFromServer } from '../utils/schoolStorage';
 import { isExpressApiAvailable, checkExpressApiResponse } from '../utils/apiAvailability';
@@ -238,29 +240,59 @@ export async function fetchBackupsList(): Promise<BackupListResponse> {
       }
     }
 
-    // 2. Cloud Firestore vault (primary on Cloudflare Workers Static Assets)
-    const snap = await getDocs(query(collection(db, 'backups'), limit(25)));
-    snap.forEach((docSnap) => {
-      const d = docSnap.data() as Partial<BackupItem>;
-      merged.set(docSnap.id, {
-        id: d.id || docSnap.id,
-        filename: d.filename || `${docSnap.id}.json`,
-        timestamp: d.timestamp || d.isoDate || new Date().toISOString(),
-        isoDate: d.isoDate || d.timestamp || new Date().toISOString(),
-        label: d.label || 'snapshot',
-        actor: d.actor || SUPER_ADMIN_EMAIL,
-        stats: d.stats || {
-          schools: 0,
-          directors: 0,
-          teachers: 0,
-          students: 0,
-          applications: 0,
-          efectividade: 0,
-          totalRecords: 0,
-        },
-        sizeBytes: Number(d.sizeBytes || 0),
+    // 2. Cloud vault (Supabase when configured, otherwise Cloud Firestore)
+    if (isSupabaseConfigured()) {
+      const sbList = await supabaseFetchCollectionPaginated<Partial<BackupItem>>('backups', {
+        maxItems: 25,
+        orderField: 'timestamp',
+        orderDirection: 'desc',
       });
-    });
+      sbList.forEach((d) => {
+        const docId = String(d.id || '');
+        if (!docId) return;
+        merged.set(docId, {
+          id: docId,
+          filename: d.filename || `${docId}.json`,
+          timestamp: d.timestamp || d.isoDate || new Date().toISOString(),
+          isoDate: d.isoDate || d.timestamp || new Date().toISOString(),
+          label: d.label || 'snapshot',
+          actor: d.actor || SUPER_ADMIN_EMAIL,
+          stats: d.stats || {
+            schools: 0,
+            directors: 0,
+            teachers: 0,
+            students: 0,
+            applications: 0,
+            efectividade: 0,
+            totalRecords: 0,
+          },
+          sizeBytes: Number(d.sizeBytes || 0),
+        });
+      });
+    } else {
+      const snap = await getDocs(query(collection(db, 'backups'), limit(25)));
+      snap.forEach((docSnap) => {
+        const d = docSnap.data() as Partial<BackupItem>;
+        merged.set(docSnap.id, {
+          id: d.id || docSnap.id,
+          filename: d.filename || `${docSnap.id}.json`,
+          timestamp: d.timestamp || d.isoDate || new Date().toISOString(),
+          isoDate: d.isoDate || d.timestamp || new Date().toISOString(),
+          label: d.label || 'snapshot',
+          actor: d.actor || SUPER_ADMIN_EMAIL,
+          stats: d.stats || {
+            schools: 0,
+            directors: 0,
+            teachers: 0,
+            students: 0,
+            applications: 0,
+            efectividade: 0,
+            totalRecords: 0,
+          },
+          sizeBytes: Number(d.sizeBytes || 0),
+        });
+      });
+    }
 
     const sorted = Array.from(merged.values()).sort(
       (a, b) => Date.parse(b.isoDate || b.timestamp) - Date.parse(a.isoDate || a.timestamp)
@@ -348,6 +380,24 @@ export async function createManualBackup(
       sizeBytes,
     };
 
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(
+        'backups',
+        id,
+        {
+          ...backupItem,
+          payloadJson,
+          createdAt: Date.now(),
+        },
+        false
+      );
+      return {
+        success: true,
+        message: `Ponto de restauro "${filename}" gravado no Cofre Cloud Supabase (${stats.totalRecords} registos).`,
+        backup: backupItem,
+      };
+    }
+
     await setDoc(doc(db, 'backups', id), {
       ...backupItem,
       payloadJson,
@@ -415,15 +465,25 @@ export async function restoreDatabaseFromBackup(
     }
 
     const cleanId = backupIdOrFilename.replace(/\.json$/i, '');
-    const snap = await getDoc(doc(db, 'backups', cleanId));
-    if (!snap.exists()) {
-      return {
-        success: false,
-        error: `Ponto de restauro "${cleanId}" não encontrado no Cofre Cloud Firestore.`,
-      };
+    let docData: (BackupItem & { payloadJson?: string }) | null = null;
+    if (isSupabaseConfigured()) {
+      docData = await supabaseGetDoc<BackupItem & { payloadJson?: string }>('backups', cleanId);
+      if (!docData) {
+        return {
+          success: false,
+          error: `Ponto de restauro "${cleanId}" não encontrado no Cofre Cloud Supabase.`,
+        };
+      }
+    } else {
+      const snap = await getDoc(doc(db, 'backups', cleanId));
+      if (!snap.exists()) {
+        return {
+          success: false,
+          error: `Ponto de restauro "${cleanId}" não encontrado no Cofre Cloud Firestore.`,
+        };
+      }
+      docData = snap.data() as BackupItem & { payloadJson?: string };
     }
-
-    const docData = snap.data() as BackupItem & { payloadJson?: string };
     if (!docData.payloadJson) {
       return {
         success: false,

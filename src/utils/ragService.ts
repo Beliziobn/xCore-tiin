@@ -1,5 +1,7 @@
 import { collection, deleteDoc, doc, getDocs, limit, query, setDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import { isSupabaseConfigured } from '../supabase';
+import { supabaseDeleteDoc, supabaseFetchCollectionPaginated, supabaseSetDoc } from './supabaseSync';
 import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailability';
 import type {
   RagDocumentClient,
@@ -163,24 +165,48 @@ async function loadAllFirestoreAndBaselineDocs(): Promise<StoredRagDocument[]> {
   OFFICIAL_MED_BASELINE_DOCS.forEach((d) => map.set(d.id, d));
 
   try {
-    const snap = await getDocs(query(collection(db, 'rag_documents'), limit(50)));
-    snap.forEach((docSnap) => {
-      const d = docSnap.data() as Partial<StoredRagDocument>;
-      if (!d.title) return;
-      const content = d.content || d.summary || d.title;
-      map.set(docSnap.id, {
-        id: d.id || docSnap.id,
-        title: d.title,
-        category: (d.category as RagCategory) || 'normativo_med',
-        summary: d.summary || content.slice(0, 180),
-        author: d.author || 'DME Quêssua',
-        legalReference: d.legalReference,
-        chunkCount: Number(d.chunkCount || 1),
-        createdAt: d.createdAt || new Date().toISOString(),
-        isCustom: d.isCustom !== false,
-        content,
+    if (isSupabaseConfigured()) {
+      const sbDocs = await supabaseFetchCollectionPaginated<Partial<StoredRagDocument>>('rag_documents', {
+        maxItems: 50,
+        orderField: 'createdAt',
+        orderDirection: 'desc',
       });
-    });
+      sbDocs.forEach((d) => {
+        if (!d || !d.title || !d.id) return;
+        const content = d.content || d.summary || d.title;
+        map.set(d.id, {
+          id: d.id,
+          title: d.title,
+          category: (d.category as RagCategory) || 'normativo_med',
+          summary: d.summary || content.slice(0, 180),
+          author: d.author || 'DME Quêssua',
+          legalReference: d.legalReference,
+          chunkCount: Number(d.chunkCount || 1),
+          createdAt: d.createdAt || new Date().toISOString(),
+          isCustom: d.isCustom !== false,
+          content,
+        });
+      });
+    } else {
+      const snap = await getDocs(query(collection(db, 'rag_documents'), limit(50)));
+      snap.forEach((docSnap) => {
+        const d = docSnap.data() as Partial<StoredRagDocument>;
+        if (!d.title) return;
+        const content = d.content || d.summary || d.title;
+        map.set(docSnap.id, {
+          id: d.id || docSnap.id,
+          title: d.title,
+          category: (d.category as RagCategory) || 'normativo_med',
+          summary: d.summary || content.slice(0, 180),
+          author: d.author || 'DME Quêssua',
+          legalReference: d.legalReference,
+          chunkCount: Number(d.chunkCount || 1),
+          createdAt: d.createdAt || new Date().toISOString(),
+          isCustom: d.isCustom !== false,
+          content,
+        });
+      });
+    }
   } catch (err) {
     handleFirestoreError(err, OperationType.LIST, 'rag_documents');
   }
@@ -419,11 +445,24 @@ export const ragService = {
     const chunks = splitDocumentIntoChunks(stored);
     stored.chunkCount = chunks.length;
 
-    await setDoc(doc(db, 'rag_documents', id), {
-      ...stored,
-      legalReference: stored.legalReference || '',
-      updatedAt: Date.now(),
-    });
+    if (isSupabaseConfigured()) {
+      await supabaseSetDoc(
+        'rag_documents',
+        id,
+        {
+          ...stored,
+          legalReference: stored.legalReference || '',
+          updatedAt: new Date().toISOString(),
+        },
+        false
+      );
+    } else {
+      await setDoc(doc(db, 'rag_documents', id), {
+        ...stored,
+        legalReference: stored.legalReference || '',
+        updatedAt: Date.now(),
+      });
+    }
 
     const { content: _c, ...clientDoc } = stored;
     return {
@@ -433,7 +472,7 @@ export const ragService = {
   },
 
   /**
-   * Delete custom document from Cloud Firestore (and Express when available)
+   * Delete custom document from Cloud (Supabase or Firestore)
    */
   async deleteDocument(id: string): Promise<boolean> {
     if (isExpressApiAvailable()) {
@@ -443,11 +482,14 @@ export const ragService = {
         });
         if (checkExpressApiResponse(res)) return true;
       } catch {
-        // Continue to Firestore delete
+        // Continue to cloud delete
       }
     }
 
     try {
+      if (isSupabaseConfigured()) {
+        return await supabaseDeleteDoc('rag_documents', id);
+      }
       await deleteDoc(doc(db, 'rag_documents', id));
       return true;
     } catch (err) {

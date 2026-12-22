@@ -15,7 +15,11 @@ import {
   Loader2,
   Lock,
   Download,
-  Clock
+  Clock,
+  Database,
+  Copy,
+  ArrowRightLeft,
+  Check
 } from 'lucide-react';
 import {
   fetchBackupsList,
@@ -25,6 +29,12 @@ import {
   SUPER_ADMIN_EMAIL,
   MASTER_CONFIRMATION_CODE
 } from '../../services/backupService';
+import { isSupabaseConfigured, getActiveCloudBackend } from '../../supabase';
+import {
+  getSupabaseSchemaSql,
+  migrateAllFirestoreToSupabase,
+  MigrationProgress,
+} from '../../utils/supabaseMigration';
 import type { UserAccount } from '../../types';
 
 interface BackupManagerModalProps {
@@ -47,8 +57,13 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
   const [selectedBackupForRestore, setSelectedBackupForRestore] = useState<BackupItem | null>(null);
   const [confirmationInput, setConfirmationInput] = useState('');
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [isMigrating, setIsMigrating] = useState(false);
+  const [migrationProgress, setMigrationProgress] = useState<MigrationProgress | null>(null);
+  const [copiedSchema, setCopiedSchema] = useState(false);
 
   const isSuperAdmin = currentUser?.email?.toLowerCase().trim() === SUPER_ADMIN_EMAIL;
+  const supabaseReady = isSupabaseConfigured();
+  const activeBackend = getActiveCloudBackend();
 
   const loadBackups = async () => {
     setIsLoading(true);
@@ -156,6 +171,76 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
     }
   };
 
+  const handleCopySchemaSql = async () => {
+    try {
+      const sql = getSupabaseSchemaSql();
+      if (navigator?.clipboard?.writeText) {
+        await navigator.clipboard.writeText(sql);
+        setCopiedSchema(true);
+        setTimeout(() => setCopiedSchema(false), 2500);
+        setFeedback({
+          type: 'success',
+          message: 'Script SQL copiado. Cole e execute no SQL Editor do seu projecto Supabase.',
+        });
+      }
+    } catch {
+      setFeedback({
+        type: 'error',
+        message: 'Não foi possível copiar automaticamente. Utilize o botão de descarga (.sql).',
+      });
+    }
+  };
+
+  const handleDownloadSchemaSql = () => {
+    try {
+      const sql = getSupabaseSchemaSql();
+      const blob = new Blob([sql], { type: 'application/sql;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'sigre-supabase-schema.sql';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch {
+      setFeedback({
+        type: 'error',
+        message: 'Falha ao gerar o ficheiro sigre-supabase-schema.sql.',
+      });
+    }
+  };
+
+  const handleMigrateToSupabase = async () => {
+    if (!supabaseReady || isMigrating) return;
+    setIsMigrating(true);
+    setMigrationProgress(null);
+    setFeedback(null);
+    try {
+      const report = await migrateAllFirestoreToSupabase((prog) => {
+        setMigrationProgress(prog);
+      });
+      if (report.success) {
+        setFeedback({
+          type: 'success',
+          message: `Migração para Supabase concluída: ${report.totalMigrated} registos transferidos.`,
+        });
+      } else {
+        setFeedback({
+          type: 'error',
+          message: report.errors[0] || `Migração parcial (${report.totalMigrated} registos).`,
+        });
+      }
+    } catch (err: any) {
+      setFeedback({
+        type: 'error',
+        message: err?.message || 'Erro ao executar migração para Supabase.',
+      });
+    } finally {
+      setIsMigrating(false);
+    }
+  };
+
   if (!isOpen) return null;
 
   return (
@@ -249,6 +334,88 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
 
         {/* Main Content Area */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1">
+          {/* Supabase Migration & Schema Panel */}
+          <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-[#002133] text-white flex items-center justify-center shrink-0">
+                  <Database className="w-4 h-4" />
+                </div>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-slate-900">Base de Dados Supabase (PostgreSQL)</span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                        activeBackend === 'supabase'
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                      }`}
+                    >
+                      {activeBackend === 'supabase'
+                        ? 'Supabase PostgreSQL Ativo'
+                        : 'Cloud Firestore — Aguardando projecto Supabase'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopySchemaSql}
+                  className="px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  {copiedSchema ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedSchema ? 'Copiado' : 'Copiar schema.sql'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDownloadSchemaSql}
+                  className="px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Descarregar schema.sql</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleMigrateToSupabase}
+                  disabled={!supabaseReady || isMigrating}
+                  className="px-3.5 py-1.5 rounded-xl bg-[#002133] hover:bg-[#00314d] disabled:opacity-45 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  title={supabaseReady ? 'Transferir registos para PostgreSQL' : 'Configure VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY'}
+                >
+                  {isMigrating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ArrowRightLeft className="w-3.5 h-3.5" />}
+                  <span>{isMigrating ? 'A migrar...' : 'Migrar Firestore → Supabase'}</span>
+                </button>
+              </div>
+            </div>
+
+            {isMigrating && migrationProgress && (
+              <div className="space-y-1.5 pt-1">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
+                  <span>Tabela: {migrationProgress.collection}</span>
+                  <span>
+                    {Math.round(
+                      (migrationProgress.completedCollections / Math.max(1, migrationProgress.totalCollections)) * 100
+                    )}
+                    % ({migrationProgress.completedCollections}/{migrationProgress.totalCollections})
+                  </span>
+                </div>
+                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    className="h-full bg-[#002133] transition-all duration-200"
+                    style={{
+                      width: `${Math.round(
+                        (migrationProgress.completedCollections / Math.max(1, migrationProgress.totalCollections)) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Restore Confirmation Drawer */}
           {selectedBackupForRestore && (
             <div className="p-5 bg-slate-50 border-2 border-[#002133] rounded-2xl space-y-3.5 animate-in slide-in-from-top-2">

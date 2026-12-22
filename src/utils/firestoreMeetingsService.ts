@@ -10,6 +10,22 @@ import {
   limit,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
+import { isSupabaseConfigured } from '../supabase';
+import {
+  listActiveSupabaseMeetingRooms,
+  ensureSupabaseMeetingRoom,
+  updateSupabaseRoomParticipantCount,
+  joinSupabaseMeetingParticipant,
+  updateSupabaseMeetingParticipant,
+  leaveSupabaseMeetingParticipant,
+  sendSupabaseSignal,
+  subscribeSupabaseParticipants,
+  subscribeSupabaseSignals,
+  sendSupabaseMeetingChat,
+  subscribeSupabaseMeetingChat,
+  subscribeSupabaseRoomMeta,
+  triggerSupabaseHostAction,
+} from './supabaseMeetingsService';
 import type {
   MeetingChatMessage,
   MeetingParticipant,
@@ -39,6 +55,9 @@ export interface FirestoreRoomMeta {
 }
 
 export async function listActiveFirestoreMeetingRooms(): Promise<MeetingRoomSummary[]> {
+  if (isSupabaseConfigured()) {
+    return listActiveSupabaseMeetingRooms();
+  }
   try {
     const q = query(collection(db, 'meetings'), limit(30));
     const snap = await getDocs(q);
@@ -78,6 +97,9 @@ export async function ensureFirestoreMeetingRoom(
   schoolName: string,
   hostId?: string
 ): Promise<void> {
+  if (isSupabaseConfigured()) {
+    return ensureSupabaseMeetingRoom(roomId, title, hostName, schoolName, hostId);
+  }
   const safeRoomId = sanitizeMeetingId(roomId);
   const nowIso = new Date().toISOString();
   try {
@@ -104,6 +126,9 @@ export async function updateFirestoreRoomParticipantCount(
   roomId: string,
   count: number
 ): Promise<void> {
+  if (isSupabaseConfigured()) {
+    return updateSupabaseRoomParticipantCount(roomId, count);
+  }
   const safeRoomId = sanitizeMeetingId(roomId);
   try {
     await setDoc(
@@ -124,6 +149,9 @@ export async function joinFirestoreMeetingParticipant(
   peerId: string,
   participant: MeetingParticipant
 ): Promise<void> {
+  if (isSupabaseConfigured()) {
+    return joinSupabaseMeetingParticipant(roomId, peerId, participant);
+  }
   const safeRoomId = sanitizeMeetingId(roomId);
   const safePeerId = sanitizeMeetingId(peerId);
   try {
@@ -155,6 +183,9 @@ export async function updateFirestoreMeetingParticipant(
   peerId: string,
   patch: Partial<MeetingParticipant>
 ): Promise<void> {
+  if (isSupabaseConfigured()) {
+    return updateSupabaseMeetingParticipant(roomId, peerId, patch);
+  }
   const safeRoomId = sanitizeMeetingId(roomId);
   const safePeerId = sanitizeMeetingId(peerId);
   try {
@@ -175,6 +206,9 @@ export async function leaveFirestoreMeetingParticipant(
   roomId: string,
   peerId: string
 ): Promise<void> {
+  if (isSupabaseConfigured()) {
+    return leaveSupabaseMeetingParticipant(roomId, peerId);
+  }
   const safeRoomId = sanitizeMeetingId(roomId);
   const safePeerId = sanitizeMeetingId(peerId);
   try {
@@ -190,6 +224,9 @@ export async function sendFirestoreSignal(
   toPeerId: string,
   signalData: unknown
 ): Promise<void> {
+  if (isSupabaseConfigured()) {
+    return sendSupabaseSignal(roomId, fromPeerId, toPeerId, signalData);
+  }
   const safeRoomId = sanitizeMeetingId(roomId);
   const safeFrom = sanitizeMeetingId(fromPeerId);
   const safeTo = sanitizeMeetingId(toPeerId);
@@ -213,6 +250,9 @@ export function subscribeFirestoreParticipants(
   roomId: string,
   onChange: (participants: MeetingParticipant[]) => void
 ): () => void {
+  if (isSupabaseConfigured()) {
+    return subscribeSupabaseParticipants(roomId, onChange);
+  }
   const safeRoomId = sanitizeMeetingId(roomId);
   const q = query(collection(db, 'meetings', safeRoomId, 'participants'), limit(50));
 
@@ -220,7 +260,7 @@ export function subscribeFirestoreParticipants(
     q,
     (snap) => {
       const now = Date.now();
-      const staleThresholdMs = 95_000; // 95s without heartbeat -> stale tab closed abruptly
+      const staleThresholdMs = 95_000;
       const list: MeetingParticipant[] = [];
 
       snap.forEach((docSnap) => {
@@ -256,6 +296,9 @@ export function subscribeFirestoreSignals(
   myPeerId: string,
   onSignal: (fromPeerId: string, signalData: any) => void
 ): () => void {
+  if (isSupabaseConfigured()) {
+    return subscribeSupabaseSignals(roomId, myPeerId, onSignal);
+  }
   const safeRoomId = sanitizeMeetingId(roomId);
   const safeMyPeer = sanitizeMeetingId(myPeerId);
   const processedIds = new Set<string>();
@@ -283,11 +326,8 @@ export function subscribeFirestoreSignals(
           try {
             const parsed = JSON.parse(data.payload);
             onSignal(data.fromPeerId, parsed);
-          } catch {
-            // Ignore malformed signal payload
-          }
+          } catch {}
         }
-        // Clean up consumed signal document asynchronously
         deleteDoc(change.doc.ref).catch(() => {});
       });
     },
@@ -301,6 +341,9 @@ export async function sendFirestoreMeetingChat(
   roomId: string,
   message: MeetingChatMessage
 ): Promise<void> {
+  if (isSupabaseConfigured()) {
+    return sendSupabaseMeetingChat(roomId, message);
+  }
   const safeRoomId = sanitizeMeetingId(roomId);
   const msgId = sanitizeMeetingId(message.id || `chat_${Date.now()}`);
   try {
@@ -318,6 +361,9 @@ export function subscribeFirestoreMeetingChat(
   roomId: string,
   onMessages: (messages: MeetingChatMessage[]) => void
 ): () => void {
+  if (isSupabaseConfigured()) {
+    return subscribeSupabaseMeetingChat(roomId, onMessages);
+  }
   const safeRoomId = sanitizeMeetingId(roomId);
   const q = query(collection(db, 'meetings', safeRoomId, 'chat'), limit(50));
 
@@ -350,6 +396,9 @@ export function subscribeFirestoreRoomMeta(
   roomId: string,
   onMeta: (meta: FirestoreRoomMeta) => void
 ): () => void {
+  if (isSupabaseConfigured()) {
+    return subscribeSupabaseRoomMeta(roomId, onMeta);
+  }
   const safeRoomId = sanitizeMeetingId(roomId);
   return onSnapshot(
     doc(db, 'meetings', safeRoomId),
@@ -367,6 +416,9 @@ export async function triggerFirestoreHostAction(
   roomId: string,
   action: 'mute-all' | 'end-meeting'
 ): Promise<void> {
+  if (isSupabaseConfigured()) {
+    return triggerSupabaseHostAction(roomId, action);
+  }
   const safeRoomId = sanitizeMeetingId(roomId);
   try {
     if (action === 'mute-all') {

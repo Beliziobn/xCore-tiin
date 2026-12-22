@@ -1,0 +1,775 @@
+import { getSupabaseClient, isSupabaseConfigured } from '../supabase';
+
+export { isSupabaseConfigured };
+
+export interface SupabaseFilter {
+  field: string;
+  op?: '==' | 'in';
+  value: any;
+}
+
+export interface SupabasePageOptions {
+  pageSize?: number;
+  cursor?: any;
+  filters?: SupabaseFilter[];
+  orderField?: string;
+  orderDirection?: 'asc' | 'desc';
+}
+
+export interface SupabasePageResult<T> {
+  items: T[];
+  lastDoc: any;
+  hasMore: boolean;
+  ok: boolean;
+  quotaExhausted: boolean;
+}
+
+const COLLECTION_TO_TABLE: Record<string, string> = {
+  applications: 'applications',
+  quickRequests: 'quick_requests',
+  quick_requests: 'quick_requests',
+  users: 'users',
+  schools: 'schools',
+  directors: 'directors',
+  dme_staff: 'dme_staff',
+  staff: 'staff',
+  teachers: 'teachers',
+  students: 'students',
+  efectividade: 'efectividade',
+  declaracao_servico: 'declaracao_servico',
+  grades: 'grades',
+  attendance: 'attendance',
+  announcements: 'announcements',
+  rooms: 'rooms',
+  classes: 'classes',
+  chatMessages: 'chat_messages',
+  chat_messages: 'chat_messages',
+  guias_ferias: 'guias_ferias',
+  guias_colocacao: 'guias_colocacao',
+  fichas_avaliacao: 'fichas_avaliacao',
+  cadastro_docente: 'cadastro_docente',
+  tombstones: 'tombstones',
+  audit_logs: 'audit_logs',
+  stats: 'stats',
+  admins: 'admins',
+  backups: 'backups',
+  rag_documents: 'rag_documents',
+  meetings: 'meetings',
+};
+
+const FIELD_TO_COLUMN_BY_TABLE: Record<string, Record<string, string>> = {
+  schools: {
+    id: 'id',
+    name: 'name',
+    codigoSIGE: 'codigo_sige',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  directors: {
+    id: 'id',
+    email: 'email',
+    emailPessoal: 'email_pessoal',
+    schoolId: 'school_id',
+    schoolName: 'school_name',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  dme_staff: {
+    id: 'id',
+    email: 'email',
+    role: 'role',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  staff: {
+    id: 'id',
+    email: 'email',
+    schoolId: 'school_id',
+    schoolName: 'school_name',
+    biNif: 'bi_nif',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  teachers: {
+    id: 'id',
+    email: 'email',
+    schoolId: 'school_id',
+    escolaId: 'escola_id',
+    schoolName: 'school_name',
+    nomeEscola: 'nome_escola',
+    biNif: 'bi_nif',
+    bi: 'bi',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  students: {
+    id: 'id',
+    schoolId: 'school_id',
+    schoolName: 'school_name',
+    escola: 'escola',
+    numeroDocumento: 'numero_documento',
+    bi: 'bi',
+    turma: 'turma',
+    classe: 'classe',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  users: {
+    id: 'id',
+    userId: 'user_id',
+    email: 'email',
+    role: 'role',
+    status: 'status',
+    schoolId: 'school_id',
+    biNumber: 'bi_number',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  applications: {
+    id: 'id',
+    userId: 'user_id',
+    email: 'email',
+    biNumber: 'bi_number',
+    type: 'app_type',
+    schoolId: 'school_id',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  quick_requests: {
+    id: 'id',
+    protocol: 'protocol',
+    status: 'status',
+    targetSchoolId: 'target_school_id',
+    schoolId: 'school_id',
+    requestType: 'request_type',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  audit_logs: {
+    id: 'id',
+    action: 'action',
+    severity: 'severity',
+    actorId: 'actor_id',
+    actorRole: 'actor_role',
+    targetId: 'target_id',
+    targetType: 'target_type',
+    timestamp: 'timestamp',
+    updatedAt: 'updated_at',
+  },
+};
+
+export function resolveSupabaseTable(colName: string): string {
+  return COLLECTION_TO_TABLE[colName] || colName;
+}
+
+function toIsoSafe(val?: any): string {
+  if (typeof val === 'string' && !Number.isNaN(Date.parse(val))) {
+    return new Date(val).toISOString();
+  }
+  if (typeof val === 'number' && Number.isFinite(val) && val > 1_000_000_000_000) {
+    return new Date(val).toISOString();
+  }
+  return new Date().toISOString();
+}
+
+function toMsSafe(val?: any): number {
+  if (typeof val === 'number' && Number.isFinite(val) && val > 1_000_000_000_000) {
+    return Math.round(val);
+  }
+  if (typeof val === 'string' && !Number.isNaN(Date.parse(val))) {
+    return Date.parse(val);
+  }
+  return Date.now();
+}
+
+function sanitizeJsonValue(val: any): any {
+  if (val === undefined) return null;
+  if (val === null || typeof val !== 'object' || val instanceof Date) return val;
+  if (Array.isArray(val)) return val.filter((v) => v !== undefined).map(sanitizeJsonValue);
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(val)) {
+    if (v !== undefined) out[k] = sanitizeJsonValue(v);
+  }
+  return out;
+}
+
+export function buildSupabaseRow(table: string, id: string, rawData: Record<string, any>): Record<string, any> {
+  const cleanData = sanitizeJsonValue({ ...rawData, id: rawData.id || id });
+  const updatedAtIso = toIsoSafe(cleanData.updatedAt || cleanData._updatedAt);
+  const updatedAtMs = toMsSafe(cleanData._updatedAt || updatedAtIso);
+
+  const row: Record<string, any> = {
+    id,
+    data: cleanData,
+  };
+
+  if (table === 'schools') {
+    row.name = cleanData.name || null;
+    row.codigo_sige = cleanData.codigoSIGE || null;
+    row.status = cleanData.status || 'Ativa';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'directors') {
+    row.email = typeof cleanData.email === 'string' ? cleanData.email.trim().toLowerCase() : null;
+    row.email_pessoal = typeof cleanData.emailPessoal === 'string' ? cleanData.emailPessoal.trim().toLowerCase() : null;
+    row.school_id = cleanData.schoolId || null;
+    row.school_name = cleanData.schoolName || null;
+    row.status = cleanData.status || 'Ativo';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'dme_staff') {
+    row.email = typeof cleanData.email === 'string' ? cleanData.email.trim().toLowerCase() : null;
+    row.role = cleanData.role || null;
+    row.status = cleanData.status || 'Ativo';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'staff') {
+    row.email = typeof cleanData.email === 'string' ? cleanData.email.trim().toLowerCase() : null;
+    row.school_id = cleanData.schoolId || null;
+    row.school_name = cleanData.schoolName || null;
+    row.bi_nif = cleanData.biNif || cleanData.bi || null;
+    row.status = cleanData.status || 'Ativo';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'teachers') {
+    row.email = typeof cleanData.email === 'string' ? cleanData.email.trim().toLowerCase() : null;
+    row.school_id = cleanData.schoolId || cleanData.escolaId || null;
+    row.escola_id = cleanData.escolaId || cleanData.schoolId || null;
+    row.school_name = cleanData.schoolName || cleanData.nomeEscola || null;
+    row.nome_escola = cleanData.nomeEscola || cleanData.schoolName || null;
+    row.bi_nif = cleanData.biNif ? String(cleanData.biNif).trim().toUpperCase() : null;
+    row.bi = cleanData.bi ? String(cleanData.bi).trim().toUpperCase() : null;
+    row.status = cleanData.status || 'Ativo';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'students') {
+    row.school_id = cleanData.schoolId || null;
+    row.school_name = cleanData.schoolName || cleanData.escola || null;
+    row.escola = cleanData.escola || cleanData.schoolName || null;
+    row.numero_documento = cleanData.numeroDocumento ? String(cleanData.numeroDocumento).trim().toUpperCase() : null;
+    row.bi = cleanData.bi ? String(cleanData.bi).trim().toUpperCase() : null;
+    row.turma = cleanData.turma || null;
+    row.classe = cleanData.classe || cleanData.gradeClass || null;
+    row.status = cleanData.status || 'Ativo';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'users') {
+    row.user_id = cleanData.userId || cleanData.id || id;
+    row.email = typeof cleanData.email === 'string' ? cleanData.email.trim().toLowerCase() : null;
+    row.role = cleanData.role || null;
+    row.status = cleanData.status || 'pendente';
+    row.school_id = cleanData.schoolId || null;
+    row.bi_number = cleanData.biNumber || null;
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'applications') {
+    row.user_id = cleanData.userId || null;
+    row.email = typeof cleanData.email === 'string' ? cleanData.email.trim().toLowerCase() : null;
+    row.bi_number = cleanData.biNumber || null;
+    row.app_type = cleanData.type || null;
+    row.school_id = cleanData.schoolId || null;
+    row.status = cleanData.status || 'pendente';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'quick_requests') {
+    row.protocol = cleanData.protocol ? String(cleanData.protocol).trim().toUpperCase() : null;
+    row.status = cleanData.status || 'PENDENTE';
+    row.target_school_id = cleanData.targetSchoolId || null;
+    row.school_id = cleanData.schoolId || null;
+    row.request_type = cleanData.requestType || cleanData.type || null;
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'audit_logs') {
+    row.action = cleanData.action || null;
+    row.severity = cleanData.severity || 'INFO';
+    row.actor_id = cleanData.actorId || null;
+    row.actor_role = cleanData.actorRole || null;
+    row.target_id = cleanData.targetId || null;
+    row.target_type = cleanData.targetType || null;
+    row.timestamp = toIsoSafe(cleanData.timestamp);
+    row.updated_at = updatedAtIso;
+  } else if (table === 'tombstones') {
+    row.key = cleanData.key || null;
+    row.col = cleanData.col || null;
+    row.entity_id = cleanData.id || null;
+    row.deleted_at = toIsoSafe(cleanData.deletedAt || updatedAtIso);
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'stats') {
+    row.updated_at = updatedAtIso;
+  } else if (table === 'backups') {
+    row.filename = cleanData.filename || `${id}.json`;
+    row.actor = String(cleanData.actor || 'beliziodos20@gmail.com').slice(0, 180);
+    row.label = cleanData.label || 'manual';
+    row.size_bytes = Number(cleanData.sizeBytes || 0);
+    row.created_at_ms = toMsSafe(cleanData.createdAt);
+    row.timestamp = toIsoSafe(cleanData.timestamp || cleanData.isoDate);
+  } else if (table === 'rag_documents') {
+    row.title = String(cleanData.title || 'Documento SIGRE').slice(0, 300);
+    row.category = cleanData.category || 'normativo_med';
+    row.author = cleanData.author || 'DME Quêssua';
+    row.created_at = toIsoSafe(cleanData.createdAt);
+    row.updated_at = updatedAtIso;
+  } else if (table === 'admins') {
+    row.email = typeof cleanData.email === 'string' ? cleanData.email.trim().toLowerCase() : null;
+    row.updated_at = updatedAtIso;
+  } else {
+    if ('schoolId' in cleanData) row.school_id = cleanData.schoolId || null;
+    if ('schoolName' in cleanData) row.school_name = cleanData.schoolName || null;
+    if ('teacherId' in cleanData) row.teacher_id = cleanData.teacherId || null;
+    if ('studentId' in cleanData) row.student_id = cleanData.studentId || null;
+    if ('turmaId' in cleanData) row.turma_id = cleanData.turmaId || null;
+    if ('status' in cleanData) row.status = cleanData.status || null;
+    if ('bi' in cleanData) row.bi = cleanData.bi || null;
+    if ('roomId' in cleanData) row.room_id = cleanData.roomId || null;
+    if ('senderId' in cleanData) row.sender_id = cleanData.senderId || null;
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  }
+
+  return row;
+}
+
+export function extractSupabaseRecord<T = any>(row: any): T | null {
+  if (!row) return null;
+  if (row.data && typeof row.data === 'object') {
+    return {
+      ...row.data,
+      id: row.data.id || row.id,
+    } as T;
+  }
+  return row as T;
+}
+
+function getOrderColumn(table: string, orderField?: string): string {
+  const field = orderField || (table === 'audit_logs' ? 'timestamp' : 'updatedAt');
+  const map = FIELD_TO_COLUMN_BY_TABLE[table];
+  if (map && map[field]) return map[field];
+  if (field === 'updatedAt') return 'updated_at';
+  if (field === '_updatedAt') return 'updated_at_ms';
+  if (field === 'timestamp') return 'timestamp';
+  if (field === 'createdAt') return 'created_at';
+  return 'updated_at';
+}
+
+function applySupabaseFilter(q: any, table: string, f: SupabaseFilter): any {
+  const map = FIELD_TO_COLUMN_BY_TABLE[table];
+  const col = map?.[f.field];
+  if (col) {
+    if (f.op === 'in' && Array.isArray(f.value)) {
+      return q.in(col, f.value);
+    }
+    if (col === 'email' || col === 'email_pessoal') {
+      return q.ilike(col, String(f.value || '').trim());
+    }
+    return q.eq(col, f.value);
+  }
+  // Filter inside JSONB column via PostgREST filter syntax
+  const safeField = f.field.replace(/[^a-zA-Z0-9_]/g, '');
+  if (!safeField) return q;
+  if (f.op === 'in' && Array.isArray(f.value)) {
+    return q.in(`data->>${safeField}`, f.value.map(String));
+  }
+  return q.eq(`data->>${safeField}`, String(f.value ?? ''));
+}
+
+export async function supabaseGetDoc<T = any>(colName: string, docId: string): Promise<T | null> {
+  const client = getSupabaseClient();
+  if (!client || !docId) return null;
+  const table = resolveSupabaseTable(colName);
+  try {
+    const { data, error } = await client.from(table).select('*').eq('id', docId).maybeSingle();
+    if (error || !data) return null;
+    return extractSupabaseRecord<T>(data);
+  } catch {
+    return null;
+  }
+}
+
+export async function supabaseDocExists(colName: string, docId: string): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client || !docId) return false;
+  const table = resolveSupabaseTable(colName);
+  try {
+    const { count, error } = await client
+      .from(table)
+      .select('id', { count: 'exact', head: true })
+      .eq('id', docId);
+    if (error) return false;
+    return Number(count || 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function supabaseSetDoc(
+  colName: string,
+  docId: string,
+  payload: Record<string, any>,
+  merge: boolean = true
+): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client || !docId) return false;
+  const table = resolveSupabaseTable(colName);
+  try {
+    let finalPayload = payload;
+    if (merge) {
+      const existing = await supabaseGetDoc<Record<string, any>>(colName, docId);
+      if (existing) {
+        finalPayload = { ...existing, ...payload };
+      }
+    }
+    const row = buildSupabaseRow(table, docId, finalPayload);
+    const { error } = await client.from(table).upsert(row, { onConflict: 'id' });
+    if (error) {
+      console.warn(`[Supabase] Falha ao gravar em ${table}/${docId}:`, error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn(`[Supabase] Erro ao gravar em ${table}/${docId}:`, err);
+    return false;
+  }
+}
+
+export async function supabaseDeleteDoc(colName: string, docId: string): Promise<boolean> {
+  const client = getSupabaseClient();
+  if (!client || !docId) return false;
+  const table = resolveSupabaseTable(colName);
+  try {
+    const { error } = await client.from(table).delete().eq('id', docId);
+    if (error) {
+      console.warn(`[Supabase] Falha ao remover em ${table}/${docId}:`, error.message);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function supabaseBatchUpsert(
+  colName: string,
+  entries: Array<{ id: string; data: Record<string, any> }>
+): Promise<number> {
+  const client = getSupabaseClient();
+  if (!client || !Array.isArray(entries) || entries.length === 0) return 0;
+  const table = resolveSupabaseTable(colName);
+  const CHUNK_SIZE = 100;
+  let totalSaved = 0;
+
+  for (let i = 0; i < entries.length; i += CHUNK_SIZE) {
+    const chunk = entries.slice(i, i + CHUNK_SIZE);
+    const rows = chunk
+      .filter((e) => e && e.id)
+      .map((e) => buildSupabaseRow(table, e.id, e.data));
+    if (rows.length === 0) continue;
+    try {
+      const { error } = await client.from(table).upsert(rows, { onConflict: 'id' });
+      if (!error) {
+        totalSaved += rows.length;
+      } else {
+        console.warn(`[Supabase] Erro batch upsert em ${table}:`, error.message);
+      }
+    } catch (err) {
+      console.warn(`[Supabase] Exceção batch upsert em ${table}:`, err);
+    }
+  }
+  return totalSaved;
+}
+
+export async function supabaseDeleteAllFiltered(
+  colName: string,
+  filters?: SupabaseFilter[]
+): Promise<Array<{ id: string; data: any }>> {
+  const client = getSupabaseClient();
+  if (!client) return [];
+  const table = resolveSupabaseTable(colName);
+  try {
+    let q = client.from(table).select('id,data').limit(500);
+    if (filters && filters.length > 0) {
+      for (const f of filters) {
+        q = applySupabaseFilter(q, table, f);
+      }
+    }
+    const { data, error } = await q;
+    if (error || !data || data.length === 0) return [];
+    const ids = data.map((r: any) => r.id).filter(Boolean);
+    if (ids.length > 0) {
+      await client.from(table).delete().in('id', ids);
+    }
+    return data.map((r: any) => ({ id: r.id, data: extractSupabaseRecord(r) }));
+  } catch {
+    return [];
+  }
+}
+
+export async function supabaseFetchCollectionCount(
+  colName: string,
+  filters?: SupabaseFilter[]
+): Promise<number> {
+  const client = getSupabaseClient();
+  if (!client) return 0;
+  const table = resolveSupabaseTable(colName);
+  try {
+    let q = client.from(table).select('id', { count: 'exact', head: true });
+    if (filters && filters.length > 0) {
+      for (const f of filters) {
+        q = applySupabaseFilter(q, table, f);
+      }
+    }
+    const { count, error } = await q;
+    if (error) return 0;
+    return Number(count || 0);
+  } catch {
+    return 0;
+  }
+}
+
+export async function supabaseFetchCollectionPage<T = any>(
+  colName: string,
+  options?: SupabasePageOptions
+): Promise<SupabasePageResult<T>> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
+  }
+  const table = resolveSupabaseTable(colName);
+  const pageSize = Math.min(Math.max(options?.pageSize ?? 30, 1), 500);
+  const offset =
+    options?.cursor && typeof options.cursor.__supabaseOffset === 'number'
+      ? Math.max(0, options.cursor.__supabaseOffset)
+      : 0;
+  const orderCol = getOrderColumn(table, options?.orderField);
+  const ascending = options?.orderDirection === 'asc';
+
+  try {
+    let q = client.from(table).select('*');
+    if (options?.filters && options.filters.length > 0) {
+      for (const f of options.filters) {
+        q = applySupabaseFilter(q, table, f);
+      }
+    }
+    q = q.order(orderCol, { ascending }).range(offset, offset + pageSize);
+    const { data, error } = await q;
+    if (error) {
+      console.warn(`[Supabase] Erro ao listar ${table}:`, error.message);
+      return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
+    }
+    const rows = Array.isArray(data) ? data : [];
+    const hasMore = rows.length > pageSize;
+    const sliced = hasMore ? rows.slice(0, pageSize) : rows;
+    const items = sliced.map((r) => extractSupabaseRecord<T>(r)).filter(Boolean) as T[];
+    return {
+      items,
+      lastDoc: hasMore ? { __supabaseOffset: offset + pageSize } : null,
+      hasMore,
+      ok: true,
+      quotaExhausted: false,
+    };
+  } catch {
+    return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
+  }
+}
+
+export async function supabaseFetchCollectionPaginated<T = any>(
+  colName: string,
+  options?: {
+    pageSize?: number;
+    maxItems?: number;
+    filters?: SupabaseFilter[];
+    orderField?: string;
+    orderDirection?: 'asc' | 'desc';
+  }
+): Promise<T[]> {
+  const client = getSupabaseClient();
+  if (!client) return [];
+  const table = resolveSupabaseTable(colName);
+  const maxItems = Math.max(options?.maxItems ?? 1000, 1);
+  const orderCol = getOrderColumn(table, options?.orderField);
+  const ascending = options?.orderDirection === 'asc';
+
+  try {
+    let q = client.from(table).select('*');
+    if (options?.filters && options.filters.length > 0) {
+      for (const f of options.filters) {
+        q = applySupabaseFilter(q, table, f);
+      }
+    }
+    q = q.order(orderCol, { ascending }).limit(maxItems);
+    const { data, error } = await q;
+    if (error || !Array.isArray(data)) return [];
+    return data.map((r) => extractSupabaseRecord<T>(r)).filter(Boolean) as T[];
+  } catch {
+    return [];
+  }
+}
+
+export function supabaseSubscribeCollection<T = any>(
+  colName: string,
+  options: {
+    filters?: SupabaseFilter[];
+    limitCount?: number;
+    orderField?: string;
+    orderDirection?: 'asc' | 'desc';
+  },
+  onUpdate: (items: T[]) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const client = getSupabaseClient();
+  if (!client) return () => {};
+  const table = resolveSupabaseTable(colName);
+  const limitCount = Math.min(Math.max(options?.limitCount ?? 50, 1), 500);
+  let active = true;
+  let refetchTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const pull = async () => {
+    if (!active) return;
+    try {
+      const items = await supabaseFetchCollectionPaginated<T>(colName, {
+        maxItems: limitCount,
+        filters: options?.filters,
+        orderField: options?.orderField,
+        orderDirection: options?.orderDirection,
+      });
+      if (active) onUpdate(items);
+    } catch (err) {
+      onError?.(err);
+    }
+  };
+
+  // Initial fetch
+  void pull();
+
+  // Live PostgreSQL Realtime channel
+  const channelName = `sigre_rt_${table}_${Math.random().toString(36).slice(2, 8)}`;
+  const channel = client
+    .channel(channelName)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table },
+      () => {
+        if (!active) return;
+        if (refetchTimer) clearTimeout(refetchTimer);
+        refetchTimer = setTimeout(() => {
+          void pull();
+        }, 120);
+      }
+    )
+    .subscribe((status) => {
+      if (status === 'CHANNEL_ERROR') {
+        onError?.(new Error(`Supabase Realtime error on ${table}`));
+      }
+    });
+
+  return () => {
+    active = false;
+    if (refetchTimer) clearTimeout(refetchTimer);
+    try {
+      void client.removeChannel(channel);
+    } catch {}
+  };
+}
+
+export function supabaseSubscribeSingleDoc<T = any>(
+  colName: string,
+  docId: string,
+  onUpdate: (data: T) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const client = getSupabaseClient();
+  if (!client || !docId) return () => {};
+  const table = resolveSupabaseTable(colName);
+  let active = true;
+
+  const pull = async () => {
+    if (!active) return;
+    try {
+      const item = await supabaseGetDoc<T>(colName, docId);
+      if (active && item) onUpdate(item);
+    } catch (err) {
+      onError?.(err);
+    }
+  };
+
+  void pull();
+
+  const channelName = `sigre_doc_${table}_${docId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)}_${Math.random().toString(36).slice(2, 6)}`;
+  const channel = client
+    .channel(channelName)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table, filter: `id=eq.${docId}` },
+      (payload: any) => {
+        if (!active) return;
+        if (payload?.new) {
+          const item = extractSupabaseRecord<T>(payload.new);
+          if (item) onUpdate(item);
+        } else {
+          void pull();
+        }
+      }
+    )
+    .subscribe((status) => {
+      if (status === 'CHANNEL_ERROR') {
+        onError?.(new Error(`Supabase doc Realtime error on ${table}/${docId}`));
+      }
+    });
+
+  return () => {
+    active = false;
+    try {
+      void client.removeChannel(channel);
+    } catch {}
+  };
+}
+
+export async function supabaseIncrementDashboardStats(deltas: Record<string, number>): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) return;
+  try {
+    const cleanDeltas: Record<string, number> = {};
+    for (const [k, v] of Object.entries(deltas)) {
+      if (typeof v === 'number' && v !== 0) {
+        cleanDeltas[k] = v;
+      }
+    }
+    if (Object.keys(cleanDeltas).length === 0) return;
+    const { error } = await client.rpc('sigre_increment_dashboard_stats', { deltas: cleanDeltas });
+    if (error) {
+      // Fallback read-modify-write if RPC isn't present yet
+      const current = (await supabaseGetDoc<Record<string, any>>('stats', 'dashboard')) || {};
+      const next: Record<string, any> = { ...current, updatedAt: new Date().toISOString() };
+      for (const [k, v] of Object.entries(cleanDeltas)) {
+        next[k] = Math.max(0, Number(next[k] || 0) + v);
+      }
+      await supabaseSetDoc('stats', 'dashboard', next, true);
+    }
+  } catch {
+    // Non-fatal stats update
+  }
+}
+
+export async function supabaseLookupByEmail(
+  table: string,
+  emailCols: string[],
+  cleanEmail: string
+): Promise<any[]> {
+  const client = getSupabaseClient();
+  if (!client || !cleanEmail) return [];
+  try {
+    const orExpr = emailCols.map((col) => `${col}.ilike.${cleanEmail}`).join(',');
+    const { data, error } = await client.from(table).select('*').or(orExpr).limit(5);
+    if (error || !Array.isArray(data)) return [];
+    return data.map((r) => extractSupabaseRecord(r)).filter(Boolean);
+  } catch {
+    return [];
+  }
+}

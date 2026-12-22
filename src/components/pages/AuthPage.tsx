@@ -43,7 +43,8 @@ import teacherImg from '../../assets/images/teacher_classroom.webp';
 import { verifyPassword, updatePassword, encodePasswordVerifier, hasRegisteredPassword } from '../../utils/passwordService';
 import type { UserAccount, SchoolStaffRole, AdminStaffRole, AdminSchool } from '../../types';
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
-import { googleSignIn } from '../../utils/googleAuth';
+import { googleSignIn, getActiveSupabaseGoogleUser } from '../../utils/googleAuth';
+import { isSupabaseConfigured } from '../../supabase';
 import { 
   UCORE_MUNICIPALITIES, 
   UCORE_DISCIPLINAS, 
@@ -904,7 +905,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       if (!res || res.cancelled) {
         return;
       }
+      if (res.redirected) {
+        return;
+      }
       if (res.user && res.user.email) {
+        try {
+          sessionStorage.removeItem('sigre_supabase_oauth_pending');
+        } catch {}
         await completeGoogleLogin(
           res.user.email,
           res.user.displayName || 'Utilizador Google',
@@ -922,8 +929,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       if (res.unauthorizedDomain) {
         const currentHost = typeof window !== 'undefined' ? window.location.hostname : 'este domínio';
         setErrorMsg(
-          `O início de sessão com Google ainda não está autorizado para "${currentHost}" no Firebase Authentication. Adicione o domínio nas definições do Firebase ou entre com o seu e-mail e palavra-passe abaixo.`
+          `O início de sessão com Google ainda não está autorizado para "${currentHost}". Adicione o domínio nas definições de autenticação ou entre com o seu e-mail e palavra-passe abaixo.`
         );
+        return;
+      }
+      if (res.error) {
+        setErrorMsg(res.error);
         return;
       }
       setErrorMsg(
@@ -938,6 +949,43 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       setIsGoogleLoading(false);
     }
   };
+
+  const supabaseOAuthHandledRef = React.useRef(false);
+  useEffect(() => {
+    if (!isSupabaseConfigured() || supabaseOAuthHandledRef.current) return;
+    const isOAuthCallback = (() => {
+      try {
+        const hasPending = sessionStorage.getItem('sigre_supabase_oauth_pending') === '1';
+        const hash = typeof window !== 'undefined' ? window.location.hash || '' : '';
+        const search = typeof window !== 'undefined' ? window.location.search || '' : '';
+        return hasPending || hash.includes('access_token=') || search.includes('code=');
+      } catch {
+        return false;
+      }
+    })();
+    if (!isOAuthCallback) return;
+
+    let active = true;
+    getActiveSupabaseGoogleUser()
+      .then(async (u) => {
+        if (!active || !u || !u.email || supabaseOAuthHandledRef.current) return;
+        supabaseOAuthHandledRef.current = true;
+        try {
+          sessionStorage.removeItem('sigre_supabase_oauth_pending');
+        } catch {}
+        setIsGoogleLoading(true);
+        try {
+          await completeGoogleLogin(u.email, u.displayName, u.uid, u.photoURL);
+        } finally {
+          if (active) setIsGoogleLoading(false);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     setMode((prevMode) => {

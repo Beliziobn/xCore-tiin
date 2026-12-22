@@ -101,6 +101,7 @@ import {
 } from './utils/roleCargoService';
 import { GlobalErrorBoundary } from './components/common/GlobalErrorBoundary';
 import { lazyWithChunkRetry } from './utils/runtimeRecovery';
+import { logoutGoogle } from './utils/googleAuth';
 import { Sparkles, X } from 'lucide-react';
 
 // Core entry & shell components imported statically for instant initial render and unified React pre-bundling
@@ -224,7 +225,24 @@ import type {
 } from './types';
 
 export default function App() {
-  const [currentPage, setCurrentPage] = useState<'home' | 'login' | 'register'>('home');
+  const [currentPage, setCurrentPage] = useState<'home' | 'login' | 'register'>(() => {
+    try {
+      const hasUser = Boolean(localStorage.getItem('ucore_active_user'));
+      if (!hasUser && typeof window !== 'undefined') {
+        const hasPendingOAuth = sessionStorage.getItem('sigre_supabase_oauth_pending') === '1';
+        const hash = window.location.hash || '';
+        const search = window.location.search || '';
+        if (
+          hasPendingOAuth ||
+          hash.includes('access_token=') ||
+          (search.includes('code=') && search.includes('state='))
+        ) {
+          return 'login';
+        }
+      }
+    } catch {}
+    return 'home';
+  });
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [authLoadingAction, setAuthLoadingAction] = useState<'login' | 'register' | null>(null);
   const [currentView, setCurrentView] = useState<string>(() => {
@@ -2638,11 +2656,13 @@ export default function App() {
     try {
       sessionStorage.removeItem('ucore_session_active');
       sessionStorage.removeItem('ucore_session_view');
+      sessionStorage.removeItem('sigre_supabase_oauth_pending');
       localStorage.removeItem('ucore_active_user');
       localStorage.removeItem('ucore_active_director_school_id');
     } catch {
       // ignore
     }
+    logoutGoogle().catch(() => {});
     showToast('Sessão encerrada com sucesso.');
   };
 
@@ -3761,6 +3781,7 @@ export default function App() {
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
           schoolName={classesSchoolName}
+          currentUser={currentUser}
           onTeacherUpdated={(updatedTeacher) => {
             const targetSchoolId =
               updatedTeacher.schoolId ||

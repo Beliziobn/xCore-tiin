@@ -6,6 +6,8 @@
 
 import { collection, doc, getDoc, getDocs, limit, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
+import { isSupabaseConfigured } from '../supabase';
+import { supabaseDocExists, supabaseFetchCollectionPaginated } from '../utils/supabaseSync';
 import { isExpressApiAvailable, checkExpressApiResponse } from '../utils/apiAvailability';
 import { initialAdminSchools } from '../data/adminData';
 import {
@@ -68,8 +70,15 @@ async function verifySchoolExistsInCloud(schoolName?: string): Promise<boolean> 
     // ignore storage read error
   }
 
-  // 2. Verify against Cloud Firestore `schools` collection (bounded query)
+  // 2. Verify against active cloud database (`schools`)
   try {
+    if (isSupabaseConfigured()) {
+      const list = await supabaseFetchCollectionPaginated<any>('schools', {
+        maxItems: 3,
+        filters: [{ field: 'name', value: schoolName?.trim() || '' }],
+      });
+      return list.length > 0;
+    }
     const snap = await getDocs(
       query(collection(db, 'schools'), where('name', '==', schoolName?.trim() || ''), limit(3))
     );
@@ -141,7 +150,7 @@ async function checkDuplicateBIInFirestore(
     }
   }
 
-  // Check Cloud Firestore (bounded query on canonical identification fields)
+  // Check active cloud database (Supabase or Firestore)
   try {
     const rawTrimmed = String(biValue || '').trim().toUpperCase();
     const fieldCandidates =
@@ -162,6 +171,28 @@ async function checkDuplicateBIInFirestore(
                 ]
               : [{ field, value: cleanBI }]
           );
+
+    if (isSupabaseConfigured()) {
+      const results = await Promise.all(
+        fieldCandidates.map(({ field, value }) =>
+          supabaseFetchCollectionPaginated<any>(collectionName, {
+            maxItems: 5,
+            filters: [{ field, value }],
+          }).catch(() => [])
+        )
+      );
+      for (const rows of results) {
+        for (const data of rows) {
+          if (excludeId && data?.id === excludeId) continue;
+          return {
+            isDuplicate: true,
+            conflictName: data?.nomeCompleto || data?.name,
+            conflictSchool: data?.escola || data?.nomeEscola || data?.schoolName,
+          };
+        }
+      }
+      return { isDuplicate: false };
+    }
 
     const snaps = await Promise.all(
       fieldCandidates.map(({ field, value }) =>
@@ -458,8 +489,12 @@ export class DualValidationService {
 
       if (!studentExists) {
         try {
-          const snap = await getDoc(doc(db, 'students', data.studentId));
-          studentExists = snap.exists();
+          if (isSupabaseConfigured()) {
+            studentExists = await supabaseDocExists('students', data.studentId);
+          } else {
+            const snap = await getDoc(doc(db, 'students', data.studentId));
+            studentExists = snap.exists();
+          }
         } catch {
           studentExists = true; // Do not block on offline read
         }

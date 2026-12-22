@@ -24,7 +24,11 @@ import {
   TEACHING_LEVELS_CATALOG,
   checkDuplicateTeacherBI,
 } from '../../utils/teacherStorage';
-import { getDisciplinasForClass } from '../../utils/miniPautaStorage';
+import {
+  getAssignableDisciplinasForClass,
+  NO_DISCIPLINES_LABEL,
+  isZeroDisciplinesMarker,
+} from '../../utils/miniPautaStorage';
 import { initialAdminSchools } from '../../data/adminData';
 import { getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
 import {
@@ -593,7 +597,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       : resolvedClasses.filter((c) => !c.isMonodocente);
 
     (targetList.length > 0 ? targetList : resolvedClasses).forEach((c) => {
-      getDisciplinasForClass(c.classKey).forEach((d) => discSet.add(d));
+      getAssignableDisciplinasForClass(c.classKey).forEach((d) => discSet.add(d));
     });
 
     const availableDisciplinas = Array.from(discSet);
@@ -607,6 +611,9 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
   }, [selectedLevels]);
 
   const selectedDisciplinasList = useMemo(() => {
+    if (isZeroDisciplinesMarker(disciplinas) || !disciplinas.trim()) {
+      return [];
+    }
     const rawParts = disciplinas
       .split(/[,&;]/)
       .map((s) => s.trim())
@@ -614,33 +621,27 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
     return teachingClassResolution.availableDisciplinas.filter((d) => rawParts.includes(d));
   }, [disciplinas, teachingClassResolution.availableDisciplinas]);
 
-  useEffect(() => {
-    if (teachingClassResolution.isMonodocente) {
-      if (teachingClassResolution.availableDisciplinas.length > 0) {
-        setDisciplinas(teachingClassResolution.availableDisciplinas.join(', '));
-      }
-    } else if (
-      teachingClassResolution.availableDisciplinas.length > 0 &&
-      selectedDisciplinasList.length === 0
-    ) {
-      setDisciplinas(teachingClassResolution.availableDisciplinas[0]);
-    }
-  }, [
-    teachingClassResolution.isMonodocente,
-    teachingClassResolution.availableDisciplinas,
-    selectedDisciplinasList.length,
-  ]);
-
   const handleToggleSubjectOption = (subj: string) => {
     const current = new Set(selectedDisciplinasList);
     if (current.has(subj)) {
-      if (current.size === 1) return; // keep at least 1 selected
       current.delete(subj);
     } else {
       current.add(subj);
     }
     const ordered = teachingClassResolution.availableDisciplinas.filter((d) => current.has(d));
-    setDisciplinas(ordered.join(', '));
+    setDisciplinas(ordered.length > 0 ? ordered.join(', ') : NO_DISCIPLINES_LABEL);
+  };
+
+  const handleSelectAllSubjects = () => {
+    setDisciplinas(
+      teachingClassResolution.availableDisciplinas.length > 0
+        ? teachingClassResolution.availableDisciplinas.join(', ')
+        : NO_DISCIPLINES_LABEL
+    );
+  };
+
+  const handleClearSubjects = () => {
+    setDisciplinas(NO_DISCIPLINES_LABEL);
   };
 
   // Progress bar percentage
@@ -912,7 +913,10 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       nivelAcademicoOutro: nivelAcademico === 'Outro' ? nivelAcademicoOutro : undefined,
       regimeTrabalho,
       anosServico: Number(anosServico) || 0,
-      disciplinas: disciplinas.trim() || 'Geral',
+      disciplinas:
+        selectedDisciplinasList.length > 0
+          ? selectedDisciplinasList.join(', ')
+          : NO_DISCIPLINES_LABEL,
       possuiValidacaoHabilitacoes,
       documentoValidacaoNome: documentoValidacaoNome || undefined,
       observacoes: observacoes.trim(),
@@ -2285,16 +2289,33 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                       </div>
                     </div>
 
-                    {!teachingClassResolution.isMonodocente && (
+                    {teachingClassResolution.availableDisciplinas.length > 0 && (
                       <div className="mt-5">
-                        <label className="block text-[13px] font-bold text-[#132238] mb-2">
-                          Disciplinas que lecciona{' '}
-                          {teachingClassResolution.activeClassLabels.length > 0 && (
-                            <span className="text-xs font-normal text-[#6d7c91]">
-                              ({teachingClassResolution.activeClassLabels.join(', ')})
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <label className="text-[13px] font-bold text-[#132238]">
+                            Disciplinas atribuídas{' '}
+                            <span className="text-xs font-semibold text-[#6d7c91] tabular-nums">
+                              ({selectedDisciplinasList.length} de {teachingClassResolution.availableDisciplinas.length}
+                              {teachingClassResolution.isMonodocente ? ' · Monodocência' : ''})
                             </span>
-                          )}
-                        </label>
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={handleSelectAllSubjects}
+                              className="px-2.5 py-1 rounded-[6px] border border-[#cfd8e3] bg-white hover:bg-[#f2f5f8] text-[11px] font-bold text-[#132238] cursor-pointer"
+                            >
+                              Todas ({teachingClassResolution.availableDisciplinas.length})
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleClearSubjects}
+                              className="px-2.5 py-1 rounded-[6px] border border-[#cfd8e3] bg-white hover:bg-[#f2f5f8] text-[11px] font-bold text-[#6d7c91] cursor-pointer"
+                            >
+                              Limpar (0)
+                            </button>
+                          </div>
+                        </div>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {teachingClassResolution.availableDisciplinas.map((subj) => {
                             const isChecked = selectedDisciplinasList.includes(subj);
@@ -2692,7 +2713,11 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                   </dt>
                   <dd className="m-0 text-[13px] font-bold text-[#132238] leading-[1.4] break-words">
                     {teachingClassResolution.activeClassLabels.length > 0
-                      ? `${teachingClassResolution.activeClassLabels.join(', ')} · ${disciplinas}`
+                      ? `${teachingClassResolution.activeClassLabels.join(', ')} · ${
+                          selectedDisciplinasList.length > 0
+                            ? `${selectedDisciplinasList.length} (${selectedDisciplinasList.join(', ')})`
+                            : NO_DISCIPLINES_LABEL
+                        }`
                       : 'Não definidas'}
                   </dd>
                 </div>
