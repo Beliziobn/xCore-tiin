@@ -411,11 +411,11 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
     responsibleTeacherName || rosterInfo?.responsibleTeacherName || 'Sem docente atribuído';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/65 backdrop-blur-xs animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/65 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150">
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-5xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[94dvh]"
+        className="w-full max-w-5xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh]"
       >
         {/* Header locked to the specific Classe & Turma */}
         <div className="px-4 py-3.5 sm:px-6 sm:py-4 bg-[#002133] text-white flex items-start sm:items-center justify-between gap-3 shrink-0">
@@ -499,7 +499,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                         <span>{trim}º Trim</span>
                         {submitted && (
                           <CheckCircle2
-                            className={`w-3 h-3 ${active ? 'text-emerald-300' : 'text-emerald-600'}`}
+                            className={`w-3 h-3 ${active ? 'text-[#f75142]' : 'text-[#002133]'}`}
                           />
                         )}
                       </button>
@@ -538,8 +538,8 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
             </div>
 
             {saveNotice && (
-              <div className="px-4 sm:px-6 py-2.5 bg-emerald-50 border-b border-emerald-200 text-xs font-bold text-emerald-900 flex items-center gap-2 shrink-0">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <div className="px-4 sm:px-6 py-2.5 bg-[#002133] border-b border-[#002133] text-xs font-semibold text-white flex items-center gap-2 shrink-0">
+                <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
                 <span>{saveNotice}</span>
               </div>
             )}

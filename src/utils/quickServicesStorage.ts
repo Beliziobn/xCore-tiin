@@ -20,6 +20,8 @@ import {
   fetchStudentsFromFirestore,
   isFirestoreReadQuotaExhausted,
   isFirestoreWriteQuotaExhausted,
+  isFirestoreQuotaError,
+  markFirestoreQuotaIfExhausted,
 } from './firestoreSync';
 import { getStoredStudents } from './studentStorage';
 import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailability';
@@ -1244,6 +1246,11 @@ export function initRealtimeQuickRequestsSync(
       }
     },
     (err) => {
+      if (isFirestoreQuotaError(err)) {
+        markFirestoreQuotaIfExhausted(err, 'read');
+        console.warn('[QuickServices] Quota diária de leituras do Firestore atingida; a operar com cache local.');
+        return;
+      }
       console.error('[QuickServices] Erro na subscrição Firestore de Serviços Rápidos:', err);
       onError?.(err);
     }

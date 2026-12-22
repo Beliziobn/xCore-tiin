@@ -2,7 +2,9 @@ import {
   collection,
   doc,
   getDocs,
+  getDocsFromServer,
   getDoc,
+  getDocFromServer,
   setDoc,
   deleteDoc,
   onSnapshot,
@@ -98,6 +100,51 @@ export const REALTIME_LISTENER_LIMIT = 20;
 export const PAGINATION_PAGE_SIZE = 25;
 export const ANNOUNCEMENTS_LIMIT = 15;
 export const SCHOOLS_LIST_LIMIT = 60;
+
+export interface CloudWriteResult {
+  ok: boolean;
+  id?: string;
+  error?: string;
+}
+
+export function notifyCloudWriteError(collectionName: string, message: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(
+      new CustomEvent('sigre-cloud-write-error', {
+        detail: {
+          collection: collectionName,
+          message: message || 'Não foi possível gravar na base de dados na nuvem. Verifique a ligação e tente novamente.',
+          timestamp: Date.now(),
+        },
+      })
+    );
+  } catch {}
+}
+
+function formatCloudWriteError(err: unknown, fallback: string): string {
+  const code = String((err as any)?.code || '').toLowerCase();
+  const msg = String((err as any)?.message || err || '').trim();
+  if (code.includes('permission-denied') || msg.toLowerCase().includes('permission')) {
+    return 'Permissão negada pelo servidor na nuvem ao gravar os dados. Verifique a sua sessão ou permissões.';
+  }
+  if (code.includes('resource-exhausted') || msg.toLowerCase().includes('quota')) {
+    return 'Limite diário de escritas na nuvem atingido temporariamente. Os dados não foram confirmados no servidor.';
+  }
+  if (msg.toLowerCase().includes('timeout') || code.includes('unavailable')) {
+    return 'Tempo limite excedido ao aguardar confirmação da nuvem. Verifique a ligação à internet e tente novamente.';
+  }
+  return msg ? `${fallback} (${msg})` : fallback;
+}
+
+async function awaitCloudWrite<T>(op: Promise<T>, timeoutMs: number = 12000): Promise<T> {
+  return Promise.race([
+    op,
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Tempo limite excedido ao confirmar gravação no servidor na nuvem.')), timeoutMs)
+    ),
+  ]);
+}
 const ACTIVE_QUICK_REQUEST_STATUSES = [
   'PENDENTE',
   'EM_ANALISE',
@@ -132,8 +179,32 @@ const BANNED_ENTITY_IDS = new Set([
   'ficha-avaliacao-default-1',
 ]);
 
-let firestoreReadCooldownUntil = 0;
-let firestoreWriteCooldownUntil = 0;
+const SESSION_READ_QUOTA_KEY = 'sigre_fs_read_quota_until_v1';
+const SESSION_WRITE_QUOTA_KEY = 'sigre_fs_write_quota_until_v1';
+
+function readSessionCooldown(key: string): number {
+  if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return 0;
+  try {
+    const val = Number(sessionStorage.getItem(key) || '0');
+    return Number.isFinite(val) && val > Date.now() ? val : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeSessionCooldown(key: string, untilMs: number): void {
+  if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return;
+  try {
+    if (untilMs > Date.now()) {
+      sessionStorage.setItem(key, String(untilMs));
+    } else {
+      sessionStorage.removeItem(key);
+    }
+  } catch {}
+}
+
+let firestoreReadCooldownUntil = readSessionCooldown(SESSION_READ_QUOTA_KEY);
+let firestoreWriteCooldownUntil = readSessionCooldown(SESSION_WRITE_QUOTA_KEY);
 
 function notifyFirestoreQuotaStatus(readExhausted: boolean, writeExhausted: boolean): void {
   if (typeof window === 'undefined') return;
@@ -146,11 +217,27 @@ function notifyFirestoreQuotaStatus(readExhausted: boolean, writeExhausted: bool
   } catch {}
 }
 
+export function isFirestoreQuotaError(err: unknown): boolean {
+  const code = String((err as any)?.code || '').toLowerCase();
+  const msg = String((err as any)?.message || err || '').toLowerCase();
+  return (
+    code === 'resource-exhausted' ||
+    msg.includes('resource-exhausted') ||
+    (msg.includes('quota') && !msg.includes('deadline')) ||
+    msg.includes('free daily read units') ||
+    msg.includes('free daily write units')
+  );
+}
+
 export function isFirestoreReadQuotaExhausted(): boolean {
   if (isSupabaseConfigured()) return false;
+  if (firestoreReadCooldownUntil === 0) {
+    firestoreReadCooldownUntil = readSessionCooldown(SESSION_READ_QUOTA_KEY);
+  }
   if (firestoreReadCooldownUntil === 0) return false;
   if (Date.now() >= firestoreReadCooldownUntil) {
     firestoreReadCooldownUntil = 0;
+    writeSessionCooldown(SESSION_READ_QUOTA_KEY, 0);
     return false;
   }
   return true;
@@ -158,9 +245,13 @@ export function isFirestoreReadQuotaExhausted(): boolean {
 
 export function isFirestoreWriteQuotaExhausted(): boolean {
   if (isSupabaseConfigured()) return false;
+  if (firestoreWriteCooldownUntil === 0) {
+    firestoreWriteCooldownUntil = readSessionCooldown(SESSION_WRITE_QUOTA_KEY);
+  }
   if (firestoreWriteCooldownUntil === 0) return false;
   if (Date.now() >= firestoreWriteCooldownUntil) {
     firestoreWriteCooldownUntil = 0;
+    writeSessionCooldown(SESSION_WRITE_QUOTA_KEY, 0);
     return false;
   }
   return true;
@@ -171,15 +262,10 @@ export function isFirestoreQuotaExhausted(): boolean {
 }
 
 export function markFirestoreQuotaIfExhausted(err: any, operation: 'read' | 'write' = 'read'): void {
-  const code = String(err?.code || '').toLowerCase();
+  if (!isFirestoreQuotaError(err)) return;
   const msg = String(err?.message || err || '').toLowerCase();
-  const isQuotaErr =
-    code === 'resource-exhausted' ||
-    msg.includes('resource-exhausted') ||
-    (msg.includes('quota') && !msg.includes('deadline')) ||
-    msg.includes('free daily read units') ||
-    msg.includes('free daily write units');
-  if (!isQuotaErr) return;
+  const isDailyFreeTierCap =
+    msg.includes('free daily read units') || msg.includes('free daily write units');
 
   const isReadSpecific =
     msg.includes('read units') ||
@@ -188,17 +274,36 @@ export function markFirestoreQuotaIfExhausted(err: any, operation: 'read' | 'wri
 
   if (isReadSpecific) {
     const wasExhausted = isFirestoreReadQuotaExhausted();
-    firestoreReadCooldownUntil = Date.now() + 120_000;
+    firestoreReadCooldownUntil = Date.now() + (isDailyFreeTierCap ? 10 * 60_000 : 120_000);
+    writeSessionCooldown(SESSION_READ_QUOTA_KEY, firestoreReadCooldownUntil);
     if (!wasExhausted) {
+      console.warn(
+        '[Firestore] Cota diária gratuita de leituras atingida. A pausar subscrições em tempo real temporariamente e a operar em cache local.'
+      );
       notifyFirestoreQuotaStatus(true, isFirestoreWriteQuotaExhausted());
     }
   } else {
     const wasWriteExhausted = isFirestoreWriteQuotaExhausted();
-    firestoreWriteCooldownUntil = Date.now() + 60_000;
+    firestoreWriteCooldownUntil = Date.now() + (isDailyFreeTierCap ? 10 * 60_000 : 60_000);
+    writeSessionCooldown(SESSION_WRITE_QUOTA_KEY, firestoreWriteCooldownUntil);
     if (!wasWriteExhausted) {
+      console.warn(
+        '[Firestore] Cota diária gratuita de escritas atingida. A pausar escritas temporariamente.'
+      );
       notifyFirestoreQuotaStatus(isFirestoreReadQuotaExhausted(), true);
     }
   }
+}
+
+function forwardNonQuotaSubscriptionError(
+  err: unknown,
+  onError?: (err: unknown) => void
+): void {
+  if (isFirestoreQuotaError(err)) {
+    markFirestoreQuotaIfExhausted(err, 'read');
+    return;
+  }
+  onError?.(err);
 }
 
 function logFirestorePermissionOrQuotaError(
@@ -320,6 +425,16 @@ export function clearFirestoreQuotaCaches(): void {
   firestoreReadTtlCache.clear();
   firestoreInFlightReads.clear();
   lastWrittenDocFingerprint.clear();
+  if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith(SESSION_COUNT_CACHE_PREFIX)) {
+          sessionStorage.removeItem(k);
+        }
+      }
+    } catch {}
+  }
 }
 
 async function cachedFirestoreRead<T>(
@@ -476,12 +591,12 @@ export function subscribeToDashboardStats(
       },
       (err) => {
         logFirestorePermissionOrQuotaError(err, OperationType.GET, `${STATS_COL}/${DASHBOARD_STATS_DOC_ID}`);
-        onError?.(err);
+        forwardNonQuotaSubscriptionError(err, onError);
       }
     );
   } catch (err) {
     markFirestoreQuotaIfExhausted(err, 'read');
-    onError?.(err);
+    forwardNonQuotaSubscriptionError(err, onError);
     return () => {};
   }
 }
@@ -555,7 +670,8 @@ export async function incrementDashboardStats(
 
 export async function fetchCollectionCount(
   colName: string,
-  filters?: Array<{ field: string; op?: '==' | 'in'; value: any }>
+  filters?: Array<{ field: string; op?: '==' | 'in'; value: any }>,
+  options?: { forceServer?: boolean }
 ): Promise<number> {
   if (isSupabaseConfigured()) {
     return supabaseFetchCollectionCount(colName, filters);
@@ -563,20 +679,48 @@ export async function fetchCollectionCount(
   if (isFirestoreReadQuotaExhausted()) return 0;
   const filterKey = filters && filters.length > 0 ? JSON.stringify(filters) : 'all';
   const cacheKey = `count::${colName}::${filterKey}`;
+  const runServerCount = async (): Promise<number> => {
+    try {
+      const constraints: QueryConstraint[] = [];
+      if (filters && filters.length > 0) {
+        filters.forEach((f) => constraints.push(where(f.field, f.op || '==', f.value)));
+      }
+      const q = constraints.length > 0 ? query(collection(db, colName), ...constraints) : collection(db, colName);
+      const snap = await Promise.race([
+        getCountFromServer(q),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore count timeout')), 8000)),
+      ]);
+      const count = snap.data().count;
+      const expiresAt = Date.now() + COUNT_CACHE_TTL_MS;
+      firestoreReadTtlCache.set(cacheKey, { value: count, expiresAt });
+      if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
+        try {
+          sessionStorage.setItem(`${SESSION_COUNT_CACHE_PREFIX}${cacheKey}`, JSON.stringify({ value: count, expiresAt }));
+        } catch {}
+      }
+      return count;
+    } catch (err) {
+      logFirestorePermissionOrQuotaError(err, OperationType.LIST, colName);
+      throw err;
+    }
+  };
+
+  if (options?.forceServer) {
+    firestoreReadTtlCache.delete(cacheKey);
+    try {
+      return await runServerCount();
+    } catch {
+      return 0;
+    }
+  }
+
   return cachedFirestoreRead<number>(
     cacheKey,
     COUNT_CACHE_TTL_MS,
     async () => {
       try {
-        const constraints: QueryConstraint[] = [];
-        if (filters && filters.length > 0) {
-          filters.forEach((f) => constraints.push(where(f.field, f.op || '==', f.value)));
-        }
-        const q = constraints.length > 0 ? query(collection(db, colName), ...constraints) : collection(db, colName);
-        const snap = await getCountFromServer(q);
-        return snap.data().count;
-      } catch (err) {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, colName);
+        return await runServerCount();
+      } catch {
         return 0;
       }
     },
@@ -626,6 +770,7 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
   }
   try {
     lastStatsServerRefreshAt = Date.now();
+    const countOpts = force ? { forceServer: true } : undefined;
     const [
       totalSchools,
       totalTeachers,
@@ -642,22 +787,24 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
       totalEfectividade,
       totalDeclaracaoServico,
     ] = await Promise.all([
-      fetchCollectionCount(SCHOOLS_COL),
-      fetchCollectionCount(TEACHERS_COL),
-      fetchCollectionCount(STUDENTS_COL),
-      fetchCollectionCount(DIRECTORS_COL),
-      fetchCollectionCount(STAFF_COL),
-      fetchCollectionCount(USERS_COL),
-      fetchCollectionCount(APPLICATIONS_COL),
-      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', value: 'pendente' }]),
-      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', value: 'aprovado' }]),
-      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', value: 'rejeitado' }]),
-      fetchCollectionCount(QUICK_REQUESTS_COL),
-      fetchCollectionCount(QUICK_REQUESTS_COL, [
-        { field: 'status', op: 'in', value: [...ACTIVE_QUICK_REQUEST_STATUSES] },
-      ]),
-      fetchCollectionCount(EFECTIVIDADE_COL),
-      fetchCollectionCount(DECLARACAO_SERVICO_COL),
+      fetchCollectionCount(SCHOOLS_COL, undefined, countOpts),
+      fetchCollectionCount(TEACHERS_COL, undefined, countOpts),
+      fetchCollectionCount(STUDENTS_COL, undefined, countOpts),
+      fetchCollectionCount(DIRECTORS_COL, undefined, countOpts),
+      fetchCollectionCount(STAFF_COL, undefined, countOpts),
+      fetchCollectionCount(USERS_COL, undefined, countOpts),
+      fetchCollectionCount(APPLICATIONS_COL, undefined, countOpts),
+      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', value: 'pendente' }], countOpts),
+      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', value: 'aprovado' }], countOpts),
+      fetchCollectionCount(APPLICATIONS_COL, [{ field: 'status', value: 'rejeitado' }], countOpts),
+      fetchCollectionCount(QUICK_REQUESTS_COL, undefined, countOpts),
+      fetchCollectionCount(
+        QUICK_REQUESTS_COL,
+        [{ field: 'status', op: 'in', value: [...ACTIVE_QUICK_REQUEST_STATUSES] }],
+        countOpts
+      ),
+      fetchCollectionCount(EFECTIVIDADE_COL, undefined, countOpts),
+      fetchCollectionCount(DECLARACAO_SERVICO_COL, undefined, countOpts),
     ]);
 
     const payload: DashboardStats = {
@@ -688,6 +835,9 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
       value: payload,
       expiresAt: Date.now() + COUNT_CACHE_TTL_MS,
     });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('sigre-dashboard-stats-updated', { detail: payload }));
+    }
     return payload;
   } catch (err) {
     logFirestorePermissionOrQuotaError(err, OperationType.GET, `${STATS_COL}/${DASHBOARD_STATS_DOC_ID}`);
@@ -711,33 +861,31 @@ export async function fetchCollectionPage<T = any>(
     constraints?: QueryConstraint[];
     orderField?: string;
     orderDirection?: 'asc' | 'desc';
+    fromServer?: boolean;
   }
 ): Promise<FirestorePageResult<T>> {
   if (isFirestoreReadQuotaExhausted()) {
     return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: true };
   }
   const maxLimitForCollection =
-    colName === SCHOOLS_COL
-      ? SCHOOLS_LIST_LIMIT
-      : colName === ANNOUNCEMENTS_COL
-      ? ANNOUNCEMENTS_LIMIT
-      : 50;
+    colName === ANNOUNCEMENTS_COL ? 100 : 250;
   const maxPageSize = Math.max(1, maxLimitForCollection - 1);
   const pageSize = Math.min(Math.max(options?.pageSize ?? PAGINATION_PAGE_SIZE, 1), maxPageSize);
-  const orderField = options?.orderField || 'updatedAt';
+  const orderField = options?.orderField;
   const orderDirection = options?.orderDirection || 'desc';
   const hasWhereConstraints = Array.isArray(options?.constraints) && options!.constraints.length > 0;
+  const readDocs = options?.fromServer ? getDocsFromServer : getDocs;
 
   try {
     const queryParts: QueryConstraint[] = [
       ...(options?.constraints || []),
-      orderBy(orderField, orderDirection),
+      ...(orderField ? [orderBy(orderField, orderDirection)] : []),
       ...(options?.cursor ? [startAfter(options.cursor)] : []),
       limit(pageSize + 1),
     ];
     const snap = await Promise.race([
-      getDocs(query(collection(db, colName), ...queryParts)),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore page read timeout')), 4000)),
+      readDocs(query(collection(db, colName), ...queryParts)),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore page read timeout')), 8000)),
     ]);
     const hasMore = snap.docs.length > pageSize;
     const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
@@ -754,8 +902,8 @@ export async function fetchCollectionPage<T = any>(
           limit(pageSize + 1),
         ];
         const snap = await Promise.race([
-          getDocs(query(collection(db, colName), ...fallbackParts)),
-          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore fallback timeout')), 3500)),
+          readDocs(query(collection(db, colName), ...fallbackParts)),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore fallback timeout')), 7000)),
         ]);
         const hasMore = snap.docs.length > pageSize;
         const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
@@ -784,9 +932,8 @@ export async function fetchCollectionPage<T = any>(
 
 /**
  * Cursor-based multi-page reader (`startAfter`) that strictly respects per-query
- * `limit(<= 50)` (or `<= 100` for `schools`) required by Firestore security rules.
- * Stops immediately on the first partial page (zero extra reads on small collections)
- * while ensuring large schools/municipalities never silently truncate records after #50.
+ * limits in Firestore security rules (<= 250 per page, <= 100 for announcements).
+ * Supports `fromServer: true` to bypass local IndexedDB cache when authoritative server truth is required.
  */
 export async function fetchCollectionPaginated<T = any>(
   colName: string,
@@ -797,21 +944,18 @@ export async function fetchCollectionPaginated<T = any>(
     orderField?: string;
     orderDirection?: 'asc' | 'desc';
     timeoutMs?: number;
+    fromServer?: boolean;
   }
 ): Promise<T[]> {
   if (isFirestoreReadQuotaExhausted()) return [];
-  const maxRuleLimit =
-    colName === SCHOOLS_COL
-      ? SCHOOLS_LIST_LIMIT
-      : colName === ANNOUNCEMENTS_COL
-      ? ANNOUNCEMENTS_LIMIT
-      : 50;
+  const maxRuleLimit = colName === ANNOUNCEMENTS_COL ? 100 : 200;
   const pageSize = Math.min(Math.max(options?.pageSize ?? maxRuleLimit, 1), maxRuleLimit);
-  const maxItems = Math.max(options?.maxItems ?? 500, pageSize);
+  const maxItems = Math.max(options?.maxItems ?? 2000, pageSize);
   const orderField = options?.orderField;
   const orderDirection = options?.orderDirection || 'desc';
-  const timeoutMs = options?.timeoutMs ?? 4500;
+  const timeoutMs = options?.timeoutMs ?? 9000;
   const baseConstraints = options?.constraints || [];
+  const readDocs = options?.fromServer ? getDocsFromServer : getDocs;
 
   const collected: T[] = [];
   const seenIds = new Set<string>();
@@ -832,7 +976,7 @@ export async function fetchCollectionPaginated<T = any>(
         limit(batchLimit),
       ];
       const snap = await Promise.race([
-        getDocs(query(collection(db, colName), ...parts)),
+        readDocs(query(collection(db, colName), ...parts)),
         new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
       ]);
       if (!snap || snap.empty) break;
@@ -842,7 +986,7 @@ export async function fetchCollectionPaginated<T = any>(
         const key = String(data?.id || d.id || '');
         if (key && seenIds.has(key)) return;
         if (key) seenIds.add(key);
-        collected.push(data as T);
+        collected.push({ ...data, id: data?.id || d.id } as T);
       });
 
       if (snap.docs.length < batchLimit) break;
@@ -1275,26 +1419,52 @@ export async function fetchApplicationsByStatusPage(options?: {
 
 export async function fetchApplicationsFromFirestoreWithStatus(
   statusFilter: 'pendente' | 'aprovado' | 'rejeitado' | 'todos' = 'pendente',
-  pageSize: number = REALTIME_LISTENER_LIMIT
+  maxItems: number = 500,
+  options?: { fromServer?: boolean }
 ): Promise<FirestoreApplicationsFetchResult> {
   if (isFirestoreReadQuotaExhausted()) {
     return { apps: [], ok: false, quotaExhausted: true };
   }
+  const safeMax = Math.max(maxItems, 50);
   try {
-    const res = await Promise.race([
-      fetchApplicationsByStatusPage({ status: statusFilter, pageSize }),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore read timeout')), 5500)),
+    if (isSupabaseConfigured()) {
+      const filters = statusFilter !== 'todos' ? [{ field: 'status', value: statusFilter }] : undefined;
+      const items = await supabaseFetchCollectionPaginated<PendingApplication>(APPLICATIONS_COL, {
+        pageSize: 100,
+        maxItems: safeMax,
+        filters,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      });
+      return { apps: items, ok: true, quotaExhausted: false, lastDoc: null, hasMore: false };
+    }
+    const constraints: QueryConstraint[] =
+      statusFilter !== 'todos' ? [where('status', '==', statusFilter)] : [];
+    const items = await Promise.race([
+      fetchCollectionPaginated<PendingApplication>(APPLICATIONS_COL, {
+        pageSize: 200,
+        maxItems: safeMax,
+        constraints,
+        fromServer: options?.fromServer,
+        timeoutMs: 10000,
+      }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore read timeout')), 15000)),
     ]);
-    if (res.ok && firestoreReadCooldownUntil !== 0) {
+    items.sort((a: any, b: any) => {
+      const aTs = Number(a?._updatedAt || Date.parse(a?.updatedAt || a?.submittedAt || '') || 0);
+      const bTs = Number(b?._updatedAt || Date.parse(b?.updatedAt || b?.submittedAt || '') || 0);
+      return bTs - aTs;
+    });
+    if (firestoreReadCooldownUntil !== 0) {
       firestoreReadCooldownUntil = 0;
       notifyFirestoreQuotaStatus(false, isFirestoreWriteQuotaExhausted());
     }
     return {
-      apps: res.items,
-      ok: res.ok,
-      quotaExhausted: res.quotaExhausted,
-      lastDoc: res.lastDoc,
-      hasMore: res.hasMore,
+      apps: items,
+      ok: true,
+      quotaExhausted: false,
+      lastDoc: null,
+      hasMore: false,
     };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.LIST, APPLICATIONS_COL);
@@ -1558,14 +1728,14 @@ export function subscribeToApplications(
               },
               (fbErr) => {
                 logFirestorePermissionOrQuotaError(fbErr, OperationType.LIST, APPLICATIONS_COL);
-                onError?.(fbErr);
+                forwardNonQuotaSubscriptionError(fbErr, onError);
               }
             );
             return;
           } catch {}
         }
         logFirestorePermissionOrQuotaError(error, OperationType.LIST, APPLICATIONS_COL);
-        onError?.(error);
+        forwardNonQuotaSubscriptionError(error, onError);
       }
     );
     return () => {
@@ -1580,7 +1750,7 @@ export function subscribeToApplications(
     };
   } catch (err) {
     markFirestoreQuotaIfExhausted(err, 'read');
-    onError?.(err);
+    forwardNonQuotaSubscriptionError(err, onError);
     return () => {};
   }
 }
@@ -1972,14 +2142,14 @@ export function subscribeToQuickRequests(
               },
               (fbErr) => {
                 logFirestorePermissionOrQuotaError(fbErr, OperationType.LIST, QUICK_REQUESTS_COL);
-                onError?.(fbErr);
+                forwardNonQuotaSubscriptionError(fbErr, onError);
               }
             );
             return;
           } catch {}
         }
         logFirestorePermissionOrQuotaError(error, OperationType.LIST, QUICK_REQUESTS_COL);
-        onError?.(error);
+        forwardNonQuotaSubscriptionError(error, onError);
       }
     );
     return () => {
@@ -1994,7 +2164,7 @@ export function subscribeToQuickRequests(
     };
   } catch (err) {
     markFirestoreQuotaIfExhausted(err, 'read');
-    onError?.(err);
+    forwardNonQuotaSubscriptionError(err, onError);
     return () => {};
   }
 }
@@ -2438,12 +2608,12 @@ export function subscribeToSingleUserStatus(
       },
       (err) => {
         markFirestoreQuotaIfExhausted(err, 'read');
-        onError?.(err);
+        forwardNonQuotaSubscriptionError(err, onError);
       }
     );
   } catch (err) {
     markFirestoreQuotaIfExhausted(err, 'read');
-    onError?.(err);
+    forwardNonQuotaSubscriptionError(err, onError);
     return () => {};
   }
 }
@@ -2482,13 +2652,15 @@ export function subscribeToUsers(
       },
       (err) => {
         logFirestorePermissionOrQuotaError(err, OperationType.LIST, USERS_COL);
-        console.warn('[Firestore] Users subscription error:', err);
-        onError?.(err);
+        if (!isFirestoreQuotaError(err)) {
+          console.warn('[Firestore] Users subscription error:', err);
+        }
+        forwardNonQuotaSubscriptionError(err, onError);
       }
     );
   } catch (err) {
     markFirestoreQuotaIfExhausted(err, 'read');
-    onError?.(err);
+    forwardNonQuotaSubscriptionError(err, onError);
     return () => {};
   }
 }
@@ -2497,12 +2669,18 @@ export function subscribeToUsers(
 // 4. SCHOOLS (UNIDADES ESCOLARES) - FIRESTORE CLOUD STORE
 // ============================================================================
 
-export async function saveSchoolToFirestore(school: AdminSchool): Promise<void> {
-  if (isFirestoreWriteQuotaExhausted()) return;
+export async function saveSchoolToFirestore(school: AdminSchool): Promise<CloudWriteResult> {
+  if (isFirestoreWriteQuotaExhausted()) {
+    const errMsg = 'Limite diário de escritas na nuvem atingido. Escola não confirmada no servidor.';
+    notifyCloudWriteError(SCHOOLS_COL, errMsg);
+    return { ok: false, error: errMsg };
+  }
   try {
-    if (!school || !school.name || school.name.toLowerCase().includes('modelo central')) return;
+    if (!school || !school.name || school.name.toLowerCase().includes('modelo central')) {
+      return { ok: false, error: 'Dados da unidade escolar inválidos.' };
+    }
     const docId = sanitizeDocId(school.id || school.name.toLowerCase());
-    if (!docId) return;
+    if (!docId) return { ok: false, error: 'Identificador da escola inválido.' };
     removeEntityTombstone(SCHOOLS_COL, docId);
     removeEntityTombstone(SCHOOLS_COL, school.id || '');
     removeEntityTombstone(SCHOOLS_COL, school.name.trim().toLowerCase());
@@ -2517,23 +2695,27 @@ export async function saveSchoolToFirestore(school: AdminSchool): Promise<void> 
     });
     if (isSupabaseConfigured()) {
       const existed = await supabaseDocExists(SCHOOLS_COL, docId);
-      await supabaseSetDoc(SCHOOLS_COL, docId, schoolPayload, true);
+      await awaitCloudWrite(supabaseSetDoc(SCHOOLS_COL, docId, schoolPayload, true));
       if (!existed) incrementDashboardStats({ totalSchools: 1 }).catch(() => {});
-      return;
+      return { ok: true, id: docId };
     }
     if (shouldSkipUnchangedWrite(SCHOOLS_COL, docId, schoolPayload)) {
-      return;
+      return { ok: true, id: docId };
     }
     const ref = doc(db, SCHOOLS_COL, docId);
     const isNew = !hasLocalRecordWithId(['ucore_admin_schools', 'ucore_registered_schools_v1'], docId);
-    await setDoc(ref, schoolPayload, { merge: true });
+    await awaitCloudWrite(setDoc(ref, schoolPayload, { merge: true }));
     markWrittenDocFingerprint(SCHOOLS_COL, docId, schoolPayload);
     invalidateFirestoreReadCache(SCHOOLS_COL);
     if (isNew) {
       incrementDashboardStats({ totalSchools: 1 }).catch(() => {});
     }
+    return { ok: true, id: docId };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, SCHOOLS_COL);
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar escola na nuvem.');
+    notifyCloudWriteError(SCHOOLS_COL, errMsg);
+    return { ok: false, error: errMsg };
   }
 }
 
@@ -2586,10 +2768,13 @@ export async function deleteSchoolFromFirestore(schoolId: string, schoolName?: s
   }
 }
 
-export async function fetchSchoolsFromFirestore(limitCount: number = SCHOOLS_LIST_LIMIT): Promise<AdminSchool[]> {
+export async function fetchSchoolsFromFirestore(
+  limitCount: number = 200,
+  options?: { fromServer?: boolean }
+): Promise<AdminSchool[]> {
   if (isSupabaseConfigured()) {
     const rawList = await supabaseFetchCollectionPaginated<AdminSchool>(SCHOOLS_COL, {
-      maxItems: Math.min(Math.max(limitCount, 20), 120),
+      maxItems: Math.min(Math.max(limitCount, 20), 250),
       orderField: 'updatedAt',
       orderDirection: 'desc',
     });
@@ -2598,27 +2783,31 @@ export async function fetchSchoolsFromFirestore(limitCount: number = SCHOOLS_LIS
     );
   }
   if (isFirestoreReadQuotaExhausted()) return [];
-  const boundedMax = Math.min(Math.max(limitCount, 20), 100);
+  const boundedMax = Math.min(Math.max(limitCount, 20), 250);
+  const runFetch = async (): Promise<AdminSchool[]> => {
+    try {
+      const rawList = await fetchCollectionPaginated<AdminSchool>(SCHOOLS_COL, {
+        pageSize: 200,
+        maxItems: boundedMax,
+        fromServer: options?.fromServer,
+        timeoutMs: 9000,
+      });
+      return rawList
+        .filter((data) => data && data.name && !data.name.toLowerCase().includes('modelo central'))
+        .sort((a: any, b: any) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
+    } catch (error) {
+      logFirestorePermissionOrQuotaError(error, OperationType.LIST, SCHOOLS_COL);
+      return [];
+    }
+  };
+  if (options?.fromServer) {
+    invalidateFirestoreReadCache(SCHOOLS_COL);
+    return runFetch();
+  }
   return cachedFirestoreRead<AdminSchool[]>(
     `${SCHOOLS_COL}::list::${boundedMax}`,
     LONG_COLLECTION_CACHE_TTL_MS,
-    async () => {
-      try {
-        const rawList = await fetchCollectionPaginated<AdminSchool>(SCHOOLS_COL, {
-          pageSize: SCHOOLS_LIST_LIMIT,
-          maxItems: boundedMax,
-          orderField: 'updatedAt',
-          orderDirection: 'desc',
-          timeoutMs: 3500,
-        });
-        return rawList.filter(
-          (data) => data && data.name && !data.name.toLowerCase().includes('modelo central')
-        );
-      } catch (error) {
-        logFirestorePermissionOrQuotaError(error, OperationType.LIST, SCHOOLS_COL);
-        return [];
-      }
-    },
+    runFetch,
     { skipCacheIfEmptyArray: true }
   );
 }
@@ -2673,13 +2862,17 @@ export function subscribeToSchools(
 
 export async function saveTeacherToFirestore(
   teacher: AdminTeacher | TeacherRegistrationData | DirectorTeacher | Record<string, any>
-): Promise<void> {
-  if (isFirestoreWriteQuotaExhausted()) return;
+): Promise<CloudWriteResult> {
+  if (isFirestoreWriteQuotaExhausted()) {
+    const errMsg = 'Limite diário de escritas na nuvem atingido. Docente não confirmado no servidor.';
+    notifyCloudWriteError(TEACHERS_COL, errMsg);
+    return { ok: false, error: errMsg };
+  }
   try {
     const rawName = (teacher as any).nomeCompleto || (teacher as any).name || (teacher as any).registrationData?.nomeCompleto || '';
     const rawBi = (teacher as any).biNif || (teacher as any).bi || (teacher as any).registrationData?.biNif || '';
     const id = sanitizeDocId(teacher.id || rawName);
-    if (!id) return;
+    if (!id) return { ok: false, error: 'Identificador do docente inválido.' };
     removeEntityTombstone(TEACHERS_COL, id);
     if (teacher.id) removeEntityTombstone(TEACHERS_COL, String(teacher.id));
     if (rawName) removeEntityTombstone(TEACHERS_COL, String(rawName));
@@ -2737,18 +2930,22 @@ export async function saveTeacherToFirestore(
       updatedAt: nowIso,
     });
     if (isSupabaseConfigured()) {
-      await supabaseSetDoc(TEACHERS_COL, id, teacherPayload, true);
-      return;
+      await awaitCloudWrite(supabaseSetDoc(TEACHERS_COL, id, teacherPayload, true));
+      return { ok: true, id };
     }
     if (shouldSkipUnchangedWrite(TEACHERS_COL, id, teacherPayload)) {
-      return;
+      return { ok: true, id };
     }
     const ref = doc(db, TEACHERS_COL, id);
-    await setDoc(ref, teacherPayload, { merge: true });
+    await awaitCloudWrite(setDoc(ref, teacherPayload, { merge: true }));
     markWrittenDocFingerprint(TEACHERS_COL, id, teacherPayload);
     invalidateFirestoreReadCache(TEACHERS_COL);
+    return { ok: true, id };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, TEACHERS_COL);
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar docente na nuvem.');
+    notifyCloudWriteError(TEACHERS_COL, errMsg);
+    return { ok: false, error: errMsg };
   }
 }
 
@@ -2842,9 +3039,10 @@ export async function fetchTeachersFromFirestore(options?: {
   schoolId?: string;
   schoolName?: string;
   limitCount?: number;
+  fromServer?: boolean;
 }): Promise<any[]> {
   if (isSupabaseConfigured()) {
-    const maxItems = Math.min(Math.max(options?.limitCount ?? 100, 20), 300);
+    const maxItems = Math.min(Math.max(options?.limitCount ?? 1000, 20), 2000);
     const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
     const rows = canonicalScopeId
       ? await supabaseFetchCollectionPaginated<any>(TEACHERS_COL, {
@@ -2860,35 +3058,39 @@ export async function fetchTeachersFromFirestore(options?: {
     return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
   }
   if (isFirestoreReadQuotaExhausted()) return [];
-  const maxItems = Math.min(Math.max(options?.limitCount ?? 100, 20), 250);
+  const maxItems = Math.min(Math.max(options?.limitCount ?? 1000, 20), 2000);
   const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
   const cacheKey = `${TEACHERS_COL}::${canonicalScopeId || 'all'}::${maxItems}`;
+  const runFetch = async (): Promise<any[]> => {
+    try {
+      const list = canonicalScopeId
+        ? await fetchCollectionPaginated<any>(TEACHERS_COL, {
+            pageSize: 200,
+            maxItems,
+            constraints: [where('schoolId', '==', canonicalScopeId)],
+            fromServer: options?.fromServer,
+          }).catch(() => [])
+        : await fetchCollectionPaginated<any>(TEACHERS_COL, {
+            pageSize: 200,
+            maxItems,
+            fromServer: options?.fromServer,
+          }).catch(() => []);
+
+      const scoped = filterCloudTeachersForSchoolScope(list, options);
+      return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
+    } catch (err) {
+      logFirestorePermissionOrQuotaError(err, OperationType.LIST, TEACHERS_COL);
+      return [];
+    }
+  };
+  if (options?.fromServer) {
+    invalidateFirestoreReadCache(TEACHERS_COL);
+    return runFetch();
+  }
   return cachedFirestoreRead<any[]>(
     cacheKey,
     DEFAULT_COLLECTION_CACHE_TTL_MS,
-    async () => {
-      try {
-        // Quando temos escola canónica, consulta EXCLUSIVAMENTE os docentes daquela escola (evita varrer todo o município)
-        const list = canonicalScopeId
-          ? await fetchCollectionPaginated<any>(TEACHERS_COL, {
-              pageSize: 50,
-              maxItems,
-              constraints: [where('schoolId', '==', canonicalScopeId)],
-            }).catch(() => [])
-          : await fetchCollectionPaginated<any>(TEACHERS_COL, {
-              pageSize: 50,
-              maxItems,
-              orderField: 'updatedAt',
-              orderDirection: 'desc',
-            }).catch(() => []);
-
-        const scoped = filterCloudTeachersForSchoolScope(list, options);
-        return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
-      } catch (err) {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, TEACHERS_COL);
-        return [];
-      }
-    },
+    runFetch,
     { skipCacheIfEmptyArray: true }
   );
 }
@@ -2952,8 +3154,12 @@ export function subscribeToTeachers(
 
 export async function saveStudentToFirestore(
   student: StudentRegistrationData | AdminStudent | DirectorStudent | Record<string, any>
-): Promise<void> {
-  if (isFirestoreWriteQuotaExhausted()) return;
+): Promise<CloudWriteResult> {
+  if (isFirestoreWriteQuotaExhausted()) {
+    const errMsg = 'Limite diário de escritas na nuvem atingido. Matrícula não confirmada no servidor.';
+    notifyCloudWriteError(STUDENTS_COL, errMsg);
+    return { ok: false, error: errMsg };
+  }
   try {
     const nomeCompleto =
       (student as any).nomeCompleto ||
@@ -2961,7 +3167,7 @@ export async function saveStudentToFirestore(
       (student as any).registrationData?.nomeCompleto ||
       'Estudante';
     const id = sanitizeDocId(student.id || nomeCompleto);
-    if (!id) return;
+    if (!id) return { ok: false, error: 'Identificador do estudante inválido.' };
     removeEntityTombstone(STUDENTS_COL, id);
     if (student.id) removeEntityTombstone(STUDENTS_COL, String(student.id));
     if (nomeCompleto) removeEntityTombstone(STUDENTS_COL, String(nomeCompleto));
@@ -3032,26 +3238,30 @@ export async function saveStudentToFirestore(
     });
     if (isSupabaseConfigured()) {
       const existed = await supabaseDocExists(STUDENTS_COL, id);
-      await supabaseSetDoc(STUDENTS_COL, id, studentPayload, true);
+      await awaitCloudWrite(supabaseSetDoc(STUDENTS_COL, id, studentPayload, true));
       if (!existed) incrementDashboardStats({ totalStudents: 1 }).catch(() => {});
-      return;
+      return { ok: true, id };
     }
     if (shouldSkipUnchangedWrite(STUDENTS_COL, id, studentPayload)) {
-      return;
+      return { ok: true, id };
     }
     const ref = doc(db, STUDENTS_COL, id);
     const isNew = !hasLocalRecordWithId(
       ['ucore_admin_students', 'ucore_registered_students_v2', 'ucore_director_students'],
       id
     );
-    await setDoc(ref, studentPayload, { merge: true });
+    await awaitCloudWrite(setDoc(ref, studentPayload, { merge: true }));
     markWrittenDocFingerprint(STUDENTS_COL, id, studentPayload);
     invalidateFirestoreReadCache(STUDENTS_COL);
     if (isNew) {
       incrementDashboardStats({ totalStudents: 1 }).catch(() => {});
     }
+    return { ok: true, id };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, STUDENTS_COL);
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar aluno na nuvem.');
+    notifyCloudWriteError(STUDENTS_COL, errMsg);
+    return { ok: false, error: errMsg };
   }
 }
 
@@ -3158,9 +3368,10 @@ export async function fetchStudentsFromFirestore(options?: {
   schoolId?: string;
   schoolName?: string;
   limitCount?: number;
+  fromServer?: boolean;
 }): Promise<any[]> {
   if (isSupabaseConfigured()) {
-    const maxItems = Math.min(Math.max(options?.limitCount ?? 150, 25), 400);
+    const maxItems = Math.min(Math.max(options?.limitCount ?? 3000, 25), 5000);
     const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
     const rows = canonicalScopeId
       ? await supabaseFetchCollectionPaginated<any>(STUDENTS_COL, {
@@ -3176,35 +3387,39 @@ export async function fetchStudentsFromFirestore(options?: {
     return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
   }
   if (isFirestoreReadQuotaExhausted()) return [];
-  const maxItems = Math.min(Math.max(options?.limitCount ?? 120, 25), 300);
+  const maxItems = Math.min(Math.max(options?.limitCount ?? 3000, 25), 5000);
   const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
   const cacheKey = `${STUDENTS_COL}::${canonicalScopeId || 'all'}::${maxItems}`;
+  const runFetch = async (): Promise<any[]> => {
+    try {
+      const list = canonicalScopeId
+        ? await fetchCollectionPaginated<any>(STUDENTS_COL, {
+            pageSize: 200,
+            maxItems,
+            constraints: [where('schoolId', '==', canonicalScopeId)],
+            fromServer: options?.fromServer,
+          }).catch(() => [])
+        : await fetchCollectionPaginated<any>(STUDENTS_COL, {
+            pageSize: 200,
+            maxItems,
+            fromServer: options?.fromServer,
+          }).catch(() => []);
+
+      const scoped = filterCloudStudentsForSchoolScope(list, options);
+      return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
+    } catch (err) {
+      logFirestorePermissionOrQuotaError(err, OperationType.LIST, STUDENTS_COL);
+      return [];
+    }
+  };
+  if (options?.fromServer) {
+    invalidateFirestoreReadCache(STUDENTS_COL);
+    return runFetch();
+  }
   return cachedFirestoreRead<any[]>(
     cacheKey,
     DEFAULT_COLLECTION_CACHE_TTL_MS,
-    async () => {
-      try {
-        // Quando temos escola canónica, consulta EXCLUSIVAMENTE os alunos daquela escola (sem varrer o município)
-        const list = canonicalScopeId
-          ? await fetchCollectionPaginated<any>(STUDENTS_COL, {
-              pageSize: 50,
-              maxItems,
-              constraints: [where('schoolId', '==', canonicalScopeId)],
-            }).catch(() => [])
-          : await fetchCollectionPaginated<any>(STUDENTS_COL, {
-              pageSize: 50,
-              maxItems,
-              orderField: 'updatedAt',
-              orderDirection: 'desc',
-            }).catch(() => []);
-
-        const scoped = filterCloudStudentsForSchoolScope(list, options);
-        return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
-      } catch (err) {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, STUDENTS_COL);
-        return [];
-      }
-    },
+    runFetch,
     { skipCacheIfEmptyArray: true }
   );
 }
@@ -3268,12 +3483,16 @@ export function subscribeToStudents(
 
 export async function saveDirectorToFirestore(
   director: AdminDirector | DirectorRegistrationData | Record<string, any>
-): Promise<void> {
-  if (isFirestoreWriteQuotaExhausted()) return;
+): Promise<CloudWriteResult> {
+  if (isFirestoreWriteQuotaExhausted()) {
+    const errMsg = 'Limite diário de escritas na nuvem atingido. Director não confirmado no servidor.';
+    notifyCloudWriteError(DIRECTORS_COL, errMsg);
+    return { ok: false, error: errMsg };
+  }
   try {
     const rawName = (director as any).nomeCompleto || (director as any).name || (director as any).registrationData?.nomeCompleto || '';
     const id = sanitizeDocId(director.id || rawName);
-    if (!id) return;
+    if (!id) return { ok: false, error: 'Identificador do director inválido.' };
     removeEntityTombstone(DIRECTORS_COL, id);
     if (director.id) removeEntityTombstone(DIRECTORS_COL, String(director.id));
     if (rawName) removeEntityTombstone(DIRECTORS_COL, String(rawName));
@@ -3289,23 +3508,27 @@ export async function saveDirectorToFirestore(
     });
     if (isSupabaseConfigured()) {
       const existed = await supabaseDocExists(DIRECTORS_COL, id);
-      await supabaseSetDoc(DIRECTORS_COL, id, directorPayload, true);
+      await awaitCloudWrite(supabaseSetDoc(DIRECTORS_COL, id, directorPayload, true));
       if (!existed) incrementDashboardStats({ totalDirectors: 1 }).catch(() => {});
-      return;
+      return { ok: true, id };
     }
     if (shouldSkipUnchangedWrite(DIRECTORS_COL, id, directorPayload)) {
-      return;
+      return { ok: true, id };
     }
     const ref = doc(db, DIRECTORS_COL, id);
     const isNew = !hasLocalRecordWithId(['ucore_admin_directors', 'ucore_registered_directors_v2'], id);
-    await setDoc(ref, directorPayload, { merge: true });
+    await awaitCloudWrite(setDoc(ref, directorPayload, { merge: true }));
     markWrittenDocFingerprint(DIRECTORS_COL, id, directorPayload);
     invalidateFirestoreReadCache(DIRECTORS_COL);
     if (isNew) {
       incrementDashboardStats({ totalDirectors: 1 }).catch(() => {});
     }
+    return { ok: true, id };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, DIRECTORS_COL);
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar director na nuvem.');
+    notifyCloudWriteError(DIRECTORS_COL, errMsg);
+    return { ok: false, error: errMsg };
   }
 }
 
@@ -3823,19 +4046,24 @@ export async function saveBatchStaffToFirestore(staffList: Record<string, any>[]
 // 8. EFECTIVIDADE - FIRESTORE CLOUD STORE
 // ============================================================================
 
-export async function saveEfectividadeToFirestore(record: Record<string, any>): Promise<void> {
-  if (isFirestoreWriteQuotaExhausted()) return;
+export async function saveEfectividadeToFirestore(record: Record<string, any>): Promise<CloudWriteResult> {
+  if (isFirestoreWriteQuotaExhausted()) {
+    const errMsg = 'Limite diário de escritas na nuvem atingido. Declaração de efectividade não confirmada no servidor.';
+    notifyCloudWriteError(EFECTIVIDADE_COL, errMsg);
+    return { ok: false, error: errMsg };
+  }
   try {
     const docId = sanitizeDocId(record.id || record.bi || record.agente);
-    if (!docId) return;
+    if (!docId) return { ok: false, error: 'Identificador da declaração inválido.' };
     removeEntityTombstone(EFECTIVIDADE_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
     const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
       const existed = await supabaseDocExists(EFECTIVIDADE_COL, docId);
-      await supabaseSetDoc(EFECTIVIDADE_COL, docId, payload, true);
+      await awaitCloudWrite(supabaseSetDoc(EFECTIVIDADE_COL, docId, payload, true));
       if (!existed) incrementDashboardStats({ totalEfectividade: 1 }).catch(() => {});
-      return;
+      invalidateFirestoreReadCache(EFECTIVIDADE_COL);
+      return { ok: true, id: docId };
     }
     const ref = doc(db, EFECTIVIDADE_COL, docId);
     let isNew = false;
@@ -3845,12 +4073,18 @@ export async function saveEfectividadeToFirestore(record: Record<string, any>): 
         isNew = !snap.exists();
       } catch {}
     }
-    await setDoc(ref, payload, { merge: true });
+    await awaitCloudWrite(setDoc(ref, payload, { merge: true }));
+    markWrittenDocFingerprint(EFECTIVIDADE_COL, docId, payload);
+    invalidateFirestoreReadCache(EFECTIVIDADE_COL);
     if (isNew) {
       incrementDashboardStats({ totalEfectividade: 1 }).catch(() => {});
     }
+    return { ok: true, id: docId };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, EFECTIVIDADE_COL);
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar declaração de efectividade na nuvem.');
+    notifyCloudWriteError(EFECTIVIDADE_COL, errMsg);
+    return { ok: false, error: errMsg };
   }
 }
 
@@ -3917,26 +4151,33 @@ export async function clearAllEfectividadeFromFirestore(): Promise<number> {
   }
 }
 
-export async function fetchEfectividadeFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
+export async function fetchEfectividadeFromFirestore(
+  maxItems: number = 5000,
+  options?: { fromServer?: boolean }
+): Promise<any[]> {
+  const safeMax = Math.min(Math.max(maxItems, 50), 10000);
   if (isSupabaseConfigured()) {
     return supabaseFetchCollectionPaginated<any>(EFECTIVIDADE_COL, {
-      maxItems: Math.min(Math.max(limitCount, 1), 500),
+      pageSize: 200,
+      maxItems: safeMax,
       orderField: 'updatedAt',
       orderDirection: 'desc',
     });
   }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, EFECTIVIDADE_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
-    return list;
+    // Paginação completa sem orderBy('updatedAt') para NUNCA excluir registos legados sem updatedAt
+    const list = await fetchCollectionPaginated<any>(EFECTIVIDADE_COL, {
+      pageSize: 200,
+      maxItems: safeMax,
+      fromServer: options?.fromServer,
+      timeoutMs: 10000,
+    });
+    return list.sort((a, b) => {
+      const aTs = Number(a?._updatedAt || Date.parse(a?.updatedAt || a?.dataEmissao || '') || 0);
+      const bTs = Number(b?._updatedAt || Date.parse(b?.updatedAt || b?.dataEmissao || '') || 0);
+      return bTs - aTs;
+    });
   } catch (err) {
     logFirestorePermissionOrQuotaError(err, OperationType.LIST, EFECTIVIDADE_COL);
     return [];
@@ -3979,19 +4220,24 @@ export function subscribeToEfectividade(onUpdate: (records: any[]) => void): Uns
 // 8B. DECLARAÇÃO DE SERVIÇO - FIRESTORE CLOUD STORE (INDEPENDENT OF EFECTIVIDADE)
 // ============================================================================
 
-export async function saveDeclaracaoServicoToFirestore(record: Record<string, any>): Promise<void> {
-  if (isFirestoreWriteQuotaExhausted()) return;
+export async function saveDeclaracaoServicoToFirestore(record: Record<string, any>): Promise<CloudWriteResult> {
+  if (isFirestoreWriteQuotaExhausted()) {
+    const errMsg = 'Limite diário de escritas na nuvem atingido. Declaração de serviço não confirmada no servidor.';
+    notifyCloudWriteError(DECLARACAO_SERVICO_COL, errMsg);
+    return { ok: false, error: errMsg };
+  }
   try {
     const docId = sanitizeDocId(record.id || record.ref || record.bi || record.agente);
-    if (!docId) return;
+    if (!docId) return { ok: false, error: 'Identificador da declaração de serviço inválido.' };
     removeEntityTombstone(DECLARACAO_SERVICO_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
     const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
       const existed = await supabaseDocExists(DECLARACAO_SERVICO_COL, docId);
-      await supabaseSetDoc(DECLARACAO_SERVICO_COL, docId, payload, true);
+      await awaitCloudWrite(supabaseSetDoc(DECLARACAO_SERVICO_COL, docId, payload, true));
       if (!existed) incrementDashboardStats({ totalDeclaracaoServico: 1 }).catch(() => {});
-      return;
+      invalidateFirestoreReadCache(DECLARACAO_SERVICO_COL);
+      return { ok: true, id: docId };
     }
     const ref = doc(db, DECLARACAO_SERVICO_COL, docId);
     let isNew = false;
@@ -4001,12 +4247,18 @@ export async function saveDeclaracaoServicoToFirestore(record: Record<string, an
         isNew = !snap.exists();
       } catch {}
     }
-    await setDoc(ref, payload, { merge: true });
+    await awaitCloudWrite(setDoc(ref, payload, { merge: true }));
+    markWrittenDocFingerprint(DECLARACAO_SERVICO_COL, docId, payload);
+    invalidateFirestoreReadCache(DECLARACAO_SERVICO_COL);
     if (isNew) {
       incrementDashboardStats({ totalDeclaracaoServico: 1 }).catch(() => {});
     }
+    return { ok: true, id: docId };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, DECLARACAO_SERVICO_COL);
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar declaração de serviço na nuvem.');
+    notifyCloudWriteError(DECLARACAO_SERVICO_COL, errMsg);
+    return { ok: false, error: errMsg };
   }
 }
 
@@ -4073,26 +4325,32 @@ export async function clearAllDeclaracaoServicoFromFirestore(): Promise<number> 
   }
 }
 
-export async function fetchDeclaracaoServicoFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
+export async function fetchDeclaracaoServicoFromFirestore(
+  maxItems: number = 2000,
+  options?: { fromServer?: boolean }
+): Promise<any[]> {
+  const safeMax = Math.min(Math.max(maxItems, 50), 5000);
   if (isSupabaseConfigured()) {
     return supabaseFetchCollectionPaginated<any>(DECLARACAO_SERVICO_COL, {
-      maxItems: Math.min(Math.max(limitCount, 1), 500),
+      pageSize: 200,
+      maxItems: safeMax,
       orderField: 'updatedAt',
       orderDirection: 'desc',
     });
   }
   if (isFirestoreReadQuotaExhausted()) return [];
   try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, DECLARACAO_SERVICO_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
-    return list;
+    const list = await fetchCollectionPaginated<any>(DECLARACAO_SERVICO_COL, {
+      pageSize: 200,
+      maxItems: safeMax,
+      fromServer: options?.fromServer,
+      timeoutMs: 10000,
+    });
+    return list.sort((a, b) => {
+      const aTs = Number(a?._updatedAt || Date.parse(a?.updatedAt || a?.dataEmissao || '') || 0);
+      const bTs = Number(b?._updatedAt || Date.parse(b?.updatedAt || b?.dataEmissao || '') || 0);
+      return bTs - aTs;
+    });
   } catch (err) {
     logFirestorePermissionOrQuotaError(err, OperationType.LIST, DECLARACAO_SERVICO_COL);
     return [];
@@ -4127,12 +4385,12 @@ export function subscribeToDeclaracaoServico(
       },
       (err) => {
         logFirestorePermissionOrQuotaError(err, OperationType.LIST, DECLARACAO_SERVICO_COL);
-        onError?.(err);
+        forwardNonQuotaSubscriptionError(err, onError);
       }
     );
   } catch (err) {
     markFirestoreQuotaIfExhausted(err, 'read');
-    onError?.(err);
+    forwardNonQuotaSubscriptionError(err, onError);
     return () => {};
   }
 }
@@ -4141,8 +4399,12 @@ export function subscribeToDeclaracaoServico(
 // 9. MINI-PAUTAS & GRADES - FIRESTORE CLOUD STORE
 // ============================================================================
 
-export async function saveMiniPautaToFirestore(record: Record<string, any>): Promise<void> {
-  if (isFirestoreWriteQuotaExhausted()) return;
+export async function saveMiniPautaToFirestore(record: Record<string, any>): Promise<CloudWriteResult> {
+  if (isFirestoreWriteQuotaExhausted()) {
+    const errMsg = 'Limite diário de escritas na nuvem atingido. Notas/mini-pauta não confirmadas no servidor.';
+    notifyCloudWriteError(GRADES_COL, errMsg);
+    return { ok: false, error: errMsg };
+  }
   try {
     const normToken = (v?: string) =>
       String(v || '')
@@ -4164,7 +4426,7 @@ export async function saveMiniPautaToFirestore(record: Record<string, any>): Pro
     const discToken = normToken(record.disciplina || record.subject || 'disciplina');
     const key = `mp-${schoolSlug}-${classeToken}-${turmaToken}-${discToken}`;
     const docId = sanitizeDocId(record.id || key);
-    if (!docId) return;
+    if (!docId) return { ok: false, error: 'Identificador da mini-pauta inválido.' };
     const { nowTs, nowIso } = resolveNowTimestamp();
     const validUpdatedAt =
       typeof record.updatedAt === 'string' && !Number.isNaN(Date.parse(record.updatedAt))
@@ -4177,18 +4439,22 @@ export async function saveMiniPautaToFirestore(record: Record<string, any>): Pro
       updatedAt: validUpdatedAt,
     });
     if (isSupabaseConfigured()) {
-      await supabaseSetDoc(GRADES_COL, docId, payload, true);
-      return;
+      await awaitCloudWrite(supabaseSetDoc(GRADES_COL, docId, payload, true));
+      return { ok: true, id: docId };
     }
     if (shouldSkipUnchangedWrite(GRADES_COL, docId, payload)) {
-      return;
+      return { ok: true, id: docId };
     }
     const ref = doc(db, GRADES_COL, docId);
-    await setDoc(ref, payload, { merge: true });
+    await awaitCloudWrite(setDoc(ref, payload, { merge: true }));
     markWrittenDocFingerprint(GRADES_COL, docId, payload);
     invalidateFirestoreReadCache(GRADES_COL);
+    return { ok: true, id: docId };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, GRADES_COL);
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar mini-pauta na nuvem.');
+    notifyCloudWriteError(GRADES_COL, errMsg);
+    return { ok: false, error: errMsg };
   }
 }
 
@@ -4708,12 +4974,12 @@ export function subscribeToChatMessages(
       },
       (err) => {
         logFirestorePermissionOrQuotaError(err, OperationType.LIST, CHAT_MESSAGES_COL);
-        onError?.(err);
+        forwardNonQuotaSubscriptionError(err, onError);
       }
     );
   } catch (err) {
     markFirestoreQuotaIfExhausted(err, 'read');
-    onError?.(err);
+    forwardNonQuotaSubscriptionError(err, onError);
     return () => {};
   }
 }
@@ -4722,30 +4988,31 @@ export function subscribeToChatMessages(
 // 11B. GUIAS DE FÉRIAS & GUIAS DE COLOCAÇÃO - FIRESTORE CLOUD STORE
 // ============================================================================
 
-export async function saveGuiaFeriasToFirestore(record: Record<string, any>): Promise<void> {
-  if (isFirestoreWriteQuotaExhausted()) return;
+export async function saveGuiaFeriasToFirestore(record: Record<string, any>): Promise<CloudWriteResult> {
+  if (isFirestoreWriteQuotaExhausted()) {
+    const errMsg = 'Limite diário de escritas na nuvem atingido. Guia de férias não confirmada no servidor.';
+    notifyCloudWriteError(GUIAS_FERIAS_COL, errMsg);
+    return { ok: false, error: errMsg };
+  }
   try {
     const docId = sanitizeDocId(record.id || `${record.ng || ''}_${record.ang || ''}_${record.agente || ''}`);
-    if (!docId) return;
+    if (!docId) return { ok: false, error: 'Identificador da guia de férias inválido.' };
     removeEntityTombstone(GUIAS_FERIAS_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      await supabaseSetDoc(
-        GUIAS_FERIAS_COL,
-        docId,
-        cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
-        true
-      );
-      return;
+      await awaitCloudWrite(supabaseSetDoc(GUIAS_FERIAS_COL, docId, payload, true));
+      return { ok: true, id: docId };
     }
     const ref = doc(db, GUIAS_FERIAS_COL, docId);
-    await setDoc(
-      ref,
-      cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
-      { merge: true }
-    );
+    await awaitCloudWrite(setDoc(ref, payload, { merge: true }));
+    invalidateFirestoreReadCache(GUIAS_FERIAS_COL);
+    return { ok: true, id: docId };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, GUIAS_FERIAS_COL);
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar guia de férias na nuvem.');
+    notifyCloudWriteError(GUIAS_FERIAS_COL, errMsg);
+    return { ok: false, error: errMsg };
   }
 }
 
@@ -4819,40 +5086,41 @@ export function subscribeToGuiasFerias(
       },
       (err) => {
         logFirestorePermissionOrQuotaError(err, OperationType.LIST, GUIAS_FERIAS_COL);
-        onError?.(err);
+        forwardNonQuotaSubscriptionError(err, onError);
       }
     );
   } catch (err) {
     markFirestoreQuotaIfExhausted(err, 'read');
-    onError?.(err);
+    forwardNonQuotaSubscriptionError(err, onError);
     return () => {};
   }
 }
 
-export async function saveGuiaColocacaoToFirestore(record: Record<string, any>): Promise<void> {
-  if (isFirestoreWriteQuotaExhausted()) return;
+export async function saveGuiaColocacaoToFirestore(record: Record<string, any>): Promise<CloudWriteResult> {
+  if (isFirestoreWriteQuotaExhausted()) {
+    const errMsg = 'Limite diário de escritas na nuvem atingido. Guia de colocação não confirmada no servidor.';
+    notifyCloudWriteError(GUIAS_COLOCACAO_COL, errMsg);
+    return { ok: false, error: errMsg };
+  }
   try {
     const docId = sanitizeDocId(record.id || `${record.num || ''}_${record.ano || ''}_${record.agente || ''}`);
-    if (!docId) return;
+    if (!docId) return { ok: false, error: 'Identificador da guia de colocação inválido.' };
     removeEntityTombstone(GUIAS_COLOCACAO_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      await supabaseSetDoc(
-        GUIAS_COLOCACAO_COL,
-        docId,
-        cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
-        true
-      );
-      return;
+      await awaitCloudWrite(supabaseSetDoc(GUIAS_COLOCACAO_COL, docId, payload, true));
+      return { ok: true, id: docId };
     }
     const ref = doc(db, GUIAS_COLOCACAO_COL, docId);
-    await setDoc(
-      ref,
-      cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
-      { merge: true }
-    );
+    await awaitCloudWrite(setDoc(ref, payload, { merge: true }));
+    invalidateFirestoreReadCache(GUIAS_COLOCACAO_COL);
+    return { ok: true, id: docId };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, GUIAS_COLOCACAO_COL);
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar guia de colocação na nuvem.');
+    notifyCloudWriteError(GUIAS_COLOCACAO_COL, errMsg);
+    return { ok: false, error: errMsg };
   }
 }
 
@@ -4926,40 +5194,41 @@ export function subscribeToGuiasColocacao(
       },
       (err) => {
         logFirestorePermissionOrQuotaError(err, OperationType.LIST, GUIAS_COLOCACAO_COL);
-        onError?.(err);
+        forwardNonQuotaSubscriptionError(err, onError);
       }
     );
   } catch (err) {
     markFirestoreQuotaIfExhausted(err, 'read');
-    onError?.(err);
+    forwardNonQuotaSubscriptionError(err, onError);
     return () => {};
   }
 }
 
-export async function saveFichaAvaliacaoToFirestore(record: Record<string, any>): Promise<void> {
-  if (isFirestoreWriteQuotaExhausted()) return;
+export async function saveFichaAvaliacaoToFirestore(record: Record<string, any>): Promise<CloudWriteResult> {
+  if (isFirestoreWriteQuotaExhausted()) {
+    const errMsg = 'Limite diário de escritas na nuvem atingido. Ficha de avaliação não confirmada no servidor.';
+    notifyCloudWriteError(FICHAS_AVALIACAO_COL, errMsg);
+    return { ok: false, error: errMsg };
+  }
   try {
     const docId = sanitizeDocId(record.id || `${record.agente || ''}_${record.dataAval || ''}`);
-    if (!docId) return;
+    if (!docId) return { ok: false, error: 'Identificador da ficha de avaliação inválido.' };
     removeEntityTombstone(FICHAS_AVALIACAO_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
+    const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      await supabaseSetDoc(
-        FICHAS_AVALIACAO_COL,
-        docId,
-        cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
-        true
-      );
-      return;
+      await awaitCloudWrite(supabaseSetDoc(FICHAS_AVALIACAO_COL, docId, payload, true));
+      return { ok: true, id: docId };
     }
     const ref = doc(db, FICHAS_AVALIACAO_COL, docId);
-    await setDoc(
-      ref,
-      cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
-      { merge: true }
-    );
+    await awaitCloudWrite(setDoc(ref, payload, { merge: true }));
+    invalidateFirestoreReadCache(FICHAS_AVALIACAO_COL);
+    return { ok: true, id: docId };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, FICHAS_AVALIACAO_COL);
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar ficha de avaliação na nuvem.');
+    notifyCloudWriteError(FICHAS_AVALIACAO_COL, errMsg);
+    return { ok: false, error: errMsg };
   }
 }
 
@@ -5033,12 +5302,12 @@ export function subscribeToFichasAvaliacao(
       },
       (err) => {
         logFirestorePermissionOrQuotaError(err, OperationType.LIST, FICHAS_AVALIACAO_COL);
-        onError?.(err);
+        forwardNonQuotaSubscriptionError(err, onError);
       }
     );
   } catch (err) {
     markFirestoreQuotaIfExhausted(err, 'read');
-    onError?.(err);
+    forwardNonQuotaSubscriptionError(err, onError);
     return () => {};
   }
 }
@@ -5140,12 +5409,12 @@ export function subscribeToCadastroDocente(
       },
       (err) => {
         logFirestorePermissionOrQuotaError(err, OperationType.LIST, CADASTRO_DOCENTE_COL);
-        onError?.(err);
+        forwardNonQuotaSubscriptionError(err, onError);
       }
     );
   } catch (err) {
     markFirestoreQuotaIfExhausted(err, 'read');
-    onError?.(err);
+    forwardNonQuotaSubscriptionError(err, onError);
     return () => {};
   }
 }
@@ -6525,15 +6794,12 @@ export function initViewScopedRealtimeSync(
     );
   }
 
-  // 5. ONE-TIME TTL EFECTIVIDADE UNIFICATION (3-min TTL, limit 25)
+  // 5. REAL-TIME EFECTIVIDADE SYNC (onSnapshot live stream + full cloud truth without split-brain merge)
   if (enabledCols.has('efectividade')) {
-    hydrateOnceWithTtl(
-      'efectividade',
-      'global',
-      3 * 60_000,
-      () => fetchEfectividadeFromFirestore(PAGINATION_PAGE_SIZE),
-      (cloudRecords) => {
+    ensureLiveSubscription('efectividade', 'global', () =>
+      subscribeToEfectividade((recentCloudRecords) => {
         try {
+          if (!Array.isArray(recentCloudRecords)) return;
           const localRecs = safeReadJsonArray<any>('sigre_cadastramento_efectividade_v2');
           const deletedRaw = safeReadJsonArray<string>('sigre_deleted_efectividade_ids_v2');
           const deletedSet = new Set(deletedRaw.map((id) => norm(id)));
@@ -6544,33 +6810,35 @@ export function initViewScopedRealtimeSync(
             if (deletedSet.has(norm(lr.id)) || isEntityTombstoned(EFECTIVIDADE_COL, lr.id)) return;
             map.set(lr.id, lr);
           });
-          cloudRecords.forEach((cr) => {
+          recentCloudRecords.forEach((cr) => {
             if (!cr || !cr.id || isBannedSchoolOrEntity(cr)) return;
             if (deletedSet.has(norm(cr.id)) || isEntityTombstoned(EFECTIVIDADE_COL, cr.id)) return;
             map.set(cr.id, mergeByRealtimeTimestamp(map.get(cr.id), cr));
           });
 
-          const merged = Array.from(map.values());
+          const merged = Array.from(map.values()).sort((a, b) => {
+            const aTs = Number(a?._updatedAt || Date.parse(a?.updatedAt || '') || 0);
+            const bTs = Number(b?._updatedAt || Date.parse(b?.updatedAt || '') || 0);
+            return bTs - aTs;
+          });
           if (safeWriteJsonIfChanged('sigre_cadastramento_efectividade_v2', merged)) {
+            invalidateFirestoreReadCache(EFECTIVIDADE_COL);
             window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { records: merged } }));
             window.dispatchEvent(new CustomEvent('sigre-data-synced'));
           }
         } catch (e) {
-          console.warn('[UnifiedSync] Erro ao unificar efectividade:', e);
+          console.warn('[UnifiedSync] Erro ao sincronizar efectividade em tempo real:', e);
         }
-      }
+      })
     );
   }
 
-  // 5B. ONE-TIME TTL DECLARAÇÃO DE SERVIÇO UNIFICATION (3-min TTL, limit 25)
+  // 5B. REAL-TIME DECLARAÇÃO DE SERVIÇO SYNC (onSnapshot live stream)
   if (enabledCols.has('declaracao_servico')) {
-    hydrateOnceWithTtl(
-      'declaracao_servico',
-      'global',
-      3 * 60_000,
-      () => fetchDeclaracaoServicoFromFirestore(PAGINATION_PAGE_SIZE),
-      (cloudRecords) => {
+    ensureLiveSubscription('declaracao_servico', 'global', () =>
+      subscribeToDeclaracaoServico((recentCloudRecords) => {
         try {
+          if (!Array.isArray(recentCloudRecords)) return;
           const localRecs = safeReadJsonArray<any>('sigre_declaracao_servico_v1');
           const deletedRaw = safeReadJsonArray<string>('sigre_deleted_declaracao_servico_ids_v1');
           const deletedSet = new Set(deletedRaw.map((id) => norm(id)));
@@ -6581,21 +6849,26 @@ export function initViewScopedRealtimeSync(
             if (deletedSet.has(norm(lr.id)) || isEntityTombstoned(DECLARACAO_SERVICO_COL, lr.id)) return;
             map.set(lr.id, lr);
           });
-          cloudRecords.forEach((cr) => {
+          recentCloudRecords.forEach((cr) => {
             if (!cr || !cr.id || isBannedSchoolOrEntity(cr)) return;
             if (deletedSet.has(norm(cr.id)) || isEntityTombstoned(DECLARACAO_SERVICO_COL, cr.id)) return;
             map.set(cr.id, mergeByRealtimeTimestamp(map.get(cr.id), cr));
           });
 
-          const merged = Array.from(map.values());
+          const merged = Array.from(map.values()).sort((a, b) => {
+            const aTs = Number(a?._updatedAt || Date.parse(a?.updatedAt || '') || 0);
+            const bTs = Number(b?._updatedAt || Date.parse(b?.updatedAt || '') || 0);
+            return bTs - aTs;
+          });
           if (safeWriteJsonIfChanged('sigre_declaracao_servico_v1', merged)) {
+            invalidateFirestoreReadCache(DECLARACAO_SERVICO_COL);
             window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: merged } }));
             window.dispatchEvent(new CustomEvent('sigre-data-synced'));
           }
         } catch (e) {
-          console.warn('[UnifiedSync] Erro ao unificar Declaração de Serviço:', e);
+          console.warn('[UnifiedSync] Erro ao sincronizar Declaração de Serviço em tempo real:', e);
         }
-      }
+      })
     );
   }
 
@@ -7088,6 +7361,503 @@ export function initUnifiedRealtimeDatabaseSync(): () => void {
  * miniPautas, rooms, classes, users, quickRequests, tombstones)
  * to both the shared backend disk store (/api/network/sync) and Firestore cloud database.
  */
+export interface ForceCloudSyncResult {
+  ok: boolean;
+  counts?: DashboardStats | null;
+  schools?: AdminSchool[];
+  students?: any[];
+  teachers?: any[];
+  efectividadeCount?: number;
+  applicationsCount?: number;
+  error?: string;
+}
+
+let expressBackupHydrationPromise: Promise<ForceCloudSyncResult | null> | null = null;
+
+function mergeByIdNonDestructive<T = any>(
+  localItems: T[],
+  remoteItems: T[],
+  tombstoneCol?: string,
+  extraFilter?: (item: any) => boolean
+): T[] {
+  const map = new Map<string, T>();
+  const addItem = (raw: any) => {
+    if (!raw || typeof raw !== 'object') return;
+    if (isBannedSchoolOrEntity(raw)) return;
+    if (extraFilter && !extraFilter(raw)) return;
+    const id = String(raw.id || raw.userId || raw.codigoSIGE || '').trim();
+    if (tombstoneCol && id && isEntityTombstoned(tombstoneCol, id)) return;
+    const key = id || JSON.stringify(raw).slice(0, 120);
+    const existing = map.get(key) as any;
+    if (!existing) {
+      map.set(key, raw as T);
+      return;
+    }
+    const existingTs = Number(existing._updatedAt || Date.parse(existing.updatedAt || existing.criadoEm || existing.criado || '') || 0);
+    const incomingTs = Number(raw._updatedAt || Date.parse(raw.updatedAt || raw.criadoEm || raw.criado || '') || 0);
+    if (incomingTs >= existingTs) {
+      map.set(key, { ...existing, ...raw } as T);
+    }
+  };
+  (Array.isArray(localItems) ? localItems : []).forEach(addItem);
+  (Array.isArray(remoteItems) ? remoteItems : []).forEach(addItem);
+  return Array.from(map.values());
+}
+
+/**
+ * Non-destructive fallback hydration from the Express server store (`/api/network/state`).
+ * Used automatically when Firestore daily read quota is exhausted (429) or core local caches
+ * are empty on startup, ensuring no SIGRE data appears zeroed or lost.
+ */
+export async function hydrateAllFromExpressBackup(): Promise<ForceCloudSyncResult | null> {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return null;
+  if (!isExpressApiAvailable()) return null;
+  if (expressBackupHydrationPromise) return expressBackupHydrationPromise;
+
+  expressBackupHydrationPromise = (async (): Promise<ForceCloudSyncResult | null> => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort('backup-hydration-timeout'), 12000);
+    try {
+      const res = await fetch('/api/network/state', {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (!data || typeof data !== 'object') return null;
+
+      let schools: AdminSchool[] = [];
+      if (Array.isArray(data.schools) && data.schools.length > 0) {
+        const localSchools = safeReadJsonArray<AdminSchool>('ucore_admin_schools');
+        const mergedSchools = deduplicateSchoolsCanonical(
+          mergeByIdNonDestructive<AdminSchool>(
+            localSchools,
+            data.schools,
+            SCHOOLS_COL,
+            (s) => Boolean(s?.name) && !isPlaceholderSchoolName(s.name)
+          ),
+          (s) => isBannedSchoolOrEntity(s)
+        );
+        if (mergedSchools.length > 0) {
+          schools = mergedSchools;
+          safeWriteJsonIfChanged('ucore_admin_schools', mergedSchools);
+          safeWriteJsonIfChanged('ucore_registered_schools_v1', mergedSchools);
+          window.dispatchEvent(new CustomEvent('ucore-schools-updated'));
+        }
+      }
+
+      if (Array.isArray(data.directors) && data.directors.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          safeReadJsonArray('ucore_admin_directors'),
+          data.directors,
+          DIRECTORS_COL
+        );
+        if (merged.length > 0) {
+          safeWriteJsonIfChanged('ucore_admin_directors', merged);
+          safeWriteJsonIfChanged('ucore_registered_directors_v2', merged);
+        }
+      }
+
+      let teachers: any[] = [];
+      if (Array.isArray(data.teachers) && data.teachers.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          safeReadJsonArray('ucore_admin_teachers'),
+          data.teachers,
+          TEACHERS_COL
+        );
+        if (merged.length > 0) {
+          teachers = merged;
+          safeWriteJsonIfChanged('ucore_admin_teachers', merged);
+          safeWriteJsonIfChanged('ucore_registered_teachers_v2', merged);
+          safeWriteJsonIfChanged('ucore_director_teachers_v1', merged);
+          window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
+        }
+      }
+
+      let students: any[] = [];
+      if (Array.isArray(data.students) && data.students.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          safeReadJsonArray('ucore_admin_students'),
+          data.students,
+          STUDENTS_COL
+        );
+        if (merged.length > 0) {
+          students = merged;
+          safeWriteJsonIfChanged('ucore_admin_students', merged);
+          safeWriteJsonIfChanged('ucore_registered_students_v2', merged);
+          safeWriteJsonIfChanged('ucore_director_students', merged);
+          window.dispatchEvent(new CustomEvent('ucore-students-updated'));
+        }
+      }
+
+      if (Array.isArray(data.staff) && data.staff.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          safeReadJsonArray('ucore_registered_staff_v1'),
+          data.staff,
+          STAFF_COL
+        );
+        if (merged.length > 0) {
+          safeWriteJsonIfChanged('ucore_registered_staff_v1', merged);
+        }
+      }
+
+      if (Array.isArray(data.dmeStaff) && data.dmeStaff.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          safeReadJsonArray('ucore_dme_staff_list'),
+          data.dmeStaff,
+          DME_STAFF_COL
+        );
+        if (merged.length > 0) {
+          safeWriteJsonIfChanged('ucore_dme_staff_list', merged);
+        }
+      }
+
+      let applications: any[] = safeReadJsonArray('ucore_pending_applications');
+      if (Array.isArray(data.applications) && data.applications.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          applications,
+          data.applications,
+          APPLICATIONS_COL
+        );
+        if (merged.length > 0) {
+          applications = merged;
+          safeWriteJsonIfChanged('ucore_pending_applications', merged);
+          window.dispatchEvent(new CustomEvent('ucore_applications_updated', { detail: { backup: true } }));
+        }
+      }
+
+      if (Array.isArray(data.users) && data.users.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          safeReadJsonArray('ucore_registered_users'),
+          data.users,
+          USERS_COL
+        );
+        if (merged.length > 0) {
+          safeWriteJsonIfChanged('ucore_registered_users', merged);
+          window.dispatchEvent(new CustomEvent('sigre-users-updated'));
+        }
+      }
+
+      let efectividade: any[] = safeReadJsonArray('sigre_cadastramento_efectividade_v2');
+      if (Array.isArray(data.efectividade) && data.efectividade.length > 0) {
+        const deletedEfec = new Set(safeReadJsonArray<string>('sigre_deleted_efectividade_ids_v2'));
+        const merged = mergeByIdNonDestructive(
+          efectividade,
+          data.efectividade,
+          EFECTIVIDADE_COL,
+          (e) => Boolean(e?.id) && !deletedEfec.has(String(e.id))
+        );
+        if (merged.length > 0) {
+          efectividade = merged;
+          safeWriteJsonIfChanged('sigre_cadastramento_efectividade_v2', merged);
+          window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { records: merged, backup: true } }));
+        }
+      }
+
+      let declaracaoServico: any[] = safeReadJsonArray('sigre_declaracao_servico_v1');
+      if (Array.isArray(data.declaracaoServico) && data.declaracaoServico.length > 0) {
+        const deletedDecl = new Set(safeReadJsonArray<string>('sigre_deleted_declaracao_servico_ids_v1'));
+        const merged = mergeByIdNonDestructive(
+          declaracaoServico,
+          data.declaracaoServico,
+          DECLARACAO_SERVICO_COL,
+          (d) => Boolean(d?.id) && !deletedDecl.has(String(d.id))
+        );
+        if (merged.length > 0) {
+          declaracaoServico = merged;
+          safeWriteJsonIfChanged('sigre_declaracao_servico_v1', merged);
+          window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: merged, backup: true } }));
+        }
+      }
+
+      if (Array.isArray(data.guiasFerias) && data.guiasFerias.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          safeReadJsonArray('sigre_guias_ferias_records_v1'),
+          data.guiasFerias,
+          GUIAS_FERIAS_COL
+        );
+        if (merged.length > 0) {
+          safeWriteJsonIfChanged('sigre_guias_ferias_records_v1', merged);
+          window.dispatchEvent(new CustomEvent('sigre-guia-ferias-updated'));
+        }
+      }
+
+      if (Array.isArray(data.guiasColocacao) && data.guiasColocacao.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          safeReadJsonArray('sigre_guias_colocacao_records_v1'),
+          data.guiasColocacao,
+          GUIAS_COLOCACAO_COL,
+          (g) => g?.id !== 'guia-colocacao-default-1'
+        );
+        if (merged.length > 0) {
+          safeWriteJsonIfChanged('sigre_guias_colocacao_records_v1', merged);
+          window.dispatchEvent(new CustomEvent('sigre-guia-colocacao-updated'));
+        }
+      }
+
+      if (Array.isArray(data.fichasAvaliacao) && data.fichasAvaliacao.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          safeReadJsonArray('sigre_fichas_avaliacao_records_v1'),
+          data.fichasAvaliacao,
+          FICHAS_AVALIACAO_COL,
+          (f) => f?.id !== 'ficha-avaliacao-default-1'
+        );
+        if (merged.length > 0) {
+          safeWriteJsonIfChanged('sigre_fichas_avaliacao_records_v1', merged);
+          window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated'));
+        }
+      }
+
+      if (Array.isArray(data.cadastroDocente) && data.cadastroDocente.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          safeReadJsonArray('cadastro-docente-registos'),
+          data.cadastroDocente,
+          CADASTRO_DOCENTE_COL
+        );
+        if (merged.length > 0) {
+          safeWriteJsonIfChanged('cadastro-docente-registos', merged);
+          window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated'));
+          window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
+        }
+      }
+
+      if (Array.isArray(data.quickRequests) && data.quickRequests.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          safeReadJsonArray('sigre_quick_services_local_cache'),
+          data.quickRequests,
+          QUICK_REQUESTS_COL
+        );
+        if (merged.length > 0) {
+          safeWriteJsonIfChanged('sigre_quick_services_local_cache', merged);
+        }
+      }
+
+      if (Array.isArray(data.rooms) && data.rooms.length > 0) {
+        const merged = mergeByIdNonDestructive(safeReadJsonArray('ucore_director_rooms'), data.rooms, ROOMS_COL);
+        if (merged.length > 0) safeWriteJsonIfChanged('ucore_director_rooms', merged);
+      }
+
+      if (Array.isArray(data.classes) && data.classes.length > 0) {
+        const merged = mergeByIdNonDestructive(safeReadJsonArray('ucore_director_classes'), data.classes, CLASSES_COL);
+        if (merged.length > 0) safeWriteJsonIfChanged('ucore_director_classes', merged);
+      }
+
+      if (Array.isArray(data.miniPautas) && data.miniPautas.length > 0) {
+        const merged = mergeByIdNonDestructive(safeReadJsonArray('sigre_teacher_mini_pautas_v5_blank'), data.miniPautas, GRADES_COL);
+        if (merged.length > 0) {
+          safeWriteJsonIfChanged('sigre_teacher_mini_pautas_v5_blank', merged);
+          window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
+        }
+      }
+
+      if (Array.isArray(data.announcements) && data.announcements.length > 0) {
+        const merged = mergeByIdNonDestructive(
+          safeReadJsonArray('ucore_school_announcements_v1'),
+          data.announcements,
+          ANNOUNCEMENTS_COL
+        );
+        if (merged.length > 0) safeWriteJsonIfChanged('ucore_school_announcements_v1', merged);
+      }
+
+      const finalSchools = schools.length > 0 ? schools : safeReadJsonArray<AdminSchool>('ucore_admin_schools');
+      const finalTeachers = teachers.length > 0 ? teachers : safeReadJsonArray('ucore_admin_teachers');
+      const finalStudents = students.length > 0 ? students : safeReadJsonArray('ucore_admin_students');
+      const finalDirectors = safeReadJsonArray('ucore_admin_directors');
+      const finalStaff = safeReadJsonArray('ucore_registered_staff_v1');
+      const finalUsers = safeReadJsonArray('ucore_registered_users');
+      const finalQuickRequests = safeReadJsonArray<any>('sigre_quick_services_local_cache');
+      const pendingApps = applications.filter((a: any) => String(a?.status || '').toLowerCase() === 'pendente').length;
+      const approvedApps = applications.filter((a: any) => String(a?.status || '').toLowerCase() === 'aprovado').length;
+      const rejectedApps = applications.filter((a: any) => String(a?.status || '').toLowerCase() === 'rejeitado').length;
+      const activeQuick = finalQuickRequests.filter((q: any) =>
+        ACTIVE_QUICK_REQUEST_STATUSES.includes(String(q?.status || '').toUpperCase() as any)
+      ).length;
+
+      const counts: DashboardStats = {
+        totalSchools: finalSchools.length,
+        totalTeachers: finalTeachers.length,
+        totalStudents: finalStudents.length,
+        totalDirectors: finalDirectors.length,
+        totalStaff: finalStaff.length,
+        totalUsers: finalUsers.length,
+        totalApplications: applications.length,
+        pendingApplications: pendingApps,
+        approvedApplications: approvedApps,
+        rejectedApplications: rejectedApps,
+        totalQuickRequests: finalQuickRequests.length,
+        pendingQuickRequests: activeQuick,
+        totalEfectividade: efectividade.length,
+        totalDeclaracaoServico: declaracaoServico.length,
+        updatedAt: typeof data.updatedAt === 'string' ? data.updatedAt : new Date().toISOString(),
+      };
+
+      window.dispatchEvent(new CustomEvent('sigre-dashboard-stats-updated', { detail: counts }));
+      window.dispatchEvent(new CustomEvent('sigre-data-synced', { detail: { backup: true, counts } }));
+
+      return {
+        ok: true,
+        counts,
+        schools: finalSchools,
+        students: finalStudents,
+        teachers: finalTeachers,
+        efectividadeCount: efectividade.length,
+        applicationsCount: applications.length,
+      };
+    } catch (err: any) {
+      const isAbort = err?.name === 'AbortError' || String(err).includes('backup-hydration-timeout');
+      if (!isAbort) {
+        console.warn('[hydrateAllFromExpressBackup] Aviso ao ler cópia de segurança do servidor:', err);
+      }
+      return null;
+    } finally {
+      clearTimeout(timeoutId);
+      expressBackupHydrationPromise = null;
+    }
+  })();
+
+  return expressBackupHydrationPromise;
+}
+
+/**
+ * Forced cloud refresh trigger (Rule 4 — End Split-Brain):
+ * Clears all in-memory/session caches, bypasses IndexedDB offline cache via `fromServer: true`,
+ * fetches authoritative snapshots + exact server counts (`getCountFromServer()`), and updates
+ * local UI mirrors safely — NEVER overwriting non-empty local data with empty arrays on quota/errors,
+ * and falling back automatically to the Express server store when Firestore read quota is exhausted.
+ */
+export async function forceCloudFullSync(scope?: {
+  role?: string;
+  schoolId?: string;
+  schoolName?: string;
+}): Promise<ForceCloudSyncResult> {
+  if (isFirestoreReadQuotaExhausted()) {
+    if (isExpressApiAvailable()) {
+      const backupRes = await hydrateAllFromExpressBackup();
+      if (backupRes?.ok) return backupRes;
+    }
+    return {
+      ok: false,
+      error: 'Limite diário de leituras na nuvem atingido. Os dados locais continuam protegidos.',
+    };
+  }
+  try {
+    clearFirestoreQuotaCaches();
+    hydratedCollectionAt.clear();
+    lastStatsServerRefreshAt = 0;
+
+    const roleLower = String(scope?.role || '').toLowerCase();
+    const isSchoolScoped =
+      roleLower === 'director' || roleLower === 'diretor' || roleLower === 'teacher' || roleLower === 'professor';
+    const schoolOpts = isSchoolScoped
+      ? { schoolId: scope?.schoolId, schoolName: scope?.schoolName, fromServer: true }
+      : { fromServer: true };
+
+    const [schools, efectividade, declaracaoServico, students, teachers, appsResult, counts] = await Promise.all([
+      fetchSchoolsFromFirestore(200, { fromServer: true }),
+      fetchEfectividadeFromFirestore(5000, { fromServer: true }),
+      fetchDeclaracaoServicoFromFirestore(2000, { fromServer: true }),
+      fetchStudentsFromFirestore({ ...schoolOpts, limitCount: 3000 }),
+      fetchTeachersFromFirestore({ ...schoolOpts, limitCount: 1000 }),
+      fetchApplicationsFromFirestoreWithStatus('todos', 500, { fromServer: true }),
+      refreshDashboardStatsFromServerCounts(true),
+    ]);
+
+    const quotaBecameExhausted = isFirestoreReadQuotaExhausted();
+    const needsExpressFallback =
+      quotaBecameExhausted ||
+      schools.length === 0 ||
+      efectividade.length === 0 ||
+      declaracaoServico.length === 0;
+
+    let backupRes: ForceCloudSyncResult | null = null;
+    if (needsExpressFallback && isExpressApiAvailable()) {
+      backupRes = await hydrateAllFromExpressBackup();
+    }
+
+    if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+      if (Array.isArray(schools) && schools.length > 0) {
+        const cleanSchools = deduplicateSchoolsCanonical(
+          schools.filter((s) => s && s.name && !isBannedSchoolOrEntity(s) && !isPlaceholderSchoolName(s.name)),
+          (s) => isBannedSchoolOrEntity(s)
+        );
+        if (cleanSchools.length > 0) {
+          safeWriteJsonIfChanged('ucore_admin_schools', cleanSchools);
+          safeWriteJsonIfChanged('ucore_registered_schools_v1', cleanSchools);
+        }
+      }
+
+      if (Array.isArray(efectividade) && efectividade.length > 0) {
+        const cleanEfec = efectividade.filter((e) => e && e.id && !isBannedSchoolOrEntity(e));
+        if (cleanEfec.length > 0) {
+          safeWriteJsonIfChanged('sigre_cadastramento_efectividade_v2', cleanEfec);
+          window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { records: cleanEfec, forced: true } }));
+        }
+      }
+
+      if (Array.isArray(declaracaoServico) && declaracaoServico.length > 0) {
+        const cleanDecl = declaracaoServico.filter((d) => d && d.id && !isBannedSchoolOrEntity(d));
+        if (cleanDecl.length > 0) {
+          safeWriteJsonIfChanged('sigre_declaracao_servico_v1', cleanDecl);
+          window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: cleanDecl, forced: true } }));
+        }
+      }
+
+      if (Array.isArray(students) && students.length > 0) {
+        const cleanStudents = students.filter((s) => s && !isBannedSchoolOrEntity(s));
+        if (cleanStudents.length > 0) {
+          safeWriteJsonIfChanged('ucore_admin_students', cleanStudents);
+        }
+      }
+
+      if (Array.isArray(teachers) && teachers.length > 0) {
+        const cleanTeachers = teachers.filter((t) => t && !isBannedSchoolOrEntity(t));
+        if (cleanTeachers.length > 0) {
+          safeWriteJsonIfChanged('ucore_admin_teachers', cleanTeachers);
+        }
+      }
+
+      if (appsResult?.ok && Array.isArray(appsResult.apps) && appsResult.apps.length > 0) {
+        const cleanApps = appsResult.apps.filter((a) => a && a.id && !isBannedSchoolOrEntity(a));
+        if (cleanApps.length > 0) {
+          safeWriteJsonIfChanged('ucore_pending_applications', cleanApps);
+          window.dispatchEvent(new CustomEvent('ucore_applications_updated', { detail: { forced: true } }));
+        }
+      }
+
+      window.dispatchEvent(new CustomEvent('sigre-data-synced', { detail: { forced: true, counts: counts || backupRes?.counts } }));
+    }
+
+    if (backupRes?.ok && (quotaBecameExhausted || (efectividade.length === 0 && (backupRes.efectividadeCount ?? 0) > 0))) {
+      return backupRes;
+    }
+
+    return {
+      ok: true,
+      counts: counts || backupRes?.counts,
+      schools: schools.length > 0 ? schools : backupRes?.schools,
+      students: students.length > 0 ? students : backupRes?.students,
+      teachers: teachers.length > 0 ? teachers : backupRes?.teachers,
+      efectividadeCount: efectividade.length > 0 ? efectividade.length : backupRes?.efectividadeCount,
+      applicationsCount: appsResult?.ok && appsResult.apps.length > 0 ? appsResult.apps.length : backupRes?.applicationsCount,
+    };
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      markFirestoreQuotaIfExhausted(err, 'read');
+      console.warn('[forceCloudFullSync] Cota diária do Firestore atingida durante sincronização manual.');
+      if (isExpressApiAvailable()) {
+        const backupRes = await hydrateAllFromExpressBackup();
+        if (backupRes?.ok) return backupRes;
+      }
+    } else {
+      console.error('[forceCloudFullSync] Falha ao sincronizar com o servidor:', err);
+    }
+    return {
+      ok: false,
+      error: formatCloudWriteError(err, 'Falha ao sincronizar dados frescos com o servidor na nuvem.'),
+    };
+  }
+}
+
 export async function flushAllLocalDataToCloudAndServer(useBeaconOrKeepalive: boolean = false): Promise<void> {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
   try {

@@ -10,15 +10,33 @@ const envSupabaseAnonKey =
     ? String(import.meta.env.VITE_SUPABASE_ANON_KEY).trim()
     : '';
 
+const envActiveDb =
+  typeof import.meta !== 'undefined' && import.meta.env?.VITE_ACTIVE_DB
+    ? String(import.meta.env.VITE_ACTIVE_DB).trim().toLowerCase()
+    : 'firestore';
+
 export const SUPABASE_URL = envSupabaseUrl;
 export const SUPABASE_ANON_KEY = envSupabaseAnonKey;
 
-export function isSupabaseConfigured(): boolean {
+/**
+ * Returns true if valid Supabase URL + Anon Key are present (used by the Firestore -> Supabase migration tool).
+ */
+export function hasSupabaseCredentials(): boolean {
   return Boolean(
     SUPABASE_URL &&
       SUPABASE_ANON_KEY &&
       /^https:\/\/[a-z0-9.-]+/i.test(SUPABASE_URL)
   );
+}
+
+/**
+ * Single Unified Cloud Database Guard (Rule 2):
+ * Prevents split-brain where one device writes to Supabase and another writes to Firestore.
+ * Firestore is the SINGLE active database across all devices unless VITE_ACTIVE_DB=supabase
+ * is explicitly set alongside valid Supabase credentials.
+ */
+export function isSupabaseConfigured(): boolean {
+  return envActiveDb === 'supabase' && hasSupabaseCredentials();
 }
 
 export function getActiveCloudBackend(): 'supabase' | 'firestore' {
@@ -28,7 +46,7 @@ export function getActiveCloudBackend(): 'supabase' | 'firestore' {
 let supabaseInstance: SupabaseClient | null = null;
 
 export function getSupabaseClient(): SupabaseClient | null {
-  if (!isSupabaseConfigured()) return null;
+  if (!hasSupabaseCredentials()) return null;
   if (!supabaseInstance) {
     supabaseInstance = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {

@@ -52,7 +52,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
 
       {/* Drawer Container: full screen on mobile, right-docked on desktop */}
       <div
-        className="relative z-10 w-full sm:max-w-2xl lg:max-w-3xl h-full bg-white shadow-2xl border-l border-slate-200 overflow-hidden flex flex-col animate-in slide-in-from-right duration-300"
+        className="relative z-10 w-full sm:max-w-2xl lg:max-w-3xl h-[100dvh] bg-white shadow-2xl border-l border-slate-200 overflow-hidden flex flex-col animate-in slide-in-from-right duration-300"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile top return bar */}

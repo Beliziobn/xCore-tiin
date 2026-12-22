@@ -489,8 +489,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
   };
 
   return (
-    <div id="director-approvals-page" className="w-full min-h-screen bg-[#f8f9fb]">
-      {/* Hero Header */}
+    <div id="director-approvals-page" className="w-full min-h-screen bg-[#fafafa]">
       <Hero
         onOpenGetStarted={onOpenGetStarted}
         customTitle="Homologações"
@@ -503,107 +502,58 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
         isLoggedIn={isLoggedIn}
       />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 relative z-10">
-        {/* Status Tabs & Summary Strip */}
-        <section className="bg-white rounded-2xl border border-slate-200 mb-6 overflow-hidden">
-          <div className="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-100">
-            <div>
-              <h2 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900">
-                Inscrições & Homologações
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Encaminhamento centralizado: {OFFICIAL_DME_ADMIN_EMAIL}
-              </p>
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 relative z-10 space-y-4">
+        {/* Unified Controls Toolbar */}
+        <section className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
+          <div className="p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 md:pb-0 scrollbar-none tabular-nums">
+              {[
+                { key: "pendente", label: `Pendentes (${counts.pendentes})` },
+                { key: "aprovado", label: `Homologados (${counts.aprovados})` },
+                { key: "rejeitado", label: `Indeferidos (${counts.rejeitados})` },
+                { key: "todos", label: `Todos (${counts.total})` },
+              ].map((tab) => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.key as any)}
+                  className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    statusFilter === tab.key
+                      ? "bg-[#002133] text-white"
+                      : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
             <button
               type="button"
               onClick={loadApplications}
-              className="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors border border-slate-200 flex items-center gap-1.5 cursor-pointer self-start lg:self-auto"
-              title="Atualizar lista de candidaturas"
+              className="px-3 py-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors border border-slate-200 flex items-center gap-1.5 cursor-pointer self-start md:self-auto"
+              title="Atualizar"
             >
               <RefreshCw className="w-3.5 h-3.5 text-slate-600" />
               <span>Sincronizar</span>
             </button>
           </div>
 
-          <div className="p-3 sm:p-4 bg-slate-50 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none">
-              <button
-                type="button"
-                onClick={() => setStatusFilter("pendente")}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border tabular-nums ${
-                  statusFilter === "pendente"
-                    ? "bg-[#002133] text-white border-[#002133]"
-                    : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
-                }`}
-              >
-                Pendentes ({counts.pendentes})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStatusFilter("aprovado")}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border tabular-nums ${
-                  statusFilter === "aprovado"
-                    ? "bg-[#002133] text-white border-[#002133]"
-                    : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
-                }`}
-              >
-                Homologados ({counts.aprovados})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStatusFilter("rejeitado")}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border tabular-nums ${
-                  statusFilter === "rejeitado"
-                    ? "bg-[#002133] text-white border-[#002133]"
-                    : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
-                }`}
-              >
-                Indeferidos ({counts.rejeitados})
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStatusFilter("todos")}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer border tabular-nums ${
-                  statusFilter === "todos"
-                    ? "bg-[#002133] text-white border-[#002133]"
-                    : "bg-white hover:bg-slate-100 text-slate-700 border-slate-200"
-                }`}
-              >
-                Todos ({counts.total})
-              </button>
-            </div>
-
-            <div className="hidden lg:flex items-center gap-4 text-xs text-slate-600 pl-4 tabular-nums">
-              <span>Taxa: <strong className="text-slate-900">{counts.taxaAprovacao}%</strong></span>
-              <span aria-hidden="true">·</span>
-              <span>Direção: <strong className="text-slate-900">{directorName}</strong></span>
-            </div>
-          </div>
-        </section>
-
-        {/* Filter & View Switcher Bar */}
-        <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-xs mb-6">
-          <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-            {/* Search Input */}
+          <div className="p-3 sm:p-4 flex flex-col md:flex-row gap-2.5 items-stretch md:items-center justify-between">
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Pesquisar por nome, nº do BI, email, disciplina ou turma..."
-                className="w-full pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 focus:border-[#002133] transition-all placeholder:text-slate-400"
+                placeholder="Pesquisar nome, BI, email ou turma..."
+                className="w-full pl-9 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/15 focus:border-[#002133] transition-colors placeholder:text-slate-400"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
                   title="Limpar pesquisa"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -611,30 +561,21 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
               )}
             </div>
 
-            {/* Active School Badge */}
-            {schoolName && (
-              <div className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200/80 text-xs font-bold text-[#002133] flex items-center gap-1.5 max-w-full md:max-w-[260px] shrink-0">
-                <Building2 className="w-3.5 h-3.5 text-[#002133] shrink-0" />
-                <span className="truncate">{schoolName}</span>
-              </div>
-            )}
-
-            {/* Role Filter Tabs */}
-            <div className="flex items-center gap-1 overflow-x-auto py-0.5 scrollbar-none">
+            <div className="flex items-center gap-1 overflow-x-auto scrollbar-none tabular-nums">
               {[
                 { id: "todos", label: `Todos (${schoolScopedApps.length})` },
                 { id: "professor", label: `Professores (${schoolScopedApps.filter((a) => a.type === "professor").length})` },
                 { id: "aluno", label: `Alunos (${schoolScopedApps.filter((a) => a.type === "aluno").length})` },
-                { id: "funcionario", label: `Subdiretores & Secretaria (${schoolScopedApps.filter((a) => a.type === "funcionario").length})` },
+                { id: "funcionario", label: `Subdiretores (${schoolScopedApps.filter((a) => a.type === "funcionario").length})` },
               ].map((rf) => (
                 <button
                   key={rf.id}
                   type="button"
                   onClick={() => setRoleFilter(rf.id as any)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-colors whitespace-nowrap tabular-nums ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors whitespace-nowrap ${
                     roleFilter === rf.id
-                      ? "bg-[#002133] text-white"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-50 border border-slate-200 text-slate-600 hover:bg-slate-100"
                   }`}
                 >
                   {rf.label}
@@ -642,48 +583,41 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
               ))}
             </div>
 
-            {/* View Mode Toggle */}
-            <div className="flex items-center gap-1 border border-slate-200 bg-slate-50 p-1 rounded-xl shrink-0 self-end md:self-auto">
+            <div className="flex items-center gap-1 border border-slate-200 bg-slate-50 p-0.5 rounded-lg shrink-0 self-end md:self-auto">
               <button
                 type="button"
                 onClick={() => setViewMode("cards")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
                   viewMode === "cards"
-                    ? "bg-white text-slate-900 shadow-xs border border-slate-200/80"
+                    ? "bg-white text-[#002133] font-semibold"
                     : "text-slate-500 hover:text-slate-800"
                 }`}
-                title="Modo Dossiês (Cartões Detalhados)"
+                title="Cartões"
               >
                 <LayoutGrid className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Dossiês</span>
+                <span className="hidden sm:inline">Cartões</span>
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode("table")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
                   viewMode === "table"
-                    ? "bg-white text-slate-900 shadow-xs border border-slate-200/80"
+                    ? "bg-white text-[#002133] font-semibold"
                     : "text-slate-500 hover:text-slate-800"
                 }`}
-                title="Modo Pauta / Tabela (Visão Administrativa)"
+                title="Lista"
               >
                 <List className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Pauta</span>
+                <span className="hidden sm:inline">Lista</span>
               </button>
             </div>
           </div>
-        </div>
+        </section>
 
         {/* Empty State */}
         {filteredApps.length === 0 ? (
-          <div className="bg-white rounded-2xl p-12 text-center border border-slate-200/90 shadow-xs">
-            <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto text-slate-400 mb-4">
-              <CheckCircle2 className="w-7 h-7 text-slate-400" />
-            </div>
-            <h3 className="text-base font-bold text-slate-900 mb-1">Nenhuma inscrição encontrada</h3>
-            <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-              Não existem pedidos com os filtros selecionados no momento. Todas as inscrições para esta escola estão atualizadas.
-            </p>
+          <div className="bg-white rounded-2xl p-10 text-center border border-slate-200">
+            <p className="text-sm font-semibold text-[#002133]">Nenhuma inscrição encontrada.</p>
             <button
               type="button"
               onClick={() => {
@@ -691,9 +625,9 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                 setRoleFilter("todos");
                 setSearchQuery("");
               }}
-              className="mt-4 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+              className="mt-3 px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
             >
-              Limpar Filtros
+              Limpar filtros
             </button>
           </div>
         ) : viewMode === "table" ? (
@@ -730,9 +664,10 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                               <span className="font-semibold text-slate-900 block truncate">
                                 {app.fullName}
                               </span>
-                              <span className="text-[11px] text-slate-500 truncate block">
-                                {app.email} · {app.phone}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 min-w-0">
+                                <span className="truncate">{app.email}</span>
+                                {app.phone && <span className="text-slate-400">{app.phone}</span>}
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -764,9 +699,10 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                           <span className="font-medium text-slate-800 text-xs block">
                             {app.assignedTurma || app.gradeClass || "A atribuir"}
                           </span>
-                          <span className="text-[11px] text-slate-500 block">
-                            {app.assignedRoom ? `${app.assignedRoom} · ` : ""}{app.assignedShift || "Manhã"}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                            {app.assignedRoom && <span>{app.assignedRoom}</span>}
+                            <span className="text-slate-400">{app.assignedShift || "Manhã"}</span>
+                          </div>
                         </td>
 
                         {/* Data */}
@@ -860,104 +796,82 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
             </div>
           </div>
         ) : (
-          /* CARDS VIEW / DOSSIÊS DETALHADOS */
-          <div className="space-y-4">
+          /* CARDS VIEW */
+          <div className="space-y-2.5">
             {filteredApps.map((app) => {
               const isPending = app.status === "pendente";
               const isApproved = app.status === "aprovado";
               const isRejected = app.status === "rejeitado";
+              const roleLabel =
+                app.roleRequested ||
+                (app.type === "professor" ? "Docente" : app.type === "aluno" ? "Aluno" : "Funcionário");
 
               return (
-                <div
+                <article
                   key={app.id}
-                  className={`bg-white rounded-2xl p-4 sm:p-6 border transition-all shadow-xs ${
+                  className={`bg-white rounded-xl p-3.5 sm:px-4 sm:py-3.5 border transition-colors overflow-hidden min-w-0 ${
                     isPending
-                      ? "border-slate-300 hover:border-[#002133]/50 hover:shadow-md"
+                      ? "border-slate-300 hover:border-[#002133]/40"
                       : isApproved
-                      ? "border-slate-200/90 hover:border-slate-400"
-                      : "border-slate-200/90 opacity-75"
+                      ? "border-slate-200 hover:border-slate-300"
+                      : "border-slate-200 opacity-75"
                   }`}
                 >
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
-                    <div className="flex items-start gap-3 sm:gap-4 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-800 border border-slate-200 flex items-center justify-center font-bold text-sm shrink-0">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 min-w-0">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#002133] border border-slate-200 flex items-center justify-center font-bold text-xs shrink-0">
                         {app.fullName.charAt(0)}
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2 mb-1">
-                          <h4 className="text-base font-bold text-slate-900 break-words">{app.fullName}</h4>
-                          <span className="text-xs text-slate-500">
-                            · {app.roleRequested || (app.type === "professor" ? "Docente" : app.type === "aluno" ? "Aluno" : "Funcionário")}
-                          </span>
-                          <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
-                            isPending
-                              ? "bg-slate-100 text-slate-800 border-slate-300"
-                              : isApproved
-                              ? "bg-[#002133] text-white border-[#002133]"
-                              : "bg-rose-50 text-rose-800 border-rose-200"
-                          }`}>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <h4 className="text-sm sm:text-[15px] font-bold text-[#002133] truncate">
+                            {app.fullName}
+                          </h4>
+                          <span className="text-xs text-slate-500">· {roleLabel}</span>
+                          <span
+                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
+                              isPending
+                                ? "bg-slate-100 text-slate-800 border-slate-300"
+                                : isApproved
+                                ? "bg-[#002133] text-white border-[#002133]"
+                                : "bg-rose-50 text-rose-800 border-rose-200"
+                            }`}
+                          >
                             {isPending ? "Pendente" : isApproved ? "Homologado" : "Indeferido"}
                           </span>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-1">
-                          <span className="font-medium text-slate-800">{app.schoolName || schoolName}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>Dir.: {app.approverDirectorName || resolveSchoolDirectorName(null, app.schoolName || schoolName)}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono text-slate-700">BI: {app.biNumber}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{app.email}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="tabular-nums">{app.phone}</span>
-                          {app.subject && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-medium text-slate-700">{app.subject}</span>
-                            </>
-                          )}
-                          {(app.assignedTurma || app.gradeClass) && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="text-slate-700">{app.assignedTurma || app.gradeClass}</span>
-                            </>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 mt-0.5 min-w-0">
+                          <span className="font-medium text-slate-700 truncate">{app.schoolName || schoolName}</span>
+                          {app.biNumber && <span className="font-mono text-slate-500">{app.biNumber}</span>}
+                          {(app.subject || app.assignedTurma || app.gradeClass) && (
+                            <span className="text-slate-400 truncate">{app.subject || app.assignedTurma || app.gradeClass}</span>
                           )}
                         </div>
-
-                        {(app.nivelAcademico || typeof app.anosServico === "number" || app.regimeTrabalho || app.documentosConferidosPresencialmente) && (
-                          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-                            {app.nivelAcademico && <span>{app.nivelAcademico}</span>}
-                            {typeof app.anosServico === "number" && (
-                              <span>· {app.anosServico} {app.anosServico === 1 ? "ano" : "anos"} de serviço</span>
-                            )}
-                            {app.regimeTrabalho && <span>· {app.regimeTrabalho}</span>}
-                            {app.documentosConferidosPresencialmente && <span>· Docs conferidos</span>}
-                          </div>
-                        )}
                       </div>
                     </div>
 
-                    {/* Right: Actions */}
-                    <div className="flex flex-wrap items-center gap-2 lg:self-center shrink-0 border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-100">
+                    {/* Right: Concise Actions */}
+                    <div className="flex flex-wrap items-center gap-1.5 lg:self-center shrink-0 border-t lg:border-t-0 pt-2.5 lg:pt-0 border-slate-100">
                       <button
                         type="button"
                         onClick={() => setSelectedApp(app)}
-                        className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors flex items-center gap-1.5 cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
-                        <span>Ver Dossiê</span>
+                        <span>Dossiê</span>
                       </button>
 
                       {isApproved && (
                         <button
                           type="button"
                           onClick={() => handleOpenReject(app)}
-                          className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
-                          title="Invalidar homologação e tornar conta inativa (mesmo com credenciais)"
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer flex items-center gap-1.5"
+                          title="Invalidar homologação e tornar conta inativa"
                         >
                           <UserX className="w-3.5 h-3.5 text-rose-700" />
-                          <span>Invalidar Homologação</span>
+                          <span>Invalidar</span>
                         </button>
                       )}
 
@@ -965,11 +879,11 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenApprove(app)}
-                          className="px-4 py-2 rounded-xl text-xs font-bold bg-[#002133] hover:bg-slate-800 text-white transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-                          title="Validar homologação recusada/invalidada e reativar acesso ao sistema"
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#002133] hover:bg-slate-800 text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+                          title="Validar e reativar acesso"
                         >
                           <UserCheck className="w-3.5 h-3.5 text-white" />
-                          <span>Validar & Reativar Acesso</span>
+                          <span>Reativar</span>
                         </button>
                       )}
 
@@ -978,25 +892,25 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenReject(app)}
-                            className="px-3.5 py-2 rounded-xl text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200/70 transition-all cursor-pointer flex items-center gap-1.5"
+                            className="px-3 py-1.5 rounded-lg text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 transition-colors cursor-pointer flex items-center gap-1.5"
                           >
                             <UserX className="w-3.5 h-3.5" />
-                            <span>Invalidar / Recusar</span>
+                            <span>Recusar</span>
                           </button>
 
                           <button
                             type="button"
                             onClick={() => handleOpenApprove(app)}
-                            className="px-4 py-2 rounded-xl text-xs font-bold bg-[#002133] hover:bg-slate-800 text-white transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                            className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#002133] hover:bg-slate-800 text-white transition-colors flex items-center gap-1.5 cursor-pointer"
                           >
                             <UserCheck className="w-3.5 h-3.5 text-white" />
-                            <span>Homologar com Documentos</span>
+                            <span>Homologar</span>
                           </button>
                         </>
                       )}
                     </div>
                   </div>
-                </div>
+                </article>
               );
             })}
           </div>
@@ -1138,7 +1052,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                       Escolher Turma, Sala e Turno
                     </span>
                     <span className="text-[11px] text-slate-500 font-medium">
-                      Escolha nas listas — não precisa digitar
+                      Escolha nas listas (não precisa digitar)
                     </span>
                   </div>
 

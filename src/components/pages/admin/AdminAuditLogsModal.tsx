@@ -360,7 +360,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
             <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 flex items-start gap-2">
               <RotateCcw className="w-4 h-4 text-slate-700 shrink-0 mt-0.5" />
               <div>
-                <strong>Restauro Seguro de Registos:</strong> Permite desfazer alterações ou exclusões feitas por engano e recuperar os dados anteriores de Alunos, Professores e Escolas.
+                <strong>Restauro de Registos</strong>
               </div>
             </div>
 

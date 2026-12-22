@@ -3,6 +3,7 @@ import {
   fetchCadastroDocenteFromFirestore,
   isEntityTombstoned,
   isBannedSchoolOrEntity,
+  isFirestoreReadQuotaExhausted,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
 
@@ -155,54 +156,44 @@ export function mergeCadastroDocenteCloudSnapshot(
 export async function syncVagasDocentesFromFirestore(): Promise<CadastroDocenteVagaRecord[]> {
   if (typeof window === 'undefined') return [];
   const local = loadVagaDocenteRecords();
-  try {
-    if (!isExpressApiAvailable()) {
-      const cloudRecords = await fetchCadastroDocenteFromFirestore(30);
+
+  if (!isFirestoreReadQuotaExhausted()) {
+    try {
+      const cloudRecords = await fetchCadastroDocenteFromFirestore(100);
       if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
         const merged = mergeCadastroDocenteCloudSnapshot(cloudRecords);
-        window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
-        return merged;
-      }
-      return local;
-    }
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
-    try {
-      const res = await fetch('/api/network/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ cadastroDocente: local }),
-        signal: controller.signal,
-      });
-      if (!res.ok) return local;
-      const data = await res.json();
-      if (Array.isArray(data.cadastroDocente)) {
-        const merged = mergeCadastroDocenteCloudSnapshot(data.cadastroDocente);
         window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated'));
         window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
         return merged;
       }
-    } finally {
-      clearTimeout(timeoutId);
+    } catch {
+      // Fallback below
+    }
+  }
+
+  if (!isExpressApiAvailable()) {
+    return local;
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort('sync-timeout'), 12000);
+  try {
+    const res = await fetch('/api/network/state', {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) return local;
+    const data = await res.json();
+    if (Array.isArray(data.cadastroDocente) && data.cadastroDocente.length > 0) {
+      const merged = mergeCadastroDocenteCloudSnapshot(data.cadastroDocente);
+      window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated'));
+      window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
+      return merged;
     }
   } catch (err: any) {
-    const isAbort =
-      err?.name === 'AbortError' ||
-      String(err?.message || err || '').toLowerCase().includes('aborted');
-    if (isAbort) {
-      try {
-        const cloudRecords = await fetchCadastroDocenteFromFirestore(30);
-        if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
-          const merged = mergeCadastroDocenteCloudSnapshot(cloudRecords);
-          window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
-          return merged;
-        }
-      } catch {
-        // Fallback silently to local records
-      }
-      return local;
-    }
     console.warn('[VagaDocenteStorage] Sincronização adiada (usando dados locais):', err?.message || err);
+  } finally {
+    clearTimeout(timeoutId);
   }
   return local;
 }

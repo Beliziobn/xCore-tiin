@@ -93,7 +93,7 @@ export const InstitutionLogo: React.FC<{
         <circle cx="57" cy="73" r="2" fill="#FBBF24" />
       </svg>
       <div className="text-left leading-tight">
-        <span className="block text-[8px] font-black tracking-widest uppercase text-cyan-800">
+        <span className="block text-[8px] font-black tracking-widest uppercase text-[#002133]">
           Instituição de Ensino
         </span>
         <span className="block text-[11px] font-black text-[#0b3d5c] uppercase tracking-tight line-clamp-1 max-w-[170px]">
@@ -154,7 +154,7 @@ export const DirectorDigitalSignature: React.FC<{
 
   return (
     <div
-      className={`border-2 border-dashed border-[#0b3d5c]/40 rounded-xl bg-linear-to-b from-slate-50/80 to-cyan-50/30 p-3.5 ${className}`}
+      className={`border-2 border-dashed border-[#0b3d5c]/40 rounded-xl bg-linear-to-b from-slate-50/80 to-slate-50/30 p-3.5 ${className}`}
     >
       <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
         
@@ -168,7 +168,7 @@ export const DirectorDigitalSignature: React.FC<{
               <span className="text-[6px] font-bold uppercase tracking-tighter leading-none text-slate-600 mt-0.5">
                 DME • QUÉSSUA
               </span>
-              <div className="my-0.5 text-amber-500 text-[10px] leading-none">★ ★ ★</div>
+              <div className="my-0.5 text-[#e04436] text-[10px] leading-none">★ ★ ★</div>
               <span className="text-[6.5px] font-black uppercase tracking-tighter leading-tight text-[#0891b2]">
                 DIRECÇÃO GERAL
               </span>
@@ -184,7 +184,7 @@ export const DirectorDigitalSignature: React.FC<{
 
         {/* ASSINATURA MANUSCRITA VETORIAL DO DIRECTOR */}
         <div className="flex-1 text-center flex flex-col items-center justify-center min-w-[200px]">
-          <span className="text-[9px] font-black uppercase tracking-wider text-cyan-900 mb-0.5">
+          <span className="text-[9px] font-black uppercase tracking-wider text-[#002133] mb-0.5">
             Despacho de Deferimento da Matrícula
           </span>
 
@@ -235,9 +235,9 @@ export const DirectorDigitalSignature: React.FC<{
         </div>
 
         {/* SELO DE VERIFICAÇÃO INSTITUCIONAL SIGRE */}
-        <div className="shrink-0 bg-white border border-emerald-300 rounded-lg p-2.5 shadow-xs max-w-[210px] text-left">
-          <div className="flex items-center gap-1.5 pb-1 border-b border-emerald-200 text-emerald-800">
-            <svg className="w-3.5 h-3.5 text-emerald-600" fill="currentColor" viewBox="0 0 20 20">
+        <div className="shrink-0 bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs max-w-[210px] text-left">
+          <div className="flex items-center gap-1.5 pb-1 border-b border-slate-200 text-[#002133]">
+            <svg className="w-3.5 h-3.5 text-[#002133]" fill="currentColor" viewBox="0 0 20 20">
               <path
                 fillRule="evenodd"
                 d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
@@ -258,7 +258,7 @@ export const DirectorDigitalSignature: React.FC<{
             </div>
             <div>
               <strong className="text-slate-700">Código SHA:</strong>{' '}
-              <span className="text-emerald-700 font-bold">{shortDigest}</span>
+              <span className="text-[#002133] font-bold">{shortDigest}</span>
             </div>
             <div>
               <strong className="text-slate-700">Processo:</strong> {matriculaCode}
@@ -267,7 +267,7 @@ export const DirectorDigitalSignature: React.FC<{
 
           <div className="mt-1.5 pt-1 border-t border-slate-200 flex items-center justify-between text-[7px] text-slate-400">
             <span>Ano Lectivo 2026/2027</span>
-            <span className="text-emerald-600 font-bold">● AUTÊNTICO</span>
+            <span className="text-[#002133] font-bold">● AUTÊNTICO</span>
           </div>
         </div>
 

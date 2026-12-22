@@ -14,11 +14,14 @@ import {
   saveApplicationToFirestore,
   fetchApplicationsFromFirestoreWithStatus,
   fetchApplicationsByStatusPage,
+  fetchCollectionCount,
   fetchDashboardStats,
   type FirestorePageResult,
   PAGINATION_PAGE_SIZE,
   isFirestoreReadQuotaExhausted,
   isFirestoreWriteQuotaExhausted,
+  isFirestoreQuotaError,
+  markFirestoreQuotaIfExhausted,
   updateApplicationInFirestore,
   deleteApplicationFromFirestore,
   clearApprovedApplicationsFromFirestore,
@@ -1156,9 +1159,9 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
             ])
           : Promise.resolve(null),
         Promise.race([
-          fetchApplicationsFromFirestoreWithStatus('todos', 50),
+          fetchApplicationsFromFirestoreWithStatus('todos', 500, { fromServer: force }),
           new Promise<{ apps: PendingApplication[]; ok: boolean; quotaExhausted: boolean }>((resolve) =>
-            setTimeout(() => resolve({ apps: [], ok: false, quotaExhausted: isFirestoreReadQuotaExhausted() }), 8000)
+            setTimeout(() => resolve({ apps: [], ok: false, quotaExhausted: isFirestoreReadQuotaExhausted() }), 12000)
           ),
         ]),
       ]);
@@ -1181,7 +1184,7 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
         });
         combined.push(...firestoreApps);
       }
-      if (serverApps.length > 0) {
+      if (!firestoreReadSucceeded && serverApps.length > 0) {
         const liveServerApps = serverApps.filter((a) => a && !isApplicationTombstoned(a));
         liveServerApps.forEach((sa) => {
           removeDeletedApplicationId(sa.id, sa.userId, sa.email, normalizeBi(sa.biNumber));
@@ -1189,10 +1192,13 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
         combined.push(...liveServerApps);
       }
 
-      // 2. Include local applications and any user-backed applications missing from applications list
-      const localApps = getPendingApplications();
-      const userBackedApps = reconcileUsersIntoApplications();
-      combined.push(...localApps, ...userBackedApps);
+      // 2. Cloud Firestore is the SINGLE source of truth (Rule 1 — End Split-Brain):
+      // Only fall back to local cache when BOTH Cloud Firestore and Express failed.
+      if (!firestoreReadSucceeded && combined.length === 0) {
+        const localApps = getPendingApplications();
+        const userBackedApps = reconcileUsersIntoApplications();
+        combined.push(...localApps, ...userBackedApps);
+      }
 
       // 3. Canonically deduplicate & unify so no candidate is duplicated and 'aprovado' ALWAYS wins over 'pendente'
       const merged = deduplicateApplicationsList(combined);
@@ -1337,15 +1343,26 @@ export async function syncArchivedApplicationsPage(options: {
 }
 
 /**
- * Returns authoritative application counts strictly from stats/dashboard single-doc aggregator (Rule 5).
+ * Returns authoritative application counts directly from Cloud Firestore via getCountFromServer()
+ * (Rule 3 — Exact server counts across all devices without local inflation or 50/1000 cutoffs).
  */
-export async function getApplicationsCountsFromServer(): Promise<{
+export async function getApplicationsCountsFromServer(forceServer: boolean = false): Promise<{
   total: number;
   pendentes: number;
   aprovados: number;
   rejeitados: number;
 }> {
   try {
+    if (!isFirestoreReadQuotaExhausted()) {
+      const countOpts = forceServer ? { forceServer: true } : undefined;
+      const [total, pendentes, aprovados, rejeitados] = await Promise.all([
+        fetchCollectionCount('applications', undefined, countOpts),
+        fetchCollectionCount('applications', [{ field: 'status', value: 'pendente' }], countOpts),
+        fetchCollectionCount('applications', [{ field: 'status', value: 'aprovado' }], countOpts),
+        fetchCollectionCount('applications', [{ field: 'status', value: 'rejeitado' }], countOpts),
+      ]);
+      return { total, pendentes, aprovados, rejeitados };
+    }
     const stats = await fetchDashboardStats();
     if (stats && typeof stats.totalApplications === 'number') {
       return {
@@ -1364,6 +1381,15 @@ export async function getApplicationsCountsFromServer(): Promise<{
     };
   } catch (err) {
     console.error('[authApprovalStorage] Falha ao obter contagens de candidaturas:', err);
+    const stats = await fetchDashboardStats().catch(() => null);
+    if (stats && typeof stats.totalApplications === 'number') {
+      return {
+        total: stats.totalApplications,
+        pendentes: stats.pendingApplications ?? 0,
+        aprovados: stats.approvedApplications ?? 0,
+        rejeitados: stats.rejectedApplications ?? 0,
+      };
+    }
     const local = getPendingApplications();
     return {
       total: local.length,
@@ -1435,6 +1461,11 @@ export function initRealtimeApplicationsSync(
       applyCombinedSnapshot(latestFirestoreApps);
     },
     (err) => {
+      if (isFirestoreQuotaError(err)) {
+        markFirestoreQuotaIfExhausted(err, 'read');
+        console.warn('[authApprovalStorage] Quota diária de leituras do Firestore atingida; a operar com cache local.');
+        return;
+      }
       console.error('[authApprovalStorage] Erro na subscrição Firestore de candidaturas:', err);
       onError?.(err);
     }
@@ -4790,6 +4821,69 @@ export function syncUpdatedUserProfileAcrossSystem(
         }
       } catch {}
     }
+  }
+
+  // Persist updated rosters to Express server store so edits survive refresh even during Firestore 429 quota
+  if (typeof window !== 'undefined' && isExpressApiAvailable()) {
+    try {
+      const nowTs = Date.now();
+      const pickMatching = (key: string, extraEmails: boolean = false) => {
+        const raw = localStorage.getItem(key);
+        if (!raw) return [];
+        const arr = JSON.parse(raw);
+        if (!Array.isArray(arr)) return [];
+        return arr
+          .filter(
+            (item: any) =>
+              item &&
+              (matchesRecord(item.id, item.email) ||
+                (extraEmails &&
+                  (matchesRecord(item.id, item.emailPessoal) ||
+                    matchesRecord(item.id, item.emailInstitucional))))
+          )
+          .map((item: any) => ({ ...item, updatedAt: nowIso, _updatedAt: nowTs }));
+      };
+      const payload: Record<string, any> = {};
+      const matchedDme = pickMatching('ucore_dme_staff_list');
+      const matchedDirs = pickMatching('ucore_admin_directors', true);
+      const matchedTeachers = pickMatching('ucore_admin_teachers');
+      if (matchedDme.length > 0) payload.dmeStaff = matchedDme;
+      if (matchedDirs.length > 0) payload.directors = matchedDirs;
+      if (matchedTeachers.length > 0) payload.teachers = matchedTeachers;
+      if (isCurrentUserGeneralDirector) {
+        const rawSc = localStorage.getItem('ucore_admin_schools');
+        if (rawSc) {
+          const scList = JSON.parse(rawSc);
+          if (Array.isArray(scList)) {
+            const matchedSc = scList
+              .filter((s: any) => {
+                if (!s) return false;
+                const sId = String(s.id || '').trim().toLowerCase();
+                const sName = (s.name || s.nomeOficial || '').trim().toLowerCase();
+                const sDirEmail = (s.directorEmail || s.registrationData?.director?.email || '').trim().toLowerCase();
+                const targetScId = String(currentUser?.schoolId || '').trim().toLowerCase();
+                const targetScName = (updates.schoolName || currentUser?.schoolName || '').trim().toLowerCase();
+                return (
+                  (targetScId && sId === targetScId) ||
+                  (targetScName && sName && sName === targetScName) ||
+                  (oldEmail && sDirEmail === oldEmail) ||
+                  (normNewEmail && sDirEmail === normNewEmail)
+                );
+              })
+              .map((s: any) => ({ ...s, updatedAt: nowIso, _updatedAt: nowTs }));
+            if (matchedSc.length > 0) payload.schools = matchedSc;
+          }
+        }
+      }
+      if (Object.keys(payload).length > 0) {
+        fetch('/api/network/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          keepalive: true,
+        }).catch(() => {});
+      }
+    } catch {}
   }
 
   if (typeof window !== 'undefined') {

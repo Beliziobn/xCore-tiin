@@ -185,7 +185,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
     try {
       await deleteApplication(appToDelete.id);
       await loadApplications();
-      getApplicationsCountsFromServer()
+      getApplicationsCountsFromServer(true)
         .then(setServerCounts)
         .catch((err) => console.error('[AdminApprovals] Erro ao atualizar contadores após eliminar:', err));
       showToast?.(`Registo de "${appToDelete.fullName}" eliminado com sucesso.`);
@@ -223,7 +223,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
     }
     setApplications(unified);
     setCloudReadQuotaBlocked(isFirestoreReadQuotaExhausted() && !isExpressApiAvailable());
-    getApplicationsCountsFromServer()
+    getApplicationsCountsFromServer(force)
       .then(setServerCounts)
       .catch((err) => console.error('[AdminApprovals] Erro ao obter contadores de candidaturas:', err));
     if (!hasInitializedStatusRef.current && unified.length > 0) {
@@ -372,10 +372,10 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
     const localAprovados = applications.filter((a) => a.status === 'aprovado').length;
     const localRejeitados = applications.filter((a) => a.status === 'rejeitado').length;
 
-    const total = serverCounts ? Math.max(serverCounts.total, localTotal) : localTotal;
-    const pendentes = serverCounts ? Math.max(serverCounts.pendentes, localPendentes) : localPendentes;
-    const aprovados = serverCounts ? Math.max(serverCounts.aprovados, localAprovados) : localAprovados;
-    const rejeitados = serverCounts ? Math.max(serverCounts.rejeitados, localRejeitados) : localRejeitados;
+    const total = serverCounts ? serverCounts.total : localTotal;
+    const pendentes = serverCounts ? serverCounts.pendentes : localPendentes;
+    const aprovados = serverCounts ? serverCounts.aprovados : localAprovados;
+    const rejeitados = serverCounts ? serverCounts.rejeitados : localRejeitados;
 
     const directores = applications.filter((a) => a.type === 'diretor' || a.schoolRole === 'diretor_geral').length;
     const professores = applications.filter((a) => a.type === 'professor' || a.schoolRole === 'professor').length;
@@ -746,305 +746,198 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   };
 
   return (
-    <div id="admin-approvals-page" className="w-full min-h-screen bg-[#f8f9fb]">
+    <div id="admin-approvals-page" className="w-full min-h-screen bg-[#fafafa]">
       <Hero
         onOpenGetStarted={onOpenGetStarted}
-        customTitle="Central de Homologações & Credenciação (DME)"
+        customTitle="Homologações"
         isLoggedIn={isLoggedIn}
       />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 relative z-10">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 relative z-10 space-y-4">
         {cloudReadQuotaBlocked && (
-          <div className="mb-5 p-4 rounded-2xl bg-slate-100 border border-slate-300 text-[#002133] flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-[#002133] shrink-0 mt-0.5" />
-            <div className="text-xs sm:text-sm space-y-1">
-              <p className="font-semibold">
-                Limite diário gratuito de leituras do Firebase atingido hoje
-              </p>
-              <p className="text-slate-600 leading-relaxed">
-                As novas inscrições continuam a ser gravadas na nuvem, mas a leitura entre dispositivos diferentes nesta ligação estática fica temporariamente retida até à reposição diária automática da quota.
-              </p>
-            </div>
+          <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-200 text-[#002133] flex items-center gap-3 text-xs sm:text-sm">
+            <AlertTriangle className="w-4 h-4 text-[#002133] shrink-0" />
+            <span className="font-medium">
+              Limite diário gratuito do Firebase atingido. As leituras serão retomadas após a reposição automática.
+            </span>
           </div>
         )}
 
-        {/* Executive Summary & Protocol Strip */}
-        <section className="bg-white rounded-2xl border border-slate-200 mb-6 overflow-hidden">
-          <div className="p-5 sm:p-6 bg-transparent text-slate-900">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-              <div className="space-y-1.5">
-                <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#002133]">
-                  Homologação Municipal de Quadros & Efectividade
-                </h2>
-              </div>
+        {/* Unified Controls Toolbar */}
+        <section className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
+          {/* Status Tabs + Primary Actions */}
+          <div className="p-3 sm:p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:pb-0 scrollbar-none tabular-nums">
+              {[
+                { key: 'pendente', label: `Pendentes (${counts.pendentes})`, icon: Clock },
+                { key: 'aprovado', label: `Homologados (${counts.aprovados})`, icon: CheckCircle2 },
+                { key: 'rejeitado', label: `Indeferidos (${counts.rejeitados})`, icon: XCircle },
+                { key: 'todos', label: `Todos (${counts.total})`, icon: null },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const active = statusFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.key as any)}
+                    className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                      active
+                        ? 'bg-[#002133] text-white'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    }`}
+                  >
+                    {Icon && <Icon className="w-3.5 h-3.5" />}
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-              {/* Quick Actions in Header */}
-              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={async () => {
-                    setIsSyncing(true);
-                    try {
-                      await loadApplications(true);
-                    } catch (err) {
-                      console.error('[AdminApprovals] Erro na sincronização manual:', err);
-                    } finally {
-                      setTimeout(() => setIsSyncing(false), 500);
-                    }
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors border border-slate-200 flex items-center gap-1.5 cursor-pointer"
-                  title="Sincronizar em tempo real com a base de dados central"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-[#002133]' : ''}`} />
-                  <span>{isSyncing ? 'A Sincronizar...' : 'Sincronizar Nuvem'}</span>
-                </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={async () => {
+                  setIsSyncing(true);
+                  try {
+                    await loadApplications(true);
+                  } catch (err) {
+                    console.error('[AdminApprovals] Erro na sincronização manual:', err);
+                  } finally {
+                    setTimeout(() => setIsSyncing(false), 500);
+                  }
+                }}
+                className="px-3 py-2 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors border border-slate-200 flex items-center gap-1.5 cursor-pointer"
+                title="Sincronizar"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-[#002133]' : ''}`} />
+                <span>{isSyncing ? 'A sincronizar...' : 'Sincronizar'}</span>
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => setIsClearHomologadosModalOpen(true)}
-                  className="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition-all border border-rose-200/90 flex items-center gap-1.5 cursor-pointer shadow-xs"
-                  title="Eliminar todos os registos e credenciais já homologados no sistema"
-                >
-                  <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                  <span>Apagar Homologados</span>
-                  {counts.aprovados > 0 && (
-                    <span className="text-[11px] font-bold tabular-nums opacity-80">
-                      ({counts.aprovados})
-                    </span>
-                  )}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsClearHomologadosModalOpen(true)}
+                className="px-3 py-2 rounded-lg bg-white hover:bg-rose-50 text-rose-700 text-xs font-semibold transition-colors border border-rose-200 flex items-center gap-1.5 cursor-pointer"
+                title="Apagar homologados"
+              >
+                <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                <span>Apagar Homologados</span>
+                {counts.aprovados > 0 && (
+                  <span className="text-[11px] font-bold tabular-nums opacity-80">
+                    ({counts.aprovados})
+                  </span>
+                )}
+              </button>
             </div>
           </div>
 
-          {/* Segmented Status Tab Navigation */}
-          <div className="p-3 sm:p-4 bg-slate-50 border-t border-slate-200/80 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-            {/* Status Tabs */}
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 scrollbar-none tabular-nums">
-              <button
-                type="button"
-                onClick={() => setStatusFilter('pendente')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                  statusFilter === 'pendente'
-                    ? 'bg-[#002133] text-white'
-                    : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-                }`}
-              >
-                <Clock className="w-3.5 h-3.5" />
-                <span>Pendentes ({counts.pendentes})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStatusFilter('aprovado')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                  statusFilter === 'aprovado'
-                    ? 'bg-[#002133] text-white'
-                    : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Homologados ({counts.aprovados})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStatusFilter('rejeitado')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                  statusFilter === 'rejeitado'
-                    ? 'bg-[#002133] text-white'
-                    : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-                }`}
-              >
-                <XCircle className="w-3.5 h-3.5" />
-                <span>Indeferidos ({counts.rejeitados})</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setStatusFilter('todos')}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer ${
-                  statusFilter === 'todos'
-                    ? 'bg-[#002133] text-white'
-                    : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-                }`}
-              >
-                <span>Todos ({counts.total})</span>
-              </button>
+          {/* Role Filter + Search + School + View Toggle */}
+          <div className="p-3 sm:p-4 flex flex-col gap-3">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none tabular-nums">
+              {[
+                { key: 'todos', label: `Todas (${counts.total})`, icon: null },
+                { key: 'diretor', label: `Directores (${counts.directores})`, icon: Building2 },
+                { key: 'membro_dme', label: `DME (${counts.membrosDme})`, icon: ShieldCheck },
+                { key: 'funcionario', label: `Quadro (${counts.funcionarios})`, icon: Briefcase },
+                { key: 'professor', label: `Professores (${counts.professores})`, icon: GraduationCap },
+              ].map((roleTab) => {
+                const Icon = roleTab.icon;
+                const active = roleScopeFilter === roleTab.key;
+                return (
+                  <button
+                    key={roleTab.key}
+                    type="button"
+                    onClick={() => setRoleScopeFilter(roleTab.key as any)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200'
+                    }`}
+                  >
+                    {Icon && <Icon className="w-3.5 h-3.5" />}
+                    <span>{roleTab.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Quick KPI stats inline */}
-            <div className="hidden lg:flex items-center gap-4 text-xs font-medium text-slate-600 border-l border-slate-200/80 pl-4 tabular-nums">
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-400">Conformidade:</span>
-                <span className="font-bold text-slate-900">{counts.taxaAprovacao}%</span>
+            <div className="flex flex-col md:flex-row gap-2.5 items-stretch md:items-center">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Pesquisar nome, escola, BI ou contacto..."
+                  className="w-full pl-9 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/15 focus:border-[#002133] transition-colors placeholder:text-slate-400"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                    title="Limpar pesquisa"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-slate-400">Sessão:</span>
-                <span className="font-bold text-slate-800">DME 2026</span>
-              </div>
-            </div>
-          </div>
-        </section>
 
-        {/* Role Category Tabs (Todas as Categorias de Homologação) */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-4 scrollbar-thin tabular-nums">
-          <button
-            type="button"
-            onClick={() => setRoleScopeFilter('todos')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-              roleScopeFilter === 'todos'
-                ? 'bg-[#002133] text-white'
-                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-            }`}
-          >
-            <span>Todas ({counts.total})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setRoleScopeFilter('diretor')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-              roleScopeFilter === 'diretor'
-                ? 'bg-[#002133] text-white'
-                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-            }`}
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            <span>Directores Escolares ({counts.directores})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setRoleScopeFilter('membro_dme')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-              roleScopeFilter === 'membro_dme'
-                ? 'bg-[#002133] text-white'
-                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Membros DME ({counts.membrosDme})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setRoleScopeFilter('funcionario')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-              roleScopeFilter === 'funcionario'
-                ? 'bg-[#002133] text-white'
-                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-            }`}
-          >
-            <Briefcase className="w-3.5 h-3.5" />
-            <span>Subdirectores & Quadro ({counts.funcionarios})</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setRoleScopeFilter('professor')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-              roleScopeFilter === 'professor'
-                ? 'bg-[#002133] text-white'
-                : 'bg-white hover:bg-slate-100 text-slate-700 border border-slate-200'
-            }`}
-          >
-            <GraduationCap className="w-3.5 h-3.5" />
-            <span>Professores ({counts.professores})</span>
-          </button>
-        </div>
-
-        {/* Filter & View Switcher Bar */}
-        <div className="bg-white rounded-2xl p-4 border border-slate-200/90 shadow-xs mb-6">
-          <div className="flex flex-col md:flex-row gap-3 items-stretch md:items-center justify-between">
-            {/* Search Input */}
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Pesquisar por Diretor, escola, BI/NIF, e-mail ou contacto..."
-                className="w-full pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 focus:border-[#002133] transition-all placeholder:text-slate-400"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                  title="Limpar pesquisa"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            {/* School Filter Dropdown */}
-            <div className="w-full md:w-auto md:min-w-[220px]">
-              <div className="relative">
+              <div className="w-full md:w-auto min-w-0 md:min-w-[180px] relative">
                 <select
                   value={selectedSchoolFilter}
                   onChange={(e) => setSelectedSchoolFilter(e.target.value)}
-                  className="w-full pl-3 pr-8 py-2.5 min-h-[40px] bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer appearance-none truncate"
+                  className="w-full pl-3 pr-8 py-2 min-h-[38px] bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#002133]/15 cursor-pointer appearance-none truncate"
                 >
-                  <option value="todas">Todas as Escolas ({availableSchoolOptions.length})</option>
+                  <option value="todas">Todas as escolas ({availableSchoolOptions.length})</option>
                   {availableSchoolOptions.map((sName) => (
                     <option key={sName} value={sName}>
                       {sName}
                     </option>
                   ))}
                 </select>
-                <Building2 className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Building2 className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+
+              <div className="flex items-center gap-1 border border-slate-200 bg-slate-50 p-0.5 rounded-lg shrink-0 self-end md:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('cards')}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+                    viewMode === 'cards'
+                      ? 'bg-white text-[#002133] font-semibold'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                  title="Dossiês"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Cartões</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('table')}
+                  className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer ${
+                    viewMode === 'table'
+                      ? 'bg-white text-[#002133] font-semibold'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                  title="Lista"
+                >
+                  <List className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">Lista</span>
+                </button>
               </div>
             </div>
-
-            {/* View Mode Toggle */}
-            <div className="flex items-center gap-1 border border-slate-200 bg-slate-50 p-1 rounded-xl shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewMode('cards')}
-                className={`p-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === 'cards'
-                    ? 'bg-white text-slate-900 shadow-xs font-bold'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-                title="Modo Dossiê Detalhado"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Dossiês</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('table')}
-                className={`p-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 cursor-pointer ${
-                  viewMode === 'table'
-                    ? 'bg-white text-slate-900 shadow-xs font-bold'
-                    : 'text-slate-500 hover:text-slate-800'
-                }`}
-                title="Modo Atas & Despachos"
-              >
-                <List className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Atas</span>
-              </button>
-            </div>
           </div>
-        </div>
+        </section>
 
         {/* Empty State */}
         {filteredApps.length === 0 ? (
-          <div className="bg-white rounded-2xl p-12 text-center border border-slate-200/90 shadow-xs">
-            <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mx-auto text-slate-400 mb-4">
-              <CheckCircle2 className="w-7 h-7" />
-            </div>
-            <h3 className="text-base font-bold text-slate-900 mb-1">
+          <div className="bg-white rounded-2xl p-10 text-center border border-slate-200">
+            <p className="text-sm font-semibold text-[#002133]">
               {statusFilter === 'aprovado'
-                ? 'Sem registos homologados no sistema'
-                : 'Nenhum registo de homologação encontrado'}
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
-              {statusFilter === 'aprovado'
-                ? 'Todos os dados homologados foram eliminados da base municipal ou não existem deliberações ativas no momento.'
-                : 'Não existem pedidos com os filtros ativos. Tente selecionar outro estado ou limpar o campo de busca.'}
+                ? 'Sem registos homologados.'
+                : 'Nenhum pedido encontrado.'}
             </p>
             <button
               type="button"
@@ -1053,124 +946,82 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 setSelectedSchoolFilter('todas');
                 setSearchQuery('');
               }}
-              className="mt-4 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+              className="mt-3 px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
             >
-              Limpar Filtros de Busca
+              Limpar filtros
             </button>
           </div>
         ) : viewMode === 'cards' ? (
-          /* Cards View - Clean, High Scannability */
-          <div className="space-y-4">
+          /* Simplified Cards View */
+          <div className="space-y-3">
             {filteredApps.map((app) => {
               const isPending = app.status === 'pendente';
               const isApproved = app.status === 'aprovado';
               const isRejected = app.status === 'rejeitado';
+              const roleLabel =
+                app.roleRequested ||
+                (app.type === 'membro_dme' || app.scope === 'administracao'
+                  ? 'Quadro DME'
+                  : app.type === 'professor'
+                  ? 'Professor(a)'
+                  : app.type === 'funcionario'
+                  ? 'Funcionário(a)'
+                  : 'Director(a)');
 
               return (
                 <article
                   key={app.id}
-                  className={`bg-white rounded-xl p-4 sm:p-5 border border-slate-200 transition-colors hover:border-slate-300 ${
+                  className={`bg-white rounded-xl p-4 border border-slate-200 transition-colors hover:border-slate-300 overflow-hidden min-w-0 ${
                     isRejected ? 'opacity-80' : ''
                   }`}
                 >
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
-                    
-                    {/* Candidate Identity Column */}
-                    <div className="flex items-start gap-3 sm:gap-4 min-w-0">
-                      {/* Avatar */}
-                      <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#002133] text-white font-bold text-sm flex items-center justify-center shrink-0">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 min-w-0">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="w-9 h-9 rounded-lg bg-[#002133] text-white font-semibold text-xs flex items-center justify-center shrink-0">
                         {app.fullName.charAt(0)}
                       </div>
-
-                      <div className="space-y-1 min-w-0 flex-1">
-                        {/* Name, Role & Status */}
+                      <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight break-words">
+                          <h3 className="text-sm font-semibold text-[#002133] truncate">
                             {app.fullName}
                           </h3>
-
-                          <span className="text-xs font-medium text-slate-600">
-                            · {app.roleRequested ||
-                              (app.type === 'membro_dme' || app.scope === 'administracao'
-                                ? 'Quadro Técnico da DME'
-                                : app.type === 'professor'
-                                ? 'Professor(a)'
-                                : app.type === 'funcionario'
-                                ? 'Funcionário(a)'
-                                : 'Director(a) de Escola')}
-                          </span>
-
+                          <span className="text-xs text-slate-500">· {roleLabel}</span>
                           {isPending && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
-                              Aguardando Despacho
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                              Pendente
                             </span>
                           )}
-
                           {isApproved && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-[#002133] border border-slate-300">
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-[#002133] text-white">
                               Homologado
                             </span>
                           )}
-
                           {isRejected && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 border border-rose-200">
+                            <span className="text-[11px] font-semibold px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">
                               Indeferido
                             </span>
                           )}
                         </div>
-
-                        {/* Institution, BI & Contacts Grid */}
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600 pt-0.5">
-                          <span className="font-semibold text-slate-800">
-                            {app.schoolName}
-                          </span>
-                          <span className="font-mono text-slate-600 text-[11px]">
-                            BI: {app.biNumber}
-                          </span>
-                          <span className="text-slate-500">{app.email}</span>
-                          <span className="text-slate-500">{app.phone}</span>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 mt-0.5 min-w-0">
+                          <span className="truncate">{app.schoolName}</span>
+                          {app.biNumber && <span className="font-mono text-slate-400">{app.biNumber}</span>}
                         </div>
-
-                        {/* Qualifications & Origin Summary */}
-                        <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-0.5 pt-0.5">
-                          <span>
-                            {app.isPreRegistered
-                              ? (app.preRegisteredDetails || 'Portaria prévia DME')
-                              : 'Candidatura externa'}
-                          </span>
-                          {app.nivelAcademico && <span>· {app.nivelAcademico}</span>}
-                          {typeof app.anosServico === 'number' && (
-                            <span>· {app.anosServico} {app.anosServico === 1 ? 'ano' : 'anos'} serviço</span>
-                          )}
-                          {app.regimeTrabalho && <span>· {app.regimeTrabalho}</span>}
-                          {app.documentosConferidosPresencialmente && (
-                            <span className="text-[#002133] font-medium">· Docs conferidos</span>
-                          )}
-                        </div>
-
-                        {/* Approval signature details */}
-                        {isApproved && (
-                          <p className="text-[11px] text-slate-500 pt-0.5">
-                            Despacho: <strong className="text-slate-700">{app.approvedBy}</strong> · {app.approvedAt || '11/09/2026'}
-                          </p>
-                        )}
                         {isRejected && app.rejectionReason && (
-                          <p className="text-[11px] text-rose-700 pt-0.5">
+                          <p className="text-[11px] text-rose-700 mt-0.5 truncate">
                             Motivo: {app.rejectionReason}
                           </p>
                         )}
                       </div>
                     </div>
 
-                    {/* Action Group */}
-                    <div className="flex flex-wrap items-center gap-2 self-start lg:self-center shrink-0 pt-2 lg:pt-0">
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
                       <button
                         type="button"
                         onClick={() => setSelectedApp(app)}
-                        className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-200 hover:bg-slate-50 text-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-1.5 min-h-[34px] rounded-lg text-xs font-semibold border border-slate-200 hover:bg-slate-50 text-[#002133] transition-colors flex items-center gap-1.5 cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5 text-slate-500" />
-                        <span>Ver Dossiê</span>
+                        <span>Dossiê</span>
                       </button>
 
                       {isApproved && (
@@ -1178,31 +1029,28 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenEditCargo(app)}
-                            className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-slate-800 hover:bg-slate-100 transition-colors flex items-center gap-1.5 cursor-pointer"
-                            title="Atribuir ou alterar cargo funcional e sincronizar com a sessão do utilizador"
+                            className="px-3 py-1.5 min-h-[34px] rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-[#002133] hover:bg-slate-100 transition-colors flex items-center gap-1.5 cursor-pointer"
+                            title="Alterar cargo"
                           >
                             <Briefcase className="w-3.5 h-3.5 text-slate-600" />
-                            <span>Alterar Cargo</span>
+                            <span>Cargo</span>
                           </button>
-
                           <button
                             type="button"
                             onClick={() => handleOpenReject(app)}
-                            className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
-                            title="Invalidar homologação e tornar conta inativa (mesmo com credenciais)"
+                            className="px-3 py-1.5 min-h-[34px] rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
+                            title="Invalidar"
                           >
                             <UserX className="w-3.5 h-3.5 text-slate-600" />
-                            <span>Invalidar Homologação</span>
+                            <span>Invalidar</span>
                           </button>
-
                           <button
                             type="button"
                             onClick={() => setAppToDelete(app)}
-                            className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-rose-200 text-rose-700 hover:bg-rose-50 transition-colors flex items-center gap-1.5 cursor-pointer"
-                            title="Eliminar definitivamente este registo e credenciais"
+                            className="p-1.5 min-h-[34px] min-w-[34px] rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 transition-colors flex items-center justify-center cursor-pointer"
+                            title="Eliminar"
                           >
-                            <Trash2 className="w-3.5 h-3.5 text-rose-600" />
-                            <span>Eliminar</span>
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </>
                       )}
@@ -1212,20 +1060,18 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenApprove(app)}
-                            className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#002133] hover:bg-[#003049] text-white transition-colors flex items-center gap-1.5 cursor-pointer"
-                            title="Validar homologação recusada/invalidada e reativar acesso ao sistema"
+                            className="px-3 py-1.5 min-h-[34px] rounded-lg text-xs font-semibold bg-[#002133] hover:bg-black text-white transition-colors flex items-center gap-1.5 cursor-pointer"
                           >
-                            <UserCheck className="w-3.5 h-3.5 text-white" />
-                            <span>Validar & Reativar Acesso</span>
+                            <UserCheck className="w-3.5 h-3.5" />
+                            <span>Reativar</span>
                           </button>
-
                           <button
                             type="button"
                             onClick={() => setAppToDelete(app)}
-                            className="px-3 py-2 rounded-lg text-xs font-semibold border border-rose-200 text-rose-700 hover:bg-rose-50 transition-colors flex items-center gap-1.5 cursor-pointer"
-                            title="Eliminar definitivamente este registo"
+                            className="p-1.5 min-h-[34px] min-w-[34px] rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 transition-colors flex items-center justify-center cursor-pointer"
+                            title="Eliminar"
                           >
-                            <Trash2 className="w-3.5 h-3.5 text-rose-600" />
+                            <Trash2 className="w-3.5 h-3.5" />
                           </button>
                         </>
                       )}
@@ -1235,32 +1081,22 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenReject(app)}
-                            className="px-3.5 py-2 rounded-lg text-xs font-semibold border border-rose-200 text-rose-700 hover:bg-rose-50 transition-colors flex items-center gap-1.5 cursor-pointer"
+                            className="px-3 py-1.5 min-h-[34px] rounded-lg text-xs font-semibold border border-rose-200 text-rose-700 hover:bg-rose-50 transition-colors flex items-center gap-1.5 cursor-pointer"
                           >
                             <UserX className="w-3.5 h-3.5" />
-                            <span>Invalidar / Recusar</span>
+                            <span>Recusar</span>
                           </button>
-
                           <button
                             type="button"
                             onClick={() => handleOpenApprove(app)}
-                            className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#002133] hover:bg-[#003049] text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+                            className="px-3 py-1.5 min-h-[34px] rounded-lg text-xs font-semibold bg-[#002133] hover:bg-black text-white transition-colors flex items-center gap-1.5 cursor-pointer"
                           >
-                            <UserCheck className="w-3.5 h-3.5 text-white" />
-                            <span>
-                              {app.type === 'membro_dme' || app.scope === 'administracao'
-                                ? 'Homologar Cargo DME'
-                                : app.type === 'professor'
-                                ? 'Homologar Professor(a)'
-                                : app.type === 'funcionario'
-                                ? 'Homologar Funcionário(a)'
-                                : 'Homologar Director(a)'}
-                            </span>
+                            <UserCheck className="w-3.5 h-3.5" />
+                            <span>Homologar</span>
                           </button>
                         </>
                       )}
                     </div>
-
                   </div>
                 </article>
               );

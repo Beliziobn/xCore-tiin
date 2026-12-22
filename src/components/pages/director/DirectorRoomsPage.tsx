@@ -323,7 +323,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
                     {currentRoom.roomNumber} · {currentRoom.name}
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {currentRoom.type} · <span className="text-emerald-700 font-semibold">{currentRoom.status || 'Ativa'}</span>
+                    {currentRoom.type} · <span className="text-[#002133] font-semibold">{currentRoom.status || 'Ativa'}</span>
                   </p>
                 </div>
               </div>
@@ -357,7 +357,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
               <Home className="w-10 h-10 text-slate-300 mx-auto mb-2" />
               <p className="font-bold text-slate-700 text-sm">Nenhuma sala cadastrada</p>
               <p className="text-xs text-slate-500 mt-1">
-                Ainda não existem salas de aula adicionadas. Clique em "Cadastrar Sala" acima para iniciar o lançamento.
+                Nenhuma sala adicionada.
               </p>
             </div>
           )}

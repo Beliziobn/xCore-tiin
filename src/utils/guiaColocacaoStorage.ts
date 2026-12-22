@@ -8,6 +8,7 @@ import {
   fetchGuiasColocacaoFromFirestore,
   isEntityTombstoned,
   isBannedSchoolOrEntity,
+  isFirestoreReadQuotaExhausted,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
 
@@ -347,35 +348,49 @@ export function mergeGuiaColocacaoCloudSnapshot(cloudRecords: any[]): GuiaColoca
 export async function syncGuiaColocacaoFromServer(): Promise<GuiaColocacaoRecord[]> {
   if (typeof window === 'undefined') return [];
   const local = getStoredGuiaColocacaoRecords();
-  try {
-    if (!isExpressApiAvailable()) {
-      const cloudRecords = await fetchGuiasColocacaoFromFirestore(30);
-      if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
-        return mergeGuiaColocacaoCloudSnapshot(cloudRecords);
-      }
-      return local;
-    }
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000);
+
+  // 1. Primary source of truth: Cloud Firestore (skip when daily read quota is exhausted)
+  if (!isFirestoreReadQuotaExhausted()) {
     try {
-      const res = await fetch('/api/network/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ guiasColocacao: local }),
-        signal: controller.signal,
-      });
-      if (!res.ok) return local;
-      const data = await res.json();
-      if (Array.isArray(data.guiasColocacao)) {
-        const merged = mergeGuiaColocacaoCloudSnapshot(data.guiasColocacao);
+      const cloudRecords = await fetchGuiasColocacaoFromFirestore(200);
+      if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
+        const merged = mergeGuiaColocacaoCloudSnapshot(cloudRecords);
         window.dispatchEvent(new CustomEvent('sigre-guia-colocacao-updated'));
         return merged;
       }
-    } finally {
-      clearTimeout(timeoutId);
+    } catch (cloudErr) {
+      console.warn('[GuiaColocacaoStorage] Falha ao ler Firestore:', cloudErr);
     }
-  } catch (err) {
-    console.error('[GuiaColocacaoStorage] Erro ao sincronizar com servidor:', err);
+  }
+
+  // 2. Non-destructive Express fallback via GET /api/network/state
+  if (!isExpressApiAvailable()) {
+    return local;
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort('sync-timeout'), 12000);
+  try {
+    const res = await fetch('/api/network/state', {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) return local;
+    const data = await res.json();
+    if (Array.isArray(data.guiasColocacao) && data.guiasColocacao.length > 0) {
+      const merged = mergeGuiaColocacaoCloudSnapshot(data.guiasColocacao);
+      window.dispatchEvent(new CustomEvent('sigre-guia-colocacao-updated'));
+      return merged;
+    }
+  } catch (err: any) {
+    const isAbort = err?.name === 'AbortError' || String(err).includes('sync-timeout');
+    if (isAbort) {
+      console.warn('[GuiaColocacaoStorage] Sincronização com servidor local expirou; a usar dados da nuvem/cache.');
+    } else {
+      console.warn('[GuiaColocacaoStorage] Aviso ao sincronizar com servidor local:', err);
+    }
+  } finally {
+    clearTimeout(timeoutId);
   }
   return local;
 }

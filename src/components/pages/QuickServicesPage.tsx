@@ -1084,19 +1084,19 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
 
       let title = service.title;
       if (service.type === 'DECLARACAO_EFECTIVIDADE') {
-        title = `Pedido de Declaração de Efectividade — ${values.requester}`;
+        title = `Pedido de Declaração de Efectividade (${values.requester})`;
       } else if (service.type === 'DECLARACAO_SERVICO') {
-        title = `Pedido de Declaração de Serviço — ${values.requester}`;
+        title = `Pedido de Declaração de Serviço (${values.requester})`;
       } else if (service.type === 'GUIA_FERIAS') {
-        title = `Pedido de Guia de Férias (${values.diasFerias || '30'} dias) — ${values.requester}`;
+        title = `Pedido de Guia de Férias (${values.diasFerias || '30'} dias, ${values.requester})`;
       } else if (service.type === 'GUIA_COLOCACAO') {
-        title = `Pedido de Guia de Colocação (${values.workplace}) — ${values.requester}`;
+        title = `Pedido de Guia de Colocação (${values.workplace}, ${values.requester})`;
       } else if (service.type === 'BOLETIM_NOTAS') {
-        title = `Pedido de Boletim (${values.term || '1.º Trimestre'}) — ${resolvedStudentName}`;
+        title = `Pedido de Boletim (${values.term || '1.º Trimestre'}, ${resolvedStudentName})`;
       } else if (service.type === 'DECLARACAO_MATRICULA') {
-        title = `Pedido de Declaração de Matrícula (${values.year || currentYear}) — ${resolvedStudentName}`;
+        title = `Pedido de Declaração de Matrícula (${values.year || currentYear}, ${resolvedStudentName})`;
       } else if (service.type === 'GUIA_TRANSFERENCIA') {
-        title = `Pedido de Transferência Escolar — ${resolvedStudentName}`;
+        title = `Pedido de Transferência Escolar (${resolvedStudentName})`;
       }
 
       const nowIso = new Date().toISOString();
@@ -1746,12 +1746,12 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
 
             {/* Search & Audience Filter Toolbar */}
             <div
-              className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 items-center p-3.5 bg-white border border-[#e8e8ea] rounded-[14px] shadow-2xs"
+              className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] gap-3 items-center p-3.5 bg-white border border-slate-200 rounded-xl overflow-hidden min-w-0"
               aria-label="Pesquisa e filtros"
             >
               <label
                 htmlFor="searchInput"
-                className="flex items-center gap-2.5 min-h-[42px] px-3.5 rounded-[10px] border border-[#e8e8ea] bg-[#FAFAFA] focus-within:bg-white focus-within:border-[#002133] focus-within:ring-2 focus-within:ring-[#002133]/15 transition-all"
+                className="flex items-center gap-2.5 min-h-[42px] min-w-0 px-3.5 rounded-lg border border-slate-200 bg-[#FAFAFA] focus-within:bg-white focus-within:border-[#002133] focus-within:ring-2 focus-within:ring-[#002133]/15 transition-all"
               >
                 <Search className="w-[18px] h-[18px] text-[#52606f] shrink-0" />
                 <input
@@ -1836,34 +1836,31 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                     <article
                       key={service.id}
                       role="listitem"
-                      className="flex flex-col justify-between gap-4 p-5 bg-white border border-[#e8e8ea] rounded-[14px] shadow-2xs hover:border-slate-300 transition-colors"
+                      className="flex flex-col justify-between gap-4 p-4 sm:p-5 bg-white border border-slate-200 rounded-xl hover:border-slate-300 transition-colors overflow-hidden min-w-0"
                     >
-                      <div className="flex items-start gap-3.5">
-                        <div className="w-10 h-10 rounded-xl bg-slate-100 border border-[#e8e8ea] flex items-center justify-center shrink-0 text-[#002133]">
+                      <div className="flex items-start gap-3">
+                        <div className="w-10 h-10 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 text-[#002133]">
                           <IconComp className="w-5 h-5" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[#f75142] mb-1">
+                          <span className="inline-block text-[11px] font-bold uppercase tracking-wider text-[#f75142] mb-0.5">
                             {CATEGORY_LABELS[service.category]}
                           </span>
                           <h3 className="m-0 text-base font-bold leading-snug text-[#002133]">
                             {service.title}
                           </h3>
-                          <p className="mt-1 mb-0 text-xs sm:text-sm text-[#52606d] leading-relaxed">
-                            {service.description}
-                          </p>
                         </div>
                       </div>
 
-                      <div className="pt-3.5 border-t border-[#e8e8ea] flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5">
-                        <span className="text-xs font-medium text-[#52606d] min-w-0 flex-1 break-words">
-                          Destino: <strong className="text-[#002133]">{service.destination}</strong>
+                      <div className="pt-3 border-t border-slate-100 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5">
+                        <span className="text-xs font-medium text-slate-500 min-w-0 flex-1 truncate">
+                          {service.destination}
                         </span>
 
                         <button
                           type="button"
                           onClick={() => openServiceModal(service)}
-                          className="min-h-[42px] px-4 py-2 rounded-[10px] bg-[#f75142] hover:bg-[#d93f31] text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0"
+                          className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#f75142] hover:bg-[#e04436] text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0"
                         >
                           <span>Solicitar</span>
                           <span aria-hidden="true">→</span>
@@ -1901,7 +1898,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             <div className="mb-1">
               <h1
                 id="requestsTitle"
-                className="m-0 text-xl sm:text-3xl font-extrabold leading-[1.15] tracking-[-0.02em] text-[#1c2927]"
+                className="m-0 text-xl sm:text-3xl font-extrabold leading-[1.15] tracking-[-0.02em] text-[#002133]"
               >
                 Meus pedidos
               </h1>
@@ -1911,10 +1908,10 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             {drafts.length > 0 && (
               <div className="space-y-3">
                 <div className="flex items-baseline justify-between gap-4">
-                  <h2 className="m-0 text-base font-extrabold text-[#1c2927]">
+                  <h2 className="m-0 text-base font-extrabold text-[#002133]">
                     Rascunhos guardados
                   </h2>
-                  <span className="text-[#64736f] text-sm font-semibold tabular-nums">
+                  <span className="text-[#64748b] text-sm font-semibold tabular-nums">
                     {drafts.length === 1 ? '1 rascunho' : `${drafts.length} rascunhos`}
                   </span>
                 </div>
@@ -1947,7 +1944,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                     if (item.values.studentClasse) {
                       details.push([
                         'Classe / Turma',
-                        `${item.values.studentClasse}${item.values.studentTurma ? ` · ${item.values.studentTurma}` : ''}`,
+                        `${item.values.studentClasse}${item.values.studentTurma ? `, ${item.values.studentTurma}` : ''}`,
                       ]);
                     }
                     if (item.values.term) {
@@ -1966,29 +1963,31 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                     return (
                       <article
                         key={item.id}
-                        className="p-[18px] bg-white border border-[#dce4df] rounded-[14px] shadow-[0_10px_28px_rgba(20,36,33,0.06)]"
+                        className="p-4 bg-white border border-slate-200 rounded-xl overflow-hidden min-w-0"
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
-                          <div>
-                            <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#fff7e2] text-[#8d5b08] text-xs font-extrabold">
-                              Rascunho guardado
-                            </span>
-                            <h3 className="mt-2 mb-1 text-[1.04rem] font-bold text-[#1c2927]">
-                              {item.serviceTitle}
-                            </h3>
-                            <p className="m-0 text-[#64736f] text-sm">
-                              Destino: {item.destination}
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="m-0 text-base font-bold text-[#002133] truncate">
+                                {item.serviceTitle}
+                              </h3>
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-[#002133] border border-slate-200 text-[11px] font-bold">
+                                Rascunho
+                              </span>
+                            </div>
+                            <p className="m-0 mt-1 text-slate-500 text-xs truncate">
+                              {item.destination}
                             </p>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
                             <button
                               type="button"
                               disabled={isSubmitting}
                               onClick={() =>
                                 submitOfficialFromValues(catalogMatch, item.values, item.id)
                               }
-                              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-[#176b5b] hover:bg-[#115348] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                              className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-[#002133] hover:bg-[#0f3247] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                             >
                               <Send className="w-3.5 h-3.5" />
                               <span>Enviar</span>
@@ -1997,28 +1996,28 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                             <button
                               type="button"
                               onClick={() => openServiceModal(catalogMatch, item)}
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-[#1c2927] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#002133] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                             >
-                              <Edit3 className="w-3.5 h-3.5 text-[#64736f]" />
+                              <Edit3 className="w-3.5 h-3.5 text-slate-500" />
                               <span>Editar</span>
                             </button>
 
                             {confirmDeleteDraftId === item.id ? (
-                              <div className="inline-flex items-center gap-1.5 bg-[#fff2f1] border border-[#f2b9b5] px-2.5 py-1 rounded-[10px]">
-                                <span className="text-xs font-bold text-[#982c27]">
+                              <div className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg">
+                                <span className="text-xs font-bold text-rose-700">
                                   Confirmar?
                                 </span>
                                 <button
                                   type="button"
                                   onClick={() => handleDeleteDraft(item.id)}
-                                  className="px-2 py-1 rounded bg-[#c8443e] text-white text-xs font-bold cursor-pointer"
+                                  className="px-2 py-0.5 rounded bg-rose-600 text-white text-xs font-bold cursor-pointer"
                                 >
                                   Sim
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setConfirmDeleteDraftId(null)}
-                                  className="px-2 py-1 rounded bg-white border border-[#dce4df] text-[#1c2927] text-xs font-bold cursor-pointer"
+                                  className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[#002133] text-xs font-bold cursor-pointer"
                                 >
                                   Não
                                 </button>
@@ -2027,7 +2026,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteDraftId(item.id)}
-                                className="min-h-[38px] px-3.5 py-1.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-[#982c27] text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-rose-50 hover:border-rose-200 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                                 <span>Eliminar</span>
@@ -2036,11 +2035,11 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           </div>
                         </div>
 
-                        <dl className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 m-0 pt-3 border-t border-[#dce4df]">
+                        <dl className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 m-0 mt-3 pt-3 border-t border-slate-100">
                           {details.map(([label, val]) => (
-                            <div key={label}>
-                              <dt className="text-xs text-[#64736f] font-bold">{label}</dt>
-                              <dd className="m-0 mt-0.5 font-semibold text-sm text-[#1c2927] break-words">
+                            <div key={label} className="min-w-0">
+                              <dt className="text-[11px] text-slate-500 font-semibold truncate">{label}</dt>
+                              <dd className="m-0 mt-0.5 font-semibold text-xs sm:text-sm text-[#002133] break-words">
                                 {val}
                               </dd>
                             </div>
@@ -2054,9 +2053,9 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             )}
 
             {/* Consulta por Protocolo Oficial */}
-            <div className="p-4 sm:p-5 bg-white border border-[#dce4df] rounded-[14px] shadow-[0_10px_28px_rgba(20,36,33,0.06)] space-y-3">
+            <div className="p-4 sm:p-5 bg-white border border-[#e2e8f0] rounded-[14px] shadow-[0_10px_28px_rgba(20,36,33,0.06)] space-y-3">
               <div>
-                <h2 className="m-0 text-base font-extrabold text-[#1c2927]">
+                <h2 className="m-0 text-base font-extrabold text-[#002133]">
                   Consultar por protocolo
                 </h2>
               </div>
@@ -2065,21 +2064,21 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                 onSubmit={handleSearchExactProtocol}
                 className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
               >
-                <label className="flex-1 flex items-center gap-2.5 min-h-[42px] px-3.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] focus-within:outline-2 focus-within:outline-[#176b5b]">
-                  <Search className="w-4 h-4 text-[#64736f] shrink-0" />
+                <label className="flex-1 flex items-center gap-2.5 min-h-[42px] px-3.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] focus-within:outline-2 focus-within:outline-[#002133]">
+                  <Search className="w-4 h-4 text-[#64748b] shrink-0" />
                   <input
                     type="search"
                     value={protocolSearchQuery}
                     onChange={(e) => setProtocolSearchQuery(e.target.value)}
                     placeholder="Código de protocolo (ex: SR-2026-8492)..."
-                    className="w-full border-0 bg-transparent text-sm text-[#1c2927] placeholder:text-[#64736f] outline-none font-mono"
+                    className="w-full border-0 bg-transparent text-sm text-[#002133] placeholder:text-[#64748b] outline-none font-mono"
                   />
                 </label>
 
                 <button
                   type="submit"
                   disabled={isSearchingProtocol}
-                  className="min-h-[42px] px-5 py-2.5 rounded-[10px] bg-[#176b5b] hover:bg-[#115348] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  className="min-h-[42px] px-5 py-2.5 rounded-[10px] bg-[#002133] hover:bg-[#0f3247] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
                   {isSearchingProtocol ? (
                     <>
@@ -2100,18 +2099,18 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
               )}
 
               {searchProtocolResult && (
-                <div className="p-4 rounded-[12px] bg-[#e8f4ef] border border-[#b7ddd1] text-sm space-y-2">
+                <div className="p-4 rounded-[12px] bg-[#f1f5f9] border border-[#cbd5e1] text-sm space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono font-extrabold text-[#115348]">
+                    <span className="font-mono font-extrabold text-[#0f3247]">
                       {searchProtocolResult.protocol}
                     </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-white text-[#115348] text-xs font-extrabold border border-[#b7ddd1]">
+                    <span className="px-2.5 py-0.5 rounded-full bg-white text-[#0f3247] text-xs font-extrabold border border-[#cbd5e1]">
                       {searchProtocolResult.status}
                     </span>
                   </div>
-                  <div className="font-bold text-[#1c2927]">{searchProtocolResult.title}</div>
+                  <div className="font-bold text-[#002133]">{searchProtocolResult.title}</div>
                   {searchProtocolResult.details?.responseMessage && (
-                    <p className="m-0 text-xs text-[#115348] bg-white/80 p-2.5 rounded-lg border border-[#b7ddd1]">
+                    <p className="m-0 text-xs text-[#0f3247] bg-white/80 p-2.5 rounded-lg border border-[#cbd5e1]">
                       <strong>Despacho:</strong> {searchProtocolResult.details.responseMessage}
                     </p>
                   )}
@@ -2122,29 +2121,29 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             {/* Pedidos Oficiais Submetidos */}
             <div className="space-y-3">
               <div className="flex items-baseline justify-between gap-4">
-                <h2 className="m-0 text-base font-extrabold text-[#1c2927]">
+                <h2 className="m-0 text-base font-extrabold text-[#002133]">
                   Pedidos submetidos ({myRequests.length})
                 </h2>
               </div>
 
               {myRequests.length === 0 && drafts.length === 0 ? (
-                <div className="p-9 px-6 text-center bg-white border border-[#dce4df] rounded-[14px] shadow-[0_10px_28px_rgba(20,36,33,0.06)]">
-                  <h3 className="m-0 mb-1.5 text-lg font-bold text-[#1c2927]">
+                <div className="p-9 px-6 text-center bg-white border border-[#e2e8f0] rounded-[14px] shadow-[0_10px_28px_rgba(20,36,33,0.06)]">
+                  <h3 className="m-0 mb-1.5 text-lg font-bold text-[#002133]">
                     Ainda não guardou nenhum pedido
                   </h3>
-                  <p className="m-0 mb-[18px] text-[#64736f] text-sm">
+                  <p className="m-0 mb-[18px] text-[#64748b] text-sm">
                     Escolha um serviço no catálogo para criar um rascunho ou enviar o seu primeiro pedido.
                   </p>
                   <button
                     type="button"
                     onClick={() => setActiveTab('catalog')}
-                    className="min-h-[42px] px-4 py-2.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-[#1c2927] font-bold text-sm cursor-pointer"
+                    className="min-h-[42px] px-4 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-white hover:border-[#cbd5e1] text-[#002133] font-bold text-sm cursor-pointer"
                   >
                     Ir para o catálogo
                   </button>
                 </div>
               ) : myRequests.length === 0 ? (
-                <div className="p-6 text-center bg-white border border-[#dce4df] rounded-[14px] text-sm text-[#64736f]">
+                <div className="p-6 text-center bg-white border border-[#e2e8f0] rounded-[14px] text-sm text-[#64748b]">
                   Ainda não submeteu nenhum pedido oficial. Pode enviar um dos rascunhos acima ou iniciar um novo pedido no catálogo.
                 </div>
               ) : (
@@ -2176,42 +2175,41 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
 
                     const statusBadgeClass =
                       isConcluido || isVagaConfirmada
-                        ? 'bg-[#e8f4ef] text-[#115348]'
+                        ? 'bg-[#002133] text-white'
                         : isRejeitado || isSemVaga || isCancelado
-                        ? 'bg-[#fff2f1] text-[#982c27]'
-                        : 'bg-[#fff7e2] text-[#8d5b08]';
+                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                        : 'bg-slate-100 text-slate-700 border border-slate-200';
 
                     return (
                       <article
                         key={req.id}
-                        className={`p-[18px] bg-white border rounded-[14px] shadow-[0_10px_28px_rgba(20,36,33,0.06)] ${
-                          isCancelado ? 'border-[#e5d2d1] opacity-85' : 'border-[#dce4df]'
+                        className={`p-4 bg-white border rounded-xl overflow-hidden min-w-0 ${
+                          isCancelado ? 'border-slate-200 opacity-75' : 'border-slate-200'
                         }`}
                       >
-                        <div className="flex flex-wrap items-start justify-between gap-3 mb-3">
-                          <div>
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-mono font-extrabold text-sm text-[#1c2927]">
+                              <span className="font-mono font-bold text-xs text-slate-500">
                                 {req.protocol}
                               </span>
                               <span
-                                className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-extrabold ${statusBadgeClass}`}
+                                className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold ${statusBadgeClass}`}
                               >
                                 {statusLabel}
                               </span>
                             </div>
-                            <h3 className="mt-2 mb-1 text-[1.04rem] font-bold text-[#1c2927]">
+                            <h3 className="m-0 mt-1 text-base font-bold text-[#002133]">
                               {req.title}
                             </h3>
-                            <p className="m-0 text-[#64736f] text-sm">
-                              Destino:{' '}
+                            <p className="m-0 mt-0.5 text-slate-500 text-xs">
                               {req.targetRole === 'ADMIN'
                                 ? 'Direcção Municipal da Educação'
                                 : req.targetSchoolName || 'Secretaria da escola'}
                             </p>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
                             <button
                               type="button"
                               onClick={() => {
@@ -2219,9 +2217,9 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                                 setActiveTab('receipt');
                                 window.scrollTo({ top: 0, behavior: 'smooth' });
                               }}
-                              className="min-h-[38px] px-3 py-1.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-[#1c2927] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#002133] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                             >
-                              <FileDown className="w-3.5 h-3.5 text-[#176b5b]" />
+                              <FileDown className="w-3.5 h-3.5 text-[#002133]" />
                               <span>PDF</span>
                             </button>
 
@@ -2229,31 +2227,31 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               <button
                                 type="button"
                                 onClick={() => openEditSubmittedModal(req)}
-                                className="min-h-[38px] px-3 py-1.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#176b5b] text-[#1c2927] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#002133] text-[#002133] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                               >
-                                <Edit3 className="w-3.5 h-3.5 text-[#176b5b]" />
+                                <Edit3 className="w-3.5 h-3.5 text-[#002133]" />
                                 <span>Alterar</span>
                               </button>
                             )}
 
                             {!isConcluido && !isCancelado && (
                               confirmCancelRequestId === req.id ? (
-                                <div className="inline-flex items-center gap-1.5 bg-[#fff2f1] border border-[#f2b9b5] px-2.5 py-1 rounded-[10px]">
-                                  <span className="text-xs font-bold text-[#982c27]">
+                                <div className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2.5 py-1 rounded-lg">
+                                  <span className="text-xs font-bold text-rose-700">
                                     Cancelar?
                                   </span>
                                   <button
                                     type="button"
                                     disabled={cancellingRequestId === req.id}
                                     onClick={() => handleCancelSubmittedRequest(req)}
-                                    className="px-2 py-1 rounded bg-[#c8443e] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                                    className="px-2 py-0.5 rounded bg-rose-600 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
                                   >
                                     {cancellingRequestId === req.id ? '...' : 'Sim'}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setConfirmCancelRequestId(null)}
-                                    className="px-2 py-1 rounded bg-white border border-[#dce4df] text-[#1c2927] text-xs font-bold cursor-pointer"
+                                    className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[#002133] text-xs font-bold cursor-pointer"
                                   >
                                     Não
                                   </button>
@@ -2262,7 +2260,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => setConfirmCancelRequestId(req.id)}
-                                  className="min-h-[38px] px-3 py-1.5 rounded-[10px] border border-[#f2b9b5] bg-[#fff2f1] hover:bg-[#ffe4e2] text-[#982c27] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                  className="min-h-[34px] px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                                 >
                                   <X className="w-3.5 h-3.5" />
                                   <span>Cancelar</span>
@@ -2274,7 +2272,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleRemoveLocalSubmittedRequest(req.id)}
-                                className="min-h-[36px] px-3 py-1.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-[#64736f] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                                className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                                 <span>Remover</span>
@@ -2284,9 +2282,9 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                             <button
                               type="button"
                               onClick={() => handleCopyProtocol(req.protocol)}
-                              className="min-h-[36px] px-3 py-1.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-[#1c2927] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                              className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#002133] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                             >
-                              <Copy className="w-3.5 h-3.5 text-[#64736f]" />
+                              <Copy className="w-3.5 h-3.5 text-slate-500" />
                               <span>Copiar</span>
                             </button>
 
@@ -2294,7 +2292,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               href={`https://wa.me/244${(req.requesterPhone || '').replace(/\D/g, '')}?text=Olá,%20gostaria%20de%20informações%20sobre%20o%20protocolo%20${encodeURIComponent(req.protocol)}`}
                               target="_blank"
                               rel="noreferrer"
-                              className="min-h-[36px] px-3 py-1.5 rounded-[10px] bg-[#e8f4ef] text-[#115348] text-xs font-bold inline-flex items-center gap-1.5"
+                              className="min-h-[34px] px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#002133] text-xs font-bold inline-flex items-center gap-1.5"
                             >
                               <MessageCircle className="w-3.5 h-3.5" />
                               <span>WhatsApp</span>
@@ -2302,31 +2300,31 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           </div>
                         </div>
 
-                        <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 m-0 pt-3 border-t border-[#dce4df]">
-                          <div>
-                            <dt className="text-xs text-[#64736f] font-bold">Requerente</dt>
-                            <dd className="m-0 mt-0.5 font-semibold text-sm text-[#1c2927]">
+                        <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 m-0 mt-3 pt-3 border-t border-slate-100">
+                          <div className="min-w-0">
+                            <dt className="text-[11px] text-slate-500 font-semibold truncate">Requerente</dt>
+                            <dd className="m-0 mt-0.5 font-semibold text-xs sm:text-sm text-[#002133] break-words">
                               {req.requesterName}
                             </dd>
                           </div>
-                          <div>
-                            <dt className="text-xs text-[#64736f] font-bold">Contacto</dt>
-                            <dd className="m-0 mt-0.5 font-semibold text-sm text-[#1c2927] font-mono">
+                          <div className="min-w-0">
+                            <dt className="text-[11px] text-slate-500 font-semibold truncate">Contacto</dt>
+                            <dd className="m-0 mt-0.5 font-semibold text-xs sm:text-sm text-[#002133] font-mono break-all">
                               {req.requesterPhone}
                             </dd>
                           </div>
-                          <div>
-                            <dt className="text-xs text-[#64736f] font-bold">Data de envio</dt>
-                            <dd className="m-0 mt-0.5 font-semibold text-sm text-[#1c2927]">
+                          <div className="min-w-0">
+                            <dt className="text-[11px] text-slate-500 font-semibold truncate">Data de envio</dt>
+                            <dd className="m-0 mt-0.5 font-semibold text-xs sm:text-sm text-[#002133] break-words">
                               {new Date(req.createdAt).toLocaleDateString('pt-PT')}
                             </dd>
                           </div>
                         </dl>
 
                         {req.details?.responseMessage && (
-                          <div className="mt-3 p-3 rounded-[10px] bg-[#e8f4ef] border border-[#b7ddd1] text-xs text-[#115348]">
+                          <div className="mt-3 p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-[#002133]">
                             <strong className="block font-bold mb-0.5">
-                              Despacho da Direcção / Administração:
+                              Despacho:
                             </strong>
                             <span>{req.details.responseMessage}</span>
                           </div>
@@ -2542,17 +2540,17 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
           return (
             <section className="space-y-5">
               {/* Barra Superior de Acções do Documento Oficial (não aparece na impressão nem no PDF) */}
-              <div className="no-print bg-white rounded-[14px] border border-[#dce4df] px-4 py-3.5 shadow-[0_8px_24px_rgba(20,36,33,0.05)] flex flex-wrap items-center justify-between gap-3">
+              <div className="no-print bg-white rounded-[14px] border border-[#e2e8f0] px-4 py-3.5 shadow-[0_8px_24px_rgba(20,36,33,0.05)] flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     onClick={() => setActiveTab('catalog')}
-                    className="min-h-[38px] px-3.5 py-2 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-xs font-bold text-[#1c2927] inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[38px] px-3.5 py-2 rounded-[10px] border border-[#e2e8f0] bg-white hover:border-[#cbd5e1] text-xs font-bold text-[#002133] inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <ArrowLeft className="w-3.5 h-3.5 text-[#64736f]" />
+                    <ArrowLeft className="w-3.5 h-3.5 text-[#64748b]" />
                     <span>Voltar ao catálogo</span>
                   </button>
-                  <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-[#115348] bg-[#e8f4ef] px-3 py-1.5 rounded-[8px]">
+                  <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-bold text-[#0f3247] bg-[#f1f5f9] px-3 py-1.5 rounded-[8px]">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Protocolo {req.protocol}</span>
                   </span>
@@ -2563,7 +2561,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                     type="button"
                     onClick={handleDownloadReceiptPdf}
                     disabled={isDownloadingReceiptPdf}
-                    className="min-h-[40px] px-4 py-2 rounded-[10px] bg-[#176b5b] hover:bg-[#115348] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+                    className="min-h-[40px] px-4 py-2 rounded-[10px] bg-[#002133] hover:bg-[#0f3247] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
                   >
                     {isDownloadingReceiptPdf ? (
                       <>
@@ -2581,25 +2579,25 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   <button
                     type="button"
                     onClick={handlePrintReceipt}
-                    className="min-h-[40px] px-3.5 py-2 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-[#1c2927] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[40px] px-3.5 py-2 rounded-[10px] border border-[#e2e8f0] bg-white hover:border-[#cbd5e1] text-[#002133] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Printer className="w-4 h-4 text-[#64736f]" />
+                    <Printer className="w-4 h-4 text-[#64748b]" />
                     <span>Imprimir (A4)</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleCopyProtocol(req.protocol)}
-                    className="min-h-[40px] px-3.5 py-2 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-[#1c2927] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[40px] px-3.5 py-2 rounded-[10px] border border-[#e2e8f0] bg-white hover:border-[#cbd5e1] text-[#002133] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     {copiedProtocol ? (
                       <>
-                        <Check className="w-4 h-4 text-[#176b5b]" />
-                        <span className="text-[#115348]">Copiado</span>
+                        <Check className="w-4 h-4 text-[#002133]" />
+                        <span className="text-[#0f3247]">Copiado</span>
                       </>
                     ) : (
                       <>
-                        <Copy className="w-4 h-4 text-[#64736f]" />
+                        <Copy className="w-4 h-4 text-[#64748b]" />
                         <span>Copiar protocolo</span>
                       </>
                     )}
@@ -2610,9 +2608,9 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <button
                         type="button"
                         onClick={() => openEditSubmittedModal(req)}
-                        className="min-h-[40px] px-3.5 py-2 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#176b5b] text-[#1c2927] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        className="min-h-[40px] px-3.5 py-2 rounded-[10px] border border-[#e2e8f0] bg-white hover:border-[#002133] text-[#002133] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                       >
-                        <Edit3 className="w-4 h-4 text-[#176b5b]" />
+                        <Edit3 className="w-4 h-4 text-[#002133]" />
                         <span>Alterar pedido</span>
                       </button>
 
@@ -2630,7 +2628,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmCancelRequestId(null)}
-                            className="px-2.5 py-1 rounded bg-white border border-[#dce4df] text-[#1c2927] text-xs font-bold cursor-pointer"
+                            className="px-2.5 py-1 rounded bg-white border border-[#e2e8f0] text-[#002133] text-xs font-bold cursor-pointer"
                           >
                             Não
                           </button>
@@ -2651,7 +2649,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveTab('requests')}
-                    className="min-h-[40px] px-3.5 py-2 rounded-[10px] border border-[#dce4df] bg-[#f5f7f5] hover:bg-[#ebf0ed] text-[#1c2927] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[40px] px-3.5 py-2 rounded-[10px] border border-[#e2e8f0] bg-[#f5f7f5] hover:bg-[#ebf0ed] text-[#002133] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <span>Meus pedidos</span>
                   </button>
@@ -2816,22 +2814,22 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
             if (e.target === e.currentTarget) closeModal();
           }}
         >
-          <div className="w-full max-w-[780px] bg-white border border-[#dce4df] rounded-[16px] shadow-[0_24px_60px_rgba(17,28,25,0.18)] overflow-hidden my-auto animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-full max-w-[780px] max-h-[92dvh] overflow-y-auto bg-white border border-slate-200 rounded-2xl my-auto animate-in fade-in zoom-in-95 duration-150">
             <form onSubmit={handleSubmitOfficial} noValidate>
               {/* Modal Head */}
-              <div className="flex items-start justify-between gap-3 px-4 sm:px-[22px] pt-4 sm:pt-5 pb-3.5 border-b border-[#dce4df]">
+              <div className="flex items-start justify-between gap-3 px-4 sm:px-[22px] pt-4 sm:pt-5 pb-3.5 border-b border-[#e2e8f0]">
                 <div className="min-w-0">
-                  <p className="m-0 mb-1 text-xs font-extrabold uppercase tracking-[0.08em] text-[#176b5b] break-words">
+                  <p className="m-0 mb-1 text-xs font-extrabold uppercase tracking-[0.08em] text-[#002133] break-words">
                     {editingSubmittedRequest
-                      ? `Alterar Pedido Submetido · ${editingSubmittedRequest.protocol}`
+                      ? `Alterar Pedido Submetido (${editingSubmittedRequest.protocol})`
                       : editingDraftId
                       ? 'Editar rascunho'
                       : 'Ficha Oficial de Cadastro SIGRE'}
                   </p>
-                  <h2 id="modalTitle" className="m-0 text-lg sm:text-xl font-extrabold text-[#1c2927] break-words">
+                  <h2 id="modalTitle" className="m-0 text-lg sm:text-xl font-extrabold text-[#002133] break-words">
                     {activeService.title}
                   </h2>
-                  <p className="m-0 mt-1 text-xs sm:text-sm text-[#64736f] break-words">
+                  <p className="m-0 mt-1 text-xs sm:text-sm text-[#64748b] break-words">
                     Destino: {activeService.destination}
                   </p>
                 </div>
@@ -2840,7 +2838,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   type="button"
                   onClick={closeModal}
                   aria-label="Fechar janela"
-                  className="w-10 h-10 rounded-lg grid place-items-center text-[#64736f] hover:bg-[#edf2ef] hover:text-[#1c2927] cursor-pointer shrink-0"
+                  className="w-10 h-10 rounded-lg grid place-items-center text-[#64748b] hover:bg-[#edf2ef] hover:text-[#002133] cursor-pointer shrink-0"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -2860,7 +2858,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {/* Common Identification & Contact Fields */}
                   <div className="sm:col-span-2 flex flex-col gap-1.5">
-                    <label htmlFor="field-requester" className="text-sm font-bold text-[#1c2927]">
+                    <label htmlFor="field-requester" className="text-sm font-bold text-[#002133]">
                       {activeService.type === 'GUIA_COLOCACAO'
                         ? 'Nome completo do professor *'
                         : activeService.category === 'funcionarios'
@@ -2874,7 +2872,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       value={requester}
                       onChange={(e) => setRequester(e.target.value)}
                       placeholder="Ex.: Paulino Bango"
-                      className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                      className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                     />
                   </div>
 
@@ -2882,7 +2880,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                     <div className="sm:col-span-2 flex flex-col gap-1.5">
                       <label
                         htmlFor="field-tratamento"
-                        className="text-sm font-bold text-[#1c2927]"
+                        className="text-sm font-bold text-[#002133]"
                       >
                         Género / Tratamento oficial *
                       </label>
@@ -2892,16 +2890,16 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                         onChange={(e) =>
                           setTratamento(e.target.value as 'Senhor' | 'Senhora')
                         }
-                        className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                        className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                       >
-                        <option value="Senhor">Masculino — o Senhor</option>
-                        <option value="Senhora">Feminino — a Senhora</option>
+                        <option value="Senhor">Masculino (o Senhor)</option>
+                        <option value="Senhora">Feminino (a Senhora)</option>
                       </select>
                     </div>
                   )}
 
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="field-phone" className="text-sm font-bold text-[#1c2927]">
+                    <label htmlFor="field-phone" className="text-sm font-bold text-[#002133]">
                       Contacto telefónico (WhatsApp) *
                     </label>
                     <input
@@ -2911,12 +2909,12 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="9XX XXX XXX"
-                      className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                      className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                     />
                   </div>
 
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="field-email" className="text-sm font-bold text-[#1c2927]">
+                    <label htmlFor="field-email" className="text-sm font-bold text-[#002133]">
                       E-mail (opcional)
                     </label>
                     <input
@@ -2925,7 +2923,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="exemplo@dominio.ao"
-                      className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                      className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                     />
                   </div>
 
@@ -2936,14 +2934,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   {(activeService.type === 'DECLARACAO_EFECTIVIDADE' ||
                     activeService.type === 'DECLARACAO_SERVICO') && (
                     <>
-                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#dce4df]">
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#176b5b]">
+                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#e2e8f0]">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#002133]">
                           1. Filiação e Naturalidade
                         </span>
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <label htmlFor="field-pai" className="text-sm font-bold text-[#1c2927]">
+                        <label htmlFor="field-pai" className="text-sm font-bold text-[#002133]">
                           Nome do pai {activeService.type === 'DECLARACAO_EFECTIVIDADE' ? '*' : ''}
                         </label>
                         <input
@@ -2953,12 +2951,12 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={pai}
                           onChange={(e) => setPai(e.target.value)}
                           placeholder="Ex.: António Bango"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <label htmlFor="field-mae" className="text-sm font-bold text-[#1c2927]">
+                        <label htmlFor="field-mae" className="text-sm font-bold text-[#002133]">
                           Nome da mãe *
                         </label>
                         <input
@@ -2968,14 +2966,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={mae}
                           onChange={(e) => setMae(e.target.value)}
                           placeholder="Ex.: Isabel Francisco"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-nascimento"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Data de nascimento *
                         </label>
@@ -2985,14 +2983,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           required
                           value={nascimento}
                           onChange={(e) => setNascimento(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-naturalidade"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Naturalidade *
                         </label>
@@ -3003,14 +3001,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={naturalidade}
                           onChange={(e) => setNaturalidade(e.target.value)}
                           placeholder="Ex.: Malanje / Quêssua"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="sm:col-span-2 flex flex-col gap-1.5">
                         <label
                           htmlFor="field-provNat"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Província de naturalidade *
                         </label>
@@ -3018,7 +3016,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           id="field-provNat"
                           value={provNat}
                           onChange={(e) => setProvNat(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         >
                           {ANGOLA_PROVINCIAS.map((p) => (
                             <option key={p} value={p}>
@@ -3028,8 +3026,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                         </select>
                       </div>
 
-                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#dce4df]">
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#176b5b]">
+                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#e2e8f0]">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#002133]">
                           2. Bilhete de Identidade e Enquadramento Profissional
                         </span>
                       </div>
@@ -3037,7 +3035,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-employee-bi"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Bilhete de Identidade n.º *
                         </label>
@@ -3048,14 +3046,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={employeeBi}
                           onChange={(e) => setEmployeeBi(e.target.value.toUpperCase())}
                           placeholder="Ex.: 005417082ME010"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-bi-emissao"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Data de emissão do B.I. *
                         </label>
@@ -3065,14 +3063,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           required
                           value={biEmissao}
                           onChange={(e) => setBiEmissao(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-employee-agente"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Número de Agente *
                         </label>
@@ -3083,14 +3081,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={employeeAgente}
                           onChange={(e) => setEmployeeAgente(e.target.value)}
                           placeholder="Ex.: 54170829"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-funcao"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           {activeService.type === 'DECLARACAO_SERVICO'
                             ? 'Profissão / Função *'
@@ -3107,14 +3105,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               ? 'Ex.: Professor do Ensino Primário'
                               : 'Ex.: Docente'
                           }
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-employee-category"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Categoria profissional *
                         </label>
@@ -3129,12 +3127,12 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               ? 'Ex.: P.E.P.E.S do 11º'
                               : 'Ex.: P.E.P.E.S.'
                           }
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <label htmlFor="field-grau" className="text-sm font-bold text-[#1c2927]">
+                        <label htmlFor="field-grau" className="text-sm font-bold text-[#002133]">
                           Grau *
                         </label>
                         <input
@@ -3144,14 +3142,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={grau}
                           onChange={(e) => setGrau(e.target.value)}
                           placeholder="Ex.: 11.º Grau"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-sector"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Sector
                         </label>
@@ -3161,14 +3159,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={sector}
                           onChange={(e) => setSector(e.target.value)}
                           placeholder="Educação"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-municipio"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Município de colocação *
                         </label>
@@ -3179,14 +3177,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={municipio}
                           onChange={(e) => setMunicipio(e.target.value)}
                           placeholder="Quêssua"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="sm:col-span-2 flex flex-col gap-1.5">
                         <label
                           htmlFor="field-workplace"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Escola ou Complexo Escolar de colocação *
                         </label>
@@ -3198,15 +3196,15 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={workplace}
                           onChange={(e) => setWorkplace(e.target.value)}
                           placeholder="Ex.: Escola Primária n.º 166 – Comuna Sede do Quêssua"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       {/* Secção Exclusiva de Declaração de Serviço: Conta Bancária e Salário */}
                       {activeService.type === 'DECLARACAO_SERVICO' && (
                         <>
-                          <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#dce4df]">
-                            <span className="text-xs font-extrabold uppercase tracking-wider text-[#176b5b]">
+                          <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#e2e8f0]">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-[#002133]">
                               3. Conta Bancária e Salário Líquido
                             </span>
                           </div>
@@ -3214,7 +3212,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           <div className="flex flex-col gap-1.5">
                             <label
                               htmlFor="field-banco"
-                              className="text-sm font-bold text-[#1c2927]"
+                              className="text-sm font-bold text-[#002133]"
                             >
                               Banco *
                             </label>
@@ -3222,7 +3220,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               id="field-banco"
                               value={banco}
                               onChange={(e) => setBanco(e.target.value)}
-                              className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                              className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                             >
                               {ANGOLA_BANCOS_SERVICO.map((b) => (
                                 <option key={b} value={b}>
@@ -3236,7 +3234,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                             <div className="flex flex-col gap-1.5">
                               <label
                                 htmlFor="field-banco-outro"
-                                className="text-sm font-bold text-[#1c2927]"
+                                className="text-sm font-bold text-[#002133]"
                               >
                                 Nome do banco (se escolheu Outro) *
                               </label>
@@ -3247,7 +3245,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                                 value={bancoOutro}
                                 onChange={(e) => setBancoOutro(e.target.value)}
                                 placeholder="Ex.: Banco Yetu"
-                                className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                                className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                               />
                             </div>
                           )}
@@ -3259,7 +3257,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           >
                             <label
                               htmlFor="field-conta"
-                              className="text-sm font-bold text-[#1c2927]"
+                              className="text-sm font-bold text-[#002133]"
                             >
                               Número de conta bancária *
                             </label>
@@ -3270,14 +3268,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               value={conta}
                               onChange={(e) => setConta(e.target.value)}
                               placeholder="Ex.: 14718193110001"
-                              className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                              className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                             />
                           </div>
 
                           <div className="sm:col-span-2 flex flex-col gap-1.5">
                             <label
                               htmlFor="field-salario"
-                              className="text-sm font-bold text-[#1c2927]"
+                              className="text-sm font-bold text-[#002133]"
                             >
                               Salário líquido mensal (Kz) *
                             </label>
@@ -3288,10 +3286,10 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               value={salario}
                               onChange={(e) => setSalario(e.target.value)}
                               placeholder="Ex.: 234766,50"
-                              className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                              className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                             />
                             {parseKz(salario) > 0 && (
-                              <span className="text-xs text-[#115348] font-medium">
+                              <span className="text-xs text-[#0f3247] font-medium">
                                 Valor por extenso: <strong>{fmtKz(parseKz(salario))} Kz</strong> (
                                 {extensoKz(parseKz(salario))})
                               </span>
@@ -3300,8 +3298,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                         </>
                       )}
 
-                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#dce4df]">
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#176b5b]">
+                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#e2e8f0]">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#002133]">
                           {activeService.type === 'DECLARACAO_SERVICO'
                             ? '4. Finalidade e Dados da Emissão'
                             : '3. Finalidade da Declaração e Emissão'}
@@ -3311,7 +3309,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <div className="sm:col-span-2 flex flex-col gap-1.5">
                         <label
                           htmlFor="field-purpose"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Finalidade da declaração *
                         </label>
@@ -3326,14 +3324,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               ? 'Ex.: à regularização da conta bancária'
                               : 'Ex.: Instrução do processo de candidatura ao Concurso Público de Acesso e de Ingresso Interno no Sector da Educação'
                           }
-                          className="w-full px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b] resize-y"
+                          className="w-full px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133] resize-y"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-local-emissao"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Local de emissão
                         </label>
@@ -3343,14 +3341,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={local}
                           onChange={(e) => setLocal(e.target.value)}
                           placeholder="Quêssua"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-data-emissao"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Data de emissão
                         </label>
@@ -3359,7 +3357,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           type="date"
                           value={dataEmissao}
                           onChange={(e) => setDataEmissao(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
                     </>
@@ -3370,8 +3368,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       =========================================================== */}
                   {activeService.type === 'GUIA_FERIAS' && (
                     <>
-                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#dce4df]">
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#176b5b]">
+                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#e2e8f0]">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#002133]">
                           1. Dados Funcionais e Escola de Colocação
                         </span>
                       </div>
@@ -3379,7 +3377,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-agente"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Número de Agente *
                         </label>
@@ -3390,14 +3388,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={employeeAgente}
                           onChange={(e) => setEmployeeAgente(e.target.value)}
                           placeholder="Ex.: 08833658"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-cat"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Categoria profissional *
                         </label>
@@ -3408,14 +3406,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={employeeCategory}
                           onChange={(e) => setEmployeeCategory(e.target.value)}
                           placeholder="Ex.: P.E.P.E.S."
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-grau"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Grau *
                         </label>
@@ -3423,7 +3421,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           id="field-ferias-grau"
                           value={grau}
                           onChange={(e) => setGrau(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         >
                           {[
                             '13º Grau',
@@ -3445,7 +3443,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-funcao"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Função exercida *
                         </label>
@@ -3456,14 +3454,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={funcao}
                           onChange={(e) => setFuncao(e.target.value)}
                           placeholder="Ex.: Docente / Director de Escola"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-tipoesc"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Tipo de escola *
                         </label>
@@ -3471,7 +3469,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           id="field-ferias-tipoesc"
                           value={tipoesc}
                           onChange={(e) => setTipoesc(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         >
                           <option value="Escola Primária">Escola Primária</option>
                           <option value="Complexo Escolar">Complexo Escolar</option>
@@ -3483,7 +3481,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-nesc"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Nº da escola *
                         </label>
@@ -3494,14 +3492,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={nesc}
                           onChange={(e) => setNesc(e.target.value)}
                           placeholder="Ex.: 166"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="sm:col-span-2 flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-local-escola"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Localidade da escola *
                         </label>
@@ -3512,12 +3510,12 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={localEscola}
                           onChange={(e) => setLocalEscola(e.target.value)}
                           placeholder="Ex.: Quêssua"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
-                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#dce4df]">
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#176b5b]">
+                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#e2e8f0]">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#002133]">
                           2. Período de Férias / Licença Disciplinar
                         </span>
                       </div>
@@ -3525,7 +3523,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-tipolic"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Tipo de licença *
                         </label>
@@ -3533,7 +3531,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           id="field-ferias-tipolic"
                           value={tipolic}
                           onChange={(e) => setTipolic(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         >
                           <option value="Licença Disciplinar (férias)">
                             Licença Disciplinar (férias)
@@ -3546,7 +3544,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-ano"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Ano económico referente *
                         </label>
@@ -3556,14 +3554,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           required
                           value={anoFerias}
                           onChange={(e) => setAnoFerias(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-dias"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Número de dias úteis (1 a 90) *
                         </label>
@@ -3582,7 +3580,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               setFimFerias(calculateFimDate(iniFerias, parsed));
                             }
                           }}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                         <span className="text-[11px] text-[#556966]">
                           Sábados e domingos não contam na duração.
@@ -3592,7 +3590,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-ini"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Data de início *
                         </label>
@@ -3609,14 +3607,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               setFimFerias(calculateFimDate(nextIni, parsed));
                             }
                           }}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-fim"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Data de término / regresso *
                         </label>
@@ -3626,13 +3624,13 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           required
                           value={fimFerias}
                           onChange={(e) => setFimFerias(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                         {(() => {
                           const bd = getGuiaFeriasDateBreakdown(iniFerias, parseInt(diasFerias, 10));
                           if (!bd) return null;
                           return (
-                            <span className="text-[11px] text-[#176b5b] font-medium">
+                            <span className="text-[11px] text-[#002133] font-medium">
                               {bd.businessDays} dias úteis + {bd.weekendDaysExcluded} sábados/domingos excluídos.
                             </span>
                           );
@@ -3642,7 +3640,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-ferias-data-emissao"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Data de emissão
                         </label>
@@ -3651,7 +3649,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           type="date"
                           value={dataEmissao}
                           onChange={(e) => setDataEmissao(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
                     </>
@@ -3662,8 +3660,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       =========================================================== */}
                   {activeService.type === 'GUIA_COLOCACAO' && (
                     <>
-                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#dce4df]">
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#176b5b]">
+                      <div className="sm:col-span-2 pt-2 pb-1 border-b border-[#e2e8f0]">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#002133]">
                           1. Dados do Docente e Escola de Colocação
                         </span>
                       </div>
@@ -3671,7 +3669,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-coloc-agente"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Número de Agente *
                         </label>
@@ -3682,14 +3680,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={employeeAgente}
                           onChange={(e) => setEmployeeAgente(e.target.value)}
                           placeholder="Ex.: 9289000"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-coloc-cat"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Categoria profissional *
                         </label>
@@ -3700,14 +3698,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={employeeCategory}
                           onChange={(e) => setEmployeeCategory(e.target.value)}
                           placeholder="Ex.: P.E.P.E.S."
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-coloc-grau"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Grau *
                         </label>
@@ -3718,14 +3716,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={grau}
                           onChange={(e) => setGrau(e.target.value)}
                           placeholder="Ex.: 13º Grau"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="flex flex-col gap-1.5">
                         <label
                           htmlFor="field-coloc-data-emissao"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Data de emissão
                         </label>
@@ -3734,14 +3732,14 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           type="date"
                           value={dataEmissao}
                           onChange={(e) => setDataEmissao(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="sm:col-span-2 flex flex-col gap-1.5">
                         <label
                           htmlFor="field-coloc-escola"
-                          className="text-sm font-bold text-[#1c2927]"
+                          className="text-sm font-bold text-[#002133]"
                         >
                           Escola de colocação / destino *
                         </label>
@@ -3753,7 +3751,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={workplace}
                           onChange={(e) => setWorkplace(e.target.value)}
                           placeholder="Ex.: Escola Primária n.º 166 – Comuna Sede do Quêssua"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
                     </>
@@ -3763,7 +3761,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   {activeService.category === 'escolares' && (
                     <>
                       <div className="sm:col-span-2 flex flex-col gap-1.5">
-                        <label htmlFor="field-student" className="text-sm font-bold text-[#1c2927]">
+                        <label htmlFor="field-student" className="text-sm font-bold text-[#002133]">
                           Nome do aluno *
                         </label>
                         <input
@@ -3773,12 +3771,12 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={student}
                           onChange={(e) => setStudent(e.target.value)}
                           placeholder="Nome completo do aluno"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="sm:col-span-2 flex flex-col gap-1.5">
-                        <label htmlFor="field-school" className="text-sm font-bold text-[#1c2927]">
+                        <label htmlFor="field-school" className="text-sm font-bold text-[#002133]">
                           {activeService.type === 'GUIA_TRANSFERENCIA' ? 'Escola actual *' : 'Escola *'}
                         </label>
                         <input
@@ -3793,12 +3791,12 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                               ? 'Escola de origem'
                               : 'Escola onde o aluno está matriculado'
                           }
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       <div className="sm:col-span-2 flex flex-col gap-1.5">
-                        <label htmlFor="field-student-bi" className="text-sm font-bold text-[#1c2927]">
+                        <label htmlFor="field-student-bi" className="text-sm font-bold text-[#002133]">
                           N.º de Matrícula ou B.I. do Aluno (opcional)
                         </label>
                         <input
@@ -3807,7 +3805,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={studentBiOrProcesso}
                           onChange={(e) => setStudentBiOrProcesso(e.target.value)}
                           placeholder="Ex.: MAT-2026-1001 ou n.º do Bilhete"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
@@ -3815,39 +3813,44 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                         <div
                           className={`sm:col-span-2 p-3 rounded-[10px] border text-xs flex items-start gap-2.5 ${
                             modalEnrollmentCheck.isEnrolled
-                              ? 'bg-[#e8f4ef] border-[#b7ddd1] text-[#115348]'
+                              ? 'bg-[#f1f5f9] border-[#cbd5e1] text-[#0f3247]'
                               : 'bg-[#fff2f1] border-[#f2b9b5] text-[#982c27]'
                           }`}
                         >
                           {modalEnrollmentCheck.isEnrolled ? (
-                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#176b5b]" />
+                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-[#002133]" />
                           ) : (
                             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#c8443e]" />
                           )}
                           <div>
                             <div className="font-bold">
                               {modalEnrollmentCheck.isEnrolled
-                                ? `Matrícula confirmada nesta escola · ${modalEnrollmentCheck.classe} (${modalEnrollmentCheck.turma} · ${modalEnrollmentCheck.turno})`
+                                ? `Matrícula confirmada nesta escola: ${modalEnrollmentCheck.classe} (${modalEnrollmentCheck.turma}, ${modalEnrollmentCheck.turno})`
                                 : 'Aluno não consta como matriculado nesta escola'}
                             </div>
-                            <p className="m-0 mt-0.5 text-[11px] opacity-90">
-                              {modalEnrollmentCheck.isEnrolled
-                                ? `Aluno: ${modalEnrollmentCheck.matchedName} · N.º Matrícula: ${modalEnrollmentCheck.codigoMatricula}`
-                                : modalEnrollmentCheck.reason}
-                            </p>
+                            <div className="mt-0.5 text-[11px] opacity-90 flex flex-wrap gap-x-3 gap-y-0.5">
+                              {modalEnrollmentCheck.isEnrolled ? (
+                                <>
+                                  <span>Aluno: {modalEnrollmentCheck.matchedName}</span>
+                                  <span>N.º Matrícula: {modalEnrollmentCheck.codigoMatricula}</span>
+                                </>
+                              ) : (
+                                <span>{modalEnrollmentCheck.reason}</span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       )}
 
                       <div className="flex flex-col gap-1.5">
-                        <label htmlFor="field-classe" className="text-sm font-bold text-[#1c2927]">
+                        <label htmlFor="field-classe" className="text-sm font-bold text-[#002133]">
                           Classe
                         </label>
                         <select
                           id="field-classe"
                           value={studentClasse}
                           onChange={(e) => setStudentClasse(e.target.value)}
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         >
                           {[
                             '1ª Classe',
@@ -3871,7 +3874,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       </div>
 
                       <div className="flex flex-col gap-1.5">
-                        <label htmlFor="field-turma" className="text-sm font-bold text-[#1c2927]">
+                        <label htmlFor="field-turma" className="text-sm font-bold text-[#002133]">
                           Turma
                         </label>
                         <input
@@ -3880,13 +3883,13 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           value={studentTurma}
                           onChange={(e) => setStudentTurma(e.target.value)}
                           placeholder="Ex.: Turma A"
-                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                          className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                         />
                       </div>
 
                       {activeService.type === 'BOLETIM_NOTAS' && (
                         <div className="sm:col-span-2 flex flex-col gap-1.5">
-                          <label htmlFor="field-term" className="text-sm font-bold text-[#1c2927]">
+                          <label htmlFor="field-term" className="text-sm font-bold text-[#002133]">
                             Trimestre
                           </label>
                           <select
@@ -3894,7 +3897,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                             required
                             value={term}
                             onChange={(e) => setTerm(e.target.value)}
-                            className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                            className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                           >
                             <option value="1.º Trimestre">1.º Trimestre</option>
                             <option value="2.º Trimestre">2.º Trimestre</option>
@@ -3906,7 +3909,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
 
                       {activeService.type === 'DECLARACAO_MATRICULA' && (
                         <div className="sm:col-span-2 flex flex-col gap-1.5">
-                          <label htmlFor="field-year" className="text-sm font-bold text-[#1c2927]">
+                          <label htmlFor="field-year" className="text-sm font-bold text-[#002133]">
                             Ano lectivo
                           </label>
                           <input
@@ -3916,7 +3919,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                             value={year}
                             onChange={(e) => setYear(e.target.value)}
                             placeholder="Ex.: 2026"
-                            className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                            className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                           />
                         </div>
                       )}
@@ -3925,7 +3928,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                         <div className="sm:col-span-2 flex flex-col gap-1.5">
                           <label
                             htmlFor="field-destination-school"
-                            className="text-sm font-bold text-[#1c2927]"
+                            className="text-sm font-bold text-[#002133]"
                           >
                             Escola pretendida
                           </label>
@@ -3937,7 +3940,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                             value={destinationSchool}
                             onChange={(e) => setDestinationSchool(e.target.value)}
                             placeholder="Escola de destino"
-                            className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b]"
+                            className="w-full min-h-[42px] px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133]"
                           />
                         </div>
                       )}
@@ -3946,7 +3949,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
 
                   {/* Notes */}
                   <div className="sm:col-span-2 flex flex-col gap-1.5">
-                    <label htmlFor="field-notes" className="text-sm font-bold text-[#1c2927]">
+                    <label htmlFor="field-notes" className="text-sm font-bold text-[#002133]">
                       Observações (opcional)
                     </label>
                     <textarea
@@ -3955,7 +3958,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Informação adicional relevante para o pedido"
-                      className="w-full px-3 py-2.5 rounded-[10px] border border-[#dce4df] bg-[#fbfcfb] text-sm text-[#1c2927] outline-none focus:border-[#176b5b] resize-y"
+                      className="w-full px-3 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-[#f8fafc] text-sm text-[#002133] outline-none focus:border-[#002133] resize-y"
                     />
                   </div>
                 </div>
@@ -3968,11 +3971,11 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
               </div>
 
               {/* Modal Foot */}
-              <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2.5 px-4 sm:px-[22px] py-4 border-t border-[#dce4df] bg-[#fbfcfb]">
+              <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-end gap-2.5 px-4 sm:px-[22px] py-4 border-t border-[#e2e8f0] bg-[#f8fafc]">
                 <button
                   type="button"
                   onClick={closeModal}
-                  className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-[10px] border border-[#dce4df] bg-white hover:border-[#b9c8c0] text-sm font-bold text-[#1c2927] cursor-pointer"
+                  className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-[10px] border border-[#e2e8f0] bg-white hover:border-[#cbd5e1] text-sm font-bold text-[#002133] cursor-pointer"
                 >
                   Cancelar
                 </button>
@@ -3981,7 +3984,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   <button
                     type="button"
                     onClick={handleSaveDraft}
-                    className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-[10px] border border-[#b7ddd1] bg-[#e8f4ef] hover:bg-[#d8ece4] text-sm font-bold text-[#115348] cursor-pointer transition-colors"
+                    className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-[10px] border border-[#cbd5e1] bg-[#f1f5f9] hover:bg-[#d8ece4] text-sm font-bold text-[#0f3247] cursor-pointer transition-colors"
                   >
                     {editingDraftId ? 'Guardar alterações' : 'Guardar rascunho'}
                   </button>
@@ -3990,7 +3993,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-[10px] bg-[#176b5b] hover:bg-[#115348] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
+                  className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-[10px] bg-[#002133] hover:bg-[#0f3247] text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-60"
                 >
                   {isSubmitting ? (
                     <>

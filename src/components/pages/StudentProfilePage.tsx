@@ -801,7 +801,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
               {/* Status & Gênero */}
               <div className="flex items-center gap-2 flex-wrap mt-2 text-xs text-[#5c7285]">
-                <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                <span className="px-2 py-0.5 rounded-md bg-slate-50 text-[#002133] border border-slate-200 font-semibold">
                   Aluno ativo
                 </span>
                 <span>
@@ -947,7 +947,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           <div className="mt-2">
             <span className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider border ${
               overallApproved
-                ? 'bg-[#e6faf2] text-[#087a58] border-emerald-200'
+                ? 'bg-[#e6faf2] text-[#087a58] border-slate-200'
                 : 'bg-rose-50 text-rose-700 border-rose-200'
             }`}>
               {overallApproved ? 'Aprovado' : 'Recuperação'}
@@ -1388,7 +1388,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 </span>
               </div>
               <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
-                currentStudent.temDocumentos ? 'bg-[#e6faf2] text-[#087a58] border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'
+                currentStudent.temDocumentos ? 'bg-[#e6faf2] text-[#087a58] border-slate-200' : 'bg-rose-50 text-rose-700 border-rose-200'
               }`}>
                 {currentStudent.temDocumentos ? 'Válida' : 'Pendente'}
               </span>
@@ -1656,7 +1656,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 </h3>
               </div>
               <span className={`px-2.5 py-0.5 rounded-md text-xs font-semibold border ${
-                currentStudent.temDocumentos ? 'bg-[#e6faf2] text-[#087a58] border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'
+                currentStudent.temDocumentos ? 'bg-[#e6faf2] text-[#087a58] border-slate-200' : 'bg-rose-50 text-rose-700 border-rose-200'
               }`}>
                 {currentStudent.temDocumentos ? 'Documentação Regularizada' : 'Registro Pendente'}
               </span>

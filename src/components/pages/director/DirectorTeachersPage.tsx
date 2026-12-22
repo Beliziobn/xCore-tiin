@@ -732,7 +732,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
 
     setEditToast(
       isUnassigning
-        ? `Turma ${params.gradeClass} (${params.turma}) desvinculada — agora está disponível para atribuição.`
+        ? `Turma ${params.gradeClass} (${params.turma}) desvinculada e disponível para atribuição.`
         : `Turma redefinida: ${params.gradeClass} (${params.turma}) atribuída exclusivamente ao(à) Prof. ${chosenTeacher!.name}!`
     );
     setTimeout(() => setEditToast(null), 4500);
@@ -760,8 +760,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
 
 
   return (
-    <div id="director-teachers-page" className="w-full min-h-screen bg-[#f7f3f3]">
-      {/* Hero: "Meus Professores" matching 11.png */}
+    <div id="director-teachers-page" className="w-full min-h-screen bg-[#fafafa]">
       <Hero
         onOpenGetStarted={onOpenGetStarted}
         isLoggedIn={isLoggedIn}
@@ -773,14 +772,14 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
         {/* Notificação Toast de Homologação */}
         {approvalToast && (
-          <div className="p-3.5 sm:p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 shadow-xs animate-in fade-in">
+          <div className="p-3.5 sm:p-4 bg-[#002133] border border-[#002133] rounded-xl flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 animate-in fade-in">
             <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
-              <p className="text-xs sm:text-sm font-semibold text-emerald-900 break-words">{approvalToast}</p>
+              <CheckCircle2 className="w-5 h-5 text-[#f75142] shrink-0 mt-0.5 sm:mt-0" />
+              <p className="text-xs sm:text-sm font-semibold text-white break-words">{approvalToast}</p>
             </div>
             <button
               onClick={() => setApprovalToast(null)}
-              className="text-emerald-700 hover:text-emerald-900 text-xs font-bold px-2.5 py-1.5 shrink-0 cursor-pointer"
+              className="text-slate-300 hover:text-white text-xs font-semibold px-2.5 py-1.5 shrink-0 cursor-pointer"
             >
               Fechar
             </button>
@@ -789,14 +788,14 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
 
         {/* Notificação Toast de Edição de Docente */}
         {editToast && (
-          <div className="p-3.5 sm:p-4 bg-blue-50 border border-blue-200 rounded-2xl flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 shadow-xs animate-in fade-in">
+          <div className="p-3.5 sm:p-4 bg-[#002133] border border-[#002133] rounded-xl flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 animate-in fade-in">
             <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-              <CheckCircle className="w-5 h-5 text-blue-600 shrink-0 mt-0.5 sm:mt-0" />
-              <p className="text-xs sm:text-sm font-semibold text-blue-950 break-words">{editToast}</p>
+              <CheckCircle className="w-5 h-5 text-[#f75142] shrink-0 mt-0.5 sm:mt-0" />
+              <p className="text-xs sm:text-sm font-semibold text-white break-words">{editToast}</p>
             </div>
             <button
               onClick={() => setEditToast(null)}
-              className="text-blue-700 hover:text-blue-900 text-xs font-bold px-2.5 py-1.5 shrink-0 cursor-pointer"
+              className="text-slate-300 hover:text-white text-xs font-semibold px-2.5 py-1.5 shrink-0 cursor-pointer"
             >
               Fechar
             </button>
@@ -905,8 +904,8 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                   <h4 className="text-xs font-black uppercase tracking-wider text-slate-700">
                     Professores da Escola (<span className="tabular-nums">{teachingOnlySchoolTeachers.length}</span>)
                     {unassignedTeachingTeachers.length > 0 && (
-                      <span className="ml-2 font-bold normal-case text-amber-700">
-                        — {unassignedTeachingTeachers.length} ainda sem turma
+                      <span className="ml-2 font-semibold normal-case text-[#f75142]">
+                        ({unassignedTeachingTeachers.length} sem turma)
                       </span>
                     )}
                   </h4>
@@ -947,9 +946,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                                 <h5 className="text-xs font-bold text-slate-900 leading-snug">
                                   {t.name}
                                 </h5>
-                                <p className="text-[11px] text-slate-500">
-                                  {t.subject} · {t.shift}
-                                </p>
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
+                                  <span>{t.subject}</span>
+                                  <span className="text-slate-400">{t.shift}</span>
+                                </div>
                               </div>
                             </div>
                             <span
@@ -957,8 +957,8 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                                 isSubdirector
                                   ? 'text-slate-600'
                                   : turmasList.length === 0
-                                    ? 'text-amber-700'
-                                    : 'text-slate-700'
+                                    ? 'text-[#f75142]'
+                                    : 'text-[#002133]'
                               }`}
                             >
                               {isSubdirector
@@ -971,10 +971,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
 
                           {isSubdirector ? (
                             <p className="mt-2 text-[11px] text-slate-500">
-                              Cargo diretivo · Sem regência de turma
+                              Cargo diretivo (sem regência de turma)
                             </p>
                           ) : turmasList.length === 0 ? (
-                            <p className="mt-2 text-[11px] text-amber-700">
+                            <p className="mt-2 text-[11px] text-[#f75142]">
                               Sem turma atribuída
                             </p>
                           ) : (
@@ -982,9 +982,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                               {turmasList.map((asg, i) => (
                                 <span
                                   key={asg.id || i}
-                                  className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-50 text-slate-700 border border-slate-200"
+                                  className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-md bg-slate-50 text-slate-700 border border-slate-200"
                                 >
-                                  <span>{asg.gradeClass} · {asg.turma}</span>
+                                  <span>{asg.gradeClass}</span>
+                                  <span>{asg.turma}</span>
                                   <span className="text-slate-400">({asg.room})</span>
                                 </span>
                               ))}
@@ -1047,20 +1048,18 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                   return (
                     <div
                       key={cls.id}
-                      className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4"
+                      className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 space-y-4 overflow-hidden min-w-0"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-                        <div className="flex items-center gap-2.5">
-                          <span className="px-3 py-1 rounded-lg bg-[#002133] text-white text-xs font-black">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="px-3 py-1 rounded-lg bg-[#002133] text-white text-xs font-bold shrink-0">
                             {cls.name}
                           </span>
-                          <span className="text-xs font-semibold text-slate-500">
-                            {turmasDetails.length} {turmasDetails.length === 1 ? 'Turma ativa' : 'Turmas ativas'} • Período: {cls.period}
+                          <span className="text-xs font-semibold text-slate-500 min-w-0 inline-flex flex-wrap items-center gap-x-2.5">
+                            <span>{turmasDetails.length} {turmasDetails.length === 1 ? 'turma' : 'turmas'}</span>
+                            <span className="text-slate-400">{cls.period}</span>
                           </span>
                         </div>
-                        <span className="text-[11px] font-semibold text-slate-400">
-                          Selecione abaixo o professor responsável por cada turma
-                        </span>
                       </div>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
@@ -1096,26 +1095,27 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                           return (
                             <div
                               key={td.name}
-                              className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col justify-between gap-3"
+                              className="p-4 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col justify-between gap-3 overflow-hidden min-w-0"
                             >
-                              <div className="flex items-start justify-between gap-2">
-                                <div>
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-sm font-black text-slate-900">
-                                      {cls.name} — {td.name}
+                              <div className="flex flex-wrap items-start justify-between gap-2 min-w-0">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                                    <span className="text-sm font-bold text-[#002133] break-words">
+                                      {cls.name} {td.name}
                                     </span>
-                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600">
-                                      {td.room || cls.room} • {shiftVal}
+                                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600 shrink-0 inline-flex items-center gap-1.5">
+                                      <span>{td.room || cls.room}</span>
+                                      <span className="text-slate-400">{shiftVal}</span>
                                     </span>
                                   </div>
-                                  <p className="text-[11px] text-slate-500 mt-1">
-                                    Professor Responsável Atual:{' '}
+                                  <p className="text-[11px] text-slate-500 mt-1 break-words">
+                                    Professor:{' '}
                                     {responsibleTeacher ? (
-                                      <strong className="text-emerald-700">
+                                      <strong className="text-[#002133]">
                                         {responsibleTeacher.name} ({responsibleTeacher.subject})
                                       </strong>
                                     ) : (
-                                      <strong className="text-amber-700">
+                                      <strong className="text-[#f75142]">
                                         Sem professor regente designado
                                       </strong>
                                     )}
@@ -1188,15 +1188,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         {activeTab === 'candidaturas' && (
           <div className="space-y-4">
             <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-              <div className="flex flex-wrap items-start sm:items-center justify-between gap-3 mb-4">
-                <div className="min-w-0">
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Candidaturas de Professores Aguardando Validação da Direção
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5 break-words">
-                    Como Diretor(a), compete-lhe homologar os docentes da sua escola ({schoolName}) e alocar turma e sala.
-                  </p>
-                </div>
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <h3 className="text-sm font-semibold text-[#002133]">
+                  Candidaturas Pendentes
+                </h3>
                 <button
                   onClick={refreshPending}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-3 py-2 rounded-lg transition-colors cursor-pointer shrink-0"
@@ -1207,12 +1202,8 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
               </div>
 
               {pendingApplications.length === 0 ? (
-                <div className="p-6 sm:p-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                  <CheckCircle2 className="w-10 h-10 text-emerald-500 mx-auto mb-2" />
-                  <p className="text-sm font-bold text-slate-800">Homologações Centralizadas na DME</p>
-                  <p className="text-xs text-slate-500 mt-1 break-words">
-                    Todas as novas inscrições de professores e funcionários são encaminhadas diretamente para homologação central na Direcção Municipal da Educação ({OFFICIAL_DME_ADMIN_EMAIL}).
-                  </p>
+                <div className="p-6 text-center bg-slate-50 rounded-xl border border-slate-200">
+                  <p className="text-sm font-semibold text-[#002133]">Sem candidaturas pendentes.</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1231,7 +1222,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                             <p className="text-xs text-slate-500 break-all">{app.email}</p>
                           </div>
                         </div>
-                        <span className="text-[11px] font-semibold text-amber-700 shrink-0">
+                        <span className="text-[11px] font-semibold text-[#f75142] shrink-0">
                           Aguardando Diretor
                         </span>
                       </div>
@@ -1427,7 +1418,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <h3 className="text-sm font-bold text-slate-900 tabular-nums">
                 Quadro Docente ({teachingOnlyFilteredTeachers.length} {teachingOnlyFilteredTeachers.length === 1 ? 'docente' : 'docentes'}
-                {nonTeachingFilteredCount > 0 ? ` · ${nonTeachingFilteredCount} direção/admin` : ''})
+                {nonTeachingFilteredCount > 0 ? `, ${nonTeachingFilteredCount} direção/admin` : ''})
               </h3>
               <span className="text-xs text-slate-500">
                 {schoolName}
@@ -1479,7 +1470,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                             <span className="text-[11px] text-slate-500 block">{roleProf.areaAtuacao}</span>
                           </div>
                         ) : hasNoTurma ? (
-                          <span className="text-xs font-medium text-amber-700">
+                          <span className="text-xs font-medium text-[#f75142]">
                             Sem turma atribuída
                           </span>
                         ) : (
@@ -1487,8 +1478,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                             <span className="font-semibold text-slate-900 block">{rowAssignments[0].gradeClass}</span>
                             <span className="text-[11px] text-slate-500">{rowAssignments[0].turma}</span>
                             {rowAssignments.length > 1 && (
-                              <div className="text-[11px] text-slate-500 mt-0.5">
-                                {rowAssignments.slice(1).map((asg) => `+${asg.gradeClass} (${asg.turma})`).join(' · ')}
+                              <div className="flex flex-wrap gap-x-2 text-[11px] text-slate-500 mt-0.5">
+                                {rowAssignments.slice(1).map((asg, i) => (
+                                  <span key={asg.id || i}>+{asg.gradeClass} ({asg.turma})</span>
+                                ))}
                               </div>
                             )}
                           </>
@@ -1573,9 +1566,6 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center">
             <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <p className="text-sm font-bold text-slate-700">Nenhum professor cadastrado</p>
-            <p className="text-xs text-slate-500 mt-1">
-              Clique em &quot;Cadastrar&quot; acima para adicionar o primeiro docente.
-            </p>
           </div>
         ) : (
           <>
@@ -1648,7 +1638,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-y-4 gap-x-4 sm:gap-x-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-y-4 gap-x-5">
             {/* 1. Nome */}
             <div className="flex flex-col min-w-0">
               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 truncate">
@@ -1694,8 +1684,8 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 truncate">
                 Turma
               </span>
-              <span className={`text-sm font-black break-words ${isCurrentSubdirector ? 'text-indigo-700' : 'text-slate-900'}`}>
-                {isCurrentSubdirector ? 'Sem Turma' : currentTeacher.turma || '---'}
+              <span className={`text-sm font-bold break-words ${isCurrentSubdirector ? 'text-slate-600' : 'text-[#002133]'}`}>
+                {isCurrentSubdirector ? 'Sem Turma' : currentTeacher.turma || '—'}
               </span>
             </div>
 
@@ -1725,10 +1715,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             <div className="mt-5 pt-4 border-t border-slate-100">
               <div className="flex flex-col gap-2">
                 <div className="flex items-center justify-between flex-wrap gap-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-indigo-700">
-                    Funções e Competências Institucionais do {currentRoleProfile.cargoLabel}:
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#002133]">
+                    Competências ({currentRoleProfile.cargoLabel})
                   </span>
-                  <span className="text-[11px] font-semibold text-slate-500">
+                  <span className="text-[11px] font-medium text-slate-500">
                     {currentRoleProfile.funcoesResumo}
                   </span>
                 </div>
@@ -1736,9 +1726,9 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                   {currentRoleProfile.atribuicoesList.map((atrib, idx) => (
                     <span
                       key={idx}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-xl bg-indigo-50/80 text-indigo-900 border border-indigo-200"
+                      className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-lg bg-slate-100 text-[#002133] border border-slate-200"
                     >
-                      <ShieldCheck className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                      <ShieldCheck className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                       <span>{atrib}</span>
                     </span>
                   ))}
@@ -1754,7 +1744,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                   Turmas:
                 </span>
                 {currentAsgs.length === 0 ? (
-                  <span className="text-xs font-medium text-amber-700">
+                  <span className="text-xs font-medium text-[#f75142]">
                     Nenhuma turma atribuída
                   </span>
                 ) : (
@@ -1763,9 +1753,10 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                       key={asg.id || idx}
                       className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md border bg-slate-50 text-slate-800 border-slate-200"
                     >
-                      <span>{asg.gradeClass} · {asg.turma}</span>
+                      <span>{asg.gradeClass}</span>
+                      <span>{asg.turma}</span>
                       <span className="text-[11px] text-slate-500">
-                        ({asg.room} · {asg.shift})
+                        ({asg.room}, {asg.shift})
                       </span>
                     </span>
                   ))
@@ -1791,7 +1782,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
 
         {/* Second Row: [Presença dos Professores] & [Horário das Aulas] */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between min-h-[350px]">
+          <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col justify-between min-h-[300px] overflow-hidden min-w-0">
             <div>
               <div className="pb-4 mb-4 border-b border-slate-100">
                 <h4 className="text-sm font-bold text-slate-900">
@@ -1804,88 +1795,86 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1 block">
                     Taxa Mensal de Presença
                   </span>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-4xl sm:text-5xl font-black text-slate-900 tracking-tight font-display">
+                  <div className="flex items-baseline gap-1.5 tabular-nums">
+                    <span className="text-4xl sm:text-5xl font-bold text-[#002133] tracking-tight font-display">
                       {currentTeacher.presenceRate || 0}%
                     </span>
-                    <span className="text-xs text-emerald-600 font-bold">Registado</span>
+                    <span className="text-xs text-slate-500 font-semibold">Registado</span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-2">
-                    Assiduidade do Mês • {currentTeacher.name.split(' ')[0]}
-                  </p>
                 </div>
 
-                <div className="pt-4 border-t border-slate-100 space-y-2">
+                <div className="pt-4 border-t border-slate-100 space-y-2 tabular-nums">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-500 font-medium">Aulas Previstas:</span>
-                    <span className="font-bold text-slate-800">{currentTeacher.schedule?.length || 0} aulas</span>
+                    <span className="font-semibold text-[#002133]">{currentTeacher.schedule?.length || 0} aulas</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-500 font-medium">Aulas Ministradas:</span>
-                    <span className="font-bold text-emerald-700">{currentTeacher.schedule?.length || 0} aulas</span>
+                    <span className="font-semibold text-[#002133]">{currentTeacher.schedule?.length || 0} aulas</span>
                   </div>
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-slate-500 font-medium">Faltas Justificadas:</span>
-                    <span className="font-bold text-slate-700">0 aulas</span>
+                    <span className="font-semibold text-slate-700">0 aulas</span>
                   </div>
                 </div>
               </div>
             </div>
 
             <div className="pt-4 border-t border-slate-100">
-              <span className="inline-flex items-center text-[10px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 w-full justify-center">
+              <span className="inline-flex items-center text-[11px] font-semibold px-2.5 py-1 rounded-md bg-slate-100 text-[#002133] border border-slate-200 w-full justify-center">
                 Cumprimento do Calendário Escolar
               </span>
             </div>
           </div>
 
           {/* Horário das Aulas - Sem card pesado, mantendo a organização para leitura clara */}
-          <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col justify-between min-h-[350px]">
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#fef2f1] text-[#f75142] border border-[#fee4e2] flex items-center justify-center">
+          <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 flex flex-col justify-between min-h-[300px] overflow-hidden min-w-0">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100 min-w-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-[#fef2f1] text-[#f75142] border border-[#fee4e2] flex items-center justify-center shrink-0">
                     <Clock className="w-4 h-4" />
                   </div>
-                  <div>
-                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-900 truncate">
                       Horário das Aulas
                     </h4>
-                    <p className="text-xs text-slate-500">
-                      Grade Semanal • {currentTeacher.name} ({currentTeacher.gradeClass})
-                    </p>
+                    <div className="flex flex-wrap items-center gap-x-2.5 text-xs text-slate-500 min-w-0">
+                      <span className="truncate">{currentTeacher.name}</span>
+                      <span className="text-slate-400">{currentTeacher.gradeClass}</span>
+                    </div>
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-[#f75142] bg-[#fef2f1] border border-[#fee4e2] px-3 py-1 rounded-full">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs font-bold text-[#f75142] bg-[#fef2f1] border border-[#fee4e2] px-3 py-1 rounded-md">
                     {currentTeacher.room}
                   </span>
                   <button
                     type="button"
                     onClick={() => currentTeacher && handleOpenEditModal(currentTeacher, 'horario')}
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-all cursor-pointer border border-slate-200"
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors cursor-pointer border border-slate-200"
                     title="Editar Grade Semanal e Tempos Lectivos"
                   >
-                    <Edit3 className="w-3.5 h-3.5 text-slate-600" />
+                    <Edit3 className="w-3.5 h-3.5 text-slate-600 shrink-0" />
                     <span>Editar Horário</span>
                   </button>
                 </div>
               </div>
 
-              {/* Schedule Table/Grid - Limpo e com alta legibilidade */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {/* Schedule Table/Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
                 {currentTeacher.schedule?.map((item, idx) => (
                   <div
                     key={idx}
-                    className="bg-slate-50 hover:bg-[#fef2f1]/40 rounded-xl p-3.5 border border-slate-200/70 transition-colors"
+                    className="bg-slate-50 hover:bg-[#fef2f1]/40 rounded-xl p-3.5 border border-slate-200 transition-colors overflow-hidden min-w-0"
                   >
-                    <div className="flex items-center justify-between text-xs font-bold text-[#f75142] mb-1.5">
-                      <span className="font-black uppercase tracking-wider">{item.day}</span>
-                      <span className="text-slate-500 text-[11px] font-semibold bg-white px-2 py-0.5 rounded-md border border-slate-200/60 shadow-2xs">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs font-bold text-[#f75142] mb-1.5 min-w-0">
+                      <span className="font-bold uppercase tracking-wider truncate">{item.day}</span>
+                      <span className="text-slate-600 text-[11px] font-semibold bg-white px-2 py-0.5 rounded-md border border-slate-200 shrink-0">
                         {item.period}
                       </span>
                     </div>
-                    <div className="font-bold text-xs text-slate-900 leading-snug">
+                    <div className="font-bold text-xs text-[#002133] leading-snug break-words">
                       {item.subject}
                     </div>
                     <div className="text-[11px] text-slate-500 mt-1.5 flex items-center gap-1.5">

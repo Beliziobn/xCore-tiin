@@ -1,15 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Plus, Filter, BookOpen, Layers, Users, ChevronDown, CheckCircle2, Award, Ban, AlertCircle, FileDown, Edit3 } from 'lucide-react';
+import { Search, Plus, Filter, BookOpen, Layers, Users, ChevronDown, CheckCircle2, Award, Ban, AlertCircle, FileDown } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { directorClassesData as initialClasses, directorTeachersData as initialTeachers } from '../../../data/directorData';
 import { DirectorRegistrationModal } from './DirectorRegistrationModal';
 import { TurmaStudentListPdfModal } from '../../modals/TurmaStudentListPdfModal';
-import { DirectorTurmaGradeLaunchModal } from '../../modals/DirectorTurmaGradeLaunchModal';
 import type { AdminTeacher, DirectorClass, DirectorTeacher, UserAccount } from '../../../types';
 import { StatCardItem } from '../../StatCardItem';
 import { MAX_TURMA_CAPACITY } from '../../../data/classesConfig';
 import {
-  canDirectorOrSubdirectorLaunchGrades,
   getDisciplinasForClass,
   getGradingScaleForClass,
 } from '../../../utils/miniPautaStorage';
@@ -61,16 +59,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
   const [isPdfModalOpen, setIsPdfModalOpen] = useState(false);
   const [pdfModalClass, setPdfModalClass] = useState<string>('');
   const [pdfModalTurma, setPdfModalTurma] = useState<string>('');
-  const [gradeLaunchTarget, setGradeLaunchTarget] = useState<{
-    classe: string;
-    turma: string;
-    sala: string;
-    turno: 'Manhã' | 'Tarde' | 'Noite';
-    responsibleTeacherId?: string;
-    responsibleTeacherName?: string;
-  } | null>(null);
   const [redefineToast, setRedefineToast] = useState<string | null>(null);
-  const canLaunchGradesByTurma = canDirectorOrSubdirectorLaunchGrades(currentUser);
 
   const [rawTeachers, setRawTeachers] = useState<DirectorTeacher[]>(() => {
     try {
@@ -336,7 +325,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
 
     setRedefineToast(
       isUnassigning
-        ? `Turma ${params.gradeClass} (${params.turma}) desvinculada — agora está disponível para atribuição.`
+        ? `Turma ${params.gradeClass} (${params.turma}) desvinculada e disponível para atribuição.`
         : `Turma ${params.gradeClass} (${params.turma}) atribuída exclusivamente ao(à) Prof. ${chosenTeacher!.name}!`
     );
     setTimeout(() => setRedefineToast(null), 4000);
@@ -426,15 +415,15 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       {/* Main Content Area */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         {redefineToast && (
-          <div className="mb-6 p-3.5 sm:p-4 bg-emerald-50 border border-emerald-200 rounded-2xl flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 shadow-2xs animate-in fade-in">
+          <div className="mb-6 p-3.5 sm:p-4 bg-[#002133] text-white border border-[#002133] rounded-xl flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 animate-in fade-in">
             <div className="flex items-start sm:items-center gap-2.5 min-w-0">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5 sm:mt-0" />
-              <span className="text-xs sm:text-sm font-bold text-emerald-950 break-words">{redefineToast}</span>
+              <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5 sm:mt-0" />
+              <span className="text-xs sm:text-sm font-semibold text-white break-words">{redefineToast}</span>
             </div>
             <button
               type="button"
               onClick={() => setRedefineToast(null)}
-              className="text-xs font-bold text-emerald-700 hover:text-emerald-900 shrink-0 cursor-pointer"
+              className="text-xs font-semibold text-slate-300 hover:text-white shrink-0 cursor-pointer"
             >
               Fechar
             </button>
@@ -649,7 +638,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
         </div>
 
         {/* Detailed Class Syllabus & Assessment Overview */}
-        <div id="class-syllabus-section" className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xs">
+        <div id="class-syllabus-section" className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 overflow-hidden min-w-0">
           {currentClass ? (
             <>
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
@@ -657,9 +646,11 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                   <h3 className="text-lg font-bold text-slate-900">
                     {currentClass.name}
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    {currentClass.turmas?.length > 0 ? currentClass.turmas.join(', ') : 'Nenhuma turma'} · {currentClass.period || 'Manhã e Tarde'} · {getGradingScaleForClass(currentClass.name).badgeLabel}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 mt-0.5">
+                    <span>{currentClass.turmas?.length > 0 ? currentClass.turmas.join(', ') : 'Nenhuma turma'}</span>
+                    <span>{currentClass.period || 'Manhã e Tarde'}</span>
+                    <span className="text-slate-400">{getGradingScaleForClass(currentClass.name).badgeLabel}</span>
+                  </div>
                 </div>
               </div>
 
@@ -705,7 +696,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                     return (
                       <div
                         key={turmaItem.name}
-                        className="p-4 rounded-xl border border-slate-200 bg-white space-y-3"
+                        className="p-4 rounded-xl border border-slate-200 bg-white space-y-3 overflow-hidden min-w-0"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
@@ -713,7 +704,10 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                               {turmaItem.name}
                             </span>
                             <span className="text-xs text-slate-500">
-                              · {turmaItem.shift || currentClass.period} · {turmaItem.room || currentClass.room}
+                              {turmaItem.shift || currentClass.period}
+                            </span>
+                            <span className="text-xs text-slate-400">
+                              {turmaItem.room || currentClass.room}
                             </span>
                           </div>
                           <span className={`text-xs font-semibold tabular-nums shrink-0 ${isFull ? 'text-rose-700' : 'text-slate-600'}`}>
@@ -784,7 +778,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                                       newTeacherId: e.target.value,
                                     })
                                   }
-                                  className="w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:border-slate-400 outline-none cursor-pointer"
+                                  className="w-full max-w-full min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-900 focus:border-slate-400 outline-none cursor-pointer truncate"
                                 >
                                   <option value="">Sem professor atribuído</option>
                                   {[...schoolTeachers]
@@ -811,27 +805,6 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                               </div>
 
                               <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-end gap-1.5">
-                                {canLaunchGradesByTurma && (
-                                  <button
-                                    type="button"
-                                    id={`btn-lancar-notas-turma-${turmaItem.name.replace(/\s+/g, '-').toLowerCase()}`}
-                                    onClick={() =>
-                                      setGradeLaunchTarget({
-                                        classe: currentClass.name || '4ª Classe',
-                                        turma: turmaItem.name,
-                                        sala: turmaItem.room || currentClass.room || 'Sala 01',
-                                        turno: shiftVal,
-                                        responsibleTeacherId: responsibleTeacher?.id,
-                                        responsibleTeacherName: responsibleTeacher?.name,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1.5 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
-                                    title="Lançar notas diretamente nesta turma específica"
-                                  >
-                                    <Edit3 className="w-3.5 h-3.5" />
-                                    <span>Lançar Notas</span>
-                                  </button>
-                                )}
                                 {onNavigateToPautas && (
                                   <button
                                     type="button"
@@ -876,7 +849,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
               <BookOpen className="w-10 h-10 text-slate-300 mx-auto mb-2" />
               <p className="font-bold text-slate-700 text-sm">Nenhuma classe cadastrada</p>
               <p className="text-xs text-slate-500 mt-1">
-                Ainda não existem classes de ensino adicionadas. Clique em "Cadastrar" para adicionar o primeiro ano de escolaridade.
+                Nenhuma classe adicionada.
               </p>
             </div>
           )}
@@ -899,26 +872,6 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
         initialTurma={pdfModalTurma}
         schoolName={schoolName || 'Unidade Escolar Municipal de Quêssua'}
       />
-
-      {/* Lançamento de Notas por Turma Específica (Exclusivo Directores & Subdirectores) */}
-      {gradeLaunchTarget && canLaunchGradesByTurma && (
-        <DirectorTurmaGradeLaunchModal
-          isOpen={Boolean(gradeLaunchTarget)}
-          onClose={() => setGradeLaunchTarget(null)}
-          classe={gradeLaunchTarget.classe}
-          turma={gradeLaunchTarget.turma}
-          sala={gradeLaunchTarget.sala}
-          turno={gradeLaunchTarget.turno}
-          schoolName={schoolName || 'Unidade Escolar Municipal de Quêssua'}
-          currentUser={currentUser}
-          responsibleTeacherId={gradeLaunchTarget.responsibleTeacherId}
-          responsibleTeacherName={gradeLaunchTarget.responsibleTeacherName}
-          onSaved={(msg) => {
-            setRedefineToast(msg);
-            setTimeout(() => setRedefineToast(null), 4500);
-          }}
-        />
-      )}
     </div>
   );
 };

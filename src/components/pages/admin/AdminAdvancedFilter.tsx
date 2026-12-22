@@ -423,7 +423,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                 periodDetail: pDetail,
               });
             }}
-            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 cursor-pointer shadow-2xs"
+            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer shadow-2xs"
           >
             <option value="anual|Ano Completo">Anual (Ano Completo)</option>
             <option value="trimestre|1º Trimestre">1º Trimestre</option>
@@ -444,7 +444,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
           <select
             value={filters.gradeClass}
             onChange={(e) => handleUpdate('gradeClass', e.target.value)}
-            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 cursor-pointer shadow-2xs"
+            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer shadow-2xs"
           >
             <option value="all">Todas as Classes</option>
             {availableClasses.map((cls) => (
@@ -464,7 +464,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
           <select
             value={filters.turma}
             onChange={(e) => handleUpdate('turma', e.target.value)}
-            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 cursor-pointer shadow-2xs"
+            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer shadow-2xs"
           >
             <option value="all">Todas as Turmas</option>
             {availableTurmas.map((tur) => (
@@ -484,7 +484,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
           <select
             value={filters.shift}
             onChange={(e) => handleUpdate('shift', e.target.value as any)}
-            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/30 cursor-pointer shadow-2xs"
+            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer shadow-2xs"
           >
             <option value="all">Todos os Turnos</option>
             <option value="Manhã">Manhã</option>
@@ -514,7 +514,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.userType}
                 onChange={(e) => handleUpdate('userType', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
               >
                 <option value="all">Todos (Alunos, Professores, Diretores)</option>
                 <option value="alunos">Apenas Alunos</option>
@@ -531,7 +531,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.gender}
                 onChange={(e) => handleUpdate('gender', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
               >
                 <option value="all">Todos os Géneros</option>
                 <option value="F">Feminino</option>
@@ -547,7 +547,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.ageRange}
                 onChange={(e) => handleUpdate('ageRange', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
               >
                 <option value="all">Todas as Idades</option>
                 <option value="<6">Menor de 6 anos</option>
@@ -566,7 +566,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.enrollmentStatus}
                 onChange={(e) => handleUpdate('enrollmentStatus', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
               >
                 <option value="all">Todos os Estados</option>
                 <option value="ativo">Ativo / Regular</option>
@@ -584,7 +584,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.documentStatus}
                 onChange={(e) => handleUpdate('documentStatus', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
               >
                 <option value="all">Todos (Com e Sem Documentos)</option>
                 <option value="com_documento">Com Documento (BI / Cédula / Assento)</option>
@@ -601,7 +601,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.performanceStatus}
                 onChange={(e) => handleUpdate('performanceStatus', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
               >
                 <option value="all">Todas as Faixas</option>
                 <option value="aprovacao">Aprovação (Nota ≥ 7.0 ou ≥ 70%)</option>
@@ -618,7 +618,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.attendanceRange}
                 onChange={(e) => handleUpdate('attendanceRange', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
               >
                 <option value="all">Todas as Frequências</option>
                 <option value="95-100">Excelente (95% - 100%)</option>

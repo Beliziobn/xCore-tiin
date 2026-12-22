@@ -23,8 +23,11 @@ service cloud.firestore {
       return id is string && id.size() > 0 && id.size() <= 128 && !id.matches('.*(/|\\.\\.).*');
     }
 
+    // Allow Firestore server aggregation queries (getCountFromServer() sends request.query.limit == null)
+    // as well as bounded paginated list queries up to maxLimit.
     function hasBoundedQueryLimit(maxLimit) {
-      return request.query.limit is int && request.query.limit > 0 && request.query.limit <= maxLimit;
+      return request.query.limit == null
+        || (request.query.limit is int && request.query.limit > 0 && request.query.limit <= maxLimit);
     }
 
     function isAdmin() {
@@ -82,7 +85,7 @@ service cloud.firestore {
     // ==========================================
     match /applications/{applicationId} {
       allow get: if isValidId(applicationId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidApplicationWrite(applicationId);
       allow delete: if isValidId(applicationId);
     }
@@ -92,7 +95,7 @@ service cloud.firestore {
     // ==========================================
     match /quickRequests/{requestId} {
       allow get: if isValidId(requestId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(requestId);
       allow delete: if isValidId(requestId);
     }
@@ -102,7 +105,7 @@ service cloud.firestore {
     // ==========================================
     match /schools/{schoolId} {
       allow get: if isValidId(schoolId);
-      allow list: if hasBoundedQueryLimit(100);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidSchoolWrite(schoolId);
       allow delete: if isValidId(schoolId);
     }
@@ -112,7 +115,7 @@ service cloud.firestore {
     // ==========================================
     match /directors/{directorId} {
       allow get: if isValidId(directorId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(directorId);
       allow delete: if isValidId(directorId);
     }
@@ -122,7 +125,7 @@ service cloud.firestore {
     // ==========================================
     match /dme_staff/{staffId} {
       allow get: if isValidId(staffId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(staffId);
       allow delete: if isValidId(staffId);
     }
@@ -132,7 +135,7 @@ service cloud.firestore {
     // ==========================================
     match /teachers/{teacherId} {
       allow get: if isValidId(teacherId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(teacherId);
       allow delete: if isValidId(teacherId);
     }
@@ -142,7 +145,7 @@ service cloud.firestore {
     // ==========================================
     match /students/{studentId} {
       allow get: if isValidId(studentId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(studentId);
       allow delete: if isValidId(studentId);
     }
@@ -152,7 +155,7 @@ service cloud.firestore {
     // ==========================================
     match /staff/{staffId} {
       allow get: if isValidId(staffId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(staffId);
       allow delete: if isValidId(staffId);
     }
@@ -162,7 +165,7 @@ service cloud.firestore {
     // ==========================================
     match /efectividade/{recordId} {
       allow get: if isValidId(recordId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(recordId);
       allow delete: if isValidId(recordId);
     }
@@ -172,7 +175,7 @@ service cloud.firestore {
     // ==========================================
     match /declaracao_servico/{recordId} {
       allow get: if isValidId(recordId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(recordId);
       allow delete: if isValidId(recordId);
     }
@@ -182,7 +185,7 @@ service cloud.firestore {
     // ==========================================
     match /grades/{gradeId} {
       allow get: if isValidId(gradeId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(gradeId);
       allow delete: if isValidId(gradeId);
     }
@@ -192,7 +195,7 @@ service cloud.firestore {
     // ==========================================
     match /attendance/{recordId} {
       allow get: if isValidId(recordId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(recordId);
       allow delete: if isValidId(recordId);
     }
@@ -202,7 +205,7 @@ service cloud.firestore {
     // ==========================================
     match /announcements/{announcementId} {
       allow get: if isValidId(announcementId);
-      allow list: if hasBoundedQueryLimit(30);
+      allow list: if hasBoundedQueryLimit(100);
       allow create, update: if isValidEntityWrite(announcementId);
       allow delete: if isValidId(announcementId);
     }
@@ -212,7 +215,7 @@ service cloud.firestore {
     // ==========================================
     match /rooms/{roomId} {
       allow get: if isValidId(roomId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(roomId);
       allow delete: if isValidId(roomId);
     }
@@ -222,7 +225,7 @@ service cloud.firestore {
     // ==========================================
     match /classes/{classId} {
       allow get: if isValidId(classId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(classId);
       allow delete: if isValidId(classId);
     }
@@ -232,7 +235,7 @@ service cloud.firestore {
     // ==========================================
     match /chatMessages/{messageId} {
       allow get: if isValidId(messageId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(messageId);
       allow delete: if isValidId(messageId);
     }
@@ -242,7 +245,7 @@ service cloud.firestore {
     // ==========================================
     match /guias_ferias/{guiaId} {
       allow get: if isValidId(guiaId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(guiaId);
       allow delete: if isValidId(guiaId);
     }
@@ -252,7 +255,7 @@ service cloud.firestore {
     // ==========================================
     match /guias_colocacao/{guiaId} {
       allow get: if isValidId(guiaId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(guiaId);
       allow delete: if isValidId(guiaId);
     }
@@ -262,7 +265,7 @@ service cloud.firestore {
     // ==========================================
     match /fichas_avaliacao/{fichaId} {
       allow get: if isValidId(fichaId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(fichaId);
       allow delete: if isValidId(fichaId);
     }
@@ -272,7 +275,7 @@ service cloud.firestore {
     // ==========================================
     match /cadastro_docente/{recordId} {
       allow get: if isValidId(recordId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(recordId);
       allow delete: if isValidId(recordId);
     }
@@ -282,7 +285,7 @@ service cloud.firestore {
     // ==========================================
     match /tombstones/{tombstoneId} {
       allow get: if isValidId(tombstoneId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(tombstoneId);
       allow delete: if isValidId(tombstoneId);
     }
@@ -292,7 +295,7 @@ service cloud.firestore {
     // ==========================================
     match /users/{userId} {
       allow get: if isValidId(userId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(250);
       allow create, update: if isValidEntityWrite(userId);
       allow delete: if isValidId(userId);
     }
@@ -313,7 +316,7 @@ service cloud.firestore {
     // ==========================================
     match /audit_logs/{logId} {
       allow get: if isValidId(logId);
-      allow list: if hasBoundedQueryLimit(50);
+      allow list: if hasBoundedQueryLimit(200);
       allow create: if isValidEntityWrite(logId);
       allow update, delete: if false;
     }

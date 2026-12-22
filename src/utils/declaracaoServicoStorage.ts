@@ -2,7 +2,9 @@ import {
   saveDeclaracaoServicoToFirestore,
   deleteDeclaracaoServicoFromFirestore,
   fetchDeclaracaoServicoFromFirestore,
+  isFirestoreReadQuotaExhausted,
 } from './firestoreSync';
+import { isExpressApiAvailable } from './apiAvailability';
 
 export interface DeclaracaoServicoRecord {
   id: string;
@@ -421,35 +423,49 @@ export async function syncDeclaracaoServicoFromServer(): Promise<DeclaracaoServi
     const deletedIds = getDeletedServicoIds();
     const recordMap = new Map<string, DeclaracaoServicoRecord>();
 
-    try {
-      const cloudRecords = await fetchDeclaracaoServicoFromFirestore();
-      if (Array.isArray(cloudRecords)) {
-        cloudRecords.forEach((cr: any) => {
-          if (cr && cr.id && !deletedIds.has(cr.id)) {
-            recordMap.set(cr.id, cr as DeclaracaoServicoRecord);
-          }
-        });
-      }
-    } catch (err) {
-      console.error('[DeclaracaoServicoStorage] Erro ao obter declarações do Firestore:', err);
-    }
-
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000);
-    try {
-      const res = await fetch('/api/declaracao-servico', { signal: controller.signal });
-      if (res.ok) {
-        const data = await res.json();
-        if (data && Array.isArray(data.records)) {
-          data.records.forEach((sr: DeclaracaoServicoRecord) => {
-            if (sr && sr.id && !deletedIds.has(sr.id)) {
-              recordMap.set(sr.id, sr);
+    if (!isFirestoreReadQuotaExhausted()) {
+      try {
+        const cloudRecords = await fetchDeclaracaoServicoFromFirestore();
+        if (Array.isArray(cloudRecords)) {
+          cloudRecords.forEach((cr: any) => {
+            if (cr && cr.id && !deletedIds.has(cr.id)) {
+              recordMap.set(cr.id, cr as DeclaracaoServicoRecord);
             }
           });
         }
+      } catch (err) {
+        console.error('[DeclaracaoServicoStorage] Erro ao obter declarações do Firestore:', err);
       }
-    } finally {
-      clearTimeout(timeoutId);
+    }
+
+    if (isExpressApiAvailable()) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort('sync-timeout'), 12000);
+      try {
+        const res = await fetch('/api/declaracao-servico', {
+          headers: { Accept: 'application/json' },
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.records)) {
+            data.records.forEach((sr: DeclaracaoServicoRecord) => {
+              if (sr && sr.id && !deletedIds.has(sr.id)) {
+                recordMap.set(sr.id, sr);
+              }
+            });
+          }
+        }
+      } catch (fetchErr: any) {
+        const isAbort = fetchErr?.name === 'AbortError' || String(fetchErr).includes('sync-timeout');
+        if (isAbort) {
+          console.warn('[DeclaracaoServicoStorage] Sincronização com servidor local expirou; a usar dados disponíveis.');
+        } else {
+          console.warn('[DeclaracaoServicoStorage] Aviso ao contactar servidor local:', fetchErr);
+        }
+      } finally {
+        clearTimeout(timeoutId);
+      }
     }
 
     const unsynced: DeclaracaoServicoRecord[] = [];
@@ -463,9 +479,20 @@ export async function syncDeclaracaoServicoFromServer(): Promise<DeclaracaoServi
     const merged = Array.from(recordMap.values()).sort((a, b) =>
       String(b.criadoEm || '').localeCompare(String(a.criadoEm || ''))
     );
-    localStorage.setItem(STORAGE_KEY_SERVICO, JSON.stringify(merged));
+    if (merged.length > 0 || localRecords.length === 0) {
+      const prevFlag = typeof window !== 'undefined' ? Boolean((window as any).__SIGRE_APPLYING_SERVER_STATE) : false;
+      if (typeof window !== 'undefined') (window as any).__SIGRE_APPLYING_SERVER_STATE = true;
+      try {
+        localStorage.setItem(STORAGE_KEY_SERVICO, JSON.stringify(merged));
+      } finally {
+        if (typeof window !== 'undefined') (window as any).__SIGRE_APPLYING_SERVER_STATE = prevFlag;
+      }
+      if (typeof window !== 'undefined' && merged.length > 0) {
+        window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: merged } }));
+      }
+    }
 
-    if (unsynced.length > 0) {
+    if (unsynced.length > 0 && isExpressApiAvailable()) {
       fetch('/api/declaracao-servico', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

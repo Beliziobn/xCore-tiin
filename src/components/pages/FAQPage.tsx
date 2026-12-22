@@ -67,7 +67,7 @@ export const FAQ_QUESTIONS: FAQItem[] = [
   {
     id: 'encarregados-acompanhamento',
     category: 'Portal do Encarregado',
-    categoryIcon: <Users className="w-4 h-4 text-blue-600" />,
+    categoryIcon: <Users className="w-4 h-4 text-[#002133]" />,
     question: '3. Como os Encarregados de Educação acompanham faltas, notas e propinas em tempo real?',
     summary: 'Aproximação direta entre família e escola através de alertas instantâneos e boletim digital.',
     answer: [
@@ -84,7 +84,7 @@ export const FAQ_QUESTIONS: FAQItem[] = [
   {
     id: 'offline-conectividade',
     category: 'Infraestrutura & Modo Offline',
-    categoryIcon: <WifiOff className="w-4 h-4 text-amber-600" />,
+    categoryIcon: <WifiOff className="w-4 h-4 text-[#e04436]" />,
     question: '4. A plataforma opera em regiões com instabilidade de internet ou cortes elétricos nas províncias?',
     summary: 'Arquitetura híbrida offline-first com sincronização bidirecional resiliente.',
     answer: [
@@ -101,7 +101,7 @@ export const FAQ_QUESTIONS: FAQItem[] = [
   {
     id: 'adesao-capacitacao',
     category: 'Adesão & Formação',
-    categoryIcon: <GraduationCap className="w-4 h-4 text-purple-600" />,
+    categoryIcon: <GraduationCap className="w-4 h-4 text-[#002133]" />,
     question: '5. Qual é o procedimento para uma escola pública ou colégio privado aderir ao sistema Sigre?',
     summary: 'Processo ágil em 4 passos com acompanhamento pedagógico e técnico dedicado.',
     answer: [
@@ -181,7 +181,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
           </button>
 
           <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <span className="inline-block w-2 h-2 rounded-full bg-[#002133] animate-pulse"></span>
             <span>Central de Ajuda & FAQ Oficial</span>
           </div>
         </div>
@@ -317,8 +317,8 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                         >
                           {copiedId === item.id ? (
                             <>
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
-                              <span className="text-emerald-700">Link copiado!</span>
+                              <Check className="w-3.5 h-3.5 text-[#002133]" />
+                              <span className="text-[#002133]">Link copiado!</span>
                             </>
                           ) : (
                             <>

@@ -422,7 +422,9 @@ export function convertRegistrationDataToAdminSchool(data: SchoolRegistrationDat
     email: data.emailDireccao || `${data.nomeOficial.toLowerCase().replace(/\s+/g, '')}@ucore.edu.ao`,
     logoSvg: existing?.logoSvg,
     registrationData: data,
-  };
+    updatedAt: new Date().toISOString(),
+    _updatedAt: Date.now(),
+  } as AdminSchool;
 }
 
 export function calculateTotalClassesOffered(oferta: SchoolOfertaEducativa): number {
@@ -944,12 +946,14 @@ export function saveRegisteredSchool(school: AdminSchool): AdminSchool[] {
     saveSchoolToFirestore({ ...schoolWithReg, id: finalCanonicalId }).catch(() => {});
 
     // 4. Push to shared backend store so other users/browsers on this server see this school immediately
-    fetch('/api/network/schools', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ school: { ...schoolWithReg, id: finalCanonicalId } }),
-      keepalive: true,
-    }).catch(() => {});
+    if (isExpressApiAvailable()) {
+      fetch('/api/network/schools', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ school: { ...schoolWithReg, id: finalCanonicalId } }),
+        keepalive: true,
+      }).catch(() => {});
+    }
 
     window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     window.dispatchEvent(new CustomEvent('ucore-schools-updated'));
@@ -1001,6 +1005,7 @@ function cascadeSchoolRenameToLinkedEntities(
     'ucore_registered_users',
     'ucore_pending_applications',
     'sigre_declaracao_servico_v1',
+    'sigre_guias_ferias_records_v1',
     'sigre_guias_ferias_v1',
   ];
 

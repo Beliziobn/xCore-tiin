@@ -82,6 +82,9 @@ export interface NotificationItem {
   time: string;
   read: boolean;
   type: 'academic' | 'alert' | 'event';
+  targetPage?: string;
+  actionLabel?: string;
+  actionType?: 'page' | 'chat';
 }
 
 export interface UserAccount {

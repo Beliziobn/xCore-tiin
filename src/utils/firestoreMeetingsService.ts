@@ -11,6 +11,7 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from '../firebase';
 import { isSupabaseConfigured } from '../supabase';
+import { isFirestoreReadQuotaExhausted, markFirestoreQuotaIfExhausted } from './firestoreSync';
 import {
   listActiveSupabaseMeetingRooms,
   ensureSupabaseMeetingRoom,
@@ -253,6 +254,7 @@ export function subscribeFirestoreParticipants(
   if (isSupabaseConfigured()) {
     return subscribeSupabaseParticipants(roomId, onChange);
   }
+  if (isFirestoreReadQuotaExhausted()) return () => {};
   const safeRoomId = sanitizeMeetingId(roomId);
   const q = query(collection(db, 'meetings', safeRoomId, 'participants'), limit(50));
 
@@ -286,6 +288,7 @@ export function subscribeFirestoreParticipants(
       onChange(list);
     },
     (err) => {
+      markFirestoreQuotaIfExhausted(err, 'read');
       handleFirestoreError(err, OperationType.LIST, `meetings/${safeRoomId}/participants`);
     }
   );
@@ -299,6 +302,7 @@ export function subscribeFirestoreSignals(
   if (isSupabaseConfigured()) {
     return subscribeSupabaseSignals(roomId, myPeerId, onSignal);
   }
+  if (isFirestoreReadQuotaExhausted()) return () => {};
   const safeRoomId = sanitizeMeetingId(roomId);
   const safeMyPeer = sanitizeMeetingId(myPeerId);
   const processedIds = new Set<string>();
@@ -332,6 +336,7 @@ export function subscribeFirestoreSignals(
       });
     },
     (err) => {
+      markFirestoreQuotaIfExhausted(err, 'read');
       handleFirestoreError(err, OperationType.LIST, `meetings/${safeRoomId}/signals`);
     }
   );
@@ -364,6 +369,7 @@ export function subscribeFirestoreMeetingChat(
   if (isSupabaseConfigured()) {
     return subscribeSupabaseMeetingChat(roomId, onMessages);
   }
+  if (isFirestoreReadQuotaExhausted()) return () => {};
   const safeRoomId = sanitizeMeetingId(roomId);
   const q = query(collection(db, 'meetings', safeRoomId, 'chat'), limit(50));
 
@@ -387,6 +393,7 @@ export function subscribeFirestoreMeetingChat(
       onMessages(msgs);
     },
     (err) => {
+      markFirestoreQuotaIfExhausted(err, 'read');
       handleFirestoreError(err, OperationType.LIST, `meetings/${safeRoomId}/chat`);
     }
   );
@@ -399,6 +406,7 @@ export function subscribeFirestoreRoomMeta(
   if (isSupabaseConfigured()) {
     return subscribeSupabaseRoomMeta(roomId, onMeta);
   }
+  if (isFirestoreReadQuotaExhausted()) return () => {};
   const safeRoomId = sanitizeMeetingId(roomId);
   return onSnapshot(
     doc(db, 'meetings', safeRoomId),
@@ -407,6 +415,7 @@ export function subscribeFirestoreRoomMeta(
       onMeta(snap.data() as FirestoreRoomMeta);
     },
     (err) => {
+      markFirestoreQuotaIfExhausted(err, 'read');
       handleFirestoreError(err, OperationType.GET, `meetings/${safeRoomId}`);
     }
   );

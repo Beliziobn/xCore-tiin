@@ -27,7 +27,7 @@ const ZONE_COLOR_PALETTES: Record<string, { fill: string; stroke: string; accent
   'Alto-Guiné': {
     fill: '#dbeafe',
     stroke: '#b9d4fa',
-    accent: '#3b82f6',
+    accent: '#002133',
   },
   'Carreira de Tiro': {
     fill: '#e0e7ff',
@@ -37,7 +37,7 @@ const ZONE_COLOR_PALETTES: Record<string, { fill: string; stroke: string; accent
   'Cassembele': {
     fill: '#ede9fe',
     stroke: '#bcd7f9',
-    accent: '#6366f1',
+    accent: '#475569',
   },
   'Caezo': {
     fill: '#e0f2fe',

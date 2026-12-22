@@ -286,7 +286,8 @@ export function updatePassword(
   }
   const verifier = encodePasswordVerifier(normalizedEmail, newPassword);
   stored[normalizedEmail] = verifier;
-  const nowIso = new Date().toISOString();
+  const nowTs = Date.now();
+  const nowIso = new Date(nowTs).toISOString();
 
   try {
     localStorage.setItem(PASSWORDS_STORAGE_KEY, JSON.stringify(stored));
@@ -308,6 +309,7 @@ export function updatePassword(
                 email: email.trim(),
                 passwordVerifier: verifier,
                 updatedAt: nowIso,
+                _updatedAt: nowTs,
               };
               saveApplicationToFirestore(updatedApp).catch(() => {});
               if (isExpressApiAvailable()) {
@@ -332,8 +334,9 @@ export function updatePassword(
     }
 
     const syncedUserIds = new Set<string>();
+    const expressUsersToSync: any[] = [];
 
-    // 2. Update active user in localStorage and Firestore
+    // 2. Update active user in localStorage, Firestore, and Express server
     try {
       const rawActive = localStorage.getItem('ucore_active_user');
       if (rawActive) {
@@ -349,10 +352,12 @@ export function updatePassword(
             email: email.trim(),
             passwordVerifier: verifier,
             updatedAt: nowIso,
+            _updatedAt: nowTs,
           };
           localStorage.setItem('ucore_active_user', JSON.stringify(updatedActive));
           const key = String(updatedActive.id || updatedActive.email || '').trim().toLowerCase();
           if (key) syncedUserIds.add(key);
+          expressUsersToSync.push(updatedActive);
           saveUserToFirestore(updatedActive).catch((err) =>
             console.warn('[PasswordService] Erro ao sincronizar utilizador ativo no Firestore:', err)
           );
@@ -362,7 +367,7 @@ export function updatePassword(
       // ignore
     }
 
-    // 3. Update registered users list in localStorage and Firestore
+    // 3. Update registered users list in localStorage, Firestore, and Express server
     try {
       const rawUsers = localStorage.getItem('ucore_registered_users');
       if (rawUsers) {
@@ -379,10 +384,12 @@ export function updatePassword(
                 email: email.trim(),
                 passwordVerifier: verifier,
                 updatedAt: nowIso,
+                _updatedAt: nowTs,
               };
               const key = String(nextU.id || nextU.email || '').trim().toLowerCase();
               if (key && !syncedUserIds.has(key)) {
                 syncedUserIds.add(key);
+                expressUsersToSync.push(nextU);
                 saveUserToFirestore(nextU).catch((err) =>
                   console.warn('[PasswordService] Erro ao sincronizar utilizador registado no Firestore:', err)
                 );
@@ -398,6 +405,17 @@ export function updatePassword(
       }
     } catch {
       // ignore
+    }
+
+    // Always persist updated user passwordVerifier to Express server store so edits survive refresh
+    // even when Firestore free-tier daily quota is exhausted.
+    if (expressUsersToSync.length > 0 && isExpressApiAvailable()) {
+      fetch('/api/network/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ users: expressUsersToSync }),
+        keepalive: true,
+      }).catch(() => {});
     }
 
     // 4. Add audit log

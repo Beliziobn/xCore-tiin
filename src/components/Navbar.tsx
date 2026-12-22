@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Bell, ChevronDown, User, CheckCircle2, Menu, X, BookOpen, Users, Calendar, LogOut, Home, MessageSquare, Box, Megaphone, GraduationCap, Loader2, Settings, ShieldCheck, LayoutDashboard, BarChart3, School, UserCheck, ClipboardCheck, DoorOpen, FileText, Archive, Zap } from 'lucide-react';
+import { Bell, ChevronDown, User, CheckCircle2, Menu, X, BookOpen, Users, Calendar, LogOut, Home, MessageSquare, Box, Megaphone, GraduationCap, Loader2, Settings, ShieldCheck, LayoutDashboard, BarChart3, School, UserCheck, ClipboardCheck, DoorOpen, FileText, Archive, Zap, RefreshCw } from 'lucide-react';
 import type { NotificationItem, UserAccount } from '../types';
 import { getPendingApplications, isSchoolDirectorApproval, schoolsMatch, OFFICIAL_DME_ADMIN_EMAIL } from '../utils/authApprovalStorage';
 import { canUserAccessView } from '../utils/authGuard';
@@ -13,6 +13,15 @@ import {
   syncVagasDocentesFromFirestore,
   formatDateTimePt,
 } from '../utils/vagaDocenteStorage';
+import {
+  getReadNotificationIds,
+  markNotificationRead,
+  markManyNotificationsRead,
+  getDismissedNotificationIds,
+  dismissNotifications,
+  getStoredActionNotifications,
+  setActiveNotificationUserId,
+} from '../utils/notificationsCenter';
 
 let lastNavbarCloudSyncAt = 0;
 
@@ -41,9 +50,11 @@ interface NavbarProps {
   onOpenGoogleSheets?: () => void;
   onOpenBackupManager?: () => void;
   onOpenQuickServices?: () => void;
+  onForceCloudSync?: () => void;
+  isForceSyncing?: boolean;
 }
 
-const mockNotifications: NotificationItem[] = [];
+const emptyNotifications: NotificationItem[] = [];
 
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -71,11 +82,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenGoogleSheets,
   onOpenBackupManager,
   onOpenQuickServices,
+  onForceCloudSync,
+  isForceSyncing = false,
 }) => {
   const [showPagesDropdown, setShowPagesDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [notifications, setNotifications] = useState<NotificationItem[]>(mockNotifications);
+  const [notifications, setNotifications] = useState<NotificationItem[]>(emptyNotifications);
+  const [notifFilter, setNotifFilter] = useState<'all' | 'unread'>('all');
   const [isScrolled, setIsScrolled] = useState(false);
   const scrollProgressRef = useRef<HTMLDivElement>(null);
   const [navLoadingAction, setNavLoadingAction] = useState<'login' | 'register' | null>(null);
@@ -88,12 +102,83 @@ export const Navbar: React.FC<NavbarProps> = ({
   );
 
   useEffect(() => {
-    const updateVagasWorkflow = () => {
+    const uid = currentUser?.id || currentUser?.email || 'anon';
+    setActiveNotificationUserId(uid);
+
+    const buildUnifiedNotifications = (
+      appsCount: number,
+      quickCount: number
+    ) => {
       try {
         const allVagas = loadVagaDocenteRecords();
         const role = (activeRole || currentUser?.role) as 'admin' | 'diretor' | 'professor' | undefined;
+        const readIds = getReadNotificationIds(uid);
+        const dismissedIds = getDismissedNotificationIds(uid);
         const dynamicNotifs: NotificationItem[] = [];
 
+        // 1. Mensagens de chat não lidas
+        if (unreadChatCount > 0) {
+          dynamicNotifs.push({
+            id: `chat-unread-${unreadChatCount}`,
+            title: unreadChatCount === 1 ? 'Nova mensagem no chat' : `${unreadChatCount} mensagens no chat`,
+            message: 'Abra as conversas para responder imediatamente.',
+            time: 'Agora',
+            read: false,
+            type: 'event',
+            actionType: 'chat',
+            actionLabel: 'Abrir chat',
+          });
+        }
+
+        // 2. Homologações pendentes
+        if (role === 'admin' && appsCount > 0) {
+          dynamicNotifs.push({
+            id: `apps-pending-admin-${appsCount}`,
+            title: appsCount === 1 ? '1 homologação pendente' : `${appsCount} homologações pendentes`,
+            message: 'Existem inscrições à espera de validação municipal.',
+            time: 'Pendente',
+            read: false,
+            type: 'alert',
+            targetPage: 'admin-aprovacoes',
+            actionLabel: 'Ver homologações',
+          });
+        } else if (role === 'diretor') {
+          const allApps = getPendingApplications();
+          const userSchool = currentUser?.schoolName || '';
+          const dirPending = allApps.filter((a) => {
+            if (a.status !== 'pendente') return false;
+            if (!userSchool) return true;
+            return schoolsMatch(a.schoolName, userSchool);
+          }).length;
+          if (dirPending > 0) {
+            dynamicNotifs.push({
+              id: `apps-pending-dir-${dirPending}`,
+              title: dirPending === 1 ? '1 inscrição da escola por validar' : `${dirPending} inscrições da escola por validar`,
+              message: 'Analise os dossiês submetidos para a sua escola.',
+              time: 'Pendente',
+              read: false,
+              type: 'alert',
+              targetPage: 'diretor-aprovacoes',
+              actionLabel: 'Validar',
+            });
+          }
+        }
+
+        // 3. Serviços rápidos pendentes
+        if ((role === 'admin' || role === 'diretor') && quickCount > 0) {
+          dynamicNotifs.push({
+            id: `quick-pending-${role}-${quickCount}`,
+            title: quickCount === 1 ? '1 pedido de serviço pendente' : `${quickCount} pedidos de serviço pendentes`,
+            message: 'Existem pedidos aguardando resposta ou despacho.',
+            time: 'Pendente',
+            read: false,
+            type: 'academic',
+            targetPage: 'servicos-rapidos',
+            actionLabel: 'Abrir pedidos',
+          });
+        }
+
+        // 4. Fluxo de pedidos de vaga docente
         if (role === 'professor') {
           const myVagas = allVagas.filter((r) => recordBelongsToProfessor(r, currentUser));
           const decidedOrForwarded = myVagas.filter(
@@ -109,29 +194,35 @@ export const Navbar: React.FC<NavbarProps> = ({
             if (r.statusFluxo === 'Parecer Favorável') {
               dynamicNotifs.push({
                 id: `vaga-notif-prof-${r.id}-fav`,
-                title: 'Parecer Favorável • Direção Municipal',
-                message: `O seu pedido de vaga (${r.disciplina || r.tipoSolicitacao || 'Docente'}) para ${r.escola} foi APROVADO pela Direção Municipal.`,
+                title: 'Parecer favorável na Direção Municipal',
+                message: `Pedido de vaga (${r.disciplina || r.tipoSolicitacao || 'Docente'}) para ${r.escola} aprovado.`,
                 time: formatDateTimePt(r.avaliadoEm || r.criado),
                 read: false,
-                type: 'alert',
+                type: 'academic',
+                targetPage: 'cadastro-docente',
+                actionLabel: 'Ver processo',
               });
             } else if (r.statusFluxo === 'Parecer Não Favorável') {
               dynamicNotifs.push({
                 id: `vaga-notif-prof-${r.id}-desfav`,
-                title: 'Parecer Não Favorável • Direção Municipal',
-                message: `Pedido de vaga (${r.disciplina || 'Docente'}) indeferido. Justificativa: ${r.justificativaParecer || 'Registada no processo.'}`,
+                title: 'Parecer não favorável na Direção Municipal',
+                message: `Pedido de vaga (${r.disciplina || 'Docente'}) indeferido. ${r.justificativaParecer || 'Consulte o processo.'}`,
                 time: formatDateTimePt(r.avaliadoEm || r.criado),
                 read: false,
                 type: 'alert',
+                targetPage: 'cadastro-docente',
+                actionLabel: 'Ver motivo',
               });
             } else if (r.statusFluxo === 'Encaminhado à Direção Municipal') {
               dynamicNotifs.push({
                 id: `vaga-notif-prof-${r.id}-enc`,
-                title: 'Pedido Encaminhado à Direção Municipal',
-                message: `O Diretor ${r.encaminhadoPorNome || 'da Escola'} validou e encaminhou o seu pedido de vaga (${r.escola}) para a DME.`,
+                title: 'Pedido encaminhado à Direção Municipal',
+                message: `${r.encaminhadoPorNome || 'A direção da escola'} encaminhou o seu pedido de vaga (${r.escola}).`,
                 time: formatDateTimePt(r.encaminhadoEm || r.criado),
                 read: false,
                 type: 'academic',
+                targetPage: 'cadastro-docente',
+                actionLabel: 'Acompanhar',
               });
             }
           });
@@ -143,11 +234,13 @@ export const Navbar: React.FC<NavbarProps> = ({
           awaitingTriage.slice(0, 5).forEach((r) => {
             dynamicNotifs.push({
               id: `vaga-notif-dir-${r.id}-pend`,
-              title: 'Novo Pedido de Vaga • Aguardando Triagem',
-              message: `O(A) Prof. ${r.solicitadoPorNome || r.nome} submeteu um pedido de vaga (${r.disciplina || r.tipoSolicitacao || 'Docente'}) na sua escola.`,
+              title: 'Novo pedido de vaga por triar',
+              message: `${r.solicitadoPorNome || r.nome} submeteu pedido de vaga (${r.disciplina || r.tipoSolicitacao || 'Docente'}).`,
               time: formatDateTimePt(r.solicitadoEm || r.criado),
               read: false,
               type: 'alert',
+              targetPage: 'cadastro-docente',
+              actionLabel: 'Analisar',
             });
           });
 
@@ -157,11 +250,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             .forEach((r) => {
               dynamicNotifs.push({
                 id: `vaga-notif-dir-${r.id}-dec`,
-                title: `${r.statusFluxo} • Retorno da DME`,
-                message: `A Direção Municipal emitiu ${r.statusFluxo} para o pedido de ${r.nome} (${r.disciplina || 'Docente'}).`,
+                title: `${r.statusFluxo} da DME`,
+                message: `Parecer emitido para ${r.nome} (${r.disciplina || 'Docente'}).`,
                 time: formatDateTimePt(r.avaliadoEm || r.criado),
                 read: false,
                 type: 'academic',
+                targetPage: 'cadastro-docente',
+                actionLabel: 'Ver parecer',
               });
             });
         } else if (role === 'admin') {
@@ -171,34 +266,45 @@ export const Navbar: React.FC<NavbarProps> = ({
           forwardedToDme.slice(0, 6).forEach((r) => {
             dynamicNotifs.push({
               id: `vaga-notif-dme-${r.id}-enc`,
-              title: 'Pedido de Vaga Encaminhado pela Escola',
-              message: `${r.encaminhadoPorEscola || r.instAct} encaminhou pedido de vaga do(a) Prof. ${r.nome} para avaliação e parecer da DME.`,
+              title: 'Pedido de vaga encaminhado',
+              message: `${r.encaminhadoPorEscola || r.instAct} enviou pedido de ${r.nome} para parecer.`,
               time: formatDateTimePt(r.encaminhadoEm || r.criado),
               read: false,
               type: 'alert',
+              targetPage: 'cadastro-docente',
+              actionLabel: 'Avaliar',
             });
           });
         } else {
           setVagasBadgeCount(0);
         }
 
-        setNotifications((prev) => {
-          const readIds = new Set(prev.filter((n) => n.read).map((n) => n.id));
-          return dynamicNotifs.map((n) => ({
-            ...n,
-            read: readIds.has(n.id),
-          }));
+        // 5. Eventos recentes disparados pelas acções do utilizador
+        const storedEvents = getStoredActionNotifications(uid);
+        storedEvents.forEach((evt) => {
+          if (!dynamicNotifs.some((d) => d.id === evt.id)) {
+            dynamicNotifs.push(evt);
+          }
         });
+
+        const merged = dynamicNotifs
+          .filter((n) => !dismissedIds.has(n.id))
+          .map((n) => ({
+            ...n,
+            read: Boolean(n.read || readIds.has(n.id)),
+          }));
+
+        setNotifications(merged);
       } catch {}
     };
 
-    const updateQuickRequests = () => {
+    const getQuickPendingCount = (): number => {
       try {
         const reqs = getCachedQuickRequests();
         const isDir = activeRole === 'diretor' || currentUser?.role === 'diretor';
         const allowedForDirector = ['BOLETIM_NOTAS', 'DECLARACAO_MATRICULA', 'GUIA_TRANSFERENCIA'];
         const userSchool = currentUser?.schoolName?.trim().toLowerCase();
-        const pending = reqs.filter((r) => {
+        return reqs.filter((r) => {
           if (r.status !== 'PENDENTE' && r.status !== 'EM_ANALISE') return false;
           if (isDir) {
             if (!allowedForDirector.includes(r.serviceType)) return false;
@@ -209,34 +315,53 @@ export const Navbar: React.FC<NavbarProps> = ({
           }
           return true;
         }).length;
-        setPendingQuickRequestsCount(pending);
-      } catch {}
+      } catch {
+        return 0;
+      }
+    };
+
+    let latestAppsCount = 0;
+    let latestQuickCount = 0;
+
+    const updateQuickRequests = () => {
+      latestQuickCount = getQuickPendingCount();
+      setPendingQuickRequestsCount(latestQuickCount);
+      buildUnifiedNotifications(latestAppsCount, latestQuickCount);
+    };
+
+    const updateVagasWorkflow = () => {
+      buildUnifiedNotifications(latestAppsCount, latestQuickCount);
     };
 
     const applyDashboardStats = (stats?: DashboardStats | null) => {
       if (!stats) return;
       if (typeof stats.pendingApplications === 'number') {
+        latestAppsCount = stats.pendingApplications;
         setPendingAppsCount({ director: 0, admin: stats.pendingApplications });
       }
       if (
         (activeRole === 'admin' || currentUser?.role === 'admin') &&
         typeof stats.pendingQuickRequests === 'number'
       ) {
+        latestQuickCount = stats.pendingQuickRequests;
         setPendingQuickRequestsCount(stats.pendingQuickRequests);
       }
+      buildUnifiedNotifications(latestAppsCount, latestQuickCount);
     };
 
     const refreshCountsFromLocal = () => {
-      updateQuickRequests();
-      updateVagasWorkflow();
+      latestQuickCount = getQuickPendingCount();
+      setPendingQuickRequestsCount(latestQuickCount);
       try {
         const all = getPendingApplications();
         const admPending = all.filter((a) => a.status === 'pendente').length;
+        latestAppsCount = latestAppsCount > 0 ? latestAppsCount : admPending;
         setPendingAppsCount((prev) => ({
           director: 0,
           admin: prev.admin > 0 ? prev.admin : admPending,
         }));
       } catch {}
+      buildUnifiedNotifications(latestAppsCount, latestQuickCount);
     };
 
     const updateCounts = () => {
@@ -248,7 +373,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       if (now - lastNavbarCloudSyncAt > 60000) {
         lastNavbarCloudSyncAt = now;
         syncVagasDocentesFromFirestore()
-          .then(() => updateVagasWorkflow())
+          .then(() => buildUnifiedNotifications(latestAppsCount, latestQuickCount))
           .catch((err) => console.error('[Navbar] Erro ao sincronizar vagas docentes:', err));
         if (currentUser.role === 'admin') {
           fetchDashboardStats()
@@ -271,11 +396,15 @@ export const Navbar: React.FC<NavbarProps> = ({
       const detail = (ev as CustomEvent<{ stats?: DashboardStats }>).detail;
       if (detail?.stats) applyDashboardStats(detail.stats);
     };
+    const handlePushNotif = () => {
+      buildUnifiedNotifications(latestAppsCount, latestQuickCount);
+    };
     window.addEventListener('sigre-data-synced', handleSync);
     window.addEventListener('sigre-dashboard-stats-updated', handleStatsUpdated);
     window.addEventListener('sigre-vagas-docentes-updated', updateVagasWorkflow);
     window.addEventListener('sigre_quick_request_created', updateQuickRequests);
     window.addEventListener('sigre_quick_request_updated', updateQuickRequests);
+    window.addEventListener('sigre-push-notification', handlePushNotif);
     return () => {
       if (syncDebounceTimer) clearTimeout(syncDebounceTimer);
       window.removeEventListener('sigre-data-synced', handleSync);
@@ -283,8 +412,9 @@ export const Navbar: React.FC<NavbarProps> = ({
       window.removeEventListener('sigre-vagas-docentes-updated', updateVagasWorkflow);
       window.removeEventListener('sigre_quick_request_created', updateQuickRequests);
       window.removeEventListener('sigre_quick_request_updated', updateQuickRequests);
+      window.removeEventListener('sigre-push-notification', handlePushNotif);
     };
-  }, [activeRole, currentUser?.id, currentUser?.email, currentUser?.role, currentUser?.status, currentUser?.schoolName, currentUser?.schoolId]);
+  }, [activeRole, unreadChatCount, currentUser?.id, currentUser?.email, currentUser?.role, currentUser?.status, currentUser?.schoolName, currentUser?.schoolId]);
 
   const isLoginLoading = (isAuthLoading && authLoadingAction === 'login') || navLoadingAction === 'login';
   const isRegisterLoading = (isAuthLoading && authLoadingAction === 'register') || navLoadingAction === 'register';
@@ -354,10 +484,37 @@ export const Navbar: React.FC<NavbarProps> = ({
     };
   }, [showPagesDropdown, showNotifications, mobileMenuOpen]);
 
+  const notifUserId = currentUser?.id || currentUser?.email || 'anon';
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const visibleNotifications =
+    notifFilter === 'unread' ? notifications.filter((n) => !n.read) : notifications;
 
   const markAllAsRead = () => {
+    markManyNotificationsRead(
+      notifUserId,
+      notifications.map((n) => n.id)
+    );
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  };
+
+  const handleClearRead = () => {
+    const readIds = notifications.filter((n) => n.read).map((n) => n.id);
+    if (readIds.length === 0) return;
+    dismissNotifications(notifUserId, readIds);
+    setNotifications((prev) => prev.filter((n) => !n.read));
+  };
+
+  const handleOpenNotification = (item: NotificationItem) => {
+    markNotificationRead(notifUserId, item.id);
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
+    );
+    setShowNotifications(false);
+    if (item.actionType === 'chat' && onOpenChat) {
+      onOpenChat();
+    } else if (item.targetPage) {
+      onSelectPage(item.targetPage);
+    }
   };
 
   return (
@@ -370,7 +527,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         id="siteHeader"
         className={`no-print print:hidden site-header w-full transition-all duration-300 ${
           isScrolled
-            ? 'fixed top-0 left-0 right-0 z-50 bg-[#f75142] shadow-[0_8px_30px_rgba(247,81,66,0.25)] border-b border-[#e54536] is-scrolled'
+            ? 'fixed top-0 left-0 right-0 z-30 bg-[#f75142] shadow-[0_8px_30px_rgba(247,81,66,0.25)] border-b border-[#e54536] is-scrolled'
             : 'relative z-30 bg-[#f75142] border-b border-[#e54536]'
         }`}
       >
@@ -537,7 +694,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                           {(currentUser?.adminRole || currentUser?.adminStaffRole) &&
                           (currentUser?.adminRole || currentUser?.adminStaffRole) !== 'diretor_municipal' &&
                           (currentUser?.adminRole || currentUser?.adminStaffRole) !== 'admin_sistema'
-                            ? `Perfil • ${currentUser?.cargoTitle || 'Quadro da DME'}`
+                            ? `Perfil (${currentUser?.cargoTitle || 'Quadro da DME'})`
                             : 'Perfil do Administrador'}
                         </span>
                       </button>
@@ -974,7 +1131,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         ? 'bg-white text-[#002133]'
                         : 'bg-white/15 hover:bg-white/25 text-white border border-white/20'
                     }`}
-                    title={`Central de Homologações — Todas as aprovações (${OFFICIAL_DME_ADMIN_EMAIL})`}
+                    title={`Central de Homologações (${OFFICIAL_DME_ADMIN_EMAIL})`}
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
                     <span>Homologações</span>
@@ -985,6 +1142,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                     )}
                   </button>
                 </>
+              )}
+
+              {/* Force Cloud Sync Trigger */}
+              {onForceCloudSync && (
+                <button
+                  id="navbar-force-cloud-sync-btn"
+                  type="button"
+                  onClick={onForceCloudSync}
+                  disabled={isForceSyncing}
+                  className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-full bg-white/15 hover:bg-white/25 disabled:opacity-60 text-white border border-white/25 text-xs font-semibold transition-colors cursor-pointer"
+                  title="Limpar cache local e sincronizar dados frescos da nuvem"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isForceSyncing ? 'animate-spin' : ''}`} />
+                  <span className="hidden lg:inline">{isForceSyncing ? 'A sincronizar...' : 'Sincronizar'}</span>
+                </button>
               )}
 
               {/* Notification Bell */}
@@ -1001,68 +1173,147 @@ export const Navbar: React.FC<NavbarProps> = ({
                 >
                   <Bell className="w-6 h-6 text-white" strokeWidth={2.2} />
                   {unreadCount > 0 && (
-                    <span className="absolute top-1 right-1 w-2.5 h-2.5 bg-white rounded-full ring-2 ring-[#f75142]" />
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#002133] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-[#f75142] tabular-nums">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
                   )}
                 </button>
 
                 {/* Notifications Popover */}
                 {showNotifications && (
-                  <div
-                    role="dialog"
-                    aria-label="Painel de notificações"
-                    className="fixed left-3 right-3 top-[68px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-3 sm:w-88 max-h-[75dvh] overflow-y-auto bg-white rounded-2xl shadow-[0_15px_40px_rgba(0,0,0,0.12)] border border-slate-200 p-4 z-50 text-slate-900"
-                  >
-                    <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-xs uppercase tracking-[0.15em] text-[#002133]">Notificações</span>
-                        {unreadCount > 0 && (
-                          <span className="text-[10px] bg-slate-100 text-slate-800 border border-slate-200 px-2 py-0.5 rounded-full font-bold uppercase tabular-nums">
-                            {unreadCount} novas
+                  <>
+                    <div
+                      data-no-sheet="true"
+                      className="fixed inset-0 z-40 bg-black/25 sm:bg-transparent"
+                      onClick={() => setShowNotifications(false)}
+                    />
+                    <div
+                      role="dialog"
+                      aria-label="Painel de notificações"
+                      className="fixed left-3 right-3 top-[64px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-3 sm:w-[360px] max-h-[calc(100dvh-90px)] sm:max-h-[460px] flex flex-col bg-white rounded-2xl border border-slate-200 z-50 text-[#002133] overflow-hidden"
+                    >
+                      <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-bold text-xs uppercase tracking-wider text-[#002133]">
+                            Notificações
                           </span>
-                        )}
-                      </div>
-                      {unreadCount > 0 && (
+                          {unreadCount > 0 && (
+                            <span className="text-[11px] bg-[#f75142] text-white px-2 py-0.5 rounded-md font-bold tabular-nums">
+                              {unreadCount}
+                            </span>
+                          )}
+                        </div>
                         <button
                           type="button"
-                          onClick={markAllAsRead}
-                          className="text-[10px] uppercase tracking-wider text-slate-600 hover:text-slate-900 font-bold cursor-pointer underline"
+                          onClick={() => setShowNotifications(false)}
+                          aria-label="Fechar notificações"
+                          className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#002133] cursor-pointer"
                         >
-                          Marcar lidas
+                          <X className="w-4 h-4" />
                         </button>
-                      )}
-                    </div>
+                      </div>
 
-                    <div className="divide-y divide-slate-100 max-h-64 overflow-y-auto mt-2">
-                      {notifications.length === 0 ? (
-                        <div className="py-6 px-3 text-center text-xs text-slate-500">
-                          Sem novas notificações no momento.
-                        </div>
-                      ) : (
-                        notifications.map((item) => (
+                      <div className="px-4 py-2 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0 bg-slate-50/70">
+                        <div className="inline-flex items-center gap-1 bg-white border border-slate-200 rounded-lg p-0.5">
                           <button
-                            key={item.id}
                             type="button"
-                            onClick={() => {
-                              setNotifications((prev) =>
-                                prev.map((n) => (n.id === item.id ? { ...n, read: true } : n))
-                              );
-                              setShowNotifications(false);
-                              onSelectPage('cadastro-docente');
-                            }}
-                            className={`w-full text-left py-2.5 px-2 rounded-lg transition-colors cursor-pointer ${
-                              item.read ? 'opacity-50 hover:bg-slate-50' : 'bg-slate-50/80 hover:bg-slate-100'
+                            onClick={() => setNotifFilter('all')}
+                            className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+                              notifFilter === 'all'
+                                ? 'bg-[#002133] text-white'
+                                : 'text-slate-600 hover:text-[#002133]'
                             }`}
                           >
-                            <div className="flex justify-between items-start gap-2">
-                              <h4 className="text-xs font-bold text-slate-900">{item.title}</h4>
-                              <span className="text-[10px] text-slate-400 tracking-wider tabular-nums shrink-0">{item.time}</span>
-                            </div>
-                            <p className="text-xs text-slate-600 mt-1 leading-relaxed">{item.message}</p>
+                            Todas ({notifications.length})
                           </button>
-                        ))
-                      )}
+                          <button
+                            type="button"
+                            onClick={() => setNotifFilter('unread')}
+                            className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
+                              notifFilter === 'unread'
+                                ? 'bg-[#002133] text-white'
+                                : 'text-slate-600 hover:text-[#002133]'
+                            }`}
+                          >
+                            Não lidas ({unreadCount})
+                          </button>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {unreadCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={markAllAsRead}
+                              className="text-xs text-[#002133] hover:text-[#f75142] font-semibold cursor-pointer"
+                            >
+                              Ler todas
+                            </button>
+                          )}
+                          {notifications.some((n) => n.read) && (
+                            <button
+                              type="button"
+                              onClick={handleClearRead}
+                              className="text-xs text-slate-500 hover:text-rose-700 font-semibold cursor-pointer"
+                            >
+                              Limpar
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="divide-y divide-slate-100 overflow-y-auto flex-1 overscroll-contain">
+                        {visibleNotifications.length === 0 ? (
+                          <div className="py-8 px-4 text-center space-y-1">
+                            <p className="text-sm font-semibold text-[#002133]">
+                              {notifFilter === 'unread' ? 'Sem notificações por ler' : 'Sem notificações'}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              Novos pedidos, homologações e avisos aparecem aqui.
+                            </p>
+                          </div>
+                        ) : (
+                          visibleNotifications.map((item) => (
+                            <button
+                              key={item.id}
+                              type="button"
+                              onClick={() => handleOpenNotification(item)}
+                              className={`w-full text-left px-4 py-3 transition-colors cursor-pointer flex items-start gap-3 ${
+                                item.read ? 'bg-white opacity-70 hover:bg-slate-50' : 'bg-[#fef2f1]/50 hover:bg-[#fef2f1]'
+                              }`}
+                            >
+                              <span
+                                className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                                  item.read
+                                    ? 'bg-slate-300'
+                                    : item.type === 'alert'
+                                    ? 'bg-[#f75142]'
+                                    : 'bg-[#002133]'
+                                }`}
+                              />
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <div className="flex items-start justify-between gap-2">
+                                  <h4 className="text-xs font-bold text-[#002133] leading-snug break-words">
+                                    {item.title}
+                                  </h4>
+                                  <span className="text-[11px] text-slate-500 tabular-nums shrink-0">
+                                    {item.time}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-slate-600 leading-relaxed break-words">
+                                  {item.message}
+                                </p>
+                                {(item.actionLabel || item.targetPage || item.actionType === 'chat') && (
+                                  <span className="inline-block text-[11px] font-bold text-[#f75142] pt-0.5">
+                                    {item.actionLabel || 'Abrir'} →
+                                  </span>
+                                )}
+                              </div>
+                            </button>
+                          ))
+                        )}
+                      </div>
                     </div>
-                  </div>
+                  </>
                 )}
               </div>
 

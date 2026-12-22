@@ -228,8 +228,8 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
 
         {/* Live Feedback Toast inside modal */}
         {savedFeedback && (
-          <div className="bg-emerald-50 text-emerald-800 border-b border-emerald-200 px-6 py-2.5 text-xs font-bold flex items-center gap-2 animate-in slide-in-from-top-1">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <div className="bg-slate-50 text-[#002133] border-b border-slate-200 px-6 py-2.5 text-xs font-bold flex items-center gap-2 animate-in slide-in-from-top-1">
+            <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0" />
             <span>{savedFeedback}</span>
           </div>
         )}
@@ -342,7 +342,7 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                 <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
                   {(settings.allowedActions || []).map((action, idx) => (
                     <div key={idx} className="flex items-center gap-2.5 text-xs text-slate-700">
-                      <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <ShieldCheck className="w-4 h-4 text-[#002133] shrink-0" />
                       <span>{action}</span>
                     </div>
                   ))}
@@ -362,8 +362,8 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
               </div>
 
               {passwordSuccess ? (
-                <div className="p-8 text-center space-y-3 bg-emerald-50/60 border border-emerald-200 rounded-3xl">
-                  <div className="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
+                <div className="p-8 text-center space-y-3 bg-slate-50/60 border border-slate-200 rounded-3xl">
+                  <div className="w-14 h-14 bg-slate-50 text-[#002133] rounded-full flex items-center justify-center mx-auto">
                     <CheckCircle2 className="w-8 h-8" />
                   </div>
                   <h5 className="text-base font-bold text-slate-900">Palavra-passe alterada com sucesso!</h5>
@@ -439,10 +439,10 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                               pwStrength <= 25
                                 ? 'w-1/4 bg-rose-500'
                                 : pwStrength <= 50
-                                ? 'w-2/4 bg-amber-500'
+                                ? 'w-2/4 bg-[#f75142]'
                                 : pwStrength <= 75
-                                ? 'w-3/4 bg-blue-500'
-                                : 'w-full bg-emerald-500'
+                                ? 'w-3/4 bg-[#002133]'
+                                : 'w-full bg-[#002133]'
                             }`}
                           />
                         </div>
@@ -489,10 +489,10 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                   {/* Security requirements checklist */}
                   <div className="p-3.5 bg-slate-50 border border-slate-100 rounded-2xl text-[11px] text-slate-600 space-y-1.5">
                     <div className="font-bold text-slate-800">Requisitos de Segurança da Senha:</div>
-                    <div className={`flex items-center gap-1.5 ${newPassword.length >= 6 ? 'text-emerald-600 font-semibold' : 'text-slate-500'}`}>
+                    <div className={`flex items-center gap-1.5 ${newPassword.length >= 6 ? 'text-[#002133] font-semibold' : 'text-slate-500'}`}>
                       <Check className="w-3 h-3" /> Pelo menos 6 caracteres (recomendado 8+)
                     </div>
-                    <div className={`flex items-center gap-1.5 ${/[0-9]/.test(newPassword) ? 'text-emerald-600 font-semibold' : 'text-slate-500'}`}>
+                    <div className={`flex items-center gap-1.5 ${/[0-9]/.test(newPassword) ? 'text-[#002133] font-semibold' : 'text-slate-500'}`}>
                       <Check className="w-3 h-3" /> Pelo menos um número ou símbolo
                     </div>
                   </div>
@@ -516,8 +516,8 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
         <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
           <span className="text-[11px] text-slate-500 font-medium">
             {savedFeedback ? (
-              <span className="text-emerald-700 font-bold flex items-center gap-1.5">
-                <Check className="w-4 h-4 text-emerald-600" /> {savedFeedback}
+              <span className="text-[#002133] font-bold flex items-center gap-1.5">
+                <Check className="w-4 h-4 text-[#002133]" /> {savedFeedback}
               </span>
             ) : (
               'As alterações operacionais são salvas para a sua sessão.'

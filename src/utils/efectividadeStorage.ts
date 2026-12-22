@@ -3,7 +3,9 @@ import {
   deleteEfectividadeFromFirestore,
   clearAllEfectividadeFromFirestore,
   fetchEfectividadeFromFirestore,
+  isFirestoreReadQuotaExhausted,
 } from './firestoreSync';
+import { isExpressApiAvailable } from './apiAvailability';
 
 export interface CadastramentoEfectividadeRecord {
   id: string;
@@ -188,81 +190,83 @@ export async function clearAllEfectividadeRecords(
 }
 
 /**
- * Synchronizes efectividade personnel records with the shared server database.
- * Ensures data is fixed, persistent, and accessible across multiple users and admin accounts.
- * Anti-resurrection safeguard: prevents deleted records from reappearing.
+ * Synchronizes efectividade personnel records with the authoritative cloud database (Firestore).
+ * Replaces the local UI mirror with the cloud truth (no split-brain merge of stale local-only rows)
+ * so all devices display the exact same dataset and count.
  */
-export async function syncEfectividadeFromServer(schoolFilter?: string): Promise<CadastramentoEfectividadeRecord[]> {
+export async function syncEfectividadeFromServer(
+  schoolFilter?: string,
+  forceServer: boolean = false
+): Promise<CadastramentoEfectividadeRecord[]> {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
     return [];
   }
+  const existingLocal = getStoredEfectividadeRecords();
   try {
-    const localRecords = getStoredEfectividadeRecords();
     const deletedIds = getDeletedIds();
     const recordMap = new Map<string, CadastramentoEfectividadeRecord>();
+    let cloudSucceeded = false;
 
-    // 1. Pull authoritative records from Firebase Firestore
-    try {
-      const cloudRecords = await fetchEfectividadeFromFirestore();
-      if (Array.isArray(cloudRecords)) {
-        cloudRecords.forEach((cr: any) => {
-          if (cr && cr.id && !deletedIds.has(cr.id)) {
-            recordMap.set(cr.id, cr as CadastramentoEfectividadeRecord);
-          }
-        });
+    // 1. Pull FULL authoritative dataset from Cloud Firestore ONLY when read quota is healthy.
+    //    CRITICAL: Never treat an empty [] returned during quota exhaustion or timeout as "database is empty"!
+    if (!isFirestoreReadQuotaExhausted()) {
+      try {
+        const cloudRecords = await fetchEfectividadeFromFirestore(5000, { fromServer: forceServer });
+        if (Array.isArray(cloudRecords) && cloudRecords.length > 0 && !isFirestoreReadQuotaExhausted()) {
+          cloudSucceeded = true;
+          cloudRecords.forEach((cr: any) => {
+            if (cr && cr.id && !deletedIds.has(cr.id)) {
+              recordMap.set(cr.id, cr as CadastramentoEfectividadeRecord);
+            }
+          });
+        }
+      } catch (cloudErr) {
+        console.warn('[Efectividade] Falha ao ler nuvem:', cloudErr);
       }
-    } catch {}
-
-    const url = schoolFilter && schoolFilter !== 'ALL'
-      ? `/api/efectividade?school=${encodeURIComponent(schoolFilter)}`
-      : '/api/efectividade';
-
-    const res = await fetch(url);
-    if (!res.ok && recordMap.size === 0) {
-      return localRecords;
     }
-    const data = res.ok ? await res.json() : { records: [] };
-    if (data && Array.isArray(data.records)) {
-      const serverRecords: CadastramentoEfectividadeRecord[] = data.records;
 
-      // Load server records, excluding locally deleted ones
-      serverRecords.forEach((sr) => {
-        if (sr && sr.id && !deletedIds.has(sr.id)) {
-          recordMap.set(sr.id, sr);
+    // 2. Fall back to Express /api/efectividade whenever cloud read failed, hit quota, or returned empty.
+    if (!cloudSucceeded && isExpressApiAvailable()) {
+      const url = schoolFilter && schoolFilter !== 'ALL'
+        ? `/api/efectividade?school=${encodeURIComponent(schoolFilter)}`
+        : '/api/efectividade';
+      try {
+        const res = await fetch(url, { headers: { Accept: 'application/json' } });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Array.isArray(data.records) && data.records.length > 0) {
+            cloudSucceeded = true;
+            data.records.forEach((sr: CadastramentoEfectividadeRecord) => {
+              if (sr && sr.id && !deletedIds.has(sr.id)) {
+                recordMap.set(sr.id, sr);
+              }
+            });
+          }
         }
-      });
-
-      // Merge any local records that haven't reached the server yet and were NOT deleted
-      let hasUnsynced = false;
-      const unsyncedList: CadastramentoEfectividadeRecord[] = [];
-
-      localRecords.forEach((lr) => {
-        if (lr && lr.id && !deletedIds.has(lr.id) && !recordMap.has(lr.id)) {
-          recordMap.set(lr.id, lr);
-          unsyncedList.push(lr);
-          hasUnsynced = true;
-        }
-      });
-
-      const merged = Array.from(recordMap.values());
-      localStorage.setItem(STORAGE_KEY_EFECTIVIDADE, JSON.stringify(merged));
-
-      if (hasUnsynced && unsyncedList.length > 0) {
-        // Send unsynced local records to server
-        fetch('/api/efectividade', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ records: unsyncedList }),
-        }).catch(() => {});
+      } catch (srvErr) {
+        console.warn('[Efectividade] Falha ao ler servidor local /api/efectividade:', srvErr);
       }
+    }
 
-      window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { records: merged } }));
-      return merged;
+    if (cloudSucceeded && recordMap.size > 0) {
+      // Merge with existing local records only if not explicitly deleted, preserving newest edits
+      const authoritative = Array.from(recordMap.values());
+      const prevFlag = Boolean((window as any).__SIGRE_APPLYING_SERVER_STATE);
+      (window as any).__SIGRE_APPLYING_SERVER_STATE = true;
+      try {
+        localStorage.setItem(STORAGE_KEY_EFECTIVIDADE, JSON.stringify(authoritative));
+      } finally {
+        (window as any).__SIGRE_APPLYING_SERVER_STATE = prevFlag;
+      }
+      window.dispatchEvent(
+        new CustomEvent('sigre-efectividade-updated', { detail: { records: authoritative, forced: forceServer } })
+      );
+      return authoritative;
     }
   } catch (err) {
     console.warn('Falha na sincronização de efectividade com servidor:', err);
   }
-  return getStoredEfectividadeRecords();
+  return existingLocal;
 }
 
 /**
@@ -299,7 +303,104 @@ export function findDuplicateEfectividade(
 }
 
 /**
- * Save new or update existing record with duplicate prevention
+ * Strict cloud-confirmed save for Declaração de Efectividade (Rule 1 — End Split-Brain):
+ * Awaits real cloud write confirmation BEFORE updating the local mirror or returning success.
+ * If the cloud write fails, returns { success: false, error } and does NOT create phantom local-only data.
+ */
+export async function saveEfectividadeRecordAsync(
+  record: Omit<CadastramentoEfectividadeRecord, 'id' | 'cadastradoEm'> & { id?: string }
+): Promise<{ success: boolean; record?: CadastramentoEfectividadeRecord; error?: string }> {
+  const records = getStoredEfectividadeRecords();
+  const isEditing = Boolean(record.id);
+
+  const dupCheck = findDuplicateEfectividade(record.bi, record.agente, record.id);
+  if (dupCheck.isDuplicate && dupCheck.duplicateRecord) {
+    const dup = dupCheck.duplicateRecord;
+    const mot = dupCheck.reason === 'bi' ? `com o B.I. "${dup.bi}"` : `com o Nº de Agente "${dup.agente}"`;
+    return {
+      success: false,
+      error: `Já existe um funcionário cadastrado no sistema ${mot}: ${dup.nome} (${dup.escola}). Para evitar duplicações, utilize a opção de edição na tabela de cadastrados.`,
+      record: dup,
+    };
+  }
+
+  const nowStr = new Date().toLocaleString('pt-PT', { dateStyle: 'short', timeStyle: 'short' });
+
+  let savedRecord: CadastramentoEfectividadeRecord;
+  let nextRecords: CadastramentoEfectividadeRecord[];
+
+  if (isEditing && record.id) {
+    const existingIndex = records.findIndex((r) => r.id === record.id);
+    if (existingIndex >= 0) {
+      savedRecord = {
+        ...records[existingIndex],
+        ...record,
+        id: record.id,
+        actualizadoEm: nowStr,
+      };
+      nextRecords = [...records];
+      nextRecords[existingIndex] = savedRecord;
+    } else {
+      savedRecord = {
+        ...record,
+        id: record.id,
+        cadastradoEm: nowStr,
+        status: record.status || 'ativo',
+      };
+      nextRecords = [savedRecord, ...records];
+    }
+  } else {
+    savedRecord = {
+      ...record,
+      id: `efec-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      cadastradoEm: nowStr,
+      status: record.status || 'ativo',
+    };
+    nextRecords = [savedRecord, ...records];
+  }
+
+  // CRITICAL: Await cloud database confirmation FIRST; if Firestore write quota is exhausted,
+  // saveEfectividadeToFirestore returns { ok: false } immediately and Express stores the record.
+  const cloudRes = await saveEfectividadeToFirestore(savedRecord);
+
+  let serverSaved = false;
+  if (isExpressApiAvailable()) {
+    try {
+      const res = await fetch('/api/efectividade', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ record: savedRecord }),
+      });
+      serverSaved = res.ok;
+    } catch {}
+  }
+
+  if (!cloudRes.ok) {
+    if (!serverSaved) {
+      return {
+        success: false,
+        error:
+          cloudRes.error ||
+          'Não foi possível gravar a Declaração de Efectividade na nuvem nem no servidor. Verifique a ligação à internet e tente novamente.',
+      };
+    }
+  }
+
+  try {
+    if (savedRecord && savedRecord.id) {
+      removeDeletedId(savedRecord.id);
+    }
+    localStorage.setItem(STORAGE_KEY_EFECTIVIDADE, JSON.stringify(nextRecords));
+    window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: savedRecord }));
+    return { success: true, record: savedRecord };
+  } catch (err) {
+    console.error('Erro ao actualizar espelho local após gravação:', err);
+    return { success: true, record: savedRecord };
+  }
+}
+
+/**
+ * Legacy synchronous wrapper (prefer saveEfectividadeRecordAsync for UI forms)
  */
 export function saveEfectividadeRecord(
   record: Omit<CadastramentoEfectividadeRecord, 'id' | 'cadastradoEm'> & { id?: string }
@@ -361,10 +462,9 @@ export function saveEfectividadeRecord(
     localStorage.setItem(STORAGE_KEY_EFECTIVIDADE, JSON.stringify(nextRecords));
     window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: savedRecord }));
 
-    // Persist immediately to Firebase Firestore cloud database in real time
-    saveEfectividadeToFirestore(savedRecord).catch(() => {});
+    // Persist immediately to Firebase Firestore cloud database (emits sigre-cloud-write-error on failure)
+    void saveEfectividadeToFirestore(savedRecord);
 
-    // Persist immediately on the shared backend database so it never disappears and is shared
     fetch('/api/efectividade', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -376,7 +476,7 @@ export function saveEfectividadeRecord(
     return { success: true, record: savedRecord };
   } catch (err) {
     console.error('Erro ao guardar no localStorage:', err);
-    return { success: false, error: 'Falha ao gravar no banco de dados local.' };
+    return { success: false, error: 'Falha ao gravar no banco de dados.' };
   }
 }
 

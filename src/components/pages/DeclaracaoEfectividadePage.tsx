@@ -30,6 +30,8 @@ import {
   ClipboardCheck,
   Zap,
   UserPlus,
+  RefreshCw,
+  Loader2,
 } from 'lucide-react';
 import { Hero } from '../Hero';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
@@ -56,12 +58,19 @@ import {
   ANGOLA_PROVINCIAS,
   getStoredEfectividadeRecords,
   saveEfectividadeRecord,
+  saveEfectividadeRecordAsync,
   deleteEfectividadeRecord,
   clearAllEfectividadeRecords,
   findDuplicateEfectividade,
   formatAngolanDateExtenso,
   syncEfectividadeFromServer,
 } from '../../utils/efectividadeStorage';
+import {
+  fetchCollectionCount,
+  isFirestoreReadQuotaExhausted,
+  subscribeToEfectividade,
+} from '../../utils/firestoreSync';
+import { isExpressApiAvailable } from '../../utils/apiAvailability';
 import { fetchQuickRequests, getCachedQuickRequests, submitQuickServiceRequest } from '../../utils/quickServicesStorage';
 import {
   isFemaleFirstName,
@@ -267,6 +276,10 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [cloudSaveError, setCloudSaveError] = useState<string | null>(null);
+  const [isSavingRecord, setIsSavingRecord] = useState(false);
+  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
+  const [serverTotalCount, setServerTotalCount] = useState<number | null>(null);
   const [manualTratamento, setManualTratamento] = useState(false);
   const [viewGenderOverride, setViewGenderOverride] = useState<boolean>(false);
 
@@ -311,6 +324,72 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
     computeQuickRequestsCount(getCachedQuickRequests());
   };
 
+  const refreshExactServerCount = (forceServer: boolean = false) => {
+    const fallbackToExpressOrNull = () => {
+      if (isExpressApiAvailable()) {
+        fetch('/api/efectividade', { headers: { Accept: 'application/json' } })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((d) => {
+            if (d && typeof d.count === 'number' && d.count > 0) {
+              setServerTotalCount(d.count);
+            } else {
+              setServerTotalCount(null);
+            }
+          })
+          .catch(() => setServerTotalCount(null));
+      } else {
+        setServerTotalCount(null);
+      }
+    };
+
+    if (isFirestoreReadQuotaExhausted()) {
+      fallbackToExpressOrNull();
+      return;
+    }
+
+    fetchCollectionCount('efectividade', undefined, { forceServer })
+      .then((cnt) => {
+        if (typeof cnt === 'number' && cnt > 0) {
+          setServerTotalCount(cnt);
+        } else {
+          fallbackToExpressOrNull();
+        }
+      })
+      .catch(() => fallbackToExpressOrNull());
+  };
+
+  const handleForceSyncEfectividade = async () => {
+    if (isSyncingCloud) return;
+    setIsSyncingCloud(true);
+    setCloudSaveError(null);
+    try {
+      const synced = await syncEfectividadeFromServer(undefined, true);
+      let exactCount: number | null = null;
+      if (!isFirestoreReadQuotaExhausted()) {
+        const fsCnt = await fetchCollectionCount('efectividade', undefined, { forceServer: true }).catch(() => null);
+        if (typeof fsCnt === 'number' && fsCnt > 0) {
+          exactCount = fsCnt;
+        }
+      }
+      if (exactCount === null && synced.length > 0) {
+        exactCount = synced.length;
+      }
+      if (Array.isArray(synced)) {
+        setRecords(synced);
+      }
+      setServerTotalCount(exactCount);
+      showToast(
+        `Sincronização concluída! ${exactCount ?? synced.length} declarações disponíveis.`
+      );
+    } catch (err) {
+      console.error('[Efectividade] Erro ao forçar sincronização:', err);
+      setCloudSaveError('Não foi possível obter os dados frescos do servidor. Verifique a ligação à internet.');
+      showToast('Falha ao sincronizar com o servidor.');
+    } finally {
+      setIsSyncingCloud(false);
+    }
+  };
+
   useEffect(() => {
     reloadRecords();
     reloadQuickRequestsFromCache();
@@ -324,10 +403,28 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
         }
       })
       .catch((err) => console.error('[Efectividade] Erro ao sincronizar declarações de efectividade:', err));
+    refreshExactServerCount(true);
+
+    // Real-time cloud subscription so new declarations from any other device appear immediately
+    const unsubRealtime = subscribeToEfectividade((recentCloud) => {
+      if (!Array.isArray(recentCloud) || recentCloud.length === 0) return;
+      setRecords((prev) => {
+        const map = new Map<string, CadastramentoEfectividadeRecord>();
+        prev.forEach((r) => {
+          if (r && r.id) map.set(r.id, r);
+        });
+        recentCloud.forEach((cr: any) => {
+          if (cr && cr.id) map.set(cr.id, cr as CadastramentoEfectividadeRecord);
+        });
+        return Array.from(map.values());
+      });
+      refreshExactServerCount(true);
+    });
 
     const handler = () => {
       reloadRecords();
       reloadQuickRequestsFromCache();
+      refreshExactServerCount(false);
     };
     const quickHandler = () => reloadQuickRequestsFromCache();
     window.addEventListener('sigre-efectividade-updated', handler);
@@ -338,6 +435,9 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
     window.addEventListener('storage', handler);
 
     return () => {
+      try {
+        unsubRealtime();
+      } catch {}
       window.removeEventListener('sigre-efectividade-updated', handler);
       window.removeEventListener('sigre-data-synced', handler);
       window.removeEventListener('sigre-database-restored', handler);
@@ -538,9 +638,11 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
     }
   };
 
-  const handleSubmitForm = (e?: React.FormEvent) => {
+  const handleSubmitForm = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (isSavingRecord) return;
     setFormSubmitted(true);
+    setCloudSaveError(null);
 
     const errors = validateForm(formData);
     setFormErrors(errors);
@@ -561,72 +663,86 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
         bi: formData.bi.trim().toUpperCase(),
         agente: formData.agente.trim(),
       };
-      submitQuickServiceRequest({
-        serviceType: 'DECLARACAO_EFECTIVIDADE',
-        title: `Declaração de Efectividade - ${formData.nome.trim()}`,
-        requesterName: formData.nome.trim(),
-        requesterPhone: formData.bi.trim(),
-        requesterRoleTitle: formData.funcao || 'Docente',
-        targetRole: 'ADMIN',
-        targetAdminEmail: 'dmedoquessua@gmail.com',
-        targetSchoolName: formData.escola,
-        details: {
-          employeeName: formData.nome.trim(),
-          employeeBi: formData.bi.trim().toUpperCase(),
-          employeeAgente: formData.agente.trim(),
-          employeeSchoolOrDepartment: formData.escola,
-          employeeCategory: formData.categoria,
-          referenceMonthYear: formData.dataEmissao,
-          purpose: formData.finalidade,
-          tratamento: formData.tratamento,
-          pai: formData.pai.trim(),
-          mae: formData.mae.trim(),
-          naturalidade: formData.naturalidade.trim(),
-          provNat: formData.provNat,
-          nascimento: formData.nascimento,
-          biEmissao: formData.biEmissao,
-          sector: formData.sector,
-          funcao: formData.funcao,
-          grau: formData.grau,
-          municipio: formData.municipio,
-          dataEmissao: formData.dataEmissao,
-          director: formData.director,
-          governoProv: formData.governoProv,
-          administracao: formData.administracao,
-          direccao: formData.direccao,
-          local: formData.local,
-          sigreEfectividade: fullEfectividadeData,
-        },
-      }).then((req) => {
+      setIsSavingRecord(true);
+      try {
+        const req = await submitQuickServiceRequest({
+          serviceType: 'DECLARACAO_EFECTIVIDADE',
+          title: `Declaração de Efectividade - ${formData.nome.trim()}`,
+          requesterName: formData.nome.trim(),
+          requesterPhone: formData.bi.trim(),
+          requesterRoleTitle: formData.funcao || 'Docente',
+          targetRole: 'ADMIN',
+          targetAdminEmail: 'dmedoquessua@gmail.com',
+          targetSchoolName: formData.escola,
+          details: {
+            employeeName: formData.nome.trim(),
+            employeeBi: formData.bi.trim().toUpperCase(),
+            employeeAgente: formData.agente.trim(),
+            employeeSchoolOrDepartment: formData.escola,
+            employeeCategory: formData.categoria,
+            referenceMonthYear: formData.dataEmissao,
+            purpose: formData.finalidade,
+            tratamento: formData.tratamento,
+            pai: formData.pai.trim(),
+            mae: formData.mae.trim(),
+            naturalidade: formData.naturalidade.trim(),
+            provNat: formData.provNat,
+            nascimento: formData.nascimento,
+            biEmissao: formData.biEmissao,
+            sector: formData.sector,
+            funcao: formData.funcao,
+            grau: formData.grau,
+            municipio: formData.municipio,
+            dataEmissao: formData.dataEmissao,
+            director: formData.director,
+            governoProv: formData.governoProv,
+            administracao: formData.administracao,
+            direccao: formData.direccao,
+            local: formData.local,
+            sigreEfectividade: fullEfectividadeData,
+          },
+        });
         showToast(`Pedido enviado com sucesso para a Admin Municipal! Protocolo: ${req.protocol || req.request?.protocol || ''}`);
         handleClearForm();
-      }).catch(() => {
+      } catch {
+        setCloudSaveError('Erro ao submeter o pedido para a nuvem. Verifique a ligação e tente novamente.');
         showToast('Erro ao submeter o pedido. Tente novamente.');
+      } finally {
+        setIsSavingRecord(false);
+      }
+      return;
+    }
+
+    // Rule 1: Await REAL cloud database confirmation before reporting success
+    setIsSavingRecord(true);
+    try {
+      const saveResult = await saveEfectividadeRecordAsync({
+        ...formData,
+        bi: formData.bi.trim().toUpperCase(),
+        agente: formData.agente.trim(),
+        status: 'homologado',
       });
-      return;
+
+      if (!saveResult.success) {
+        const msg = saveResult.error || 'Erro ao confirmar a gravação na base de dados na nuvem.';
+        setCloudSaveError(msg);
+        showToast(msg);
+        return;
+      }
+
+      const saved = saveResult.record!;
+      reloadRecords();
+      refreshExactServerCount(true);
+      setSelectedRecordForView(saved);
+      setEfectividadeSubView('preview');
+      showToast(
+        formData.id
+          ? `Registo de ${saved.nome} actualizado e confirmado na nuvem!`
+          : `Novo funcionário "${saved.nome}" gravado e confirmado na nuvem!`
+      );
+    } finally {
+      setIsSavingRecord(false);
     }
-
-    const saveResult = saveEfectividadeRecord({
-      ...formData,
-      bi: formData.bi.trim().toUpperCase(),
-      agente: formData.agente.trim(),
-      status: 'homologado',
-    });
-
-    if (!saveResult.success) {
-      showToast(saveResult.error || 'Erro ao guardar no banco de dados.');
-      return;
-    }
-
-    const saved = saveResult.record!;
-    reloadRecords();
-    setSelectedRecordForView(saved);
-    setEfectividadeSubView('preview');
-    showToast(
-      formData.id
-        ? `Registo de ${saved.nome} actualizado com sucesso!`
-        : `Novo funcionário "${saved.nome}" cadastrado com sucesso!`
-    );
   };
 
   const handleStartEditRecord = (record: CadastramentoEfectividadeRecord) => {
@@ -1485,7 +1601,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
       {/* Toast Alert */}
       {toastMessage && (
         <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold animate-in fade-in slide-in-from-top-2">
-          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+          <Check className="w-4 h-4 text-slate-300 shrink-0" />
           <span className="min-w-0 break-words">{toastMessage}</span>
         </div>
       )}
@@ -1619,11 +1735,11 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         }`}
                       >
                         <span className="flex items-center gap-3 min-w-0">
-                          <Zap className="w-4 h-4 text-amber-500 fill-amber-500 shrink-0" />
+                          <Zap className="w-4 h-4 text-[#e04436] fill-[#f75142] shrink-0" />
                           <span className="truncate">Serviços Rápidos</span>
                         </span>
                         {quickRequestsCount > 0 ? (
-                          <span className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[11px] font-black shrink-0 animate-pulse">
+                          <span className="px-2 py-0.5 rounded-full bg-[#f75142] text-slate-950 text-[11px] font-black shrink-0 animate-pulse">
                             {quickRequestsCount}
                           </span>
                         ) : (
@@ -1672,7 +1788,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <button
                         type="button"
                         onClick={() => handleDownloadPdf()}
-                        className="h-10 px-4 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                        className="h-10 px-4 rounded-full bg-[#002133] hover:bg-[#002133] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
                       >
                         <FileDown className="w-3.5 h-3.5" />
                         <span>Baixar PDF</span>
@@ -1687,8 +1803,8 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       </button>
                     </div>
                   ) : (
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-bold">
-                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 text-[#002133] border border-slate-200 text-xs font-bold">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#002133]" />
                       <span>Envio Direto para a Admin Municipal</span>
                     </div>
                   )}
@@ -1697,45 +1813,78 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                 {/* ========================================================== */}
                 {/* BARRA DE OPÇÕES NO TOPO: Base de Dados | Pré-visualização | Formulário */}
                 {/* ========================================================== */}
+                {cloudSaveError && (
+                  <div className="no-print flex items-start justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs sm:text-sm text-red-800 shadow-xs">
+                    <div className="flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-bold text-red-900">Falha na gravação na nuvem</p>
+                        <p className="mt-0.5 text-red-800">{cloudSaveError}</p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCloudSaveError(null)}
+                      className="p-1 rounded-full text-red-500 hover:bg-red-100 cursor-pointer"
+                      aria-label="Fechar alerta"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+
                 {isAdminOrDirector && (
-                  <div className="no-print flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-2xl sm:rounded-full border border-slate-200 w-full sm:w-fit shadow-xs">
-                    <button
-                      type="button"
-                      onClick={() => setEfectividadeSubView('database')}
-                      className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-                        efectividadeSubView === 'database'
-                          ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Database className="w-4 h-4 shrink-0" />
-                      <span>Base de Dados ({records.length})</span>
-                    </button>
+                  <div className="no-print flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 bg-white p-1.5 sm:p-2 rounded-2xl sm:rounded-full border border-slate-200 w-full sm:w-fit shadow-xs">
+                      <button
+                        type="button"
+                        onClick={() => setEfectividadeSubView('database')}
+                        className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                          efectividadeSubView === 'database'
+                            ? 'bg-[#f2f4f7] text-slate-950 font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Database className="w-4 h-4 shrink-0" />
+                        <span>Base de Dados ({serverTotalCount ?? records.length})</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setEfectividadeSubView('preview')}
+                        className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                          efectividadeSubView === 'preview'
+                            ? 'bg-[#f2f4f7] text-slate-950 font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <FileText className="w-4 h-4 shrink-0" />
+                        <span>Pré-visualização</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setEfectividadeSubView('form')}
+                        className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
+                          efectividadeSubView === 'form'
+                            ? 'bg-[#f2f4f7] text-slate-950 font-bold'
+                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+                        }`}
+                      >
+                        <Edit className="w-4 h-4 shrink-0" />
+                        <span>Formulário</span>
+                      </button>
+                    </div>
 
                     <button
                       type="button"
-                      onClick={() => setEfectividadeSubView('preview')}
-                      className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-                        efectividadeSubView === 'preview'
-                          ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                      }`}
+                      onClick={() => void handleForceSyncEfectividade()}
+                      disabled={isSyncingCloud}
+                      className="h-10 px-4 rounded-full bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer shadow-xs disabled:opacity-60"
+                      title="Limpar cache e sincronizar declarações directamente do servidor na nuvem"
                     >
-                      <FileText className="w-4 h-4 shrink-0" />
-                      <span>Pré-visualização</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setEfectividadeSubView('form')}
-                      className={`flex-1 sm:flex-initial justify-center h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-full text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap ${
-                        efectividadeSubView === 'form'
-                          ? 'bg-[#f2f4f7] text-slate-950 font-bold'
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                      }`}
-                    >
-                      <Edit className="w-4 h-4 shrink-0" />
-                      <span>Formulário</span>
+                      <RefreshCw className={`w-4 h-4 text-[#f75142] ${isSyncingCloud ? 'animate-spin' : ''}`} />
+                      <span>{isSyncingCloud ? 'A sincronizar...' : 'Sincronizar Dados'}</span>
                     </button>
                   </div>
                 )}
@@ -1752,7 +1901,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         </div>
                         <div className="min-w-0">
                           <h2 className="text-sm sm:text-base font-bold text-slate-900 break-words">
-                            Base de Dados — Declaração de Efectividade ({records.length})
+                            Base de Dados (Declaração de Efectividade: {serverTotalCount ?? records.length})
                           </h2>
                           <p className="text-xs text-slate-500">
                             Consulte ou selecione qualquer funcionário para carregar automaticamente no documento
@@ -1870,7 +2019,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                     <button
                                       type="button"
                                       onClick={() => handleDownloadPdf(item)}
-                                      className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700 cursor-pointer inline-flex items-center gap-1"
+                                      className="px-2.5 py-1 rounded-full bg-[#002133] text-white text-[11px] font-semibold hover:bg-[#002133] cursor-pointer inline-flex items-center gap-1"
                                       title="Baixar Declaração em PDF (1 Página A4)"
                                     >
                                       <FileDown className="w-3 h-3" />
@@ -1989,7 +2138,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <button
                         type="button"
                         onClick={() => handleDownloadPdf(liveEfectividadeRecord)}
-                        className="h-9 px-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        className="h-9 px-3.5 rounded-full bg-[#002133] hover:bg-[#002133] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <FileDown className="w-3.5 h-3.5" />
                         <span>Baixar PDF</span>
@@ -2020,14 +2169,14 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                   {currentDuplicate && currentDuplicate.duplicateRecord && (
                     <div
                       role="alert"
-                      className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex items-start gap-3.5 text-amber-950"
+                      className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex items-start gap-3.5 text-[#002133]"
                     >
-                      <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                      <AlertTriangle className="w-5 h-5 text-[#e04436] shrink-0 mt-0.5" />
                       <div className="space-y-1.5 flex-1">
-                        <p className="text-xs sm:text-sm font-bold text-amber-900">
+                        <p className="text-xs sm:text-sm font-bold text-[#002133]">
                           Registo Existente na Base de Dados
                         </p>
-                        <p className="text-xs text-amber-900 leading-relaxed">
+                        <p className="text-xs text-[#002133] leading-relaxed">
                           Já existe um funcionário cadastrado{' '}
                           <strong>
                             {currentDuplicate.reason === 'bi'
@@ -2055,7 +2204,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <span className="text-[#d92d20] font-bold">*</span> Campo obrigatório
                     </p>
                     {formData.id && (
-                      <span className="text-xs font-semibold text-amber-800">
+                      <span className="text-xs font-semibold text-[#002133]">
                         Modo de edição activo
                       </span>
                     )}
@@ -2451,7 +2600,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                 <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between border-b border-slate-100 mb-1">
                                   <span>Sugestões de Escolas ({schoolSuggestions.length})</span>
                                   {formData.escola.trim() && !isExactRegisteredSchool && (
-                                    <span className="text-amber-600 font-semibold normal-case">
+                                    <span className="text-[#e04436] font-semibold normal-case">
                                       Escola nova/personalizada
                                     </span>
                                   )}
@@ -2459,20 +2608,20 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
                                 {/* Banner caso a pessoa tenha escrito uma escola não cadastrada */}
                                 {formData.escola.trim() && !isExactRegisteredSchool && (
-                                  <div className="p-2.5 mb-1.5 bg-amber-50 rounded-xl border border-amber-200 text-xs flex items-center justify-between gap-2">
+                                  <div className="p-2.5 mb-1.5 bg-slate-50 rounded-xl border border-slate-200 text-xs flex items-center justify-between gap-2">
                                     <div className="min-w-0">
-                                      <div className="font-bold text-amber-900 flex items-center gap-1.5 truncate">
-                                        <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                                      <div className="font-bold text-[#002133] flex items-center gap-1.5 truncate">
+                                        <Sparkles className="w-3.5 h-3.5 text-[#e04436] shrink-0" />
                                         <span className="truncate">Usar «{formData.escola}»</span>
                                       </div>
-                                      <p className="text-[11px] text-amber-700 truncate">
+                                      <p className="text-[11px] text-[#002133] truncate">
                                         Esta escola não estava na lista e será registada no documento.
                                       </p>
                                     </div>
                                     <button
                                       type="button"
                                       onClick={() => setShowSchoolSuggestions(false)}
-                                      className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[10px] font-bold shrink-0 cursor-pointer shadow-2xs"
+                                      className="px-2.5 py-1 bg-[#002133] hover:bg-[#e04436] text-white rounded-lg text-[10px] font-bold shrink-0 cursor-pointer shadow-2xs"
                                     >
                                       Confirmar
                                     </button>
@@ -2483,7 +2632,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                   <div className="p-4 text-center text-xs text-slate-500">
                                     Nenhuma escola cadastrada coincide com «
                                     <strong className="text-slate-800">{formData.escola}</strong>».
-                                    <div className="text-[11px] text-emerald-600 font-medium mt-1">
+                                    <div className="text-[11px] text-[#002133] font-medium mt-1">
                                       O nome que escreveu será utilizado diretamente na emissão da declaração.
                                     </div>
                                   </div>
@@ -2513,7 +2662,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                           <div className="flex items-center gap-2 min-w-0">
                                             <School
                                               className={`w-3.5 h-3.5 shrink-0 ${
-                                                isSelected ? 'text-amber-400' : 'text-slate-400'
+                                                isSelected ? 'text-slate-300' : 'text-slate-400'
                                               }`}
                                             />
                                             <span className="truncate">{schoolName}</span>
@@ -2523,15 +2672,15 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                               <span
                                                 className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
                                                   isSelected
-                                                    ? 'bg-amber-400/20 text-amber-300'
-                                                    : 'bg-emerald-100 text-emerald-800'
+                                                    ? 'bg-[#f75142]/20 text-slate-200'
+                                                    : 'bg-slate-50 text-[#002133]'
                                                 }`}
                                               >
                                                 Nova Opção
                                               </span>
                                             )}
                                             {isSelected && (
-                                              <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                              <Check className="w-3.5 h-3.5 text-slate-300 shrink-0" />
                                             )}
                                           </div>
                                         </button>
@@ -2546,13 +2695,13 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           {/* Dica contextual sobre a escola digitada */}
                           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
                             {isExactRegisteredSchool ? (
-                              <span className="text-emerald-700 font-medium inline-flex items-center gap-1">
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              <span className="text-[#002133] font-medium inline-flex items-center gap-1">
+                                <Check className="w-3.5 h-3.5 text-[#002133]" />
                                 Escola oficial cadastrada no Município de Quêssua
                               </span>
                             ) : formData.escola.trim() ? (
-                              <span className="text-blue-700 font-medium inline-flex items-center gap-1">
-                                <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+                              <span className="text-[#002133] font-medium inline-flex items-center gap-1">
+                                <Sparkles className="w-3.5 h-3.5 text-[#002133]" />
                                 Escola personalizada indicada (não cadastrada previamente)
                               </span>
                             ) : (
@@ -2653,11 +2802,18 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <div className="flex flex-wrap items-center gap-3">
                         <button
                           type="submit"
-                          className="h-11 px-7 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-xs"
+                          disabled={isSavingRecord}
+                          className="h-11 px-7 rounded-full bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-xs"
                         >
-                          <Check className="w-4 h-4" />
+                          {isSavingRecord ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Check className="w-4 h-4" />
+                          )}
                           <span>
-                            {!isAdminOrDirector
+                            {isSavingRecord
+                              ? 'A gravar na nuvem...'
+                              : !isAdminOrDirector
                               ? 'Enviar Requerimento à Administração Municipal'
                               : formData.id
                               ? 'Salvar alterações no registo'
@@ -2768,7 +2924,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         onClick={() => setIsBackupModalOpen(true)}
                         className="h-10 px-4 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors"
                       >
-                        <Archive className="w-4 h-4 text-emerald-400" />
+                        <Archive className="w-4 h-4 text-slate-300" />
                         <span>Cofre de Backups & Restaurar</span>
                       </button>
 
@@ -2912,7 +3068,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                   <button
                                     type="button"
                                     onClick={() => handleDownloadPdf(item)}
-                                    className="inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold py-1 px-2.5 rounded-full cursor-pointer transition-colors"
+                                    className="inline-flex items-center gap-1 bg-[#002133] hover:bg-[#002133] text-white text-[11px] font-semibold py-1 px-2.5 rounded-full cursor-pointer transition-colors"
                                   >
                                     <FileDown className="w-3.5 h-3.5" />
                                     <span>PDF</span>
@@ -3066,7 +3222,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     <button
                       type="button"
                       onClick={() => handleDownloadPdf(selectedRecordForView)}
-                      className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer"
+                      className="inline-flex items-center gap-2 bg-[#002133] hover:bg-[#002133] text-white px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer"
                     >
                       <FileDown className="w-4 h-4" />
                       <span>Baixar PDF</span>

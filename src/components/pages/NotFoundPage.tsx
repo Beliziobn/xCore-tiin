@@ -44,7 +44,7 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
       icon: Home,
       action: onNavigateHome,
       badge: 'Principal',
-      color: 'bg-blue-50 text-blue-600 group-hover:bg-blue-600 group-hover:text-white',
+      color: 'bg-slate-50 text-[#002133] group-hover:bg-[#002133] group-hover:text-white',
     },
     {
       title: 'Perguntas Frequentes & Suporte',
@@ -52,7 +52,7 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
       icon: HelpCircle,
       action: onNavigateSupport || onNavigateHome,
       badge: 'Suporte',
-      color: 'bg-emerald-50 text-emerald-600 group-hover:bg-emerald-600 group-hover:text-white',
+      color: 'bg-slate-50 text-[#002133] group-hover:bg-[#002133] group-hover:text-white',
     },
     {
       title: 'Casos de Sucesso Escolar',
@@ -60,7 +60,7 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
       icon: Award,
       action: onNavigateCases,
       badge: 'Destaques',
-      color: 'bg-purple-50 text-purple-600 group-hover:bg-purple-600 group-hover:text-white',
+      color: 'bg-slate-50 text-[#002133] group-hover:bg-[#002133] group-hover:text-white',
     },
     {
       title: 'Sobre a Plataforma Sigre',
@@ -68,7 +68,7 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
       icon: BookOpen,
       action: onNavigateAbout,
       badge: 'Institucional',
-      color: 'bg-amber-50 text-amber-600 group-hover:bg-amber-600 group-hover:text-white',
+      color: 'bg-slate-50 text-[#e04436] group-hover:bg-[#002133] group-hover:text-white',
     },
     {
       title: 'Central de Apoio & Suporte',
@@ -229,7 +229,7 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
         {/* Security & System Info Footer Strip */}
         <div className="mt-12 pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500 gap-3">
           <div className="flex items-center gap-2">
-            <Shield className="w-3.5 h-3.5 text-emerald-600" />
+            <Shield className="w-3.5 h-3.5 text-[#002133]" />
             <span>Sistema Integrado de Gestão Escolar Sigre • Angola 2026</span>
           </div>
           <p className="text-[11px]">

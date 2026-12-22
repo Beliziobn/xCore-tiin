@@ -102,7 +102,6 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [sortBy, setSortBy] = useState<'name' | 'performance' | 'students' | 'teachers'>('name');
   const [quickNatureFilter, setQuickNatureFilter] = useState<string>('all');
-  const [catalogSearchQuery, setCatalogSearchQuery] = useState<string>('');
 
   // Sorted and filtered schools for the catalog display
   const processedSchools = useMemo(() => {
@@ -111,14 +110,6 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
       list = list.filter((s) => {
         const reg = getSchoolRegistrationData(s);
         return reg.natureza === quickNatureFilter;
-      });
-    }
-    const q = catalogSearchQuery.trim().toLowerCase();
-    if (q) {
-      list = list.filter((s) => {
-        const reg = getSchoolRegistrationData(s);
-        const haystack = `${s.name} ${reg.codigoSIGE || ''} ${s.directorName || ''} ${s.location || ''} ${reg.natureza || ''}`.toLowerCase();
-        return haystack.includes(q);
       });
     }
     list.sort((a, b) => {
@@ -133,14 +124,14 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
       return 0;
     });
     return list;
-  }, [schoolsToDisplay, quickNatureFilter, catalogSearchQuery, sortBy]);
+  }, [schoolsToDisplay, quickNatureFilter, sortBy]);
 
   const SCHOOLS_PAGE_SIZE = 18;
   const [schoolsPage, setSchoolsPage] = useState(1);
 
   useEffect(() => {
     setSchoolsPage(1);
-  }, [quickNatureFilter, catalogSearchQuery, sortBy, selectedMunicipality, advancedFilters]);
+  }, [quickNatureFilter, sortBy, selectedMunicipality, advancedFilters]);
 
   const totalSchoolPages = Math.max(1, Math.ceil(processedSchools.length / SCHOOLS_PAGE_SIZE));
   const safeSchoolsPage = Math.min(schoolsPage, totalSchoolPages);
@@ -447,8 +438,8 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
               </div>
 
               {/* Results and Clear Button */}
-              <div className="flex items-center justify-between pt-2.5 border-t border-slate-100 text-xs font-bold text-slate-600">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-100 text-xs font-bold text-slate-600">
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
                   <span className="text-slate-900 font-extrabold text-sm">
                     {schoolsToDisplay.length} {schoolsToDisplay.length === 1 ? 'escola encontrada' : 'escolas encontradas'}
                   </span>
@@ -471,17 +462,11 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
           )}
         </div>
 
-        {/* 1. Overview (Hero): Bloco compacto com mapa à esquerda e métricas da Rede Central / filtros à direita */}
-        <div id="admin-overview-section" className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-7 mb-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center">
+        {/* 1. Overview: Mapa à esquerda e resumo à direita */}
+        <div id="admin-overview-section" className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 mb-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
             {/* Left Column: Mapa Interativo */}
             <div className="lg:col-span-7 flex flex-col items-center justify-center">
-              <div className="w-full flex items-center justify-between mb-3 px-1">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#f75142]" />
-                  Georreferenciação Municipal
-                </span>
-              </div>
               <div className="w-full flex items-center justify-center">
                 <QuessuaMunicipalitiesMap
                   selectedMunicipality={selectedMunicipality}
@@ -573,170 +558,90 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
           </div>
         </div>
 
-        {/* 2. Metrics Strip: Título + Valor limpo */}
+        {/* 2. Metrics Strip único e limpo (sem repetição do Censo Documental) */}
         <div id="admin-metrics-strip" className="bg-white rounded-2xl border border-slate-200 mb-8 overflow-hidden">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
-            {/* 1. Classes */}
-            <div className="p-3.5 sm:p-5 flex flex-col justify-between min-w-0">
-              <div className="flex items-center justify-between text-slate-400 mb-2 gap-1">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-slate-200">
+            <div className="bg-white p-3.5 sm:p-5 flex flex-col justify-between min-w-0">
+              <div className="flex items-center justify-between text-slate-400 mb-1.5 gap-1 min-w-0">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate">Classes</span>
                 <SchoolIcon className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </div>
-              <span className="text-xl sm:text-3xl font-bold text-[#002133] tracking-tight block tabular-nums">
+              <span className="text-xl sm:text-2xl font-bold text-[#002133] tracking-tight block tabular-nums truncate">
                 {displayValues.classesCount}
               </span>
             </div>
 
-            {/* 2. Docentes */}
             <div
               onClick={() => {
                 document.getElementById('admin-schools-explorer')?.scrollIntoView({ behavior: 'smooth' });
               }}
-              className="sigre-icon-btn p-3.5 sm:p-5 flex flex-col justify-between hover:bg-slate-50 transition-colors cursor-pointer group min-w-0"
+              className="sigre-icon-btn bg-white p-3.5 sm:p-5 flex flex-col justify-between hover:bg-slate-50 transition-colors cursor-pointer group min-w-0"
             >
-              <div className="flex items-center justify-between mb-2 gap-1">
+              <div className="flex items-center justify-between mb-1.5 gap-1 min-w-0">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 group-hover:text-[#f75142] transition-colors truncate">Docentes</span>
                 <ArrowUpRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-[#f75142] transition-colors shrink-0" />
               </div>
-              <span className="text-xl sm:text-3xl font-bold text-[#002133] group-hover:text-[#f75142] tracking-tight block transition-colors tabular-nums">
+              <span className="text-xl sm:text-2xl font-bold text-[#002133] group-hover:text-[#f75142] tracking-tight block transition-colors tabular-nums truncate">
                 {displayValues.teachersCount}
               </span>
             </div>
 
-            {/* 3. Salas */}
-            <div className="p-3.5 sm:p-5 flex flex-col justify-between min-w-0">
-              <div className="flex items-center justify-between text-slate-400 mb-2 gap-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate">Salas</span>
+            <div className="bg-white p-3.5 sm:p-5 flex flex-col justify-between min-w-0">
+              <div className="flex items-center justify-between text-slate-400 mb-1.5 gap-1 min-w-0">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate">Salas / Turmas</span>
                 <Layers className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </div>
-              <span className="text-xl sm:text-3xl font-bold text-[#002133] tracking-tight block tabular-nums">
-                {displayValues.roomsCount}
+              <span className="text-xl sm:text-2xl font-bold text-[#002133] tracking-tight block tabular-nums truncate">
+                {displayValues.roomsCount} <span className="text-sm font-medium text-slate-400">/ {displayValues.turmasCount}</span>
               </span>
             </div>
 
-            {/* 4. Turmas */}
-            <div className="p-3.5 sm:p-5 flex flex-col justify-between min-w-0">
-              <div className="flex items-center justify-between text-slate-400 mb-2 gap-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate">Turmas</span>
+            <div className="bg-white p-3.5 sm:p-5 flex flex-col justify-between min-w-0">
+              <div className="flex items-center justify-between text-slate-400 mb-1.5 gap-1 min-w-0">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate">Com Docs</span>
                 <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </div>
-              <span className="text-xl sm:text-3xl font-bold text-[#002133] tracking-tight block tabular-nums">
-                {displayValues.turmasCount}
+              <span className="text-xl sm:text-2xl font-bold text-[#002133] tracking-tight block tabular-nums truncate">
+                {displayValues.studentsWithDocs} <span className="text-xs font-semibold text-slate-500">({docsStats.rate}%)</span>
               </span>
             </div>
 
-            {/* 5. Região */}
-            <div className="p-3.5 sm:p-5 flex flex-col justify-between min-w-0">
-              <div className="flex items-center justify-between text-slate-400 mb-2 gap-1">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate">Região</span>
-                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+            <div className="bg-white p-3.5 sm:p-5 flex flex-col justify-between min-w-0">
+              <div className="flex items-center justify-between text-slate-400 mb-1.5 gap-1 min-w-0">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate">Sem Docs</span>
+                <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </div>
-              <span className="text-lg sm:text-2xl font-bold text-[#002133] truncate tracking-tight block" title={displayValues.location}>
-                {displayValues.location.split(',')[0] || 'Quêssua'}
+              <span className="text-xl sm:text-2xl font-bold text-[#f75142] tracking-tight block tabular-nums truncate">
+                {displayValues.studentsWithoutDocs}
               </span>
             </div>
 
-            {/* 6. Aproveitamento */}
-            <div className="p-3.5 sm:p-5 flex flex-col justify-between min-w-0">
-              <div className="flex items-center justify-between mb-2 gap-1">
+            <div className="bg-white p-3.5 sm:p-5 flex flex-col justify-between min-w-0">
+              <div className="flex items-center justify-between mb-1.5 gap-1 min-w-0">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate">Aproveitamento</span>
                 <Award className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               </div>
-              <span className="text-xl sm:text-3xl font-bold text-[#002133] tracking-tight block tabular-nums">
+              <span className="text-xl sm:text-2xl font-bold text-[#002133] tracking-tight block tabular-nums truncate">
                 {displayValues.performanceRate}
               </span>
             </div>
           </div>
         </div>
 
-        {/* 3. Censo Documental: Apenas Título + Valor (Sem descrições redundantes) */}
-        <div id="admin-documentation-census" className="bg-white rounded-2xl border border-[#e8e8ea] p-4 sm:p-6 mb-8">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-[#e8e8ea]">
-            <h4 className="text-sm sm:text-base font-bold text-[#002133] tracking-tight">
-              Censo Documental
-            </h4>
-
-            <div className="flex items-center gap-3 tabular-nums">
-              <span className="text-xs font-medium text-[#52606d]">
-                Total: <strong className="text-[#002133]">{docsStats.total.toLocaleString('pt-AO')}</strong>
-              </span>
-              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-md bg-slate-100 text-[#002133] border border-slate-200">
-                {docsStats.rate}%
-              </span>
-            </div>
-          </div>
-
-          {/* Solid Progress Bar */}
-          <div className="mb-5">
-            <div className="w-full h-1.5 rounded-full bg-slate-200 overflow-hidden">
-              <div
-                style={{ width: `${docsStats.rate}%` }}
-                className="h-full bg-[#002133] rounded-full transition-all duration-500"
-              />
-            </div>
-          </div>
-
-          {/* 3 Flat Metric Divisions */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 pt-1 divide-y sm:divide-y-0 sm:divide-x divide-slate-200">
-            <div className="pt-2 sm:pt-0 min-w-0">
-              <span className="text-xs font-medium text-slate-500 block mb-1 truncate">
-                Alunos com Documentos
-              </span>
-              <div className="flex items-baseline gap-2 tabular-nums">
-                <span className="text-2xl font-bold text-[#002133] tracking-tight">
-                  {displayValues.studentsWithDocs}
-                </span>
-                <span className="text-xs text-[#002133] font-semibold">({docsStats.rate}%)</span>
-              </div>
-            </div>
-
-            <div className="pt-3 sm:pt-0 sm:pl-6 min-w-0">
-              <span className="text-xs font-medium text-slate-500 block mb-1 truncate">
-                Alunos sem Documentos
-              </span>
-              <div className="flex items-baseline gap-2 tabular-nums">
-                <span className="text-2xl font-bold text-[#002133] tracking-tight">
-                  {displayValues.studentsWithoutDocs}
-                </span>
-                <span className="text-xs text-slate-600 font-semibold">({100 - docsStats.rate}%)</span>
-              </div>
-            </div>
-
-            <div className="pt-3 sm:pt-0 sm:pl-6 min-w-0">
-              <span className="text-xs font-medium text-slate-500 block mb-1 truncate">
-                Frequência Escolar
-              </span>
-              <div className="flex items-baseline gap-2 tabular-nums">
-                <span className="text-2xl font-bold text-[#002133] tracking-tight">
-                  {displayValues.attendanceRate}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* 4. Rede de Escolas */}
-        <div id="admin-schools-explorer" className="mt-10 pt-8 border-t border-slate-200">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-5 mb-8 border-b border-slate-200">
-            <div className="flex items-baseline gap-3">
-              <h3 className="text-2xl font-semibold text-[#002133] tracking-tight leading-tight">
-                Rede de Escolas
+        <div id="admin-schools-explorer" className="mt-8 pt-6 border-t border-slate-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-6 border-b border-slate-200">
+            <div className="flex items-baseline gap-2.5">
+              <h3 className="text-xl font-semibold text-[#002133] tracking-tight leading-tight">
+                Escolas
               </h3>
               <span className="text-xs font-semibold text-slate-500 tabular-nums">
                 {processedSchools.length}
               </span>
             </div>
 
-            {/* Minimalist Controls Bar: Search, Nature filter, Sort dropdown, and Grid/List toggle */}
-            <div className="flex flex-wrap items-center gap-2.5">
-              <input
-                type="search"
-                value={catalogSearchQuery}
-                onChange={(e) => setCatalogSearchQuery(e.target.value)}
-                placeholder="Filtrar por escola, SIGE ou director..."
-                aria-label="Filtrar por escola, SIGE ou director"
-                className="w-full sm:w-[280px] px-3.5 py-2.5 text-[14px] text-[#1D1D1F] placeholder:text-[#86868B] bg-white border border-[#E5E5EA] rounded-[10px] outline-none focus:border-[#1D1D1F] transition-colors"
-              />
+            {/* Minimalist Controls Bar: Nature filter, Sort dropdown, and Grid/List toggle */}
+            <div className="flex flex-wrap items-center gap-2">
 
               {/* Quick Nature Filter */}
               <div className="flex items-center bg-[#F5F5F7] border border-[#E5E5EA] rounded-[10px] p-0.5">
@@ -829,7 +734,6 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setCatalogSearchQuery('');
                   setQuickNatureFilter('all');
                   handleClearAllFilters();
                 }}
@@ -839,20 +743,13 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
               </button>
             </div>
           ) : viewMode === 'grid' ? (
-            /* Minimalist Grid View */
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            /* Simplified Grid View */
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {paginatedSchools.map((school) => {
                 const isSelected = school.id === selectedSchoolId;
                 const regData = getSchoolRegistrationData(school);
-                const isEspecial = regData.oferta?.ensinoEspecial?.activo;
-                const isComplexo = regData.situacao?.regimeComplexoEscolar;
-                const regimeParts: string[] = [];
-                if (isEspecial) regimeParts.push('Especial');
-                if (isComplexo) regimeParts.push('Complexo');
-                const regimeText = regimeParts.join(' · ');
                 const q = getSchoolTeacherQuotaStatus(school);
                 const sq = getSchoolStudentQuotaStatus(school);
-                const perfHigh = (school.performanceRate || 0) >= 50;
 
                 return (
                   <article
@@ -861,113 +758,84 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                       setSelectedSchoolId(school.id);
                       document.getElementById('admin-overview-section')?.scrollIntoView({ behavior: 'smooth' });
                     }}
-                    className={`rounded-[14px] border p-4 sm:p-5 flex flex-col justify-between transition-colors duration-200 cursor-pointer min-w-0 overflow-hidden ${
+                    className={`rounded-xl border p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors cursor-pointer min-w-0 overflow-hidden ${
                       isSelected
-                        ? 'bg-slate-50 border-[#002133] ring-1 ring-[#002133]/20'
-                        : 'bg-white border-slate-200 hover:border-slate-300 hover:bg-slate-50/50'
+                        ? 'bg-slate-50 border-[#002133]'
+                        : 'bg-white border-slate-200 hover:border-slate-300'
                     }`}
                   >
-                    <div className="min-w-0">
-                      {/* Top unboxed metadata row */}
-                      <div className="flex items-center justify-between gap-2 text-[11px] sm:text-[12px] text-slate-500 tracking-[0.02em] mb-2.5 min-w-0">
-                        <span className="uppercase font-semibold text-slate-600 truncate min-w-0">
-                          {regData.natureza}
-                          {regimeText ? ` · ${regimeText}` : ''}
-                        </span>
-                        <span
-                          className={`font-semibold tabular-nums shrink-0 ${
-                            perfHigh ? 'text-[#002133]' : 'text-slate-500'
-                          }`}
-                        >
-                          {school.performanceRate}%
-                        </span>
-                      </div>
-
-                      {/* School title + subtle optional logo */}
-                      <div className="flex items-start gap-3 min-w-0">
-                        {school.logoSvg && (
-                          <div
-                            className="w-9 h-9 shrink-0 rounded-[9px] p-0.5 bg-[#FBFBFD] border border-[#E5E5EA] flex items-center justify-center overflow-hidden mt-0.5"
-                            dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(school.logoSvg) }}
-                          />
-                        )}
-                        <div className="min-w-0 flex-1">
+                    <div className="min-w-0 space-y-2">
+                      <div className="flex items-start justify-between gap-2 min-w-0">
+                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                          {school.logoSvg && (
+                            <div
+                              className="w-8 h-8 shrink-0 rounded-lg p-0.5 bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden mt-0.5"
+                              dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(school.logoSvg) }}
+                            />
+                          )}
                           <h4
-                            className="text-[15px] sm:text-[16px] font-semibold tracking-[-0.01em] text-[#1D1D1F] leading-snug mb-1 line-clamp-2 break-words"
+                            className="text-[15px] font-semibold text-[#002133] leading-snug line-clamp-2 break-words min-w-0"
                             title={school.name}
                           >
                             {school.name}
                           </h4>
-                          <div className="text-[11px] text-[#86868B] tabular-nums mb-3 truncate">
-                            {regData.codigoSIGE ? `SIGE ${regData.codigoSIGE}` : 'SIGE —'}
-                          </div>
                         </div>
+                        <span className="text-[11px] font-medium text-slate-500 shrink-0 pt-0.5 max-w-[42%] truncate" title={regData.natureza}>
+                          {regData.natureza}
+                        </span>
                       </div>
 
-                      {/* Clean 2-line details */}
-                      <div className="text-[12px] sm:text-[13px] text-[#6E6E73] mb-4 flex flex-col gap-0.5 min-w-0">
-                        <div className="truncate">
-                          Director: <strong className="font-medium text-[#1D1D1F]">{school.directorName}</strong>
-                        </div>
-                        <div className="truncate" title={school.location}>
-                          {school.location}
-                        </div>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 min-w-0" title={`${school.directorName}, ${school.location}`}>
+                        <span className="truncate">{school.directorName}</span>
+                        {school.location && (
+                          <span className="truncate text-slate-400">{school.location}</span>
+                        )}
                       </div>
                     </div>
 
-                    <div className="min-w-0">
-                      {/* 3-Column hairline metrics strip — single datum per metric, zero repetition */}
-                      <div className="grid grid-cols-3 gap-2 sm:gap-3 py-3 border-t border-b border-[#E5E5EA] mb-3.5">
+                    <div className="min-w-0 space-y-3 pt-3 border-t border-slate-100">
+                      <div className="grid grid-cols-3 gap-2 tabular-nums">
                         <div className="min-w-0">
-                          <div className="text-[10px] sm:text-[11px] uppercase tracking-[0.04em] text-[#86868B] mb-0.5 truncate">
-                            Docentes
-                          </div>
-                          <div className="text-[14px] sm:text-[15px] font-semibold tabular-nums text-[#1D1D1F] truncate">
+                          <span className="block text-[11px] text-slate-500 truncate">Docentes</span>
+                          <span className="block text-sm font-semibold text-[#002133] truncate">
                             {q.registeredCount}/{q.declaredTotal}
-                          </div>
+                          </span>
                         </div>
-
                         <div className="min-w-0">
-                          <div className="text-[10px] sm:text-[11px] uppercase tracking-[0.04em] text-[#86868B] mb-0.5 truncate">
-                            Turmas
-                          </div>
-                          <div className="text-[14px] sm:text-[15px] font-semibold tabular-nums text-[#1D1D1F] truncate">
+                          <span className="block text-[11px] text-slate-500 truncate">Turmas</span>
+                          <span className="block text-sm font-semibold text-[#002133] truncate">
                             {schoolRealTurmasMap.get(school.id) ?? 0}/{school.turmasCount || 0}
-                          </div>
+                          </span>
                         </div>
-
                         <div className="min-w-0">
-                          <div className="text-[10px] sm:text-[11px] uppercase tracking-[0.04em] text-[#86868B] mb-0.5 truncate">
-                            Alunos
-                          </div>
-                          <div className="text-[14px] sm:text-[15px] font-semibold tabular-nums text-[#1D1D1F] truncate">
+                          <span className="block text-[11px] text-slate-500 truncate">Alunos</span>
+                          <span className="block text-sm font-semibold text-[#002133] truncate">
                             {sq.registeredCount}/{sq.declaredTotal}
-                          </div>
+                          </span>
                         </div>
                       </div>
 
-                      {/* Minimalist text actions row */}
-                      <div className="flex items-center justify-between gap-2 text-[13px]">
+                      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100 text-xs">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setDetailSchool(school);
                           }}
-                          className="sigre-icon-btn text-[#002133] font-medium hover:underline cursor-pointer bg-transparent border-0 p-0 whitespace-nowrap"
+                          className="sigre-icon-btn font-semibold text-[#002133] hover:text-[#f75142] cursor-pointer bg-transparent border-0 p-0 whitespace-nowrap transition-colors"
                         >
-                          Pré-visualizar →
+                          Ver ficha →
                         </button>
 
-                        <div className="flex items-center gap-3.5 shrink-0">
+                        <div className="flex items-center gap-3 shrink-0">
                           <button
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               setEditingSchool(school);
                             }}
-                            className="bg-transparent border-0 p-0 text-[13px] text-slate-500 hover:text-[#002133] transition-colors cursor-pointer"
-                            title="Editar Cadastro da Escola"
+                            className="bg-transparent border-0 p-0 font-medium text-slate-500 hover:text-[#002133] transition-colors cursor-pointer"
+                            title="Editar"
                           >
                             Editar
                           </button>
@@ -977,8 +845,8 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                               e.stopPropagation();
                               setSchoolToDelete({ id: school.id, name: school.name });
                             }}
-                            className="bg-transparent border-0 p-0 text-[13px] text-slate-500 hover:text-rose-700 transition-colors cursor-pointer"
-                            title="Apagar escola e todos os dados relacionados"
+                            className="bg-transparent border-0 p-0 font-medium text-slate-500 hover:text-rose-700 transition-colors cursor-pointer"
+                            title="Apagar"
                           >
                             Apagar
                           </button>
@@ -990,96 +858,76 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
               })}
             </div>
           ) : (
-            /* Minimalist List View */
-            <div className="bg-white rounded-[14px] border border-slate-200 overflow-hidden divide-y divide-slate-200">
+            /* Simplified List View */
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
               {paginatedSchools.map((school) => {
                 const isSelected = school.id === selectedSchoolId;
                 const regData = getSchoolRegistrationData(school);
-                const isEspecial = regData.oferta?.ensinoEspecial?.activo;
-                const isComplexo = regData.situacao?.regimeComplexoEscolar;
-                const regimeParts: string[] = [];
-                if (isEspecial) regimeParts.push('Especial');
-                if (isComplexo) regimeParts.push('Complexo');
-                const regimeText = regimeParts.join(' · ');
                 const q = getSchoolTeacherQuotaStatus(school);
                 const sq = getSchoolStudentQuotaStatus(school);
-                const perfHigh = (school.performanceRate || 0) >= 50;
 
                 return (
-                  <div
+                  <article
                     key={school.id}
                     onClick={() => {
                       setSelectedSchoolId(school.id);
                       document.getElementById('admin-overview-section')?.scrollIntoView({ behavior: 'smooth' });
                     }}
-                    className={`px-4 sm:px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors cursor-pointer ${
-                      isSelected
-                        ? 'bg-slate-50 ring-1 ring-inset ring-[#002133]/30'
-                        : 'hover:bg-slate-50/70'
+                    className={`px-4 sm:px-5 py-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 transition-colors cursor-pointer min-w-0 overflow-hidden ${
+                      isSelected ? 'bg-slate-50' : 'hover:bg-slate-50/70'
                     }`}
                   >
-                    {/* Left: Identity */}
-                    <div className="flex items-center gap-3.5 min-w-0 md:w-5/12">
+                    <div className="flex items-center gap-3 min-w-0 md:w-5/12">
                       {school.logoSvg && (
                         <div
-                          className="w-9 h-9 shrink-0 rounded-[9px] p-0.5 bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden"
+                          className="w-8 h-8 shrink-0 rounded-lg p-0.5 bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden"
                           dangerouslySetInnerHTML={{ __html: sanitizeSvgMarkup(school.logoSvg) }}
                         />
                       )}
                       <div className="min-w-0 flex-1">
-                        <div className="text-[11px] uppercase font-semibold tracking-[0.02em] text-slate-500 mb-0.5 truncate">
-                          {regData.natureza}
-                          {regimeText ? ` · ${regimeText}` : ''}
-                          {regData.codigoSIGE ? ` · SIGE ${regData.codigoSIGE}` : ''}
-                        </div>
-                        <h4 className="text-[15px] font-semibold text-[#002133] tracking-[-0.01em] truncate" title={school.name}>
+                        <h4 className="text-sm font-semibold text-[#002133] truncate" title={school.name}>
                           {school.name}
                         </h4>
-                        <div className="text-[12px] text-slate-500 mt-0.5 truncate">
-                          Director: <strong className="font-medium text-[#002133]">{school.directorName}</strong> · {school.location}
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 mt-0.5 min-w-0">
+                          <span className="truncate">{regData.natureza}</span>
+                          {school.directorName && (
+                            <span className="truncate text-slate-400">{school.directorName}</span>
+                          )}
                         </div>
                       </div>
                     </div>
 
-                    {/* Middle: Tabular Metrics (Single datum per metric) */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 w-full md:w-4/12 text-left md:text-center min-w-0">
+                    <div className="grid grid-cols-3 gap-3 w-full md:w-4/12 text-left md:text-center tabular-nums min-w-0">
                       <div className="min-w-0">
-                        <div className="text-[11px] uppercase tracking-[0.04em] text-slate-500 truncate">Docentes</div>
-                        <div className="text-[14px] font-semibold tabular-nums text-[#002133] truncate">
+                        <span className="block text-[11px] text-slate-500 truncate">Docentes</span>
+                        <span className="block text-sm font-semibold text-[#002133] truncate">
                           {q.registeredCount}/{q.declaredTotal}
-                        </div>
+                        </span>
                       </div>
                       <div className="min-w-0">
-                        <div className="text-[11px] uppercase tracking-[0.04em] text-slate-500 truncate">Turmas</div>
-                        <div className="text-[14px] font-semibold tabular-nums text-[#002133] truncate">
+                        <span className="block text-[11px] text-slate-500 truncate">Turmas</span>
+                        <span className="block text-sm font-semibold text-[#002133] truncate">
                           {schoolRealTurmasMap.get(school.id) ?? 0}/{school.turmasCount || 0}
-                        </div>
+                        </span>
                       </div>
                       <div className="min-w-0">
-                        <div className="text-[11px] uppercase tracking-[0.04em] text-slate-500 truncate">Alunos</div>
-                        <div className="text-[14px] font-semibold tabular-nums text-[#002133] truncate">
+                        <span className="block text-[11px] text-slate-500 truncate">Alunos</span>
+                        <span className="block text-sm font-semibold text-[#002133] truncate">
                           {sq.registeredCount}/{sq.declaredTotal}
-                        </div>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-[11px] uppercase tracking-[0.04em] text-slate-500 truncate">Desempenho</div>
-                        <div className={`text-[14px] font-semibold tabular-nums truncate ${perfHigh ? 'text-[#002133]' : 'text-slate-500'}`}>
-                          {school.performanceRate}%
-                        </div>
+                        </span>
                       </div>
                     </div>
 
-                    {/* Right: Minimalist Actions */}
-                    <div className="flex flex-wrap items-center justify-start md:justify-end gap-4 w-full md:w-3/12 text-[13px] pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
+                    <div className="flex flex-wrap items-center justify-start md:justify-end gap-4 w-full md:w-3/12 text-xs pt-2 md:pt-0 border-t md:border-t-0 border-slate-100">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           setDetailSchool(school);
                         }}
-                        className="sigre-icon-btn text-[#002133] font-medium hover:underline cursor-pointer bg-transparent border-0 p-0 whitespace-nowrap"
+                        className="sigre-icon-btn font-semibold text-[#002133] hover:text-[#f75142] cursor-pointer bg-transparent border-0 p-0 whitespace-nowrap transition-colors"
                       >
-                        Pré-visualizar →
+                        Ver ficha →
                       </button>
                       <button
                         type="button"
@@ -1087,8 +935,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                           e.stopPropagation();
                           setEditingSchool(school);
                         }}
-                        className="text-slate-500 hover:text-[#002133] transition-colors cursor-pointer bg-transparent border-0 p-0"
-                        title="Editar Cadastro da Escola"
+                        className="font-medium text-slate-500 hover:text-[#002133] transition-colors cursor-pointer bg-transparent border-0 p-0"
                       >
                         Editar
                       </button>
@@ -1098,13 +945,12 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                           e.stopPropagation();
                           setSchoolToDelete({ id: school.id, name: school.name });
                         }}
-                        className="text-slate-500 hover:text-rose-700 transition-colors cursor-pointer bg-transparent border-0 p-0"
-                        title="Apagar escola e todos os dados relacionados"
+                        className="font-medium text-slate-500 hover:text-rose-700 transition-colors cursor-pointer bg-transparent border-0 p-0"
                       >
                         Apagar
                       </button>
                     </div>
-                  </div>
+                  </article>
                 );
               })}
             </div>

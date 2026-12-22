@@ -167,11 +167,11 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
   return (
     <article
       id={`edital-card-${announcement.id}`}
-      className={`relative bg-white rounded-2xl border transition-all duration-200 ${
-        isExpired 
-          ? 'border-slate-200/90 bg-slate-50/40 shadow-2xs hover:border-slate-300' 
-          : 'border-slate-200 shadow-2xs hover:border-slate-300 hover:shadow-md'
-      } ${compact ? 'p-4' : 'p-5 sm:p-6'}`}
+      className={`relative bg-white rounded-xl border transition-colors ${
+        isExpired
+          ? 'border-slate-200 bg-slate-50/50'
+          : 'border-slate-200 hover:border-slate-300'
+      } ${compact ? 'p-4' : 'p-4 sm:p-5'}`}
     >
       {/* 1. Header: Title, Category, Status Tag and ... Menu */}
       <div className="flex items-start justify-between gap-3 mb-3">

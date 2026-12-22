@@ -9,6 +9,7 @@ import {
   fetchFichasAvaliacaoFromFirestore,
   isEntityTombstoned,
   isBannedSchoolOrEntity,
+  isFirestoreReadQuotaExhausted,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
 
@@ -295,35 +296,49 @@ export function mergeFichaAvaliacaoCloudSnapshot(cloudRecords: any[]): FichaAval
 export async function syncFichaAvaliacaoFromServer(): Promise<FichaAvaliacaoRecord[]> {
   if (typeof window === 'undefined') return [];
   const local = getStoredFichaAvaliacaoRecords();
-  try {
-    if (!isExpressApiAvailable()) {
-      const cloudRecords = await fetchFichasAvaliacaoFromFirestore(30);
-      if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
-        return mergeFichaAvaliacaoCloudSnapshot(cloudRecords);
-      }
-      return local;
-    }
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000);
+
+  // 1. Primary source of truth: Cloud Firestore (skip when daily read quota is exhausted)
+  if (!isFirestoreReadQuotaExhausted()) {
     try {
-      const res = await fetch('/api/network/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ fichasAvaliacao: local }),
-        signal: controller.signal,
-      });
-      if (!res.ok) return local;
-      const data = await res.json();
-      if (Array.isArray(data.fichasAvaliacao)) {
-        const merged = mergeFichaAvaliacaoCloudSnapshot(data.fichasAvaliacao);
+      const cloudRecords = await fetchFichasAvaliacaoFromFirestore(200);
+      if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
+        const merged = mergeFichaAvaliacaoCloudSnapshot(cloudRecords);
         window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated'));
         return merged;
       }
-    } finally {
-      clearTimeout(timeoutId);
+    } catch (cloudErr) {
+      console.warn('[FichaAvaliacaoStorage] Falha ao ler Firestore:', cloudErr);
     }
-  } catch (err) {
-    console.error('[FichaAvaliacaoStorage] Erro ao sincronizar com servidor:', err);
+  }
+
+  // 2. Non-destructive Express fallback via GET /api/network/state
+  if (!isExpressApiAvailable()) {
+    return local;
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort('sync-timeout'), 12000);
+  try {
+    const res = await fetch('/api/network/state', {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) return local;
+    const data = await res.json();
+    if (Array.isArray(data.fichasAvaliacao) && data.fichasAvaliacao.length > 0) {
+      const merged = mergeFichaAvaliacaoCloudSnapshot(data.fichasAvaliacao);
+      window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated'));
+      return merged;
+    }
+  } catch (err: any) {
+    const isAbort = err?.name === 'AbortError' || String(err).includes('sync-timeout');
+    if (isAbort) {
+      console.warn('[FichaAvaliacaoStorage] Sincronização com servidor local expirou; a usar dados da nuvem/cache.');
+    } else {
+      console.warn('[FichaAvaliacaoStorage] Aviso ao sincronizar com servidor local:', err);
+    }
+  } finally {
+    clearTimeout(timeoutId);
   }
   return local;
 }

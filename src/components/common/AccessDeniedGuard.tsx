@@ -34,8 +34,8 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
         <div className="max-w-xl w-full bg-white rounded-3xl border border-slate-200 shadow-[0_20px_50px_rgba(0,33,51,0.08)] overflow-hidden">
           {/* Header Alert Strip */}
           <div className="bg-[#002133] text-white p-6 sm:p-8 text-center flex flex-col items-center">
-            <div className="w-16 h-16 rounded-2xl bg-amber-400/20 border border-amber-400/30 text-amber-400 flex items-center justify-center shadow-lg mb-4">
-              <Lock className="w-8 h-8 text-amber-400" strokeWidth={2.3} />
+            <div className="w-16 h-16 rounded-2xl bg-[#f75142]/20 border border-slate-400/30 text-slate-300 flex items-center justify-center shadow-lg mb-4">
+              <Lock className="w-8 h-8 text-slate-300" strokeWidth={2.3} />
             </div>
 
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-white/90 text-[11px] font-bold uppercase tracking-wider mb-2 border border-white/15">
@@ -58,7 +58,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
             <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/80 space-y-2.5 text-xs">
               <div className="flex items-center justify-between py-1 border-b border-slate-200/60">
                 <span className="font-semibold text-slate-500">Estado da Sessão:</span>
-                <span className="font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">
+                <span className="font-bold text-[#002133] bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">
                   Nenhum utilizador conectado
                 </span>
               </div>
@@ -71,9 +71,9 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
               </div>
             </div>
 
-            <div className="bg-emerald-50/80 border border-emerald-200/80 rounded-2xl p-4 flex items-start gap-3">
-              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
-              <p className="text-[11px] leading-relaxed text-emerald-900 font-medium">
+            <div className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4 flex items-start gap-3">
+              <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
+              <p className="text-[11px] leading-relaxed text-[#002133] font-medium">
                 Se é encarregado de educação ou cidadão e necessita de boletins ou atestados sem login, utilize o nosso <strong>Balcão de Serviços Rápidos</strong>.
               </p>
             </div>
@@ -175,9 +175,9 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
             </div>
           </div>
 
-          <div className="bg-amber-50/80 border border-amber-200/80 rounded-2xl p-4 flex items-start gap-3">
-            <CheckCircle2 className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-            <p className="text-[11px] leading-relaxed text-amber-900 font-medium">
+          <div className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4 flex items-start gap-3">
+            <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
+            <p className="text-[11px] leading-relaxed text-[#002133] font-medium">
               As suas informações, turmas e configurações estão salvas com segurança no seu perfil. Clique abaixo para retornar à sua área autorizada.
             </p>
           </div>

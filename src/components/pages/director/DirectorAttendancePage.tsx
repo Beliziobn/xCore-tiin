@@ -283,7 +283,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       }
     });
     setPendingMarks(newPending);
-    showToast('Docentes pendentes marcados como Presente. Clique em "Homologar Livro de Ponto" para trancar os registros.');
+    showToast('Docentes pendentes marcados como Presente.');
   };
 
   // Confirm and permanently lock a single teacher record
@@ -378,7 +378,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       {/* Toast message */}
       {toastMessage && (
         <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
-          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          <ShieldCheck className="w-4 h-4 text-[#f75142] shrink-0" />
           <span className="break-words">{toastMessage}</span>
         </div>
       )}
@@ -392,10 +392,10 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
             <button
               type="button"
               onClick={() => setCalendarOpen((prev) => !prev)}
-              className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-2 text-xs font-bold text-slate-700 hover:text-blue-600 transition-colors cursor-pointer"
+              className="w-full sm:w-auto flex items-center justify-between sm:justify-start gap-2 text-xs font-bold text-slate-700 hover:text-[#f75142] transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 min-w-0">
-                <CalendarIcon className="w-4 h-4 text-blue-600 shrink-0" />
+                <CalendarIcon className="w-4 h-4 text-[#f75142] shrink-0" />
                 <span className="shrink-0">Data Letiva:</span>
                 <span className="text-slate-900 bg-slate-100 hover:bg-slate-200/80 px-2.5 py-1 rounded-lg border border-slate-200/60 font-semibold transition-colors truncate">
                   {dateRange?.from
@@ -429,7 +429,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
             <div className="absolute right-0 top-full mt-2 z-50 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 sm:p-4 w-[330px] sm:w-[350px] max-w-[calc(100vw-2rem)] select-none">
               <div className="flex items-center justify-between pb-2.5 mb-1.5 border-b border-slate-100">
                 <div className="flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-blue-600" />
+                  <Sparkles className="w-3.5 h-3.5 text-[#f75142]" />
                   <span className="text-xs font-bold text-slate-900">Período Letivo / Frequência</span>
                 </div>
                 <button
@@ -439,7 +439,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                     setDateRange({ from: d, to: d });
                     setSelectedDate('2026-09-07');
                   }}
-                  className="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors cursor-pointer px-1.5 py-0.5 rounded hover:bg-blue-50"
+                  className="text-[11px] font-bold text-[#002133] hover:text-[#f75142] transition-colors cursor-pointer px-1.5 py-0.5 rounded hover:bg-slate-100"
                 >
                   7 Set 2026
                 </button>
@@ -459,12 +459,12 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                   }}
                   className="w-full p-0"
                   classNames={{
-                    range_start: "bg-blue-500/20 rounded-l-full",
-                    range_end: "bg-blue-500/20 rounded-r-full",
+                    range_start: "bg-[#002133]/15 rounded-l-full",
+                    range_end: "bg-[#002133]/15 rounded-r-full",
                     day_button:
-                      "data-[range-end=true]:rounded-full! data-[range-start=true]:rounded-full! data-[range-start=true]:bg-blue-500! data-[range-start=true]:text-white! data-[range-start=true]:group-data-[focused=true]/day:ring-blue-500/20 data-[range-end=true]:bg-blue-500! data-[range-end=true]:text-white! data-[range-end=true]:group-data-[focused=true]/day:ring-blue-500/20 data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-blue-500/20 hover:rounded-full",
+                      "data-[range-end=true]:rounded-full! data-[range-start=true]:rounded-full! data-[range-start=true]:bg-[#002133]! data-[range-start=true]:text-white! data-[range-start=true]:group-data-[focused=true]/day:ring-[#002133]/20 data-[range-end=true]:bg-[#002133]! data-[range-end=true]:text-white! data-[range-end=true]:group-data-[focused=true]/day:ring-[#002133]/20 data-[range-middle=true]:rounded-none data-[range-middle=true]:bg-[#002133]/10 hover:rounded-full",
                     today:
-                      "data-[selected=true]:rounded-l-none! rounded-full bg-accent! data-[selected=true]:bg-blue-500/20! [&_button[data-range-middle=true]]:bg-transparent!",
+                      "data-[selected=true]:rounded-l-none! rounded-full bg-accent! data-[selected=true]:bg-[#002133]/10! [&_button[data-range-middle=true]]:bg-transparent!",
                   }}
                 />
               </div>
@@ -479,7 +479,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                         : ''}
                     </span>
                   ) : (
-                    <span>Selecione um intervalo</span>
+                    <span>Período</span>
                   )}
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
@@ -521,9 +521,9 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
         <div className="bg-white p-4 rounded-xl border border-slate-200">
           <div className="flex items-center justify-between mb-1">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Presentes em Aula</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            <CheckCircle2 className="w-4 h-4 text-[#002133]" />
           </div>
-          <p className="text-2xl font-bold text-emerald-700 tabular-nums">{metrics.presentes}</p>
+          <p className="text-2xl font-bold text-[#002133] tabular-nums">{metrics.presentes}</p>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200">
@@ -539,7 +539,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
             <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Pendentes</span>
             <Clock className="w-4 h-4 text-slate-400" />
           </div>
-          <p className={`text-2xl font-bold tabular-nums ${metrics.pendentes > 0 ? 'text-amber-700' : 'text-slate-900'}`}>
+          <p className={`text-2xl font-bold tabular-nums ${metrics.pendentes > 0 ? 'text-[#f75142]' : 'text-slate-900'}`}>
             {metrics.pendentes}
           </p>
         </div>
@@ -554,12 +554,12 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                 {formattedDateFriendly}
               </span>
               {metrics.isDayFullyClosed ? (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#002133] text-white border border-[#002133]">
                   <Lock className="w-3 h-3" />
                   <span>Livro Homologado</span>
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-100 text-[#002133] border border-slate-200">
                   <Clock className="w-3 h-3" />
                   <span>Ponto Aberto</span>
                 </span>
@@ -684,7 +684,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                           className="absolute -bottom-1 -right-1 w-4.5 h-4.5 rounded-full bg-slate-900 text-white flex items-center justify-center"
                           title="Ponto homologado e trancado pela Direção"
                         >
-                          <Lock className="w-2.5 h-2.5 text-amber-400" />
+                          <Lock className="w-2.5 h-2.5 text-[#f75142]" />
                         </div>
                       )}
                     </div>
@@ -702,8 +702,8 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                         {teacher.subject} · Turma {teacher.turma}
                       </p>
                       {observacao && (
-                        <p className="text-[11px] text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 mt-1 inline-block">
-                          Obs da Direção: {observacao}
+                        <p className="text-[11px] text-[#002133] bg-slate-100 px-2 py-0.5 rounded border border-slate-200 mt-1 inline-block">
+                          Obs: {observacao}
                         </p>
                       )}
                     </div>
@@ -716,19 +716,19 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                       <div className="flex flex-col items-start md:items-end gap-1">
                         <div className="flex flex-wrap items-center gap-2">
                           {isMarkedPresent ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-black px-3.5 py-1.5 rounded-xl bg-emerald-100 text-emerald-800 border border-emerald-300 shadow-2xs">
-                              <CheckCircle2 className="w-4 h-4 text-emerald-700" />
-                              <span>PRESENÇA EM AULA</span>
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-[#002133] text-white border border-[#002133]">
+                              <CheckCircle2 className="w-4 h-4 text-[#f75142]" />
+                              <span>PRESENÇA</span>
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-black px-3.5 py-1.5 rounded-xl bg-rose-100 text-rose-800 border border-rose-300 shadow-2xs">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-rose-50 text-rose-800 border border-rose-200">
                               <XCircle className="w-4 h-4 text-rose-700" />
-                              <span>FALTA REGISTRADA</span>
+                              <span>FALTA</span>
                             </span>
                           )}
 
                           <div
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold border border-slate-200 cursor-not-allowed select-none"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-xs font-semibold border border-slate-200 cursor-not-allowed select-none"
                             title="Ponto trancado e auditado pela direção."
                           >
                             <Lock className="w-3.5 h-3.5 text-slate-500" />
@@ -747,10 +747,10 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           onClick={() => handleSelectStatus(teacher.id, 'presente')}
-                          className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 border ${
+                          className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 border ${
                             isMarkedPresent
-                              ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs scale-102'
-                              : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-500 hover:text-emerald-700'
+                              ? 'bg-[#002133] text-white border-[#002133]'
+                              : 'bg-white text-slate-700 border-slate-200 hover:border-[#002133] hover:text-[#002133]'
                           }`}
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
@@ -789,7 +789,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                             className="min-h-[38px] px-2.5 py-1.5 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition-all shadow-2xs cursor-pointer flex items-center gap-1"
                             title="Homologar este registro definitivamente e trancar"
                           >
-                            <Lock className="w-3 h-3 text-amber-400" />
+                            <Lock className="w-3 h-3 text-[#f75142]" />
                             <span>Homologar</span>
                           </button>
                         )}
@@ -849,8 +849,8 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
       {confirmModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white rounded-3xl p-5 sm:p-8 max-w-md w-full shadow-2xl border border-slate-200 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-amber-500/10 text-amber-600 flex items-center justify-center mx-auto mb-4">
-              <Lock className="w-7 h-7 text-amber-600" />
+            <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center mx-auto mb-4">
+              <Lock className="w-6 h-6 text-[#002133]" />
             </div>
 
             <h3 className="text-lg font-black text-slate-900 tracking-tight">

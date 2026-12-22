@@ -67,7 +67,7 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
             <div className="flex items-center gap-4 text-xs text-slate-500 font-medium">
               <span>Versão 2.4 • Vigência Ano Letivo 2026</span>
               <span>•</span>
-              <span className="text-emerald-700 font-semibold">Em Conformidade com o MED</span>
+              <span className="text-[#002133] font-semibold">Em Conformidade com o MED</span>
             </div>
           </div>
 
@@ -187,8 +187,8 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
               <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                 O Livro de Ponto Docente eletrónico disponibilizado pelo Sigre possui valor jurídico de escrituração oficial. Os registos efetuados pelos docentes e homologados pelos directores constituem comprovativo formal para efeitos de efetividade laboral, abono de faltas e processamento de remunerações.
               </p>
-              <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-xs text-[#002133] flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
                 <span>
                   A adulteração de horários, simulação de presenças ou homologação indevida de dias não trabalhados constitui infração disciplinar grave, sujeita a procedimento administrativo nos termos do Estatuto dos Agentes da Educação.
                 </span>
@@ -270,8 +270,8 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
             onClick={onNavigateSecurity}
             className="p-5 bg-white rounded-2xl border border-slate-200/80 hover:border-slate-300 shadow-xs text-left group transition-all cursor-pointer"
           >
-            <span className="text-xs text-emerald-700 font-bold block mb-1">Criptografia & Auditoria</span>
-            <div className="font-bold text-slate-900 text-sm group-hover:text-emerald-700 flex items-center justify-between">
+            <span className="text-xs text-[#002133] font-bold block mb-1">Criptografia & Auditoria</span>
+            <div className="font-bold text-slate-900 text-sm group-hover:text-[#002133] flex items-center justify-between">
               <span>Segurança e Proteção</span>
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </div>

@@ -55,6 +55,10 @@ const COLLECTION_TO_TABLE: Record<string, string> = {
   backups: 'backups',
   rag_documents: 'rag_documents',
   meetings: 'meetings',
+  meeting_participants: 'meeting_participants',
+  meeting_signals: 'meeting_signals',
+  meeting_chat: 'meeting_chat',
+  system_health: 'system_health',
 };
 
 const FIELD_TO_COLUMN_BY_TABLE: Record<string, Record<string, string>> = {
@@ -200,7 +204,17 @@ function sanitizeJsonValue(val: any): any {
   return out;
 }
 
-export function buildSupabaseRow(table: string, id: string, rawData: Record<string, any>): Record<string, any> {
+export interface SupabaseSyncMeta {
+  syncSource?: 'firestore' | 'supabase' | 'server' | 'local' | 'manual';
+  pendingFirestoreSync?: boolean;
+}
+
+export function buildSupabaseRow(
+  table: string,
+  id: string,
+  rawData: Record<string, any>,
+  syncMeta?: SupabaseSyncMeta
+): Record<string, any> {
   const cleanData = sanitizeJsonValue({ ...rawData, id: rawData.id || id });
   const updatedAtIso = toIsoSafe(cleanData.updatedAt || cleanData._updatedAt);
   const updatedAtMs = toMsSafe(cleanData._updatedAt || updatedAtIso);
@@ -208,6 +222,8 @@ export function buildSupabaseRow(table: string, id: string, rawData: Record<stri
   const row: Record<string, any> = {
     id,
     data: cleanData,
+    sync_source: syncMeta?.syncSource || 'firestore',
+    pending_firestore_sync: Boolean(syncMeta?.pendingFirestoreSync ?? false),
   };
 
   if (table === 'schools') {
@@ -320,6 +336,39 @@ export function buildSupabaseRow(table: string, id: string, rawData: Record<stri
   } else if (table === 'admins') {
     row.email = typeof cleanData.email === 'string' ? cleanData.email.trim().toLowerCase() : null;
     row.updated_at = updatedAtIso;
+  } else if (table === 'system_health') {
+    row.active_backend = ['firestore', 'supabase', 'hybrid'].includes(cleanData.activeBackend)
+      ? cleanData.activeBackend
+      : 'firestore';
+    row.firestore_status = ['online', 'degraded', 'quota_exceeded', 'offline'].includes(cleanData.firestoreStatus)
+      ? cleanData.firestoreStatus
+      : 'online';
+    row.supabase_status = ['online', 'degraded', 'offline'].includes(cleanData.supabaseStatus)
+      ? cleanData.supabaseStatus
+      : 'online';
+    row.failover_active = Boolean(cleanData.failoverActive);
+    row.last_error = cleanData.lastError ? String(cleanData.lastError).slice(0, 1000) : null;
+    row.pending_sync_count = Number(cleanData.pendingSyncCount || 0);
+    row.updated_at = updatedAtIso;
+  } else if (table === 'meeting_participants') {
+    row.room_id = String(cleanData.roomId || '').trim();
+    row.socket_id = cleanData.socketId || null;
+    row.last_seen = typeof cleanData.lastSeen === 'number' ? Math.round(cleanData.lastSeen) : null;
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'meeting_signals') {
+    row.room_id = String(cleanData.roomId || '').trim();
+    row.from_peer_id = cleanData.fromPeerId || null;
+    row.to_peer_id = cleanData.toPeerId || null;
+    row.payload = typeof cleanData.payload === 'string' ? cleanData.payload : JSON.stringify(cleanData.payload || {});
+    row.created_at_ms = toMsSafe(cleanData.createdAt);
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'meeting_chat') {
+    row.room_id = String(cleanData.roomId || '').trim();
+    row.created_at_ms = toMsSafe(cleanData.createdAt);
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
   } else {
     if ('schoolId' in cleanData) row.school_id = cleanData.schoolId || null;
     if ('schoolName' in cleanData) row.school_name = cleanData.schoolName || null;
@@ -455,34 +504,127 @@ export async function supabaseDeleteDoc(colName: string, docId: string): Promise
   }
 }
 
+export interface BatchUpsertDetailedResult {
+  table: string;
+  attemptedCount: number;
+  upsertedCount: number;
+  batches: number;
+  failedBatches: number;
+  confirmedCount: number | null;
+  errors: string[];
+}
+
+export async function supabaseBatchUpsertDetailed(
+  colName: string,
+  entries: Array<{ id: string; data: Record<string, any> }>,
+  options?: {
+    batchSize?: number;
+    syncMeta?: SupabaseSyncMeta;
+    confirmCount?: boolean;
+    onBatchProgress?: (batchesDone: number, totalBatches: number, upsertedSoFar: number) => void;
+  }
+): Promise<BatchUpsertDetailedResult> {
+  const client = getSupabaseClient();
+  const table = resolveSupabaseTable(colName);
+  if (!client) {
+    return {
+      table,
+      attemptedCount: 0,
+      upsertedCount: 0,
+      batches: 0,
+      failedBatches: 1,
+      confirmedCount: null,
+      errors: ['Cliente Supabase não inicializado.'],
+    };
+  }
+
+  // Deduplicate by exact document ID to guarantee zero duplicate rows in conflict batch
+  const deduped = new Map<string, { id: string; data: Record<string, any> }>();
+  for (const entry of entries || []) {
+    const cleanId = typeof entry?.id === 'string' ? entry.id.trim() : '';
+    if (!cleanId) continue;
+    deduped.set(cleanId, { id: cleanId, data: entry.data || {} });
+  }
+
+  const uniqueEntries = Array.from(deduped.values());
+  const chunkSize = Math.min(Math.max(options?.batchSize ?? 100, 1), 100);
+  const totalBatches = Math.ceil(uniqueEntries.length / chunkSize);
+  let upsertedCount = 0;
+  let failedBatches = 0;
+  const errors: string[] = [];
+
+  for (let i = 0; i < uniqueEntries.length; i += chunkSize) {
+    const batchIndex = Math.floor(i / chunkSize) + 1;
+    const chunk = uniqueEntries.slice(i, i + chunkSize);
+    const rows = chunk.map((e) => buildSupabaseRow(table, e.id, e.data, options?.syncMeta));
+
+    let batchError: string | null = null;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        const { error } = await client.from(table).upsert(rows, { onConflict: 'id' });
+        if (!error) {
+          batchError = null;
+          break;
+        }
+        batchError = error.message || `Falha no lote ${batchIndex}`;
+        // Retry only on transient network or timeout failures
+        if (attempt === 1 && /network|timeout|fetch|502|503|504/i.test(batchError)) {
+          await new Promise((r) => setTimeout(r, 450));
+          continue;
+        }
+        break;
+      } catch (err: any) {
+        batchError = err?.message || `Exceção no lote ${batchIndex}`;
+        if (attempt === 1) {
+          await new Promise((r) => setTimeout(r, 450));
+          continue;
+        }
+      }
+    }
+
+    if (batchError) {
+      failedBatches += 1;
+      errors.push(`${table} lote ${batchIndex}/${totalBatches}: ${batchError}`);
+      console.warn(`[Supabase] Erro batch upsert em ${table} (${batchIndex}/${totalBatches}):`, batchError);
+    } else {
+      upsertedCount += rows.length;
+    }
+
+    options?.onBatchProgress?.(batchIndex, totalBatches, upsertedCount);
+  }
+
+  let confirmedCount: number | null = null;
+  if (options?.confirmCount !== false) {
+    try {
+      const { count, error } = await client.from(table).select('id', { count: 'exact', head: true });
+      if (!error && typeof count === 'number') {
+        confirmedCount = count;
+      }
+    } catch {
+      confirmedCount = null;
+    }
+  }
+
+  return {
+    table,
+    attemptedCount: uniqueEntries.length,
+    upsertedCount,
+    batches: totalBatches,
+    failedBatches,
+    confirmedCount,
+    errors,
+  };
+}
+
 export async function supabaseBatchUpsert(
   colName: string,
   entries: Array<{ id: string; data: Record<string, any> }>
 ): Promise<number> {
-  const client = getSupabaseClient();
-  if (!client || !Array.isArray(entries) || entries.length === 0) return 0;
-  const table = resolveSupabaseTable(colName);
-  const CHUNK_SIZE = 100;
-  let totalSaved = 0;
-
-  for (let i = 0; i < entries.length; i += CHUNK_SIZE) {
-    const chunk = entries.slice(i, i + CHUNK_SIZE);
-    const rows = chunk
-      .filter((e) => e && e.id)
-      .map((e) => buildSupabaseRow(table, e.id, e.data));
-    if (rows.length === 0) continue;
-    try {
-      const { error } = await client.from(table).upsert(rows, { onConflict: 'id' });
-      if (!error) {
-        totalSaved += rows.length;
-      } else {
-        console.warn(`[Supabase] Erro batch upsert em ${table}:`, error.message);
-      }
-    } catch (err) {
-      console.warn(`[Supabase] Exceção batch upsert em ${table}:`, err);
-    }
-  }
-  return totalSaved;
+  const res = await supabaseBatchUpsertDetailed(colName, entries, {
+    batchSize: 100,
+    confirmCount: false,
+  });
+  return res.upsertedCount;
 }
 
 export async function supabaseDeleteAllFiltered(

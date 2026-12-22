@@ -64,7 +64,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
       <AccessDeniedGuard
         currentUser={currentUser}
         attemptedView="professor-perfil"
-        reason={`A sua conta (${currentUser.firstName} • ${currentUser.role.toUpperCase()}) não tem permissão para aceder ao Perfil de Docente. Cada utilizador tem acesso estrito e exclusivo apenas ao seu próprio perfil.`}
+        reason={`A sua conta (${currentUser.firstName}, ${currentUser.role.toUpperCase()}) não tem permissão para aceder ao Perfil de Docente. Cada utilizador tem acesso estrito e exclusivo apenas ao seu próprio perfil.`}
         onNavigateToOwnProfile={onNavigateToOwnProfile || (() => {})}
         onBackToHome={onBackToHome || (() => {})}
         onLogout={onLogout || (() => {})}
@@ -122,9 +122,9 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
       Boolean(teacher.turma && teacher.turma !== '---') &&
       Boolean(teacher.classe && teacher.classe !== 'Sem turma atribuída');
     if (hasAssigned) {
-      return `Docente Titular • ${teacher.classe} (${teacher.turma})`;
+      return `Docente Titular (${teacher.classe}, ${teacher.turma})`;
     }
-    return currentUser?.cargoTitle || 'Docente • Sem turma atribuída pela Direção';
+    return currentUser?.cargoTitle || 'Docente sem turma atribuída pela Direção';
   };
 
   const loadTeacherProfileData = (user?: UserAccount | null): UserProfileData => {
@@ -309,7 +309,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
         {activeTab === 'visao-geral' ? (
           <>
             {/* Profile Heading: Wide White Card */}
-            <section className="profile-heading bg-white rounded-3xl border border-[#e2e8ef] p-4 sm:p-6 md:p-8 shadow-[0_12px_30px_rgba(3,31,48,0.06)] flex flex-col sm:flex-row sm:items-center justify-between gap-5 sm:gap-6 mb-5">
+            <section className="profile-heading bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 md:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5 sm:gap-6 mb-5 overflow-hidden min-w-0">
               <div className="min-w-0">
                 <span className="eyebrow text-[#f75142] text-[11px] font-extrabold uppercase tracking-[0.12em] block">
                   Perfil do professor
@@ -355,55 +355,55 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
             </section>
 
             {/* Teacher Meta: 5 Columns */}
-            <section className="teacher-meta grid grid-cols-2 sm:grid-cols-5 border border-[#e2e8ef] rounded-2xl bg-white shadow-[0_8px_24px_rgba(3,31,48,0.04)] p-2 sm:py-4 sm:px-0 my-5 sm:divide-x divide-[#e8edf2]">
-              <div className="meta-item px-3 py-2.5 sm:px-5 sm:py-0 border-b sm:border-b-0 border-[#edf0f3]">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7890a2] block mb-1">
+            <section className="teacher-meta grid grid-cols-2 sm:grid-cols-5 gap-px bg-slate-200 border border-slate-200 rounded-xl overflow-hidden my-5">
+              <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 min-w-0">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-1 truncate">
                   Turma
                 </span>
-                <strong className="text-xl sm:text-2xl font-black text-[#03283c] block tracking-tight">
+                <strong className="text-lg sm:text-xl font-bold text-[#002133] block tracking-tight truncate">
                   {teacher.turma}
                 </strong>
-                <small className="text-xs text-[#7890a2] block mt-0.5">Turma atribuída</small>
+                <small className="text-xs text-slate-500 block mt-0.5 truncate">Turma atribuída</small>
               </div>
 
-              <div className="meta-item px-3 py-2.5 sm:px-5 sm:py-0 border-b sm:border-b-0 border-[#edf0f3]">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7890a2] block mb-1">
+              <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 min-w-0">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-1 truncate">
                   Período
                 </span>
-                <strong className="text-xl sm:text-2xl font-black text-[#03283c] block tracking-tight">
+                <strong className="text-lg sm:text-xl font-bold text-[#002133] block tracking-tight truncate">
                   {teacher.periodo}
                 </strong>
-                <small className="text-xs text-[#7890a2] block mt-0.5">Turno regular</small>
+                <small className="text-xs text-slate-500 block mt-0.5 truncate">Turno regular</small>
               </div>
 
-              <div className="meta-item px-3 py-2.5 sm:px-5 sm:py-0 border-b sm:border-b-0 border-[#edf0f3]">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7890a2] block mb-1">
+              <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 min-w-0">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-1 truncate">
                   Classe
                 </span>
-                <strong className="text-xl sm:text-2xl font-black text-[#03283c] block tracking-tight">
+                <strong className="text-lg sm:text-xl font-bold text-[#002133] block tracking-tight truncate">
                   {teacher.classe}
                 </strong>
-                <small className="text-xs text-[#7890a2] block mt-0.5">Ensino Primário</small>
+                <small className="text-xs text-slate-500 block mt-0.5 truncate">Ensino Primário</small>
               </div>
 
-              <div className="meta-item px-3 py-2.5 sm:px-5 sm:py-0 border-b sm:border-b-0 border-[#edf0f3]">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7890a2] block mb-1">
+              <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 min-w-0">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-1 truncate">
                   Sala
                 </span>
-                <strong className="text-xl sm:text-2xl font-black text-[#03283c] block tracking-tight">
+                <strong className="text-lg sm:text-xl font-bold text-[#002133] block tracking-tight truncate">
                   {teacher.sala}
                 </strong>
-                <small className="text-xs text-[#7890a2] block mt-0.5">Bloco de aulas</small>
+                <small className="text-xs text-slate-500 block mt-0.5 truncate">Bloco de aulas</small>
               </div>
 
-              <div className="meta-item px-3 py-2.5 sm:px-5 sm:py-0 col-span-2 sm:col-span-1">
-                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#7890a2] block mb-1">
+              <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 col-span-2 sm:col-span-1 min-w-0">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-1 truncate">
                   Telefone
                 </span>
-                <strong className="text-sm sm:text-base font-bold text-[#03283c] block tracking-tight font-mono truncate">
+                <strong className="text-sm sm:text-base font-bold text-[#002133] block tracking-tight font-mono truncate">
                   {teacherProfileData.phone || teacher.telefone}
                 </strong>
-                <small className="text-xs text-[#7890a2] block mt-0.5">Contacto direto</small>
+                <small className="text-xs text-slate-500 block mt-0.5 truncate">Contacto direto</small>
               </div>
             </section>
 
@@ -412,73 +412,57 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
               {/* Main Column */}
               <div className="profile-main-column lg:col-span-8 space-y-5 min-w-0">
                 {/* Metrics Grid */}
-                <section className="metrics-grid grid grid-cols-1 sm:grid-cols-3 gap-4">
-                  <article className="metric-card p-5 rounded-2xl bg-white border border-[#e2e8ef] shadow-[0_8px_24px_rgba(3,31,48,0.04)] flex flex-col justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-[#7890a2] block">Total de alunos</span>
-                      <strong className="text-3xl font-black text-[#03283c] block tracking-tight my-1">
-                        {totalAlunos}
-                      </strong>
-                    </div>
-                    <div>
-                      <small className="text-xs text-[#7890a2] block font-medium">
-                        {countMeninas} meninas · {countMeninos} meninos
-                      </small>
-                      <div className="w-full bg-slate-100 rounded-full h-1.5 mt-2 overflow-hidden">
-                        <div className="bg-[#002133] h-1.5 rounded-full w-full" />
-                      </div>
-                    </div>
+                <section className="metrics-grid grid grid-cols-1 sm:grid-cols-3 bg-white rounded-xl border border-slate-200 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 overflow-hidden">
+                  <article className="p-4 sm:p-5 flex flex-col justify-between gap-1">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Alunos
+                    </span>
+                    <strong className="text-2xl sm:text-3xl font-bold text-[#002133] tabular-nums tracking-tight">
+                      {totalAlunos}
+                    </strong>
+                    <small className="flex items-center gap-2.5 text-xs text-slate-500">
+                      <span>{countMeninas} F</span>
+                      <span>{countMeninos} M</span>
+                    </small>
                   </article>
 
-                  <article className="metric-card p-5 rounded-2xl bg-white border border-[#e2e8ef] shadow-[0_8px_24px_rgba(3,31,48,0.04)] flex flex-col justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-[#7890a2] block">Assiduidade</span>
-                      <strong className="text-3xl font-black text-[#12b981] block tracking-tight my-1">
-                        {averageAssiduidade}%
-                      </strong>
-                    </div>
-                    <div>
-                      <small className="text-xs text-[#7890a2] block font-medium">Este período letivo</small>
-                      <div className="w-full bg-slate-100 rounded-full h-1.5 mt-2 overflow-hidden">
-                        <div className="bg-[#12b981] h-1.5 rounded-full w-[96.4%]" />
-                      </div>
-                    </div>
+                  <article className="p-4 sm:p-5 flex flex-col justify-between gap-1">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Assiduidade
+                    </span>
+                    <strong className="text-2xl sm:text-3xl font-bold text-[#002133] tabular-nums tracking-tight">
+                      {averageAssiduidade}%
+                    </strong>
+                    <small className="text-xs text-slate-500">Período actual</small>
                   </article>
 
-                  <article className="metric-card p-5 rounded-2xl bg-white border border-[#e2e8ef] shadow-[0_8px_24px_rgba(3,31,48,0.04)] flex flex-col justify-between">
-                    <div>
-                      <span className="text-xs font-bold text-[#7890a2] block">Disciplinas</span>
-                      <strong className="text-3xl font-black text-[#f75142] block tracking-tight my-1">
-                        4
-                      </strong>
-                    </div>
-                    <div>
-                      <small className="text-xs text-[#7890a2] block font-medium">Na turma atual</small>
-                      <div className="w-full bg-slate-100 rounded-full h-1.5 mt-2 overflow-hidden">
-                        <div className="bg-[#f75142] h-1.5 rounded-full w-4/5" />
-                      </div>
-                    </div>
+                  <article className="p-4 sm:p-5 flex flex-col justify-between gap-1">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                      Disciplinas
+                    </span>
+                    <strong className="text-2xl sm:text-3xl font-bold text-[#f75142] tabular-nums tracking-tight">
+                      4
+                    </strong>
+                    <small className="text-xs text-slate-500">Turma actual</small>
                   </article>
                 </section>
 
                 {/* Schedule Card (Horário Semanal) */}
-                <section className="schedule-card p-4 sm:p-6 rounded-2xl bg-white border border-[#e2e8ef] shadow-[0_8px_24px_rgba(3,31,48,0.04)]">
-                  <div className="section-heading flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-5 border-b border-[#e8edf2]">
-                    <div>
-                      <span className="eyebrow text-[#f75142] text-[11px] font-extrabold uppercase tracking-[0.12em] block">
-                        Planeamento semanal
-                      </span>
-                      <h2 className="text-xl font-black text-[#03283c] tracking-tight mt-0.5 flex items-center gap-2">
-                        <Clock className="w-5 h-5 text-[#f75142]" />
-                        <span>Horário de aulas</span>
+                <section className="schedule-card p-4 sm:p-6 rounded-xl bg-white border border-slate-200 overflow-hidden min-w-0">
+                  <div className="section-heading flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 mb-5 border-b border-slate-100 min-w-0">
+                    <div className="min-w-0">
+                      <h2 className="text-lg font-bold text-[#002133] tracking-tight flex items-center gap-2">
+                        <Clock className="w-5 h-5 text-[#f75142] shrink-0" />
+                        <span className="truncate">Horário de aulas</span>
                       </h2>
-                      <p className="text-xs text-slate-500 font-medium mt-0.5">
-                        {teacher.escola} · Período Matinal (07h30 às 12h30)
-                      </p>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 font-medium mt-0.5">
+                        <span className="break-words">{teacher.escola}</span>
+                        <span className="text-slate-400">Período Matinal (07h30 às 12h30)</span>
+                      </div>
                     </div>
 
                     {/* Day Tabs */}
-                    <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-bold overflow-x-auto">
+                    <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-bold overflow-x-auto max-w-full min-w-0">
                       {teacher.horario.map((h, idx) => {
                         const isDayActive = selectedDay === h.dia;
                         const shortDay = h.dia.split('-')[0];
@@ -501,21 +485,21 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                   </div>
 
                   {/* 4 Class Slots */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     {scheduleSlots.map((slot, idx) => (
                       <div
                         key={idx}
-                        className="bg-slate-50 border border-[#e2e8ef] rounded-xl p-4 flex flex-col justify-between transition-colors hover:border-[#f75142]/40"
+                        className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between transition-colors hover:border-[#f75142]/40 min-w-0 overflow-hidden"
                       >
-                        <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-2">
+                        <span className="text-[11px] font-bold uppercase text-slate-500 tracking-wider mb-1.5 truncate">
                           {slot.tempo}
                         </span>
-                        <strong className="text-sm font-black text-[#03283c] leading-snug">
+                        <strong className="text-sm font-bold text-[#002133] leading-snug break-words">
                           {slot.disc}
                         </strong>
-                        <div className="flex items-center justify-between text-[11px] font-semibold text-slate-500 mt-3 pt-2 border-t border-slate-200/60">
-                          <span>{slot.sala}</span>
-                          <span className="text-[#f75142] font-bold">Presencial</span>
+                        <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] font-semibold text-slate-500 mt-3 pt-2 border-t border-slate-200/60">
+                          <span className="truncate">{slot.sala}</span>
+                          <span className="text-[#f75142] font-bold shrink-0">Presencial</span>
                         </div>
                       </div>
                     ))}
@@ -523,11 +507,11 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                 </section>
 
                 {/* About the Teacher Card */}
-                <section className="about-card p-4 sm:p-6 rounded-2xl bg-white border border-[#e2e8ef] shadow-[0_8px_24px_rgba(3,31,48,0.04)]">
-                  <span className="eyebrow text-[#f75142] text-[11px] font-extrabold uppercase tracking-[0.12em] block mb-1">
+                <section className="about-card p-4 sm:p-6 rounded-xl bg-white border border-slate-200 overflow-hidden min-w-0">
+                  <h3 className="text-sm font-bold text-[#002133] mb-1.5">
                     Sobre o docente
-                  </span>
-                  <p className="text-sm text-[#61788b] leading-relaxed max-w-3xl m-0">
+                  </h3>
+                  <p className="text-sm text-slate-600 leading-relaxed max-w-3xl m-0 break-words">
                     {teacher.bio ||
                       'Docente titular do 4º Ano do Ensino Primário. Especialista em metodologias ativas de alfabetização, avaliação formativa e gestão de sala de aula inclusiva.'}
                   </p>
@@ -536,7 +520,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
 
               {/* Side Column: Account Card */}
               <aside className="profile-side-column lg:col-span-4 min-w-0">
-                <section className="account-card p-4 sm:p-6 rounded-2xl bg-white border border-[#e2e8ef] shadow-[0_8px_24px_rgba(3,31,48,0.04)] lg:sticky lg:top-24">
+                <section className="account-card p-4 sm:p-6 rounded-xl bg-white border border-slate-200 lg:sticky lg:top-24 overflow-hidden min-w-0">
                   {/* Account Card Header */}
                   <div className="account-card-header flex items-center gap-3.5 pb-5 border-b border-[#e8edf2]">
                     <div className="profile-avatar profile-avatar-small w-14 h-14 rounded-full bg-[#002133] text-white flex items-center justify-center font-bold text-xl shrink-0 border border-slate-200 overflow-hidden">

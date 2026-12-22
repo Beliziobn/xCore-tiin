@@ -8,6 +8,7 @@ import {
   fetchGuiasFeriasFromFirestore,
   isEntityTombstoned,
   isBannedSchoolOrEntity,
+  isFirestoreReadQuotaExhausted,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
 
@@ -178,35 +179,49 @@ export function mergeGuiaFeriasCloudSnapshot(cloudRecords: any[]): GuiaFeriasRec
 export async function syncGuiaFeriasFromServer(): Promise<GuiaFeriasRecord[]> {
   if (typeof window === 'undefined') return [];
   const local = getStoredGuiaFeriasRecords();
-  try {
-    if (!isExpressApiAvailable()) {
-      const cloudRecords = await fetchGuiasFeriasFromFirestore(30);
-      if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
-        return mergeGuiaFeriasCloudSnapshot(cloudRecords);
-      }
-      return local;
-    }
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 7000);
+
+  // 1. Primary source of truth: Cloud Firestore (skip when daily read quota is exhausted)
+  if (!isFirestoreReadQuotaExhausted()) {
     try {
-      const res = await fetch('/api/network/sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ guiasFerias: local }),
-        signal: controller.signal,
-      });
-      if (!res.ok) return local;
-      const data = await res.json();
-      if (Array.isArray(data.guiasFerias)) {
-        const merged = mergeGuiaFeriasCloudSnapshot(data.guiasFerias);
+      const cloudRecords = await fetchGuiasFeriasFromFirestore(200);
+      if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
+        const merged = mergeGuiaFeriasCloudSnapshot(cloudRecords);
         window.dispatchEvent(new CustomEvent('sigre-guia-ferias-updated'));
         return merged;
       }
-    } finally {
-      clearTimeout(timeoutId);
+    } catch (cloudErr) {
+      console.warn('[GuiaFeriasStorage] Falha ao ler Firestore:', cloudErr);
     }
-  } catch (err) {
-    console.error('[GuiaFeriasStorage] Erro ao sincronizar com servidor:', err);
+  }
+
+  // 2. Non-destructive Express fallback via GET /api/network/state
+  if (!isExpressApiAvailable()) {
+    return local;
+  }
+
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort('sync-timeout'), 12000);
+  try {
+    const res = await fetch('/api/network/state', {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) return local;
+    const data = await res.json();
+    if (Array.isArray(data.guiasFerias) && data.guiasFerias.length > 0) {
+      const merged = mergeGuiaFeriasCloudSnapshot(data.guiasFerias);
+      window.dispatchEvent(new CustomEvent('sigre-guia-ferias-updated'));
+      return merged;
+    }
+  } catch (err: any) {
+    const isAbort = err?.name === 'AbortError' || String(err).includes('sync-timeout');
+    if (isAbort) {
+      console.warn('[GuiaFeriasStorage] Sincronização com servidor local expirou; a usar dados da nuvem/cache.');
+    } else {
+      console.warn('[GuiaFeriasStorage] Aviso ao sincronizar com servidor local:', err);
+    }
+  } finally {
+    clearTimeout(timeoutId);
   }
   return local;
 }

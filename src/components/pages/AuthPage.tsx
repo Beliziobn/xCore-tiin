@@ -3790,8 +3790,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   )}
 
                   {forgotSuccess ? (
-                    <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center gap-3">
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-[#002133] flex items-center gap-3">
+                      <CheckCircle2 className="w-5 h-5 text-[#002133] shrink-0" />
                       <p className="text-xs font-semibold">
                         Palavra-passe atualizada com sucesso para <span className="font-bold">{forgotEmail}</span>! A redirecionar para o login...
                       </p>
@@ -3905,8 +3905,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     </div>
                   )}
                   {successMsg && (
-                    <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-medium flex items-center gap-2.5 animate-in fade-in">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-[#002133] text-xs font-medium flex items-center gap-2.5 animate-in fade-in">
+                      <CheckCircle2 className="w-4 h-4 text-slate-600 shrink-0" />
                       <span>{successMsg}</span>
                     </div>
                   )}

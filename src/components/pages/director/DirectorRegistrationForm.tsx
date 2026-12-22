@@ -489,8 +489,8 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
       )}
 
       {successNotice && (
-        <div className="mx-6 mt-4 p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-2 text-xs text-emerald-700">
-          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+        <div className="mx-6 mt-4 p-3.5 bg-[#002133] border border-[#002133] rounded-xl flex items-center gap-2 text-xs text-white">
+          <CheckCircle2 className="w-4 h-4 shrink-0 text-[#f75142]" />
           <span className="font-semibold">{successNotice}</span>
         </div>
       )}
@@ -1320,7 +1320,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                     onChange={(e) => setPossuiValidacaoHabilitacoesCargo(e.target.checked)}
                     className="w-4 h-4 rounded text-[#f75142] focus:ring-[#f75142]"
                   />
-                  <span className="text-xs font-bold text-emerald-700">Homologado</span>
+                  <span className="text-xs font-semibold text-[#002133]">Homologado</span>
                 </label>
               </div>
 
@@ -1354,7 +1354,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
                 {documentosAnexos.length === 0 ? (
                   <div className="p-4 text-center border-2 border-dashed border-slate-200 rounded-xl text-xs text-slate-400">
-                    Nenhum documento digital anexado ainda. Clique em "Anexar Documento" para incluir despachos ou certificados.
+                    Nenhum documento anexado.
                   </div>
                 ) : (
                   <div className="space-y-2">

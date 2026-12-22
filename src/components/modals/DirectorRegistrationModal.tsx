@@ -670,9 +670,9 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-3 bg-[#132238]/70 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-3 bg-[#132238]/70 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
       <div
-        className="flex flex-col w-full h-full sm:h-[95vh] sm:max-w-[1440px] bg-[#f5f7fa] text-[#26364d] sm:rounded-[10px] overflow-hidden shadow-[0_20px_50px_rgba(19,34,56,0.3)] border border-[#dce3ec]"
+        className="flex flex-col w-full h-[100dvh] sm:h-[94dvh] sm:max-w-[1440px] bg-[#f5f7fa] text-[#26364d] sm:rounded-[10px] overflow-hidden shadow-[0_20px_50px_rgba(19,34,56,0.3)] border border-[#dce3ec]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* ==================== TOPBAR ==================== */}
@@ -759,7 +759,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                           isActive
                             ? 'bg-[#132238] border-[#132238] text-white'
                             : isDone
-                            ? 'bg-[#e8f5f2] border-[#99d5ca] text-[#0f766e]'
+                            ? 'bg-[#f1f5f9] border-[#cbd5e1] text-[#002133]'
                             : 'bg-white border-[#dce3ec] text-[#6d7c91]'
                         }`}
                       >
@@ -817,7 +817,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
               {/* PAGE HEADER */}
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
                 <div>
-                  <p className="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.06em] text-[#0f766e]">
+                  <p className="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.06em] text-[#002133]">
                     Direcção escolar
                   </p>
                   <h1 className="m-0 text-2xl sm:text-[30px] leading-[1.18] font-bold text-[#132238]">
@@ -948,15 +948,15 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                     </div>
 
                     {/* AGE CALLOUT */}
-                    <div className="mt-4 p-3.5 px-4 rounded-[6px] bg-[#e8f5f2] border border-[#b7e4dc] flex flex-wrap items-center justify-between gap-3">
+                    <div className="mt-4 p-3.5 px-4 rounded-[6px] bg-[#f1f5f9] border border-[#cbd5e1] flex flex-wrap items-center justify-between gap-3">
                       <span className="text-xs text-[#26364d]">
                         Cálculo automático pela data de nascimento:
                       </span>
                       <div className="flex flex-wrap gap-2">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-[#b7e4dc] text-xs font-bold text-[#0f766e]">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-[#cbd5e1] text-xs font-bold text-[#002133]">
                           Idade: {calculatedAge} anos
                         </span>
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-[#b7e4dc] text-xs font-bold text-[#0f766e]">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-[#cbd5e1] text-xs font-bold text-[#002133]">
                           Faixa etária: {calculatedFaixaEtaria}
                         </span>
                       </div>
@@ -1100,7 +1100,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                             <small className="block text-[11px] uppercase tracking-[0.05em] text-[#6d7c91] mb-1">
                               Localização
                             </small>
-                            <strong className="text-sm font-bold text-[#0f766e] block truncate">
+                            <strong className="text-sm font-bold text-[#002133] block truncate">
                               {currentSc.location}
                             </strong>
                           </div>
@@ -1186,7 +1186,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                               }`}
                             >
                               <span>{nivel}</span>
-                              {isChecked && <Check className="w-4 h-4 text-[#0f766e]" />}
+                              {isChecked && <Check className="w-4 h-4 text-[#002133]" />}
                             </button>
                           );
                         })}
@@ -1483,9 +1483,9 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                         </div>
                       )}
 
-                      <div className="p-4 rounded-[6px] border border-[#b7e4dc] bg-[#e8f5f2] flex items-center justify-between">
+                      <div className="p-4 rounded-[6px] border border-[#cbd5e1] bg-[#f1f5f9] flex items-center justify-between">
                         <div>
-                          <small className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#0f766e]">
+                          <small className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#002133]">
                             Classificação automática (Censo MED)
                           </small>
                           <strong className="text-sm font-bold text-[#132238]">
@@ -1929,7 +1929,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                               }`}
                             >
                               <span>{desafio}</span>
-                              {isChecked && <Check className="w-3.5 h-3.5 text-[#0f766e] shrink-0" />}
+                              {isChecked && <Check className="w-3.5 h-3.5 text-[#002133] shrink-0" />}
                             </button>
                           );
                         })}
@@ -2065,7 +2065,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                           <button
                             type="button"
                             onClick={handleAddPreviousDirector}
-                            className="px-3.5 py-1.5 rounded-[6px] bg-[#0f766e] text-white text-xs font-bold cursor-pointer"
+                            className="px-3.5 py-1.5 rounded-[6px] bg-[#002133] text-white text-xs font-bold cursor-pointer"
                           >
                             Guardar registo
                           </button>
@@ -2157,7 +2157,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                         </button>
                         <button
                           type="submit"
-                          className="min-h-[42px] px-[18px] py-2.5 rounded-[6px] bg-[#0f766e] hover:bg-[#0d655e] text-white text-[13px] font-bold transition cursor-pointer"
+                          className="min-h-[42px] px-[18px] py-2.5 rounded-[6px] bg-[#002133] hover:bg-[#0f3247] text-white text-[13px] font-bold transition cursor-pointer"
                         >
                           {initialData ? 'Guardar alterações' : 'Concluir homologação'}
                         </button>
@@ -2189,7 +2189,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                 </div>
                 <div className="h-[7px] rounded-full bg-[#e6edf5] overflow-hidden">
                   <span
-                    className="block h-full bg-[#0f766e] transition-all duration-200"
+                    className="block h-full bg-[#002133] transition-all duration-200"
                     style={{ width: `${fillProgressPercent}%` }}
                   />
                 </div>

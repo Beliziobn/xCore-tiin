@@ -317,8 +317,8 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
         {activeTab === 'visao-geral' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-stretch mb-8">
             {/* Left Column: Profile Card with circular User badge */}
-            <div className="lg:col-span-4 flex flex-col">
-              <div className="relative bg-[#f75142] text-white rounded-3xl pt-14 pb-10 px-6 text-center shadow-[0_15px_35px_rgba(247,81,66,0.25)] flex flex-col items-center justify-center flex-1">
+            <div className="lg:col-span-4 flex flex-col min-w-0">
+              <div className="relative bg-[#f75142] text-white rounded-2xl pt-14 pb-8 px-5 text-center flex flex-col items-center justify-center flex-1 min-w-0">
                 <div className="absolute -top-7 left-1/2 -translate-x-1/2">
                   <ProfilePhotoUploader
                     id="director-photo-uploader"
@@ -332,13 +332,13 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                 </div>
 
                 {/* Title & Director Name */}
-                <div className="text-white/80 text-sm font-bold uppercase tracking-wider mb-1">
+                <div className="text-white/80 text-xs font-bold uppercase tracking-wider mb-1">
                   Nome:
                 </div>
-                <h3 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-white max-w-full break-words">
                   {profile.name}
                 </h3>
-                <p className="text-xs text-white/80 mt-1 font-medium">
+                <p className="text-xs text-white/80 mt-1 font-medium max-w-full break-words">
                   {profile.roleTitle || 'Diretor Geral da Instituição'}
                 </p>
 
@@ -355,7 +355,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                   </div>
                   <div className="flex items-center justify-between gap-3">
                     <span className="text-white/70 shrink-0">Status:</span>
-                    <span className="bg-emerald-400/20 text-emerald-200 border border-emerald-400/30 px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0">
+                    <span className="bg-white/15 text-white border border-white/25 px-2 py-0.5 rounded-md text-[10px] font-semibold shrink-0">
                       Ativo no Sigre
                     </span>
                   </div>
@@ -383,7 +383,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                     className="inline-flex items-center gap-1.5 bg-[#002133] hover:bg-[#001726] text-white px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer shadow-sm"
                     title="Guardar cópia de segurança completa da escola no computador"
                   >
-                    <Download className="w-3.5 h-3.5 text-emerald-300" />
+                    <Download className="w-3.5 h-3.5 text-slate-300" />
                     <span>Cópia de Segurança da Escola</span>
                   </button>
                 </div>
@@ -407,7 +407,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-md bg-slate-100 text-[#002133] border border-slate-200">
                     Unidade Central Sigre
                   </span>
                 </div>

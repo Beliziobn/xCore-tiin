@@ -53,7 +53,7 @@ export const SecurityDataProtectionPage: React.FC<SecurityDataProtectionPageProp
         <div className="bg-white rounded-3xl p-8 sm:p-10 border border-slate-200/80 shadow-[0_10px_35px_rgba(0,0,0,0.04)] flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden">
           <div className="space-y-3 max-w-2xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#002133] text-white text-xs font-bold shadow-xs">
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <ShieldCheck className="w-3.5 h-3.5 text-slate-300" />
               <span>Infraestrutura Blindada • Padrão Governamental</span>
             </div>
 
@@ -66,7 +66,7 @@ export const SecurityDataProtectionPage: React.FC<SecurityDataProtectionPageProp
             </p>
 
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 font-medium">
-              <span className="text-emerald-700 font-semibold bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+              <span className="text-[#002133] font-semibold bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
                 ✓ Criptografia AES-256 & TLS 1.3
               </span>
               <span>•</span>
@@ -95,22 +95,22 @@ export const SecurityDataProtectionPage: React.FC<SecurityDataProtectionPageProp
 
         {/* Security Diagnostics Live Card */}
         {checkCompleted && (
-          <div className="p-6 bg-emerald-50 border border-emerald-200 rounded-3xl animate-in fade-in zoom-in-95 duration-200 space-y-3">
-            <div className="flex items-center gap-2.5 text-emerald-900 font-bold text-sm">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600" />
+          <div className="p-6 bg-slate-50 border border-slate-200 rounded-3xl animate-in fade-in zoom-in-95 duration-200 space-y-3">
+            <div className="flex items-center gap-2.5 text-[#002133] font-bold text-sm">
+              <CheckCircle2 className="w-5 h-5 text-[#002133]" />
               <span>Verificação de Segurança da Sessão: Todos os Parâmetros Estão Conformes</span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-emerald-800">
-              <div className="p-3 bg-white/80 rounded-xl border border-emerald-200">
-                <span className="text-[10px] text-emerald-600 font-bold uppercase block">Canal de Comunicação</span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-[#002133]">
+              <div className="p-3 bg-white/80 rounded-xl border border-slate-200">
+                <span className="text-[10px] text-[#002133] font-bold uppercase block">Canal de Comunicação</span>
                 <strong>TLS 1.3 Criptografado</strong>
               </div>
-              <div className="p-3 bg-white/80 rounded-xl border border-emerald-200">
-                <span className="text-[10px] text-emerald-600 font-bold uppercase block">Isolamento de Perfil</span>
+              <div className="p-3 bg-white/80 rounded-xl border border-slate-200">
+                <span className="text-[10px] text-[#002133] font-bold uppercase block">Isolamento de Perfil</span>
                 <strong>Protegido (Regra RBAC Ativa)</strong>
               </div>
-              <div className="p-3 bg-white/80 rounded-xl border border-emerald-200">
-                <span className="text-[10px] text-emerald-600 font-bold uppercase block">Integridade de Dados</span>
+              <div className="p-3 bg-white/80 rounded-xl border border-slate-200">
+                <span className="text-[10px] text-[#002133] font-bold uppercase block">Integridade de Dados</span>
                 <strong>Zero Adulteração Detetada</strong>
               </div>
             </div>
@@ -130,7 +130,7 @@ export const SecurityDataProtectionPage: React.FC<SecurityDataProtectionPageProp
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               Todas as comunicações entre o navegador e os servidores centrais utilizam certificados digitais de chave pública com cifra TLS 1.3 de 256 bits. Dados em repouso (palavras-passe com salting, relatórios de pautas e registos biométricos) encontram-se cifrados sob o padrão internacional AES-256.
             </p>
-            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-emerald-700">
+            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-[#002133]">
               <CheckCircle2 className="w-4 h-4" />
               <span>Resistente a ataques Man-in-the-Middle (MITM)</span>
             </div>
@@ -138,7 +138,7 @@ export const SecurityDataProtectionPage: React.FC<SecurityDataProtectionPageProp
 
           <div className="bg-white rounded-3xl p-7 border border-slate-200/80 shadow-xs space-y-3.5">
             <div className="w-12 h-12 rounded-2xl bg-[#002133] text-white flex items-center justify-center">
-              <KeyRound className="w-6 h-6 text-amber-400" />
+              <KeyRound className="w-6 h-6 text-slate-300" />
             </div>
             <h3 className="text-lg font-black text-slate-900 tracking-tight">
               2. Princípio do Menor Privilégio (RBAC)
@@ -146,7 +146,7 @@ export const SecurityDataProtectionPage: React.FC<SecurityDataProtectionPageProp
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               A regra fundamental do Sigre é categórica: <em>um utilizador nunca pode nem deve mexer ou aceder aos perfis de outros utilizadores</em>. Os professores só visualizam as turmas e pautas a que foram formalmente atribuídos pela Direcção Escolar; os directores gerem a sua escola; os administradores municipais mantêm a supervisão agregada.
             </p>
-            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-emerald-700">
+            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-[#002133]">
               <CheckCircle2 className="w-4 h-4" />
               <span>Barreiras lógicas invioláveis em todas as rotas</span>
             </div>
@@ -154,7 +154,7 @@ export const SecurityDataProtectionPage: React.FC<SecurityDataProtectionPageProp
 
           <div className="bg-white rounded-3xl p-7 border border-slate-200/80 shadow-xs space-y-3.5">
             <div className="w-12 h-12 rounded-2xl bg-[#002133] text-white flex items-center justify-center">
-              <Activity className="w-6 h-6 text-blue-400" />
+              <Activity className="w-6 h-6 text-slate-300" />
             </div>
             <h3 className="text-lg font-black text-slate-900 tracking-tight">
               3. Auditoria Forense e Imutabilidade
@@ -162,7 +162,7 @@ export const SecurityDataProtectionPage: React.FC<SecurityDataProtectionPageProp
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               Cada alteração de nota de aluno, justificativa médica anexada ou despacho de ponto gera um carimbo de data e hora inviolável associado ao número do utilizador autenticado. Qualquer tentativa de alteração extemporânea após o encerramento do trimestre é prontamente bloqueada e registada em log para auditoria municipal.
             </p>
-            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-emerald-700">
+            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-[#002133]">
               <CheckCircle2 className="w-4 h-4" />
               <span>Rastreabilidade completa de atos pedagógicos</span>
             </div>
@@ -170,7 +170,7 @@ export const SecurityDataProtectionPage: React.FC<SecurityDataProtectionPageProp
 
           <div className="bg-white rounded-3xl p-7 border border-slate-200/80 shadow-xs space-y-3.5">
             <div className="w-12 h-12 rounded-2xl bg-[#002133] text-white flex items-center justify-center">
-              <Server className="w-6 h-6 text-emerald-400" />
+              <Server className="w-6 h-6 text-slate-300" />
             </div>
             <h3 className="text-lg font-black text-slate-900 tracking-tight">
               4. Continuidade, Tolerância a Falhas & Backups
@@ -178,7 +178,7 @@ export const SecurityDataProtectionPage: React.FC<SecurityDataProtectionPageProp
             <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
               Cópias de segurança são geradas diariamente de forma automatizada e replicadas em ambientes geograficamente redundantes. O sistema dispõe de arquitetura tolerante a quebras de rede para funcionamento em modo offline nas áreas escolares do interior sem perda de pautas ou dados de presença.
             </p>
-            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-emerald-700">
+            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-[#002133]">
               <CheckCircle2 className="w-4 h-4" />
               <span>Recuperação de desastres em menos de 15 minutos</span>
             </div>

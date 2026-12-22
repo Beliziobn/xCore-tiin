@@ -20,6 +20,7 @@ import {
 } from './teacherStorage';
 import { initialAdminSchools } from '../data/adminData';
 import { saveDirectorToFirestore } from './firestoreSync';
+import { isExpressApiAvailable } from './apiAvailability';
 
 export const STORAGE_KEY_DIRECTORS = 'ucore_registered_directors_v2';
 
@@ -252,7 +253,9 @@ export function saveDirector(
 
     localStorage.setItem(STORAGE_KEY_DIRECTORS, JSON.stringify(current));
 
+    const nowTs = Date.now();
     // Also sync ucore_admin_directors so AdminDirectorsPage immediately sees the updated dossier
+    let persistedAdminEntry: any = null;
     try {
       const rawAdminDirs = localStorage.getItem('ucore_admin_directors');
       const adminDirsList = rawAdminDirs ? JSON.parse(rawAdminDirs) : [];
@@ -270,6 +273,8 @@ export function saveDirector(
         schoolPerformance: 92,
         status: 'Ativo' as const,
         registrationData: updatedDirector,
+        updatedAt: now,
+        _updatedAt: nowTs,
       };
       const existingAdminIdx = safeAdminDirs.findIndex(
         (d: any) =>
@@ -277,15 +282,25 @@ export function saveDirector(
           String(d.name || '').trim().toLowerCase() === updatedDirector.nomeCompleto.trim().toLowerCase()
       );
       if (existingAdminIdx >= 0) {
-        safeAdminDirs[existingAdminIdx] = { ...safeAdminDirs[existingAdminIdx], ...adminEntry };
+        persistedAdminEntry = { ...safeAdminDirs[existingAdminIdx], ...adminEntry };
+        safeAdminDirs[existingAdminIdx] = persistedAdminEntry;
       } else {
+        persistedAdminEntry = adminEntry;
         safeAdminDirs.unshift(adminEntry);
       }
       localStorage.setItem('ucore_admin_directors', JSON.stringify(safeAdminDirs));
     } catch {}
 
-    // Persist immediately to Firebase Firestore and backend network store
-    saveDirectorToFirestore(updatedDirector).catch(() => {});
+    // Persist immediately to Firebase Firestore and Express backend network store
+    saveDirectorToFirestore({ ...(updatedDirector as any), updatedAt: now, _updatedAt: nowTs }).catch(() => {});
+    if (typeof window !== 'undefined' && isExpressApiAvailable() && persistedAdminEntry) {
+      fetch('/api/network/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ directors: [persistedAdminEntry] }),
+        keepalive: true,
+      }).catch(() => {});
+    }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     }

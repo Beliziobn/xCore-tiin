@@ -1785,7 +1785,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
               {announcementsTab === 'ativos' && activeAnnouncements.map((ad) => (
                 <div key={ad.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 transition-colors">
                   <div className="flex items-start justify-between gap-2 mb-1.5">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#002133] bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                       Em vigor
                     </span>
                     <span className="text-[11px] font-semibold text-slate-500">

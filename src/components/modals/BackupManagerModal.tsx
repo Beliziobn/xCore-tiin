@@ -29,11 +29,15 @@ import {
   SUPER_ADMIN_EMAIL,
   MASTER_CONFIRMATION_CODE
 } from '../../services/backupService';
-import { isSupabaseConfigured, getActiveCloudBackend } from '../../supabase';
+import {
+  hasSupabaseCredentials,
+  getActiveCloudBackend,
+} from '../../supabase';
 import {
   getSupabaseSchemaSql,
   migrateAllFirestoreToSupabase,
   MigrationProgress,
+  FullMigrationReport,
 } from '../../utils/supabaseMigration';
 import type { UserAccount } from '../../types';
 
@@ -59,10 +63,11 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const [isMigrating, setIsMigrating] = useState(false);
   const [migrationProgress, setMigrationProgress] = useState<MigrationProgress | null>(null);
+  const [migrationReport, setMigrationReport] = useState<FullMigrationReport | null>(null);
   const [copiedSchema, setCopiedSchema] = useState(false);
 
   const isSuperAdmin = currentUser?.email?.toLowerCase().trim() === SUPER_ADMIN_EMAIL;
-  const supabaseReady = isSupabaseConfigured();
+  const supabaseReady = hasSupabaseCredentials();
   const activeBackend = getActiveCloudBackend();
 
   const loadBackups = async () => {
@@ -198,7 +203,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'sigre-supabase-schema.sql';
+      a.download = 'supabase_migration.sql';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -206,7 +211,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
     } catch {
       setFeedback({
         type: 'error',
-        message: 'Falha ao gerar o ficheiro sigre-supabase-schema.sql.',
+        message: 'Falha ao gerar o ficheiro supabase_migration.sql.',
       });
     }
   };
@@ -215,20 +220,24 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
     if (!supabaseReady || isMigrating) return;
     setIsMigrating(true);
     setMigrationProgress(null);
+    setMigrationReport(null);
     setFeedback(null);
     try {
       const report = await migrateAllFirestoreToSupabase((prog) => {
         setMigrationProgress(prog);
       });
+      setMigrationReport(report);
       if (report.success) {
         setFeedback({
           type: 'success',
-          message: `Migração para Supabase concluída: ${report.totalMigrated} registos transferidos.`,
+          message: `Migração concluída: ${report.totalMigrated} registos transferidos e ${report.totalConfirmed} confirmados no Supabase.`,
         });
       } else {
         setFeedback({
           type: 'error',
-          message: report.errors[0] || `Migração parcial (${report.totalMigrated} registos).`,
+          message:
+            report.errors[0] ||
+            `Migração parcial: ${report.totalMigrated} transferidos, ${report.errors.length} aviso(s).`,
         });
       }
     } catch (err: any) {
@@ -347,8 +356,8 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                     <span
                       className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
                         activeBackend === 'supabase'
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-amber-50 text-amber-800 border-amber-200'
+                          ? 'bg-slate-50 text-[#002133] border-slate-200'
+                          : 'bg-slate-50 text-[#002133] border-slate-200'
                       }`}
                     >
                       {activeBackend === 'supabase'
@@ -365,7 +374,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                   onClick={handleCopySchemaSql}
                   className="px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  {copiedSchema ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedSchema ? <Check className="w-3.5 h-3.5 text-[#002133]" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedSchema ? 'Copiado' : 'Copiar schema.sql'}</span>
                 </button>
 
@@ -392,9 +401,16 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
             </div>
 
             {isMigrating && migrationProgress && (
-              <div className="space-y-1.5 pt-1">
-                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
-                  <span>Tabela: {migrationProgress.collection}</span>
+              <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-700">
+                  <span>
+                    Coleção: <strong className="text-[#002133]">{migrationProgress.collection}</strong>{' '}
+                    {migrationProgress.phase === 'reading'
+                      ? '(a ler servidor Firestore)'
+                      : migrationProgress.phase === 'uploading'
+                      ? `(lote ${migrationProgress.batchesDone}/${Math.max(1, migrationProgress.totalBatches)})`
+                      : '(concluído)'}
+                  </span>
                   <span>
                     {Math.round(
                       (migrationProgress.completedCollections / Math.max(1, migrationProgress.totalCollections)) * 100
@@ -411,6 +427,81 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                       )}%`,
                     }}
                   />
+                </div>
+              </div>
+            )}
+
+            {migrationReport && (
+              <div className="pt-3 border-t border-slate-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold text-[#002133]">
+                    Relatório de Migração
+                  </h3>
+                  <span className="text-[11px] font-semibold text-slate-600">
+                    {(migrationReport.durationMs / 1000).toFixed(1)}s
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="p-2.5 bg-white border border-slate-200 rounded-xl">
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Firestore</div>
+                    <div className="text-base font-bold text-[#002133]">{migrationReport.totalFirestoreRead}</div>
+                  </div>
+                  <div className="p-2.5 bg-white border border-slate-200 rounded-xl">
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Transferidos</div>
+                    <div className="text-base font-bold text-[#002133]">{migrationReport.totalMigrated}</div>
+                  </div>
+                  <div className="p-2.5 bg-white border border-slate-200 rounded-xl">
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Confirmados</div>
+                    <div className="text-base font-bold text-[#002133]">{migrationReport.totalConfirmed}</div>
+                  </div>
+                  <div className="p-2.5 bg-white border border-slate-200 rounded-xl">
+                    <div className="text-[10px] font-bold uppercase text-slate-500">Erros</div>
+                    <div className={`text-base font-bold ${migrationReport.errors.length > 0 ? 'text-[#f75142]' : 'text-[#002133]'}`}>
+                      {migrationReport.errors.length}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="border border-slate-200 rounded-xl bg-white overflow-hidden">
+                  <div className="max-h-64 overflow-y-auto overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-[11px]">
+                      <thead className="bg-slate-100 text-slate-600 font-bold sticky top-0">
+                        <tr>
+                          <th className="py-2 px-3">Coleção / Tabela</th>
+                          <th className="py-2 px-2 text-right">Firestore</th>
+                          <th className="py-2 px-2 text-right">Enviados</th>
+                          <th className="py-2 px-2 text-right">Confirmados</th>
+                          <th className="py-2 px-3 text-right">Estado</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {migrationReport.collections.map((row) => (
+                          <tr key={row.table} className="hover:bg-slate-50">
+                            <td className="py-1.5 px-3 font-medium text-slate-900">
+                              <div className="truncate max-w-[180px] sm:max-w-none">{row.table}</div>
+                              {row.error && (
+                                <div className="text-[10px] text-[#f75142] truncate max-w-[220px]">
+                                  {row.error}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-1.5 px-2 text-right text-slate-700">{row.firestoreCount}</td>
+                            <td className="py-1.5 px-2 text-right font-semibold text-[#002133]">{row.transferredCount}</td>
+                            <td className="py-1.5 px-2 text-right font-semibold text-[#002133]">
+                              {row.supabaseConfirmedCount === null ? '—' : row.supabaseConfirmedCount}
+                            </td>
+                            <td className="py-1.5 px-3 text-right font-bold">
+                              {row.status === 'ok' && <span className="text-[#002133]">OK</span>}
+                              {row.status === 'empty' && <span className="text-slate-400">Vazio</span>}
+                              {row.status === 'partial' && <span className="text-[#f75142]">Parcial</span>}
+                              {row.status === 'error' && <span className="text-[#f75142]">Erro</span>}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </div>
             )}

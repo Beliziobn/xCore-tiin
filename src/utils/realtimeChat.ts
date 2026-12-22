@@ -2,6 +2,9 @@ import type { ChatMessage } from '../types';
 import {
   saveChatMessageToFirestore,
   subscribeToChatMessages,
+  isFirestoreReadQuotaExhausted,
+  isFirestoreQuotaError,
+  markFirestoreQuotaIfExhausted,
 } from './firestoreSync';
 
 export interface RealtimeTypingEvent {
@@ -59,7 +62,12 @@ class RealtimeChatManager {
   }
 
   private ensureCloudSync() {
-    if (typeof window === 'undefined' || this.firestoreUnsub || this.messageListeners.size === 0) {
+    if (
+      typeof window === 'undefined' ||
+      this.firestoreUnsub ||
+      this.messageListeners.size === 0 ||
+      isFirestoreReadQuotaExhausted()
+    ) {
       return;
     }
     try {
@@ -73,10 +81,20 @@ class RealtimeChatManager {
           });
         },
         (err) => {
+          if (isFirestoreQuotaError(err)) {
+            markFirestoreQuotaIfExhausted(err, 'read');
+            this.stopCloudSync();
+            console.warn('[RealtimeChat] Quota diária de leituras do Firestore atingida; chat em modo local.');
+            return;
+          }
           console.error('[RealtimeChat] Firestore subscription error:', err);
         }
       );
     } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        markFirestoreQuotaIfExhausted(err, 'read');
+        return;
+      }
       console.error('[RealtimeChat] Failed to start cloud chat sync:', err);
     }
   }

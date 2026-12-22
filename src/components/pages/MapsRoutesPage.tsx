@@ -586,8 +586,8 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-semibold">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 text-[#002133] border border-slate-200 text-xs font-semibold">
+              <span className="w-2 h-2 rounded-full bg-[#002133]"></span>
               <span>{schoolLocations.length} Escolas Oficiais</span>
             </span>
             {onOpenDemoRequest && (
@@ -703,7 +703,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                   </select>
                 )}
                 {locationError && (
-                  <p className="text-[11px] text-amber-600 font-medium">{locationError}</p>
+                  <p className="text-[11px] text-[#e04436] font-medium">{locationError}</p>
                 )}
               </div>
 
@@ -741,7 +741,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                   <div className="text-[9px] sm:text-[10px] uppercase font-semibold text-slate-400 truncate">
                     {travelMode === 'walking' ? 'Passos' : 'Combustível'}
                   </div>
-                  <div className="text-sm sm:text-lg font-black text-emerald-400 tabular-nums">
+                  <div className="text-sm sm:text-lg font-black text-slate-300 tabular-nums">
                     {travelMode === 'walking'
                       ? `${Math.round(calculatedRoute.distanceKm * 1320).toLocaleString()} p`
                       : `${calculatedRoute.fuelEstimateLiters} L`}
@@ -849,7 +849,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                       </div>
 
                       <div className="shrink-0 flex flex-col items-end">
-                        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800">
+                        <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-50 text-[#002133]">
                           {school.studentCount > 0 ? `${school.studentCount.toLocaleString()} Alunos` : `${school.teacherCount} Doc.`}
                         </span>
                         {isSelected && (
@@ -940,7 +940,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                             }}
                           >
                             <Pin
-                              background={isSelected ? '#f75142' : '#0284c7'}
+                              background={isSelected ? '#f75142' : '#002133'}
                               borderColor="#ffffff"
                               glyphColor="#ffffff"
                               scale={isSelected ? 1.2 : 0.95}
@@ -961,7 +961,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                               Diretor(a): {selectedSchool.directorName}
                             </div>
                             <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                              <span className="text-[10px] font-bold text-emerald-700">
+                              <span className="text-[10px] font-bold text-[#002133]">
                                 {selectedSchool.studentCount.toLocaleString()} alunos • {selectedSchool.teacherCount} doc.
                               </span>
                               <a
@@ -1006,7 +1006,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                       <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-xs font-bold font-mono">
                         {selectedSchool.code}
                       </span>
-                      <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
+                      <span className="text-xs font-semibold text-[#002133] bg-slate-50 px-2 py-0.5 rounded-full border border-slate-200">
                         Escola Oficial Homologada
                       </span>
                     </div>

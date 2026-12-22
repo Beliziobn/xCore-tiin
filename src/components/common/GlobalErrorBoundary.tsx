@@ -86,7 +86,7 @@ export class GlobalErrorBoundary extends React.Component<
       <div className="min-h-screen w-full bg-slate-950 text-white flex items-center justify-center p-4 sm:p-6">
         <div className="max-w-lg w-full bg-slate-900/95 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl">
           <div className="flex items-center gap-3.5 mb-5">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+            <div className="w-12 h-12 rounded-2xl bg-[#f75142]/15 border border-[#002133]/30 flex items-center justify-center text-slate-300 shrink-0">
               {isChunkError ? (
                 <RefreshCw className="w-6 h-6" />
               ) : (
@@ -94,7 +94,7 @@ export class GlobalErrorBoundary extends React.Component<
               )}
             </div>
             <div>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-400 bg-amber-500/10 px-2.5 py-0.5 rounded-full border border-amber-500/20">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-300 bg-[#f75142]/10 px-2.5 py-0.5 rounded-full border border-[#002133]/20">
                 <ShieldAlert className="w-3.5 h-3.5" />
                 Proteção de Carregamento SIGRE
               </span>
@@ -116,7 +116,7 @@ export class GlobalErrorBoundary extends React.Component<
             <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
               Diagnóstico Técnico Resumido
             </div>
-            <code className="block text-xs text-amber-300/90 font-mono break-words leading-relaxed">
+            <code className="block text-xs text-slate-200/90 font-mono break-words leading-relaxed">
               {rawMessage.slice(0, 280)}
             </code>
           </div>

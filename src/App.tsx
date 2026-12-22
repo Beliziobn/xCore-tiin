@@ -48,6 +48,8 @@ import {
   type DashboardStats,
   isFirestoreReadQuotaExhausted,
   isFirestoreWriteQuotaExhausted,
+  isFirestoreQuotaError,
+  markFirestoreQuotaIfExhausted,
   resetRealtimeSyncScopeCache,
   saveTeacherToFirestore,
   saveStudentToFirestore,
@@ -55,9 +57,12 @@ import {
   saveDirectorToFirestore,
   saveUserToFirestore,
   subscribeToSingleUserStatus,
+  forceCloudFullSync,
+  hydrateAllFromExpressBackup,
   isBannedSchoolOrEntity,
   isEntityTombstoned,
 } from './utils/firestoreSync';
+import { isExpressApiAvailable } from './utils/apiAvailability';
 import { saveStudent, setActiveDirectorSchoolId, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
 import {
   getSubdirectorRoleProfile,
@@ -88,6 +93,7 @@ import {
 } from './data/teacherData';
 import { initialChatChannels, initialChatMessages } from './data/chatData';
 import { realtimeChat } from './utils/realtimeChat';
+import { pushAppNotification, setActiveNotificationUserId } from './utils/notificationsCenter';
 import { initSmoothScroll, scrollToTop, refreshScrollReveals } from './utils/scrollManager';
 import type { SchoolMember } from './components/ui/school-team-section';
 import { AIInputWithLoading } from './components/ui/ai-input-with-loading';
@@ -295,13 +301,34 @@ export default function App() {
   const [selectedModule, setSelectedModule] = useState<EducationalModule | null>(null);
   const [infoModalType, setInfoModalType] = useState<InfoModalType>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [cloudWriteErrorBanner, setCloudWriteErrorBanner] = useState<string | null>(null);
+  const [isForceSyncing, setIsForceSyncing] = useState(false);
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
   const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
 
   useEffect(() => {
     const handleGmpQuotaExceeded = () => setGmpQuotaExceeded(true);
+    const handleCloudWriteError = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      const msg =
+        detail?.message ||
+        'Erro ao confirmar gravação na base de dados na nuvem. Verifique a ligação à internet e tente novamente.';
+      setCloudWriteErrorBanner(msg);
+    };
+    const handleStatsUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail as DashboardStats | undefined;
+      if (detail && typeof detail === 'object') {
+        setDashboardStats(detail);
+      }
+    };
     window.addEventListener('gmp-quota-exceeded', handleGmpQuotaExceeded);
-    return () => window.removeEventListener('gmp-quota-exceeded', handleGmpQuotaExceeded);
+    window.addEventListener('sigre-cloud-write-error', handleCloudWriteError);
+    window.addEventListener('sigre-dashboard-stats-updated', handleStatsUpdated);
+    return () => {
+      window.removeEventListener('gmp-quota-exceeded', handleGmpQuotaExceeded);
+      window.removeEventListener('sigre-cloud-write-error', handleCloudWriteError);
+      window.removeEventListener('sigre-dashboard-stats-updated', handleStatsUpdated);
+    };
   }, []);
   const [isGlobalBackupModalOpen, setIsGlobalBackupModalOpen] = useState(false);
   const [isQuickServicesModalOpen, setIsQuickServicesModalOpen] = useState(false);
@@ -788,6 +815,46 @@ export default function App() {
           }
         })
         .catch(() => {});
+    }
+
+    // Automatic non-destructive recovery from Express server store when Firestore daily read quota
+    // is exhausted or any core SIGRE localStorage cache is empty (e.g., fresh browser / cleared cache).
+    if (isExpressApiAvailable()) {
+      const hasMissingCoreCache = (() => {
+        const coreKeys = [
+          'sigre_cadastramento_efectividade_v2',
+          'sigre_declaracao_servico_v1',
+          'sigre_guias_ferias_records_v1',
+          'cadastro-docente-registos',
+          'ucore_admin_schools',
+          'ucore_admin_teachers',
+          'ucore_pending_applications',
+        ];
+        return coreKeys.some((key) => {
+          try {
+            const raw = localStorage.getItem(key);
+            if (!raw) return true;
+            const parsed = JSON.parse(raw);
+            return !Array.isArray(parsed) || parsed.length === 0;
+          } catch {
+            return true;
+          }
+        });
+      })();
+
+      if (isFirestoreReadQuotaExhausted() || hasMissingCoreCache) {
+        hydrateAllFromExpressBackup()
+          .then((res) => {
+            if (res?.ok) {
+              if (Array.isArray(res.schools) && res.schools.length > 0) {
+                lastRawSyncRef.current.schools = JSON.stringify(res.schools);
+                setAdminSchools(res.schools);
+              }
+              runSyncNow();
+            }
+          })
+          .catch(() => {});
+      }
     }
 
     const handleStudentsOrMiniPautas = () => {
@@ -1291,6 +1358,15 @@ export default function App() {
 
     const cleanups: Array<() => void> = [];
 
+    const handleRealtimeListenerError = (label: string, err: unknown) => {
+      if (isFirestoreQuotaError(err)) {
+        markFirestoreQuotaIfExhausted(err, 'read');
+        console.warn(`[App] Quota diária de leituras do Firestore atingida (${label}); a operar com cache local.`);
+        return;
+      }
+      console.error(`[App] Erro no listener onSnapshot de ${label}:`, err);
+    };
+
     // Quota Shield: subscribeToDashboardStats (single-doc onSnapshot) already delivers the initial
     // stats/dashboard snapshot in 1 read (or 0 reads from IndexedDB cache); no duplicate getDoc needed.
     const unsubStats = subscribeToDashboardStats(
@@ -1298,21 +1374,21 @@ export default function App() {
         setDashboardStats(stats);
       },
       (err) => {
-        console.error('[App] Erro no listener onSnapshot de stats/dashboard:', err);
+        handleRealtimeListenerError('stats/dashboard', err);
       }
     );
     cleanups.push(unsubStats);
 
     if (currentUser.role === 'admin') {
       const unsubApps = initRealtimeApplicationsSync(undefined, (err) => {
-        console.error('[App] Erro no listener onSnapshot de candidaturas:', err);
+        handleRealtimeListenerError('candidaturas', err);
       });
       if (typeof unsubApps === 'function') cleanups.push(unsubApps);
     }
 
     if (currentUser.role === 'admin' || currentUser.role === 'diretor') {
       const unsubQuick = initRealtimeQuickRequestsSync(undefined, (err) => {
-        console.error('[App] Erro no listener onSnapshot de serviços rápidos:', err);
+        handleRealtimeListenerError('serviços rápidos', err);
       });
       if (typeof unsubQuick === 'function') cleanups.push(unsubQuick);
     }
@@ -1352,6 +1428,11 @@ export default function App() {
         schoolName: resolvedSyncSchool.schoolName,
       },
       (err) => {
+        if (isFirestoreQuotaError(err)) {
+          markFirestoreQuotaIfExhausted(err, 'read');
+          console.warn('[App] Quota diária de leituras do Firestore atingida na vista atual; a usar cache local.');
+          return;
+        }
         console.error('[App] Erro no listener onSnapshot da vista atual:', err);
       }
     );
@@ -2555,6 +2636,10 @@ export default function App() {
 
   const toastTimerRef = useRef<any>(null);
 
+  useEffect(() => {
+    setActiveNotificationUserId(currentUser?.id || currentUser?.email || null);
+  }, [currentUser?.id, currentUser?.email]);
+
   const showToast = (msg: string) => {
     if (toastTimerRef.current) {
       clearTimeout(toastTimerRef.current);
@@ -2563,7 +2648,106 @@ export default function App() {
     toastTimerRef.current = setTimeout(() => {
       setToastMessage(null);
       toastTimerRef.current = null;
-    }, 3500);
+    }, 4000);
+
+    const normalized = msg.trim();
+    const isRoutineNoise =
+      !normalized ||
+      normalized.includes('Interface e configurações carregadas') ||
+      normalized.includes('Sessão encerrada');
+
+    if (!isRoutineNoise) {
+      const lower = normalized.toLowerCase();
+      const isErr = lower.includes('erro') || lower.includes('falha') || lower.includes('não foi possível');
+      const isRestricted = lower.includes('acesso restrito');
+      const isHomolog = lower.includes('homolog') || lower.includes('ativada');
+      const isSchool = lower.includes('escola');
+      const isStudent = lower.includes('aluno') || lower.includes('matricul');
+      const isTeacher = lower.includes('professor') || lower.includes('docente');
+
+      let title = 'Atualização do sistema';
+      let type: 'academic' | 'alert' | 'event' = 'event';
+      let targetPage: string | undefined;
+      let actionLabel: string | undefined;
+
+      if (isErr || isRestricted) {
+        title = isRestricted ? 'Acesso restrito' : 'Aviso do sistema';
+        type = 'alert';
+      } else if (isHomolog) {
+        title = 'Homologação registada';
+        type = 'academic';
+        targetPage = currentUser?.role === 'admin' ? 'admin-aprovacoes' : currentUser?.role === 'diretor' ? 'diretor-aprovacoes' : undefined;
+        actionLabel = targetPage ? 'Abrir homologações' : undefined;
+      } else if (isStudent) {
+        title = 'Registo de aluno';
+        type = 'academic';
+        targetPage = currentUser?.role === 'admin' ? 'admin-alunos' : currentUser?.role === 'diretor' ? 'diretor-alunos' : undefined;
+        actionLabel = targetPage ? 'Ver alunos' : undefined;
+      } else if (isTeacher) {
+        title = 'Quadro docente';
+        type = 'academic';
+        targetPage = currentUser?.role === 'admin' ? 'admin-professores' : currentUser?.role === 'diretor' ? 'diretor-professores' : undefined;
+        actionLabel = targetPage ? 'Ver docentes' : undefined;
+      } else if (isSchool) {
+        title = 'Unidade escolar';
+        type = 'event';
+        targetPage = currentUser?.role === 'admin' ? 'admin-escolas' : undefined;
+        actionLabel = targetPage ? 'Ver escolas' : undefined;
+      } else if (lower.includes('sincroniz')) {
+        title = 'Sincronização concluída';
+        type = 'event';
+      }
+
+      pushAppNotification({
+        title,
+        message: normalized,
+        type,
+        targetPage,
+        actionLabel,
+      });
+    }
+  };
+
+  const handleForceCloudSync = async () => {
+    if (isForceSyncing) return;
+    setIsForceSyncing(true);
+    setCloudWriteErrorBanner(null);
+    try {
+      const res = await forceCloudFullSync({
+        role: currentUser?.role || activeRole,
+        schoolId: currentUser?.schoolId,
+        schoolName: currentUser?.schoolName,
+      });
+      if (!res.ok) {
+        const errMsg = res.error || 'Não foi possível sincronizar dados frescos com o servidor na nuvem.';
+        setCloudWriteErrorBanner(errMsg);
+        showToast(errMsg);
+        return;
+      }
+      if (res.counts) {
+        setDashboardStats(res.counts);
+      }
+      if (Array.isArray(res.schools) && res.schools.length > 0) {
+        setAdminSchools(res.schools);
+      }
+      if (Array.isArray(res.students)) {
+        setAdminStudents(res.students);
+      }
+      if (Array.isArray(res.teachers)) {
+        setAdminTeachers(res.teachers);
+      }
+      const efecTotal = res.counts?.totalEfectividade ?? res.efectividadeCount ?? 0;
+      const stTotal = res.counts?.totalStudents ?? res.students?.length ?? 0;
+      showToast(
+        `Dados sincronizados com a nuvem! (${stTotal} alunos, ${efecTotal} declarações de efectividade).`
+      );
+    } catch (err) {
+      console.error('[App] Falha ao forçar sincronização na nuvem:', err);
+      setCloudWriteErrorBanner('Falha ao obter dados frescos do servidor na nuvem. Verifique a sua ligação.');
+      showToast('Erro ao sincronizar com o servidor.');
+    } finally {
+      setIsForceSyncing(false);
+    }
   };
 
   const handleOpenAuth = (mode: 'login' | 'register' = 'login') => {
@@ -2742,6 +2926,8 @@ export default function App() {
   };
 
   const handleUpdateCurrentUser = (updated: Partial<UserAccount>) => {
+    const nowTs = Date.now();
+    const nowIso = new Date(nowTs).toISOString();
     setCurrentUser((prev) => {
       if (!prev) return prev;
       const nextUser: UserAccount = {
@@ -2750,15 +2936,43 @@ export default function App() {
         greeting: updated.firstName
           ? `Olá ${prev.titlePrefix ? prev.titlePrefix + ' ' : ''}${updated.firstName}`
           : prev.greeting,
+        updatedAt: nowIso,
       };
+      const stampedUser = { ...nextUser, _updatedAt: nowTs, updatedAt: nowIso };
       try {
-        localStorage.setItem('ucore_active_user', JSON.stringify(nextUser));
+        localStorage.setItem('ucore_active_user', JSON.stringify(stampedUser));
+        // Mirror edit into ucore_registered_users so refresh/hydration never reverts it
+        const rawUsers = localStorage.getItem('ucore_registered_users');
+        const usersList = rawUsers ? JSON.parse(rawUsers) : [];
+        const safeUsers = Array.isArray(usersList) ? [...usersList] : [];
+        const prevEmail = String(prev.email || '').trim().toLowerCase();
+        const prevId = String(prev.id || '').trim().toLowerCase();
+        const idx = safeUsers.findIndex(
+          (u: any) =>
+            (prevId && String(u?.id || '').trim().toLowerCase() === prevId) ||
+            (prevEmail && String(u?.email || '').trim().toLowerCase() === prevEmail)
+        );
+        if (idx >= 0) {
+          safeUsers[idx] = { ...safeUsers[idx], ...stampedUser };
+        } else {
+          safeUsers.unshift(stampedUser);
+        }
+        localStorage.setItem('ucore_registered_users', JSON.stringify(safeUsers));
+        window.dispatchEvent(new CustomEvent('sigre-users-updated'));
       } catch {
         // ignore
       }
-      saveUserToFirestore(nextUser).catch((err) =>
+      saveUserToFirestore(stampedUser).catch((err) =>
         console.warn('[App] Erro ao sincronizar perfil do utilizador no Firestore:', err)
       );
+      if (isExpressApiAvailable()) {
+        fetch('/api/network/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ users: [stampedUser] }),
+          keepalive: true,
+        }).catch(() => {});
+      }
       return nextUser;
     });
 
@@ -3328,14 +3542,43 @@ export default function App() {
           schools={adminSchools}
           onOpenRegisterModal={() => setAdminModalType('director')}
           onUpdateDirector={(updatedDir) => {
-            setAdminDirectors((prev) =>
-              prev.map((d) => (d.id === updatedDir.id ? updatedDir : d))
-            );
+            const nowTs = Date.now();
+            const nowIso = new Date(nowTs).toISOString();
+            const stampedDir = { ...updatedDir, updatedAt: nowIso, _updatedAt: nowTs };
+            setAdminDirectors((prev) => {
+              const exists = prev.some((d) => d.id === stampedDir.id);
+              const next = exists
+                ? prev.map((d) => (d.id === stampedDir.id ? stampedDir : d))
+                : [stampedDir, ...prev];
+              try {
+                const nextJson = JSON.stringify(next);
+                lastRawSyncRef.current.directors = nextJson;
+                localStorage.setItem('ucore_admin_directors', nextJson);
+              } catch {}
+              return next;
+            });
+            saveDirectorToFirestore(stampedDir).catch(() => {});
+            if (isExpressApiAvailable()) {
+              fetch('/api/network/sync', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ directors: [stampedDir] }),
+                keepalive: true,
+              }).catch(() => {});
+            }
+            window.dispatchEvent(new CustomEvent('sigre-data-synced'));
             showToast(`Ficha do Director(a) "${updatedDir.name}" atualizada com sucesso!`);
           }}
-          onAddDirector={(newDir) => {
-            setAdminDirectors((prev) => [newDir, ...prev]);
-            showToast(`Diretor(a) "${newDir.name}" homologado(a) com sucesso!`);
+          onAddDirector={async (newDir) => {
+            const res = await saveDirectorToFirestore(newDir);
+            if (!res.ok) {
+              const msg = res.error || `Erro ao gravar director(a) "${newDir.name}" na nuvem.`;
+              setCloudWriteErrorBanner(msg);
+              showToast(msg);
+              return;
+            }
+            setAdminDirectors((prev) => [newDir, ...prev.filter((d) => d.id !== newDir.id)]);
+            showToast(`Diretor(a) "${newDir.name}" homologado(a) e confirmado(a) na nuvem!`);
           }}
           onNavigateToApprovals={() => {
             setCurrentView('admin-aprovacoes');
@@ -3378,7 +3621,14 @@ export default function App() {
           onOpenGetStarted={() => handleOpenAuth('login')}
           students={adminStudents}
           schools={adminSchools}
-          onAddStudentGlobal={(student) => {
+          onAddStudentGlobal={async (student) => {
+            const res = await saveStudentToFirestore(student);
+            if (!res.ok) {
+              const msg = res.error || `Erro ao confirmar matrícula de "${student.name}" na nuvem.`;
+              setCloudWriteErrorBanner(msg);
+              showToast(msg);
+              return;
+            }
             setAdminStudents((prev) => {
               const next = [student, ...prev.filter((s) => s.id !== student.id)];
               try {
@@ -3389,7 +3639,7 @@ export default function App() {
               return next;
             });
             showToast(
-              `Aluno(a) "${student.name}" matriculado(a) na escola "${student.schoolName}" com sucesso!`
+              `Aluno(a) "${student.name}" matriculado(a) na escola "${student.schoolName}" e confirmado(a) na nuvem!`
             );
           }}
           onSwitchToDirectorStudents={(schoolId, schoolName) => {
@@ -3613,10 +3863,16 @@ export default function App() {
             });
             showToast(`Professor(a) "${teacher.name}" integrado(a) no quadro docente!`);
           }}
-          onAddStudentGlobal={(student) => {
+          onAddStudentGlobal={async (student) => {
+            const res = await saveStudentToFirestore(student);
+            if (!res.ok) {
+              const msg = res.error || `Erro ao confirmar matrícula de "${student.name}" na nuvem.`;
+              setCloudWriteErrorBanner(msg);
+              showToast(msg);
+              return;
+            }
             setAdminStudents((prev) => [student, ...prev.filter((s) => s.id !== student.id)]);
-            void saveStudentToFirestore(student);
-            showToast(`Aluno(a) "${student.name}" matriculado(a) na escola com sucesso!`);
+            showToast(`Aluno(a) "${student.name}" matriculado(a) e confirmado(a) na nuvem!`);
           }}
           showToast={showToast}
         />
@@ -3751,7 +4007,14 @@ export default function App() {
           schools={adminSchools}
           allStudents={adminStudents}
           currentUser={currentUser}
-          onAddStudentGlobal={(student) => {
+          onAddStudentGlobal={async (student) => {
+            const res = await saveStudentToFirestore(student);
+            if (!res.ok) {
+              const msg = res.error || `Erro ao confirmar matrícula de "${student.name}" na nuvem.`;
+              setCloudWriteErrorBanner(msg);
+              showToast(msg);
+              return;
+            }
             setAdminStudents((prev) => {
               const next = [student, ...prev.filter((s) => s.id !== student.id)];
               try {
@@ -3761,7 +4024,7 @@ export default function App() {
               } catch {}
               return next;
             });
-            showToast(`Aluno(a) "${student.name}" matriculado(a) pela Direção Escolar com sucesso!`);
+            showToast(`Aluno(a) "${student.name}" matriculado(a) pela Direção Escolar e confirmado(a) na nuvem!`);
           }}
         />
       );
@@ -3883,6 +4146,7 @@ export default function App() {
           directorName={resolveSchoolDirectorName(activeDirectorSchool, pautasSchoolName)}
           initialClasse={directorPautaTarget.classe}
           initialTurma={directorPautaTarget.turma}
+          currentUser={currentUser}
         />
       );
     }
@@ -4284,7 +4548,40 @@ export default function App() {
             }}
             onLogout={handleLogout}
             onUpdateTeacher={(updated) => {
-              setTeacherProfile((prev) => ({ ...prev, ...updated }));
+              const nowTs = Date.now();
+              const nowIso = new Date(nowTs).toISOString();
+              setTeacherProfile((prev) => {
+                const nextTeacher = { ...prev, ...updated, updatedAt: nowIso, _updatedAt: nowTs };
+                try {
+                  const rawAdminT = localStorage.getItem('ucore_admin_teachers');
+                  const adminT = rawAdminT ? JSON.parse(rawAdminT) : [];
+                  if (Array.isArray(adminT)) {
+                    const updatedAdminT = adminT.map((t: any) =>
+                      t && isSameCanonicalTeacher(t, nextTeacher) ? { ...t, ...nextTeacher } : t
+                    );
+                    localStorage.setItem('ucore_admin_teachers', JSON.stringify(updatedAdminT));
+                  }
+                  const rawDirT = localStorage.getItem('ucore_director_teachers_v1');
+                  const dirT = rawDirT ? JSON.parse(rawDirT) : [];
+                  if (Array.isArray(dirT)) {
+                    const updatedDirT = dirT.map((t: any) =>
+                      t && isSameCanonicalTeacher(t, nextTeacher) ? { ...t, ...nextTeacher } : t
+                    );
+                    localStorage.setItem('ucore_director_teachers_v1', JSON.stringify(updatedDirT));
+                  }
+                  window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
+                } catch {}
+                saveTeacherToFirestore(nextTeacher as any).catch(() => {});
+                if (isExpressApiAvailable()) {
+                  fetch('/api/network/sync', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ teachers: [nextTeacher] }),
+                    keepalive: true,
+                  }).catch(() => {});
+                }
+                return nextTeacher;
+              });
             }}
             onUpdateCurrentUser={handleUpdateCurrentUser}
             initialTab={profileInitialTab}
@@ -5301,6 +5598,24 @@ export default function App() {
           </span>
         </div>
       )}
+      {cloudWriteErrorBanner && (
+        <div
+          id="cloud-write-error-alert"
+          role="alert"
+          className="fixed top-[72px] left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-xl z-[60] bg-red-600 text-white px-4 py-3 rounded-2xl shadow-xl border border-red-400/50 text-xs sm:text-sm font-medium flex items-center justify-between gap-3"
+        >
+          <span className="leading-snug">{cloudWriteErrorBanner}</span>
+          <button
+            type="button"
+            onClick={() => setCloudWriteErrorBanner(null)}
+            className="p-1 rounded-lg hover:bg-white/15 shrink-0 cursor-pointer"
+            aria-label="Fechar alerta de erro na nuvem"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Toast Alert Notification (Posicionado no canto inferior direito com região viva acessível WCAG 4.1.3) */}
       {toastMessage && (
         <div 
@@ -5403,6 +5718,8 @@ export default function App() {
           setCurrentView('servicos-rapidos');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        onForceCloudSync={() => void handleForceCloudSync()}
+        isForceSyncing={isForceSyncing}
       />
 
       {/* Main Routed View — paints structure-faithful fluid skeleton immediately on navigation to keep INP < 16ms and avoid main-thread freezes */}
@@ -5606,7 +5923,14 @@ export default function App() {
                 `Docente "${newTeacher.name}" registrado na escola "${newTeacher.schoolName}" com sucesso!`
               );
             }}
-            onAddStudent={(newStudent) => {
+            onAddStudent={async (newStudent) => {
+              const res = await saveStudentToFirestore(newStudent);
+              if (!res.ok) {
+                const msg = res.error || `Erro ao confirmar matrícula de "${newStudent.name}" na nuvem.`;
+                setCloudWriteErrorBanner(msg);
+                showToast(msg);
+                return;
+              }
               setAdminStudents((prev) => {
                 const existingIdx = prev.findIndex((s) => s.id === newStudent.id);
                 if (existingIdx >= 0) {
@@ -5616,9 +5940,6 @@ export default function App() {
                 }
                 return [newStudent, ...prev];
               });
-              saveStudentToFirestore(newStudent).catch((err) =>
-                console.warn('[App] Erro ao gravar aluno no Firestore:', err)
-              );
               setAdminSchools((prevSchools) =>
                 prevSchools.map((sc) => {
                   const isMatch = doesStudentBelongToSchool(newStudent, sc, prevSchools);
@@ -5633,15 +5954,19 @@ export default function App() {
                 })
               );
               showToast(
-                `Aluno(a) "${newStudent.name}" cadastrado(a) na escola "${newStudent.schoolName}" (${newStudent.registrationData?.tipoEscolaNome || newStudent.gradeClass}) com sucesso!`
+                `Aluno(a) "${newStudent.name}" cadastrado(a) na escola "${newStudent.schoolName}" (${newStudent.registrationData?.tipoEscolaNome || newStudent.gradeClass}) e confirmado(a) na nuvem!`
               );
             }}
-            onAddDirector={(newDirector) => {
-              setAdminDirectors((prev) => [newDirector, ...prev]);
-              saveDirectorToFirestore(newDirector).catch((err) =>
-                console.warn('[App] Erro ao gravar director no Firestore:', err)
-              );
-              showToast(`Diretor(a) "${newDirector.name}" homologado(a) com sucesso!`);
+            onAddDirector={async (newDirector) => {
+              const res = await saveDirectorToFirestore(newDirector);
+              if (!res.ok) {
+                const msg = res.error || `Erro ao confirmar homologação de "${newDirector.name}" na nuvem.`;
+                setCloudWriteErrorBanner(msg);
+                showToast(msg);
+                return;
+              }
+              setAdminDirectors((prev) => [newDirector, ...prev.filter((d) => d.id !== newDirector.id)]);
+              showToast(`Diretor(a) "${newDirector.name}" homologado(a) e confirmado(a) na nuvem!`);
             }}
             availableSchools={adminSchools.map((s) => s.name)}
             schools={adminSchools}

@@ -114,7 +114,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
               <div className="flex items-center justify-between gap-2 mb-1">
                 <h3 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight flex items-center gap-2">
                   <span>Gestão de Cookies & Privacidade</span>
-                  <span className="text-[10px] uppercase font-bold tracking-widest bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-300/80">
+                  <span className="text-[10px] uppercase font-bold tracking-widest bg-slate-50 text-[#002133] px-2 py-0.5 rounded-full border border-slate-300/80">
                     APD Angola
                   </span>
                 </h3>
@@ -233,10 +233,10 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
-                    <Lock className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <Lock className="w-4 h-4 text-[#002133] shrink-0" />
                     <span className="font-bold text-slate-900 text-sm">Cookies Estritamente Necessários</span>
                   </div>
-                  <span className="text-[11px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full">
+                  <span className="text-[11px] font-black uppercase tracking-wider bg-slate-50 text-[#002133] px-2.5 py-0.5 rounded-full">
                     Sempre Ativos
                   </span>
                 </div>
@@ -293,8 +293,8 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 </p>
               </div>
 
-              <div className="p-3 bg-blue-50/70 border border-blue-200/70 rounded-xl text-xs text-blue-900 flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+              <div className="p-3 bg-slate-50/70 border border-slate-200/70 rounded-xl text-xs text-[#002133] flex items-start gap-2.5">
+                <ShieldCheck className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
                 <span>
                   <strong>Compromisso de Proteção à Infância:</strong> Nenhum dado cadastral de menores de idade ou histórico disciplinar é monitorizado ou fornecido a redes de anunciantes.
                 </span>

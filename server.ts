@@ -2929,34 +2929,47 @@ async function startServer() {
       });
       const nextList: any[] = [...(networkStore.schools || [])];
       for (const sc of validIncoming) {
+        const sId = String(sc.id || "").trim().toLowerCase();
         const sCode = normalizeAscii(sc.codigoSIGE || sc.registrationData?.codigoSIGE || "");
-        const idx = nextList.findIndex((ex) => {
-          if (areSameCanonicalSchool(ex, sc)) return true;
-          const eCode = normalizeAscii(ex?.codigoSIGE || ex?.registrationData?.codigoSIGE || "");
-          if (sCode && eCode && sCode !== "sige-102012" && sCode === eCode) return true;
-          return false;
-        });
+        let idx = sId
+          ? nextList.findIndex((ex) => String(ex?.id || "").trim().toLowerCase() === sId)
+          : -1;
+        if (idx < 0) {
+          idx = nextList.findIndex((ex) => {
+            if (areSameCanonicalSchool(ex, sc)) return true;
+            const eCode = normalizeAscii(ex?.codigoSIGE || ex?.registrationData?.codigoSIGE || "");
+            if (sCode && eCode && sCode !== "sige-102012" && sCode === eCode) return true;
+            return false;
+          });
+        }
+        const isExplicitSingle = Boolean(school && sc === school);
+        const nowTs = Date.now();
+        const nowIso = new Date(nowTs).toISOString();
         if (idx >= 0) {
           const prev = nextList[idx];
           const prevTs = Number(prev?._updatedAt || Date.parse(prev?.updatedAt || "") || 0);
           const nextTs = Number(sc?._updatedAt || Date.parse(sc?.updatedAt || "") || 0);
-          const isExplicitSingle = Boolean(school && sc === school);
           const primary = isExplicitSingle || nextTs >= prevTs ? sc : prev;
           const secondary = isExplicitSingle || nextTs >= prevTs ? prev : sc;
           const resolvedId = String(prev?.id || "").startsWith("sch-179") ? prev.id : (primary.id || secondary.id);
+          const finalTs = isExplicitSingle ? Math.max(nowTs, nextTs, prevTs + 1) : Math.max(nextTs, prevTs, nowTs);
           nextList[idx] = {
             ...secondary,
             ...primary,
             id: resolvedId,
             name: primary.name || primary.nomeOficial || secondary.name,
-            registrationData: primary.registrationData || secondary.registrationData,
-            _updatedAt: Number(primary._updatedAt || Date.now()),
+            registrationData: primary.registrationData
+              ? { ...primary.registrationData, id: resolvedId, nomeOficial: primary.name || primary.nomeOficial || primary.registrationData.nomeOficial }
+              : secondary.registrationData,
+            _updatedAt: finalTs,
+            updatedAt: isExplicitSingle ? nowIso : (primary.updatedAt || secondary.updatedAt || nowIso),
           };
         } else {
           nextList.push({
             ...sc,
             name: sc.name || sc.nomeOficial,
-            _updatedAt: Number(sc._updatedAt || Date.now()),
+            _updatedAt: Number(sc._updatedAt || nowTs),
+            updatedAt: sc.updatedAt || nowIso,
           });
         }
       }

@@ -168,7 +168,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                         {currentUser.firstName} {currentUser.lastName}
                       </h4>
                       <p className="text-xs text-slate-600">{currentUser.email}</p>
-                      <span className="inline-block mt-1 text-[9px] bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold px-2 py-0.5 rounded-full uppercase tracking-widest">
+                      <span className="inline-block mt-1 text-[9px] bg-slate-50 border border-slate-200 text-[#002133] font-bold px-2 py-0.5 rounded-full uppercase tracking-widest">
                         Sessão Ativa ({currentUser.role})
                       </span>
                     </div>
@@ -185,7 +185,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                     </div>
                     <div className="flex justify-between py-2 border-b border-slate-100">
                       <span className="text-slate-400 uppercase tracking-wider">Status do Perfil:</span>
-                      <span className="font-bold text-emerald-600">Verificado</span>
+                      <span className="font-bold text-[#002133]">Verificado</span>
                     </div>
                   </div>
 

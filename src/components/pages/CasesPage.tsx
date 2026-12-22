@@ -107,7 +107,7 @@ export const CasesPage: React.FC<CasesPageProps> = ({
       <section className="bg-[#002133] text-white pt-14 pb-20 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
         {/* Subtle geometric background accents */}
         <div className="absolute -top-24 -right-24 w-96 h-96 rounded-full bg-[#f75142]/10 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-blue-500/10 blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-24 -left-24 w-96 h-96 rounded-full bg-slate-500/10 blur-3xl pointer-events-none" />
 
         <div className="max-w-6xl mx-auto relative z-10">
           <div className="flex flex-col items-center text-center space-y-4 max-w-3xl mx-auto">
@@ -258,7 +258,7 @@ export const CasesPage: React.FC<CasesPageProps> = ({
                   <div className="space-y-2 pt-1">
                     {cs.results.map((res, rIdx) => (
                       <div key={rIdx} className="flex items-start gap-2 text-xs text-slate-700">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 mt-0.5 shrink-0" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-[#002133] mt-0.5 shrink-0" />
                         <span>{res}</span>
                       </div>
                     ))}
@@ -316,14 +316,14 @@ export const CasesPage: React.FC<CasesPageProps> = ({
             {/* Aspect 1 */}
             <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200">
               <h4 className="font-bold text-slate-900 text-sm mb-2 flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-blue-600" />
+                <Calendar className="w-4 h-4 text-[#002133]" />
                 <span>Lançamento de Notas e Pautas</span>
               </h4>
               <div className="space-y-3">
                 <div className="p-2.5 rounded-xl bg-red-50 text-red-700 border border-red-100 text-xs">
                   <strong>Antes:</strong> 3 semanas de conferência manual de médias, risco alto de erro de arredondamento e papel rasurado.
                 </div>
-                <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-100 text-xs">
+                <div className="p-2.5 rounded-xl bg-slate-50 text-[#002133] border border-slate-200 text-xs">
                   <strong>Com Sigre:</strong> Lançamento em tempo real, cálculo automatizado de coeficientes do MED e publicação em 24h.
                 </div>
               </div>
@@ -332,14 +332,14 @@ export const CasesPage: React.FC<CasesPageProps> = ({
             {/* Aspect 2 */}
             <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200">
               <h4 className="font-bold text-slate-900 text-sm mb-2 flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-emerald-600" />
+                <ShieldCheck className="w-4 h-4 text-[#002133]" />
                 <span>Livro de Ponto dos Professores</span>
               </h4>
               <div className="space-y-3">
                 <div className="p-2.5 rounded-xl bg-red-50 text-red-700 border border-red-100 text-xs">
                   <strong>Antes:</strong> Assinatura em livro de folhas vulneráveis, atrasos no envio de relatórios de assiduidade.
                 </div>
-                <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-100 text-xs">
+                <div className="p-2.5 rounded-xl bg-slate-50 text-[#002133] border border-slate-200 text-xs">
                   <strong>Com Sigre:</strong> Ponto biométrico/digital criptografado com auditoria instantânea para o director escolar.
                 </div>
               </div>
@@ -348,14 +348,14 @@ export const CasesPage: React.FC<CasesPageProps> = ({
             {/* Aspect 3 */}
             <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200">
               <h4 className="font-bold text-slate-900 text-sm mb-2 flex items-center gap-2">
-                <Users className="w-4 h-4 text-purple-600" />
+                <Users className="w-4 h-4 text-[#002133]" />
                 <span>Relação com Encarregados</span>
               </h4>
               <div className="space-y-3">
                 <div className="p-2.5 rounded-xl bg-red-50 text-red-700 border border-red-100 text-xs">
                   <strong>Antes:</strong> Pais ausentes ou chamados apenas quando o aluno já acumulava muitas faltas e notas negativas.
                 </div>
-                <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-800 border border-emerald-100 text-xs">
+                <div className="p-2.5 rounded-xl bg-slate-50 text-[#002133] border border-slate-200 text-xs">
                   <strong>Com Sigre:</strong> Alerta preventivo no telemóvel dos pais e reuniões pedagógicas virtuais integradas.
                 </div>
               </div>
@@ -469,7 +469,7 @@ export const CasesPage: React.FC<CasesPageProps> = ({
                 <h4 className="font-bold text-slate-900 text-xs uppercase tracking-wider mb-1">
                   A Solução Implementada com Sigre
                 </h4>
-                <p className="text-slate-600 leading-relaxed bg-emerald-50/50 p-3 rounded-xl border border-emerald-100">
+                <p className="text-slate-600 leading-relaxed bg-slate-50/50 p-3 rounded-xl border border-slate-200">
                   {activeCaseModal.afterSituation}
                 </p>
               </div>
@@ -481,7 +481,7 @@ export const CasesPage: React.FC<CasesPageProps> = ({
                 <div className="space-y-1.5">
                   {activeCaseModal.results.map((res, i) => (
                     <div key={i} className="flex items-start gap-2 text-slate-700">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
                       <span>{res}</span>
                     </div>
                   ))}

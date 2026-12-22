@@ -340,8 +340,15 @@ export function deduplicateSchoolsCanonical(
       const prevTs = Number((prev as any)._updatedAt || Date.parse((prev as any).updatedAt || '') || 0);
       const nextTs = Number((normalizedCandidate as any)._updatedAt || Date.parse((normalizedCandidate as any).updatedAt || '') || 0);
 
-      // Prefer higher-quality canonical record (real sch-179... over sch-quessua-...), breaking ties by newest timestamp
-      const nextWins = nextScore > prevScore || (nextScore === prevScore && nextTs >= prevTs);
+      // Explicit newer edit (_updatedAt) ALWAYS wins so school renames/edits never revert to stale records.
+      // Fall back to canonical quality scoring when timestamps are absent or equal.
+      const hasExplicitNewerTs = nextTs > 0 && nextTs > prevTs;
+      const hasExplicitOlderTs = prevTs > 0 && prevTs > nextTs;
+      const nextWins = hasExplicitNewerTs
+        ? true
+        : hasExplicitOlderTs
+        ? false
+        : nextScore > prevScore || (nextScore === prevScore && nextTs >= prevTs);
       const primary = nextWins ? normalizedCandidate : prev;
       const secondary = nextWins ? prev : normalizedCandidate;
 
@@ -350,6 +357,7 @@ export function deduplicateSchoolsCanonical(
         : isRealDirectorName(secondary.directorName)
         ? secondary.directorName
         : primary.directorName || secondary.directorName;
+      const maxTs = Math.max(prevTs, nextTs);
 
       result[existingIdx] = {
         ...secondary,
@@ -357,6 +365,7 @@ export function deduplicateSchoolsCanonical(
         id: primary.id || secondary.id,
         name: primary.name || secondary.name,
         directorName: resolvedDirector,
+        ...(maxTs > 0 ? { _updatedAt: maxTs } : {}),
         teachersCount: Math.max(primary.teachersCount || 0, secondary.teachersCount || 0),
         registrationData: primary.registrationData || secondary.registrationData,
       };

@@ -228,41 +228,41 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
     <div className="sigre-overview-root">
       <style>{`
         .sigre-overview-root {
-          --bg: #f6f4f1;
+          --bg: #fafafa;
           --surface: #ffffff;
-          --surface-muted: #f2efea;
-          --surface-hover: #ebe7e0;
+          --surface-muted: #f1f5f9;
+          --surface-hover: #e2e8f0;
 
-          --text: #111827;
-          --text-secondary: #475467;
-          --text-muted: #667085;
+          --text: #002133;
+          --text-secondary: #475569;
+          --text-muted: #64748b;
 
-          --border: #e5e1da;
-          --border-strong: #d4cec4;
+          --border: #e2e8f0;
+          --border-strong: #cbd5e1;
 
-          --brand: #0c2336;
-          --brand-soft: #13324b;
+          --brand: #002133;
+          --brand-soft: #0f3247;
 
-          --accent: #e0523c;
-          --accent-hover: #c9432e;
-          --accent-soft: #fdf0ed;
+          --accent: #f75142;
+          --accent-hover: #e04436;
+          --accent-soft: #fef2f1;
 
-          --success: #157347;
-          --success-soft: #eaf6ef;
+          --success: #002133;
+          --success-soft: #f1f5f9;
 
-          --warning: #b54708;
-          --warning-soft: #fff4e8;
+          --warning: #f75142;
+          --warning-soft: #fef2f1;
 
-          --neutral-soft: #eef2f6;
+          --neutral-soft: #f1f5f9;
 
           --radius-xl: 22px;
           --radius-lg: 16px;
           --radius-md: 12px;
           --radius-sm: 10px;
 
-          --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
-          --shadow-sm: 0 8px 24px rgba(16, 24, 40, 0.05);
-          --shadow-md: 0 18px 40px rgba(16, 24, 40, 0.12);
+          --shadow-xs: none;
+          --shadow-sm: none;
+          --shadow-md: 0 8px 24px rgba(0, 33, 51, 0.08);
 
           --sidebar-width: 268px;
           --topbar-height: 68px;
@@ -794,6 +794,8 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
 
         .sigre-overview-root .content {
           width: min(100%, var(--container));
+          min-width: 0;
+          box-sizing: border-box;
           margin: 0 auto;
           padding: 28px;
           display: grid;
@@ -842,7 +844,8 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
           color: var(--text-secondary);
           font-size: 0.8rem;
           font-weight: 500;
-          white-space: nowrap;
+          max-width: 100%;
+          flex-wrap: wrap;
         }
 
         .sigre-overview-root .sync-dot {
@@ -862,6 +865,10 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
           grid-template-columns: minmax(0, 1.25fr) minmax(240px, 0.75fr);
           gap: 22px;
           align-items: center;
+          overflow: hidden;
+          min-width: 0;
+          max-width: 100%;
+          box-sizing: border-box;
         }
 
         .sigre-overview-root .hero-copy h2 {
@@ -1003,6 +1010,10 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
           box-shadow: var(--shadow-xs);
           display: grid;
           gap: 14px;
+          min-width: 0;
+          max-width: 100%;
+          overflow: hidden;
+          box-sizing: border-box;
         }
 
         .sigre-overview-root .metric-card.primary {
@@ -1123,6 +1134,10 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
           display: grid;
           gap: 18px;
           align-content: start;
+          min-width: 0;
+          max-width: 100%;
+          overflow: hidden;
+          box-sizing: border-box;
         }
 
         .sigre-overview-root .panel-heading {
@@ -1289,8 +1304,10 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
         .sigre-overview-root .module-row {
           padding: 16px 18px;
           display: flex;
+          flex-wrap: wrap;
           align-items: center;
-          gap: 14px;
+          gap: 12px 14px;
+          min-width: 0;
           transition: background 0.16s ease;
         }
 
@@ -2056,7 +2073,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
               <article className="panel">
                 <div className="panel-heading">
                   <div>
-                    <span className="eyebrow">Monitorização</span>
                     <h2>Estado da rede</h2>
                   </div>
 
@@ -2135,7 +2151,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
               <article className="panel">
                 <div className="panel-heading">
                   <div>
-                    <span className="eyebrow">Acesso rápido</span>
                     <h2>Acções frequentes</h2>
                   </div>
                 </div>
@@ -2223,7 +2238,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
             <section className="section" id="modules" aria-labelledby="modules-title">
               <div className="section-heading">
                 <div>
-                  <span className="eyebrow">Sistemas integrados</span>
                   <h2 id="modules-title">Módulos principais</h2>
                 </div>
               </div>
@@ -2340,7 +2354,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
               <article className="panel">
                 <div className="panel-heading">
                   <div>
-                    <span className="eyebrow">Actividade</span>
                     <h2>Actividade recente</h2>
                   </div>
 
@@ -2358,7 +2371,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <div>
                     <Clock3 className="lucide-icon" />
                     <strong>Nenhuma actividade recente</strong>
-                    <p>As novas acções realizadas no sistema aparecerão aqui.</p>
                   </div>
                 </div>
               </article>
@@ -2366,7 +2378,6 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
               <article className="panel" id="reports">
                 <div className="panel-heading">
                   <div>
-                    <span className="eyebrow">Consultas rápidas</span>
                     <h2>Relatórios disponíveis</h2>
                   </div>
                 </div>

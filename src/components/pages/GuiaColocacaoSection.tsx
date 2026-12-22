@@ -520,7 +520,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
       {/* Toast Feedback */}
       {toastMsg && (
         <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-          <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+          <Check className="w-4 h-4 text-slate-300 shrink-0" />
           <span className="min-w-0 break-words">{toastMsg}</span>
         </div>
       )}
@@ -553,7 +553,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             <button
               type="button"
               onClick={() => downloadGuiaColocacaoPdf(livePreviewRecord)}
-              className="h-10 px-4 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#002133] hover:bg-[#002133] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Baixar PDF</span>
@@ -568,8 +568,8 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             </button>
           </div>
         ) : (
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-xs font-bold">
-            <ShieldCheck className="w-3.5 h-3.5 text-sky-600" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 text-[#002133] border border-slate-200 text-xs font-bold">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#002133]" />
             <span>Envio Direto para a Admin Municipal</span>
           </div>
         )}
@@ -754,7 +754,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                                 downloadGuiaColocacaoPdf(r);
                               }, 60);
                             }}
-                            className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700 cursor-pointer inline-flex items-center gap-1"
+                            className="px-2.5 py-1 rounded-full bg-[#002133] text-white text-[11px] font-semibold hover:bg-[#002133] cursor-pointer inline-flex items-center gap-1"
                             title="Baixar PDF (1 Página A4)"
                           >
                             <FileDown className="w-3 h-3" />
@@ -836,7 +836,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             <button
               type="button"
               onClick={() => downloadGuiaColocacaoPdf(livePreviewRecord)}
-              className="h-9 px-3.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-[#002133] hover:bg-[#002133] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Baixar PDF</span>
@@ -997,9 +997,9 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
           {duplicateWarning && duplicateWarning.duplicateRecord && (
             <div
               role="alert"
-              className="bg-amber-50 border border-amber-300 rounded-2xl p-4 flex items-start gap-3 text-amber-950"
+              className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex items-start gap-3 text-[#002133]"
             >
-              <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-[#e04436] shrink-0 mt-0.5" />
               <div className="text-xs sm:text-sm space-y-1 flex-1">
                 <p className="font-bold">
                   Esta guia já foi cadastrada (Nº{' '}
@@ -1030,7 +1030,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
               <span className="text-[#d92d20] font-bold">*</span> Campo obrigatório
             </p>
             {formData.id && (
-              <span className="text-xs font-semibold text-amber-800">
+              <span className="text-xs font-semibold text-[#002133]">
                 A editar Guia Nº {formData.num || '—'}/{formData.ano}
               </span>
             )}
@@ -1311,27 +1311,27 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                         <div className="px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between border-b border-slate-100 mb-1">
                           <span>Sugestões de Escolas ({schoolSuggestions.length})</span>
                           {formData.escola.trim() && !isExactRegisteredSchool && (
-                            <span className="text-amber-600 font-semibold normal-case">
+                            <span className="text-[#e04436] font-semibold normal-case">
                               Escola nova/personalizada
                             </span>
                           )}
                         </div>
 
                         {formData.escola.trim() && !isExactRegisteredSchool && (
-                          <div className="p-2.5 mb-1.5 bg-amber-50 rounded-xl border border-amber-200 text-xs flex items-center justify-between gap-2">
+                          <div className="p-2.5 mb-1.5 bg-slate-50 rounded-xl border border-slate-200 text-xs flex items-center justify-between gap-2">
                             <div className="min-w-0">
-                              <div className="font-bold text-amber-900 flex items-center gap-1.5 truncate">
-                                <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                              <div className="font-bold text-[#002133] flex items-center gap-1.5 truncate">
+                                <Sparkles className="w-3.5 h-3.5 text-[#e04436] shrink-0" />
                                 <span className="truncate">Usar «{formData.escola}»</span>
                               </div>
-                              <p className="text-[11px] text-amber-700 truncate">
+                              <p className="text-[11px] text-[#002133] truncate">
                                 Esta escola será registada diretamente na Guia de Colocação.
                               </p>
                             </div>
                             <button
                               type="button"
                               onClick={() => setShowSchoolSuggestions(false)}
-                              className="px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[10px] font-bold shrink-0 cursor-pointer shadow-2xs"
+                              className="px-2.5 py-1 bg-[#002133] hover:bg-[#e04436] text-white rounded-lg text-[10px] font-bold shrink-0 cursor-pointer shadow-2xs"
                             >
                               Confirmar
                             </button>
@@ -1342,7 +1342,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                           <div className="p-4 text-center text-xs text-slate-500">
                             Nenhuma escola cadastrada coincide com «
                             <strong className="text-slate-800">{formData.escola}</strong>».
-                            <div className="text-[11px] text-emerald-600 font-medium mt-1">
+                            <div className="text-[11px] text-[#002133] font-medium mt-1">
                               O nome escrito será utilizado diretamente na emissão da guia.
                             </div>
                           </div>
@@ -1368,13 +1368,13 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                                   <div className="flex items-center gap-2 min-w-0">
                                     <School
                                       className={`w-3.5 h-3.5 shrink-0 ${
-                                        isSelected ? 'text-amber-400' : 'text-slate-400'
+                                        isSelected ? 'text-slate-300' : 'text-slate-400'
                                       }`}
                                     />
                                     <span className="truncate">{schoolName}</span>
                                   </div>
                                   {isSelected && (
-                                    <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                                    <Check className="w-3.5 h-3.5 text-slate-300 shrink-0" />
                                   )}
                                 </button>
                               );

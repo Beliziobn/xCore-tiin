@@ -175,7 +175,17 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  const lowerMsg = errInfo.error.toLowerCase();
+  const isQuotaError =
+    lowerMsg.includes('resource-exhausted') ||
+    (lowerMsg.includes('quota') && !lowerMsg.includes('deadline')) ||
+    lowerMsg.includes('free daily read units') ||
+    lowerMsg.includes('free daily write units');
+  if (isQuotaError) {
+    console.warn('Firestore Quota Warning: ', JSON.stringify(errInfo));
+  } else {
+    console.error('Firestore Error: ', JSON.stringify(errInfo));
+  }
   return errInfo;
 }
 

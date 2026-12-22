@@ -253,7 +253,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
   }, [studentsInSchoolScope]);
 
   return (
-    <div id="admin-students-page" className="w-full min-h-screen bg-white text-[#1D1D1F]">
+    <div id="admin-students-page" className="w-full min-h-screen bg-[#fafafa] text-[#1D1D1F]">
       {/* Hero Header: "Meus alunos" */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -263,12 +263,27 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
       />
 
       <div className="max-w-[1180px] mx-auto px-4 sm:px-8 pt-5 pb-24 sm:py-10">
-        {/* Barra institucional com acesso direto à Matrícula de Alunos e Painel do Director */}
-        <div className="flex flex-wrap items-center justify-between gap-3 sm:gap-4 px-4 py-3 border border-[#E5E5EA] rounded-[10px] text-[13px] text-[#6E6E73] mb-6 sm:mb-8 bg-white">
-          <span className="text-[#1D1D1F] font-semibold">
-            Direcção Municipal da Educação
-          </span>
+        {/* Barra superior de ações */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+          <input
+            id="q"
+            type="search"
+            value={schoolQuotaSearch}
+            onChange={(e) => setSchoolQuotaSearch(e.target.value)}
+            placeholder="Pesquisar escola..."
+            aria-label="Pesquisar escola"
+            className="w-full sm:w-[280px] px-3.5 py-2 border border-slate-200 focus:border-[#002133] rounded-lg text-sm text-[#1D1D1F] placeholder:text-slate-400 outline-none bg-white transition-colors"
+          />
           <div className="flex flex-wrap items-center gap-2">
+            {onSwitchToDirectorStudents && (
+              <button
+                type="button"
+                onClick={() => onSwitchToDirectorStudents()}
+                className="bg-white text-[#1D1D1F] border border-slate-200 hover:bg-slate-50 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+              >
+                Painel do Director
+              </button>
+            )}
             <button
               type="button"
               id="admin-btn-matricular-aluno-topo"
@@ -279,41 +294,16 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                   setIsRegisterModalOpen(true);
                 }
               }}
-              className="bg-[#f75142] hover:bg-[#e04436] text-white px-4 py-1.5 rounded-[8px] text-[13px] font-bold transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5 shadow-xs"
+              className="bg-[#f75142] hover:bg-[#e04436] text-white px-4 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
               <span>Matricular Aluno</span>
             </button>
-            {onSwitchToDirectorStudents && (
-              <button
-                type="button"
-                onClick={() => onSwitchToDirectorStudents()}
-                className="text-[#1D1D1F] border border-[#E5E5EA] hover:bg-[#F5F5F7] px-3.5 py-1.5 rounded-[8px] text-[13px] font-medium transition-colors whitespace-nowrap cursor-pointer"
-              >
-                Painel do Director
-              </button>
-            )}
           </div>
         </div>
 
-        {/* Cabeçalho e KPIs limpos sem caixas coloridas (SigreAlunosMinimal) */}
-        <div className="mb-10">
-          <div className="flex flex-wrap items-end justify-between gap-6 mb-7">
-            <div>
-              <h1 className="text-[26px] font-semibold tracking-[-0.02em] text-[#002133] leading-tight">
-                Quantidades de Alunos por Escola — 2026/2027
-              </h1>
-            </div>
-            <input
-              id="q"
-              type="search"
-              value={schoolQuotaSearch}
-              onChange={(e) => setSchoolQuotaSearch(e.target.value)}
-              placeholder="Pesquisar escola..."
-              aria-label="Pesquisar escola"
-              className="w-full sm:w-[280px] px-3.5 py-2 border border-[#E5E5EA] focus:border-[#1D1D1F] rounded-[9px] text-[14px] text-[#1D1D1F] placeholder:text-[#86868B] outline-none bg-white transition-colors"
-            />
-          </div>
+        {/* KPIs limpos */}
+        <div className="mb-8 bg-white rounded-2xl border border-slate-200 px-4 sm:px-6 pt-2 pb-4">
 
           <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 sm:gap-6 py-4 border-t border-b border-[#E5E5EA] mb-6">
             <div className="min-w-0">
@@ -408,16 +398,18 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                           <div className="font-medium text-[#1D1D1F]">
                             {school.name}
                           </div>
-                          <div className="text-[12px] text-[#86868B] mt-0.5">
-                            {school.category} · {school.natureza || 'Pública'}
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[#86868B] mt-0.5">
+                            <span>{school.category}</span>
+                            <span className="text-slate-400">{school.natureza || 'Pública'}</span>
                           </div>
                         </td>
                         <td className="py-4 px-3.5 border-b border-[#E5E5EA] align-middle text-right tabular-nums">
                           <strong className="font-semibold text-[#1D1D1F]">
                             {quota.registeredCount.toLocaleString('pt-AO')}
                           </strong>
-                          <div className="text-[12px] text-[#6E6E73]">
-                            F: {quota.registeredFemaleCount} · M: {quota.registeredMaleCount}
+                          <div className="flex items-center justify-end gap-2.5 text-[12px] text-[#6E6E73]">
+                            <span>F: {quota.registeredFemaleCount}</span>
+                            <span>M: {quota.registeredMaleCount}</span>
                           </div>
                         </td>
                         <td className="py-4 px-3.5 border-b border-[#E5E5EA] align-middle text-right tabular-nums text-[#1D1D1F]">
@@ -520,234 +512,56 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
             />
           </div>
 
-          {/* Right: Actions (Matricular Aluno + PDF A-Z) */}
-          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
+          {/* Right: Export Action */}
+          <div className="flex items-center gap-2">
             <button
               id="admin-btn-baixar-listas-turma"
               onClick={() => setIsTurmaPdfModalOpen(true)}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200/70 text-slate-800 text-xs font-bold uppercase tracking-wider px-4 py-2.5 min-h-[42px] rounded-xl border border-slate-200 shadow-2xs hover:shadow-xs transition-all cursor-pointer text-center"
-              title="Baixar lista de alunos por turma em PDF organizada de A a Z"
+              className="w-full sm:w-auto flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold px-4 py-2.5 min-h-[40px] rounded-lg border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+              title="Baixar lista de alunos por turma em PDF"
             >
               <FileDown className="w-4 h-4 text-[#f75142] shrink-0" />
               <span>Listas PDF A-Z</span>
             </button>
-            <button
-              type="button"
-              id="admin-btn-matricular-aluno"
-              onClick={() => {
-                if (onOpenRegisterModal) {
-                  onOpenRegisterModal();
-                } else {
-                  setIsRegisterModalOpen(true);
-                }
-              }}
-              className="w-full sm:w-auto flex items-center justify-center gap-2 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-black uppercase tracking-wider px-5 py-2.5 min-h-[42px] rounded-xl shadow-sm hover:shadow transition-all active:scale-95 cursor-pointer whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4 shrink-0" />
-              <span>Matricular Aluno</span>
-            </button>
           </div>
-        </div>
-
-        {/* Selected Student Quick Bar */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-            Aluno Selecionado
-          </span>
-          {activeStudent && (
-            <span className="text-xs font-medium text-[#002133] bg-slate-100 px-3 py-1 rounded-md border border-slate-200 inline-flex items-center gap-1.5 max-w-full">
-              <School className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-              <span className="truncate">{activeStudent.schoolName}</span>
-            </span>
-          )}
         </div>
 
         {activeStudent && (
-          <div className="space-y-6 mb-10">
-            <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-5 border-b border-slate-200">
-              <div className="flex items-center gap-3.5">
-                <div className="w-11 h-11 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center shrink-0">
-                  <UserCheck className="w-5 h-5" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-base font-semibold text-[#002133] leading-tight">
-                      {activeStudent.name}
-                    </h3>
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-[#002133] border border-slate-200">
-                      Matrícula Regular
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                    <span className="font-medium text-slate-700">{activeStudent.gradeClass} • {activeStudent.turma}</span>
-                    <span>•</span>
-                    <span>{activeStudent.schoolName}</span>
-                  </p>
-                </div>
+          <div className="mb-4 bg-white rounded-xl border border-slate-200 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#002133] flex items-center justify-center shrink-0">
+                <UserCheck className="w-4 h-4" />
               </div>
-
-              <div className="flex items-center gap-2 text-xs text-slate-600 flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => setIsDetailModalOpen(true)}
-                  className="bg-[#002133] hover:bg-slate-800 text-white px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  <span>Ficha Oficial</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStudentToDelete({ id: activeStudent.id, name: activeStudent.name })}
-                  className="bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 border border-rose-200 cursor-pointer transition-colors"
-                  title="Apagar cadastro deste aluno"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Apagar</span>
-                </button>
-                <span className="bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 flex items-center gap-1.5 font-medium">
-                  <School className="w-3.5 h-3.5 text-slate-500" />
-                  {activeStudent.location}
-                </span>
-                <span className="bg-slate-100 text-[#002133] px-3 py-1.5 rounded-lg border border-slate-200 font-semibold tabular-nums">
-                  Presença: {activeStudent.presenceRate}%
-                </span>
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-[#002133] truncate">
+                  {activeStudent.name}
+                </h3>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 min-w-0">
+                  <span>{activeStudent.gradeClass}</span>
+                  <span>{activeStudent.turma}</span>
+                  <span className="truncate">{activeStudent.schoolName}</span>
+                  <span className="text-slate-400">{activeStudent.hasDocuments ? 'Com Docs' : 'Sem Docs'}</span>
+                </div>
               </div>
             </div>
-
-            {/* Organized Content Layout for Optimal Reading - No cramped card boxes */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-y-5 gap-x-5 pt-5">
-              {/* 1. Género */}
-              <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  Género
-                </span>
-                <span className="text-sm font-bold text-slate-900 leading-snug">
-                  {activeStudent.gender === 'F' ? 'Feminino' : 'Masculino'}
-                </span>
-              </div>
-
-              {/* 2. Albinismo */}
-              <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  Albinismo
-                </span>
-                <span className="text-sm font-bold text-slate-900 leading-snug">
-                  {activeStudent.albinismo || activeStudent.registrationData?.albinismo ? 'Sim' : 'Não'}
-                </span>
-              </div>
-
-              {/* 2. Sala & Espaço */}
-              <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  Sala de Aula
-                </span>
-                <span className="text-sm font-bold text-slate-900 leading-snug">
-                  {activeStudent.room}
-                </span>
-                <span className="text-[11px] text-slate-500 mt-0.5">Espaço Físico</span>
-              </div>
-
-              {/* 3. Turma */}
-              <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  Turma
-                </span>
-                <span className="text-sm font-bold text-slate-900 leading-snug">
-                  {activeStudent.turma}
-                </span>
-                <span className="text-[11px] text-slate-500 mt-0.5">Período Letivo</span>
-              </div>
-
-              {/* 4. Encarregados */}
-              <div className="flex flex-col">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                  Encarregado(a)
-                </span>
-                <span className="text-sm font-bold text-slate-900 leading-snug">
-                  {activeStudent.guardianName}
-                </span>
-                <span className="text-[11px] text-slate-500 mt-0.5">{activeStudent.guardianPhone}</span>
-              </div>
-
-              {/* 5. Documentação */}
-              <div className="flex flex-col">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 mb-1">
-                  Documentação
-                </span>
-                <span className={`text-sm font-semibold leading-snug ${activeStudent.hasDocuments ? 'text-[#002133]' : 'text-rose-700'}`}>
-                  {activeStudent.hasDocuments ? 'Completa (B.I./Cédula)' : 'Pendente de Entrega'}
-                </span>
-              </div>
-
-              {/* 6. Assiduidade */}
-              <div className="flex flex-col">
-                <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 mb-1">
-                  Taxa de Presença
-                </span>
-                <span className="text-sm font-semibold text-[#002133] tabular-nums leading-snug">
-                  {activeStudent.presenceRate}%
-                </span>
-              </div>
-            </div>
-          </div>
-
-            {/* Indicadores da Unidade */}
-            <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 pb-4 mb-5 border-b border-slate-200">
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Métricas de Documentação & Desempenho — {activeStudent.schoolName}
-                </h4>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
-                <div className="sm:pr-4">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 block">
-                    Com Documentos
-                  </span>
-                  <div className="flex items-baseline gap-1.5 mt-1">
-                    <span className="text-2xl font-bold text-[#002133] tabular-nums">
-                      {totalWithDocsInScope.toLocaleString()}
-                    </span>
-                    <span className="text-xs text-slate-500">alunos</span>
-                  </div>
-                </div>
-
-                <div className="pt-3 sm:pt-0 sm:px-4">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 block">
-                    Sem Documentos
-                  </span>
-                  <div className="flex items-baseline gap-1.5 mt-1">
-                    <span className="text-2xl font-bold text-[#002133] tabular-nums">
-                      {totalWithoutDocsInScope.toLocaleString()}
-                    </span>
-                    <span className="text-xs text-slate-500">pendentes</span>
-                  </div>
-                </div>
-
-                <div className="pt-3 sm:pt-0 sm:px-4">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 block">
-                    Desempenho do Aluno
-                  </span>
-                  <div className="flex items-baseline gap-1.5 mt-1">
-                    <span className="text-2xl font-bold text-[#002133] tabular-nums">
-                      {activeStudent.performanceScore.toFixed(1)}
-                    </span>
-                    <span className="text-xs text-slate-500 font-medium">/ 10</span>
-                  </div>
-                </div>
-
-                <div className="pt-3 sm:pt-0 sm:pl-4">
-                  <span className="text-[11px] font-medium uppercase tracking-wider text-slate-500 block">
-                    Presença Média
-                  </span>
-                  <div className="flex items-baseline gap-1.5 mt-1">
-                    <span className="text-2xl font-bold text-[#002133] tabular-nums">
-                      {avgPresenceInScope}%
-                    </span>
-                  </div>
-                </div>
-              </div>
+            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setIsDetailModalOpen(true)}
+                className="bg-[#002133] hover:bg-slate-800 text-white px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Ficha Oficial</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setStudentToDelete({ id: activeStudent.id, name: activeStudent.name })}
+                className="bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-1.5 min-h-[36px] rounded-lg text-xs font-semibold flex items-center gap-1.5 border border-rose-200 cursor-pointer transition-colors"
+                title="Apagar cadastro deste aluno"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Apagar</span>
+              </button>
             </div>
           </div>
         )}
@@ -821,7 +635,8 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                       <td className="p-3.5 text-slate-700 font-medium">{st.schoolName}</td>
                       <td className="p-3.5 font-semibold text-slate-800">{st.gradeClass}</td>
                       <td className="p-3.5 text-slate-600">
-                        {st.room} • {st.turma}
+                        <span className="block">{st.room}</span>
+                        <span className="text-[11px] text-slate-400">{st.turma}</span>
                       </td>
                       <td className="p-3.5 text-slate-600 max-w-xs truncate">{st.guardianName}</td>
                       <td className="p-3.5">

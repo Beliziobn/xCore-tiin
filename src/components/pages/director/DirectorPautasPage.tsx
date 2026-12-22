@@ -1,13 +1,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   CheckCircle2,
+  Edit3,
   FileDown,
   Search,
   X,
 } from 'lucide-react';
 import { Hero } from '../../Hero';
+import { DirectorTurmaGradeLaunchModal } from '../../modals/DirectorTurmaGradeLaunchModal';
 import emblemAngolaImg from '../../../assets/images/Emblem_of_Angola.svg.webp';
+import type { UserAccount } from '../../../types';
 import {
+  canDirectorOrSubdirectorLaunchGrades,
   ConsolidatedTurmaPauta,
   consolidateTurmaPauta,
   exportConsolidatedPautaToPDF,
@@ -33,6 +37,7 @@ interface DirectorPautasPageProps {
   directorName?: string;
   initialClasse?: string;
   initialTurma?: string;
+  currentUser?: UserAccount | null;
 }
 
 export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
@@ -42,6 +47,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
   directorName = '',
   initialClasse = '4ª Classe',
   initialTurma = 'Turma A',
+  currentUser = null,
 }) => {
   const [allMiniPautas, setAllMiniPautas] = useState<TeacherMiniPautaRecord[]>(() =>
     getStoredMiniPautas()
@@ -49,6 +55,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
   const [studentsSyncTick, setStudentsSyncTick] = useState(0);
   const [selectedClasse, setSelectedClasse] = useState<string>(() => normalizeClasseName(initialClasse));
   const [selectedTurma, setSelectedTurma] = useState<string>(() => normalizeTurmaName(initialTurma));
+  const [isGradeLaunchOpen, setIsGradeLaunchOpen] = useState(false);
 
   // Independent Period Selector: 'I' | 'II' | 'III' | 'FINAL'
   const [selectedPeriodo, setSelectedPeriodo] = useState<'I' | 'II' | 'III' | 'FINAL'>('I');
@@ -62,6 +69,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [toastBanner, setToastBanner] = useState<string | null>(null);
   const [homologatedTurmas] = useState<Record<string, boolean>>({});
+  const canLaunchGrades = canDirectorOrSubdirectorLaunchGrades(currentUser);
 
   const reloadMiniPautas = () => {
     setAllMiniPautas(getStoredMiniPautas());
@@ -342,24 +350,24 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
     : consolidated.responsibleTeacherName || 'Sem docente atribuído';
 
   return (
-    <div id="director-pautas-page" className="w-full min-h-screen bg-[#f7f3f3]">
+    <div id="director-pautas-page" className="w-full min-h-screen bg-[#fafafa]">
       <Hero
         onOpenGetStarted={onOpenGetStarted}
         isLoggedIn={isLoggedIn}
-        customTitle="Central de Mini-Pautas & Pauta Final"
+        customTitle="Pautas & Mini-Pautas"
       />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
         {/* Toast feedback banner */}
         {toastBanner && (
-          <div className="bg-neutral-900 text-white px-5 py-3.5 rounded-xl shadow-lg border border-neutral-700 flex items-center justify-between gap-3 animate-in fade-in duration-200">
+          <div className="bg-[#002133] text-white px-4 py-3 rounded-xl border border-[#002133] flex items-center justify-between gap-3 animate-in fade-in duration-200">
             <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
-              <CheckCircle2 className="w-4 h-4 text-neutral-300 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
               <span>{toastBanner}</span>
             </div>
             <button
               onClick={() => setToastBanner(null)}
-              className="text-neutral-300 hover:text-white p-1 cursor-pointer"
+              className="text-slate-300 hover:text-white p-1 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -367,19 +375,16 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
         )}
 
         {/* SECTION 1: TURMAS COM MINI-PAUTAS SUBMETIDAS */}
-        <section className="bg-white rounded-xl border border-neutral-200 p-4 sm:p-5 space-y-3">
+        <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm sm:text-base font-bold text-neutral-900">
-              Mini-Pautas Submetidas ({submittedTurmaCards.length})
+            <h2 className="text-sm sm:text-base font-bold text-[#002133]">
+              Mini-Pautas Submetidas (<span className="tabular-nums">{submittedTurmaCards.length}</span>)
             </h2>
-            <span className="text-xs font-medium text-neutral-500">
-              Somente leitura
-            </span>
           </div>
 
           {submittedTurmaCards.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-neutral-200 bg-neutral-50/60 px-4 py-3 text-xs text-neutral-500">
-              Nenhuma mini-pauta lançada ainda nesta unidade escolar.
+            <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-500">
+              Sem mini-pautas lançadas.
             </div>
           ) : (
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -568,22 +573,33 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
               </div>
             </div>
 
-            {/* Botão Único de Exportação PDF */}
-            <div className="flex items-center gap-2 w-full lg:w-auto shrink-0">
+            {/* Acções da Turma: Lançar Notas + Exportar PDF */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto shrink-0">
+              {canLaunchGrades && (
+                <button
+                  id="btn-lancar-notas-pauta-ativa"
+                  type="button"
+                  onClick={() => setIsGradeLaunchOpen(true)}
+                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <Edit3 className="w-4 h-4 shrink-0" />
+                  <span>Lançar Notas</span>
+                </button>
+              )}
               <button
                 id="btn-gerar-pauta-final-director"
                 type="button"
                 onClick={() => handleGeneratePdf(selectedPeriodo)}
-                className="w-full lg:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-neutral-900 hover:bg-neutral-800 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-all cursor-pointer active:scale-95"
+                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#002133] hover:bg-black text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
-                <FileDown className="w-4 h-4 text-neutral-300 shrink-0" />
+                <FileDown className="w-4 h-4 text-slate-300 shrink-0" />
                 <span>
                   Baixar{' '}
                   {selectedPeriodo === 'FINAL'
                     ? 'Pauta Final'
                     : isSingleDisciplineSelected
                     ? `Mini-Pauta (${selectedPeriodo}º Trim.)`
-                    : `Pauta Final (${selectedPeriodo}º Trim.)`}{' '}
+                    : `Pauta (${selectedPeriodo}º Trim.)`}{' '}
                   PDF
                 </span>
               </button>
@@ -1387,6 +1403,24 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
         </section>
       </div>
 
+      {/* Modal de Lançamento de Notas da Turma Selecionada (Directores & Subdirectores) */}
+      {isGradeLaunchOpen && canLaunchGrades && (
+        <DirectorTurmaGradeLaunchModal
+          isOpen={isGradeLaunchOpen}
+          onClose={() => setIsGradeLaunchOpen(false)}
+          classe={selectedClasse}
+          turma={selectedTurma}
+          sala={consolidated.sala || 'Sala 01'}
+          turno={consolidated.turno || 'Manhã'}
+          schoolName={effectiveSchoolName || schoolName || 'Unidade Escolar Municipal de Quêssua'}
+          currentUser={currentUser}
+          responsibleTeacherName={activeResponsibleTeacher}
+          onSaved={(msg) => {
+            reloadMiniPautas();
+            showQuickNotification(msg);
+          }}
+        />
+      )}
     </div>
   );
 };

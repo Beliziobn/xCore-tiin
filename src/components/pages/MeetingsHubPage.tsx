@@ -241,7 +241,7 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
                 Nenhuma sala ativa no momento.
               </p>
               <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                Clique em &ldquo;Nova Reunião&rdquo; no topo da página para iniciar uma sala imediata ou introduza um código acima.
+                Nenhuma reunião agendada.
               </p>
             </div>
           ) : (
@@ -257,7 +257,7 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
                         {room.id.toUpperCase()}
                       </span>
                       {room.participantCount > 0 && (
-                        <span className="text-[11px] font-semibold text-emerald-700">
+                        <span className="text-[11px] font-semibold text-[#002133]">
                           · {room.participantCount} participante(s)
                         </span>
                       )}
