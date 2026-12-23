@@ -46,6 +46,8 @@ export const ALLOWED_VIEWS_BY_ROLE: Record<UserRole, string[]> = {
     'admin-anuncios',
     'admin-perfil',
     'admin-servicos-rapidos',
+    'admin-supabase',
+    'supabase',
     'servicos-rapidos',
     'pedidos-rapidos',
     'reunioes',
@@ -334,6 +336,8 @@ export function getOwnProfileViewForUser(user: UserAccount | null): string {
 export function getViewTitle(view: string): string {
   const titles: Record<string, string> = {
     'admin-perfil': 'Perfil do Administrador',
+    'admin-supabase': 'Supabase',
+    'supabase': 'Supabase',
     'diretor-perfil': 'Perfil do Diretor',
     'professor-perfil': 'Perfil do Professor',
     'perfil-professor': 'Perfil do Professor',

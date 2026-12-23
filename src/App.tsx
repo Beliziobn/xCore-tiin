@@ -210,6 +210,7 @@ const DemoRequestModal = lazyWithChunkRetry(() => import('./components/modals/De
 const ZoomMeetingModal = lazyWithChunkRetry(() => import('./components/meetings/ZoomMeetingModal').then((m) => ({ default: m.ZoomMeetingModal })));
 const RagIntelligenceModal = lazyWithChunkRetry(() => import('./components/rag/RagIntelligenceModal').then((m) => ({ default: m.RagIntelligenceModal })));
 const BackupManagerModal = lazyWithChunkRetry(() => import('./components/modals/BackupManagerModal').then((m) => ({ default: m.BackupManagerModal })));
+const AdminSupabasePage = lazyWithChunkRetry(() => import('./components/pages/admin/AdminSupabasePage').then((m) => ({ default: m.AdminSupabasePage })));
 
 // Route-specific fluid skeletons are provided by PageRouteSkeleton in ./components/common/ViewSkeletons
 
@@ -2283,6 +2284,8 @@ export default function App() {
       'admin-aprovacoes': 'Central de Homologações',
       'admin-inscricoes': 'Homologação de Inscrições',
       'admin-perfil': 'Perfil do Administrador',
+      'admin-supabase': 'Supabase',
+      supabase: 'Supabase',
       'diretor-dashboard': 'Painel da Direcção Escolar',
       'diretor-estatisticas': 'Estatísticas da Unidade Escolar',
       'diretor-professores': 'Corpo Docente da Escola',
@@ -3158,14 +3161,21 @@ export default function App() {
       pageId === 'admin-anuncios' ||
       pageId === 'admin-aprovacoes' ||
       pageId === 'admin-inscricoes' ||
-      pageId === 'admin-perfil'
+      pageId === 'admin-perfil' ||
+      pageId === 'admin-supabase' ||
+      pageId === 'supabase'
     ) {
-      setCurrentView(pageId);
+      setCurrentView(pageId === 'supabase' ? 'admin-supabase' : pageId);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
     if (activeRole === 'admin') {
+      if (pageId === 'supabase') {
+        setCurrentView('admin-supabase');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       if (pageId === 'perfil') {
         setCurrentView('admin-perfil');
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -3702,6 +3712,18 @@ export default function App() {
           initialTab={profileInitialTab}
           focusZone={profileFocusZone}
           settingsTrigger={settingsTriggerCount}
+        />
+      );
+    }
+    if (currentView === 'admin-supabase' || currentView === 'supabase') {
+      return (
+        <AdminSupabasePage
+          currentUser={currentUser}
+          onBackToHome={() => {
+            setCurrentView('home');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenBackupManager={() => setIsGlobalBackupModalOpen(true)}
         />
       );
     }
@@ -5219,6 +5241,13 @@ export default function App() {
               { view: 'cadastro-docente', label: 'Vagas Docentes' },
               { view: 'admin-anuncios', label: 'Demandas & Editais' },
               { view: 'admin-servicos-rapidos', label: 'Serviços Rápidos DME' },
+              ...(
+                ['dmedoquessua@gmail.com', 'beliziodos20@gmail.com', 'socienciadaeduca2018@gmail.com'].includes(
+                  (currentUser.email || '').toLowerCase().trim()
+                )
+                  ? [{ view: 'admin-supabase', label: 'Supabase' }]
+                  : []
+              ),
               { view: 'admin-perfil', label: 'Perfil & Quadro DME' },
             ].filter((item) => canUserAccessView(currentUser, item.view).allowed);
 
@@ -6077,6 +6106,11 @@ export default function App() {
             isOpen={isGlobalBackupModalOpen}
             onClose={() => setIsGlobalBackupModalOpen(false)}
             currentUser={currentUser}
+            onOpenSupabasePage={() => {
+              setIsGlobalBackupModalOpen(false);
+              setCurrentView('admin-supabase');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
           />
         </Suspense>
       )}

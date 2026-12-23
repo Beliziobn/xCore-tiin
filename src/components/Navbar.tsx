@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Bell, ChevronDown, User, CheckCircle2, Menu, X, BookOpen, Users, Calendar, LogOut, Home, MessageSquare, Box, Megaphone, GraduationCap, Loader2, Settings, ShieldCheck, LayoutDashboard, BarChart3, School, UserCheck, ClipboardCheck, DoorOpen, FileText, Archive, Zap, RefreshCw } from 'lucide-react';
+import { Bell, ChevronDown, User, CheckCircle2, Menu, X, BookOpen, Users, Calendar, LogOut, Home, MessageSquare, Box, Megaphone, GraduationCap, Loader2, Settings, ShieldCheck, LayoutDashboard, BarChart3, School, UserCheck, ClipboardCheck, DoorOpen, FileText, Archive, Zap, RefreshCw, Database } from 'lucide-react';
 import type { NotificationItem, UserAccount } from '../types';
 import { getPendingApplications, isSchoolDirectorApproval, schoolsMatch, OFFICIAL_DME_ADMIN_EMAIL } from '../utils/authApprovalStorage';
 import { canUserAccessView } from '../utils/authGuard';
@@ -679,6 +679,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                             <span>Demandas & Editais</span>
                           </span>
                           <span className="text-[9px] bg-slate-900 text-white font-bold px-1.5 py-0.5 rounded">Oficial</span>
+                        </button>
+                      )}
+                      {['dmedoquessua@gmail.com', 'beliziodos20@gmail.com', 'socienciadaeduca2018@gmail.com'].includes((currentUser?.email || '').toLowerCase().trim()) && (
+                        <button
+                          onClick={() => {
+                            onSelectPage('admin-supabase');
+                            setShowPagesDropdown(false);
+                          }}
+                          className="w-full text-left px-4 py-2 text-xs text-slate-700 hover:bg-slate-50 hover:text-slate-950 transition-colors mt-1 uppercase tracking-wider font-semibold cursor-pointer flex items-center gap-2.5"
+                        >
+                          <Database className="w-4 h-4 text-[#f75142]" strokeWidth={2} />
+                          <span>Supabase</span>
                         </button>
                       )}
 
@@ -1555,6 +1567,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                         {pendingAppsCount.admin}
                       </span>
                     )}
+                  </button>
+                )}
+                {['dmedoquessua@gmail.com', 'beliziodos20@gmail.com', 'socienciadaeduca2018@gmail.com'].includes((currentUser?.email || '').toLowerCase().trim()) && (
+                  <button
+                    onClick={() => {
+                      onSelectPage('admin-supabase');
+                      setMobileMenuOpen(false);
+                    }}
+                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-slate-800 hover:bg-slate-50 rounded-xl text-xs font-semibold cursor-pointer flex items-center gap-2.5"
+                  >
+                    <Database className="w-4 h-4 text-[#f75142] shrink-0" />
+                    <span>Supabase</span>
                   </button>
                 )}
                 <button
