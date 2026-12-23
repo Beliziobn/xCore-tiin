@@ -58,10 +58,16 @@ import {
   saveUserToFirestore,
   subscribeToSingleUserStatus,
   forceCloudFullSync,
+  refreshDashboardStatsFromServerCounts,
   hydrateAllFromExpressBackup,
   isBannedSchoolOrEntity,
   isEntityTombstoned,
 } from './utils/firestoreSync';
+import {
+  rescuePendingOfflineQueueToSupabase,
+  subscribeSigreGlobalRealtime,
+  attachWindowFocusRevalidation,
+} from './utils/supabaseSync';
 import { isExpressApiAvailable } from './utils/apiAvailability';
 import { saveStudent, setActiveDirectorSchoolId, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
 import {
@@ -1355,17 +1361,10 @@ export default function App() {
       resetRealtimeSyncScopeCache();
       return;
     }
-    if (isFirestoreReadQuotaExhausted()) return;
-
     const cleanups: Array<() => void> = [];
 
     const handleRealtimeListenerError = (label: string, err: unknown) => {
-      if (isFirestoreQuotaError(err)) {
-        markFirestoreQuotaIfExhausted(err, 'read');
-        console.warn(`[App] Quota diária de leituras do Firestore atingida (${label}); a operar com cache local.`);
-        return;
-      }
-      console.error(`[App] Erro no listener onSnapshot de ${label}:`, err);
+      console.warn(`[App] Aviso na subscrição Supabase de ${label}:`, err);
     };
 
     // Quota Shield: subscribeToDashboardStats (single-doc onSnapshot) already delivers the initial
@@ -1404,10 +1403,9 @@ export default function App() {
     };
   }, [currentUser?.id, currentUser?.role, currentUser?.status, firestoreReinitTick]);
 
-  // View-scoped Firestore listener — reuses live subscriptions whenever the collection set is unchanged
+  // View-scoped Supabase listener — reuses live subscriptions whenever the collection set is unchanged
   useEffect(() => {
     if (!currentUser || currentUser.status !== 'ativo') return;
-    if (isFirestoreReadQuotaExhausted()) return;
 
     const resolvedSyncSchool =
       currentUser.role !== 'admin'
@@ -1429,12 +1427,7 @@ export default function App() {
         schoolName: resolvedSyncSchool.schoolName,
       },
       (err) => {
-        if (isFirestoreQuotaError(err)) {
-          markFirestoreQuotaIfExhausted(err, 'read');
-          console.warn('[App] Quota diária de leituras do Firestore atingida na vista atual; a usar cache local.');
-          return;
-        }
-        console.error('[App] Erro no listener onSnapshot da vista atual:', err);
+        console.warn('[App] Aviso na sincronização Supabase da vista atual:', err);
       }
     );
   }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName, currentView, activeRole, firestoreReinitTick]);
@@ -1468,31 +1461,75 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [currentUser?.id, currentUser?.status, activeRole]);
 
-  const hasShownWriteQuotaToastRef = useRef(false);
+  // Rotina única de resgate offline + Supabase Realtime global (`sigre-sync`) + revalidação ao focar separador
+  const globalRealtimeRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    const notifyWriteQuota = () => {
-      if (hasShownWriteQuotaToastRef.current) return;
-      hasShownWriteQuotaToastRef.current = true;
-      showToast(
-        'Cota diária gratuita de gravação no Firestore atingida. As novas alterações são mantidas localmente até à reposição diária da cota.'
-      );
-    };
+    if (!currentUser || currentUser.status !== 'ativo') return;
 
-    if (isFirestoreWriteQuotaExhausted()) {
-      notifyWriteQuota();
-    }
+    let cancelled = false;
+    let isRevalidating = false;
 
-    const handleQuotaStatus = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ writeExhausted?: boolean }>).detail;
-      if (detail?.writeExhausted) {
-        notifyWriteQuota();
+    const runFreshRevalidation = async (reason: string) => {
+      if (cancelled || isRevalidating) return;
+      isRevalidating = true;
+      try {
+        const res = await forceCloudFullSync({
+          role: currentUser.role || activeRole,
+          schoolId: currentUser.schoolId,
+          schoolName: currentUser.schoolName,
+        });
+        if (!cancelled && res.ok) {
+          if (res.counts) setDashboardStats(res.counts);
+          if (Array.isArray(res.schools)) setAdminSchools(res.schools);
+          if (Array.isArray(res.students)) setAdminStudents(res.students);
+          if (Array.isArray(res.teachers)) setAdminTeachers(res.teachers);
+        }
+      } catch (err) {
+        console.warn(`[App] Revalidação automática (${reason}) falhou:`, err);
+      } finally {
+        isRevalidating = false;
       }
     };
-    window.addEventListener('sigre-firestore-quota-status', handleQuotaStatus);
+
+    // 1. Resgatar uma única vez quaisquer registos locais pendentes antigos ausentes no Supabase
+    void (async () => {
+      const rescue = await rescuePendingOfflineQueueToSupabase();
+      if (!cancelled && rescue.ran && rescue.rescuedCount > 0) {
+        await runFreshRevalidation('offline-rescue');
+      } else if (!cancelled) {
+        const stats = await refreshDashboardStatsFromServerCounts(true);
+        if (!cancelled && stats) setDashboardStats(stats);
+      }
+    })();
+
+    // 2. Canal global Supabase Realtime (`sigre-sync`) para qualquer INSERT/UPDATE/DELETE em `public`
+    const unsubGlobalRealtime = subscribeSigreGlobalRealtime((payload) => {
+      if (cancelled) return;
+      if (globalRealtimeRefreshTimerRef.current) {
+        clearTimeout(globalRealtimeRefreshTimerRef.current);
+      }
+      globalRealtimeRefreshTimerRef.current = setTimeout(() => {
+        if (!cancelled) {
+          void runFreshRevalidation(`realtime:${payload.table}:${payload.eventType}`);
+        }
+      }, 350);
+    });
+
+    // 3. Revalidação automática ao focar a janela ou voltar ao separador do navegador
+    const unsubFocus = attachWindowFocusRevalidation(() => {
+      void runFreshRevalidation('focus-visibility');
+    }, 4000);
+
     return () => {
-      window.removeEventListener('sigre-firestore-quota-status', handleQuotaStatus);
+      cancelled = true;
+      if (globalRealtimeRefreshTimerRef.current) {
+        clearTimeout(globalRealtimeRefreshTimerRef.current);
+        globalRealtimeRefreshTimerRef.current = null;
+      }
+      unsubGlobalRealtime();
+      unsubFocus();
     };
-  }, []);
+  }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName]);
 
 
 
@@ -2730,7 +2767,7 @@ export default function App() {
       if (res.counts) {
         setDashboardStats(res.counts);
       }
-      if (Array.isArray(res.schools) && res.schools.length > 0) {
+      if (Array.isArray(res.schools)) {
         setAdminSchools(res.schools);
       }
       if (Array.isArray(res.students)) {
@@ -2742,7 +2779,7 @@ export default function App() {
       const efecTotal = res.counts?.totalEfectividade ?? res.efectividadeCount ?? 0;
       const stTotal = res.counts?.totalStudents ?? res.students?.length ?? 0;
       showToast(
-        `Dados sincronizados com a nuvem! (${stTotal} alunos, ${efecTotal} declarações de efectividade).`
+        `Dados sincronizados com o Supabase! (${stTotal} alunos, ${efecTotal} declarações de efectividade).`
       );
     } catch (err) {
       console.error('[App] Falha ao forçar sincronização na nuvem:', err);

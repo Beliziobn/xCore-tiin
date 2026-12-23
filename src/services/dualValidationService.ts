@@ -4,8 +4,6 @@
  * existência do estudante) são validadas tanto no cliente como na base real (Express ou Cloud Firestore).
  */
 
-import { collection, doc, getDoc, getDocs, limit, query, where } from 'firebase/firestore';
-import { db } from '../firebase';
 import { isSupabaseConfigured } from '../supabase';
 import { supabaseDocExists, supabaseFetchCollectionPaginated } from '../utils/supabaseSync';
 import { isExpressApiAvailable, checkExpressApiResponse } from '../utils/apiAvailability';
@@ -53,36 +51,30 @@ async function verifySchoolExistsInCloud(schoolName?: string): Promise<boolean> 
   const target = normalizeStr(schoolName);
   if (!target) return false;
 
-  // 1. Check canonical local cache first (zero extra Firestore reads for known 50 Quêssua schools)
+  // Verify directly against Supabase (`schools`) as the single source of truth
   try {
-    const raw = localStorage.getItem('ucore_admin_schools');
-    const localSchools = raw ? JSON.parse(raw) : initialAdminSchools;
-    if (Array.isArray(localSchools)) {
-      const foundLocal = localSchools.some(
+    if (isSupabaseConfigured()) {
+      const list = await supabaseFetchCollectionPaginated<any>('schools', {
+        maxItems: 5,
+        filters: [{ field: 'name', value: schoolName?.trim() || '' }],
+      });
+      if (list.length > 0) return true;
+      const byId = await supabaseDocExists('schools', schoolName?.trim() || '');
+      if (byId) return true;
+      // Check against canonical municipal catalog only if school lookup returned empty
+      return initialAdminSchools.some(
         (s: any) =>
           normalizeStr(s?.name) === target ||
           normalizeStr(s?.id) === target ||
           normalizeStr(s?.codigoSIGE) === target
       );
-      if (foundLocal) return true;
     }
-  } catch {
-    // ignore storage read error
-  }
-
-  // 2. Verify against active cloud database (`schools`)
-  try {
-    if (isSupabaseConfigured()) {
-      const list = await supabaseFetchCollectionPaginated<any>('schools', {
-        maxItems: 3,
-        filters: [{ field: 'name', value: schoolName?.trim() || '' }],
-      });
-      return list.length > 0;
-    }
-    const snap = await getDocs(
-      query(collection(db, 'schools'), where('name', '==', schoolName?.trim() || ''), limit(3))
+    return initialAdminSchools.some(
+      (s: any) =>
+        normalizeStr(s?.name) === target ||
+        normalizeStr(s?.id) === target ||
+        normalizeStr(s?.codigoSIGE) === target
     );
-    return !snap.empty;
   } catch {
     return true; // Do not block on transient offline read
   }
@@ -96,61 +88,7 @@ async function checkDuplicateBIInFirestore(
   const cleanBI = normalizeBI(biValue);
   if (!cleanBI || cleanBI.length < 4) return { isDuplicate: false };
 
-  // Check local synced caches first
-  const localKeys =
-    collectionName === 'students'
-      ? [
-          'ucore_student_registrations_v2',
-          'ucore_admin_students',
-          'ucore_director_students',
-          'ucore_teacher_students',
-        ]
-      : ['ucore_registered_teachers_v2', 'ucore_admin_teachers', 'ucore_director_teachers_v1'];
-
-  for (const localKey of localKeys) {
-    try {
-      const raw = localStorage.getItem(localKey);
-      const list = raw ? JSON.parse(raw) : [];
-      if (Array.isArray(list)) {
-        for (const item of list) {
-          if (excludeId && item?.id === excludeId) continue;
-          const docType =
-            item?.tipoDocumento ||
-            item?.documentType ||
-            item?.registrationData?.tipoDocumento ||
-            '';
-          if (docType === 'sem Documento') continue;
-          const itemBI = normalizeBI(
-            item?.numeroDocumento ||
-              item?.bi ||
-              item?.biNumber ||
-              item?.biNif ||
-              item?.biOuCedula ||
-              item?.registrationData?.numeroDocumento ||
-              item?.registrationData?.bi ||
-              item?.registrationData?.biNif ||
-              item?.registrationData?.biOuCedula
-          );
-          if (itemBI && itemBI === cleanBI) {
-            return {
-              isDuplicate: true,
-              conflictName: item?.nomeCompleto || item?.name || item?.registrationData?.nomeCompleto,
-              conflictSchool:
-                item?.escola ||
-                item?.nomeEscola ||
-                item?.schoolName ||
-                item?.registrationData?.escola ||
-                item?.registrationData?.nomeEscola,
-            };
-          }
-        }
-      }
-    } catch {
-      // ignore
-    }
-  }
-
-  // Check active cloud database (Supabase or Firestore)
+  // Check Supabase directly (single source of truth, no stale localStorage checks)
   try {
     const rawTrimmed = String(biValue || '').trim().toUpperCase();
     const fieldCandidates =
@@ -192,27 +130,6 @@ async function checkDuplicateBIInFirestore(
         }
       }
       return { isDuplicate: false };
-    }
-
-    const snaps = await Promise.all(
-      fieldCandidates.map(({ field, value }) =>
-        getDocs(query(collection(db, collectionName), where(field, '==', value), limit(5))).catch(
-          () => null
-        )
-      )
-    );
-
-    for (const snap of snaps) {
-      if (!snap) continue;
-      for (const d of snap.docs) {
-        if (excludeId && d.id === excludeId) continue;
-        const data = d.data() as any;
-        return {
-          isDuplicate: true,
-          conflictName: data?.nomeCompleto || data?.name,
-          conflictSchool: data?.escola || data?.nomeEscola || data?.schoolName,
-        };
-      }
     }
   } catch {
     // ignore transient offline error
@@ -475,29 +392,14 @@ export class DualValidationService {
         console.warn('[DualValidation] Verificação Express indisponível para nota:', err);
       }
     } else if (data.studentId) {
-      // Verify student exists in local cache or Cloud Firestore
-      let studentExists = false;
+      // Verify student exists directly in Supabase
+      let studentExists = true;
       try {
-        const raw = localStorage.getItem('ucore_admin_students');
-        const list = raw ? JSON.parse(raw) : [];
-        if (Array.isArray(list)) {
-          studentExists = list.some((s: any) => s?.id === data.studentId);
+        if (isSupabaseConfigured()) {
+          studentExists = await supabaseDocExists('students', data.studentId);
         }
       } catch {
-        // ignore
-      }
-
-      if (!studentExists) {
-        try {
-          if (isSupabaseConfigured()) {
-            studentExists = await supabaseDocExists('students', data.studentId);
-          } else {
-            const snap = await getDoc(doc(db, 'students', data.studentId));
-            studentExists = snap.exists();
-          }
-        } catch {
-          studentExists = true; // Do not block on offline read
-        }
+        studentExists = true; // Do not block on offline read
       }
 
       if (!studentExists) {

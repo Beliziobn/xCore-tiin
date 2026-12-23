@@ -3,8 +3,6 @@
  * Funciona nativamente via Cloud Firestore (Cloudflare Workers / Static Assets) e sincroniza também com o servidor Express quando disponível.
  */
 
-import { collection, doc, getDoc, getDocs, limit, query, setDoc } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
 import { isSupabaseConfigured } from '../supabase';
 import { supabaseFetchCollectionPaginated, supabaseGetDoc, supabaseSetDoc } from '../utils/supabaseSync';
 import { flushAllLocalDataToCloudAndServer } from '../utils/firestoreSync';
@@ -240,10 +238,10 @@ export async function fetchBackupsList(): Promise<BackupListResponse> {
       }
     }
 
-    // 2. Cloud vault (Supabase when configured, otherwise Cloud Firestore)
+    // 2. Cloud vault (Supabase exclusivamente)
     if (isSupabaseConfigured()) {
       const sbList = await supabaseFetchCollectionPaginated<Partial<BackupItem>>('backups', {
-        maxItems: 25,
+        maxItems: 50,
         orderField: 'timestamp',
         orderDirection: 'desc',
       });
@@ -253,29 +251,6 @@ export async function fetchBackupsList(): Promise<BackupListResponse> {
         merged.set(docId, {
           id: docId,
           filename: d.filename || `${docId}.json`,
-          timestamp: d.timestamp || d.isoDate || new Date().toISOString(),
-          isoDate: d.isoDate || d.timestamp || new Date().toISOString(),
-          label: d.label || 'snapshot',
-          actor: d.actor || SUPER_ADMIN_EMAIL,
-          stats: d.stats || {
-            schools: 0,
-            directors: 0,
-            teachers: 0,
-            students: 0,
-            applications: 0,
-            efectividade: 0,
-            totalRecords: 0,
-          },
-          sizeBytes: Number(d.sizeBytes || 0),
-        });
-      });
-    } else {
-      const snap = await getDocs(query(collection(db, 'backups'), limit(25)));
-      snap.forEach((docSnap) => {
-        const d = docSnap.data() as Partial<BackupItem>;
-        merged.set(docSnap.id, {
-          id: d.id || docSnap.id,
-          filename: d.filename || `${docSnap.id}.json`,
           timestamp: d.timestamp || d.isoDate || new Date().toISOString(),
           isoDate: d.isoDate || d.timestamp || new Date().toISOString(),
           label: d.label || 'snapshot',
@@ -311,7 +286,7 @@ export async function fetchBackupsList(): Promise<BackupListResponse> {
       },
     };
   } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, 'backups');
+    console.warn('[BackupService] Falha ao listar backups no Supabase:', err);
     return {
       success: false,
       count: 0,
@@ -380,37 +355,30 @@ export async function createManualBackup(
       sizeBytes,
     };
 
-    if (isSupabaseConfigured()) {
-      await supabaseSetDoc(
-        'backups',
-        id,
-        {
-          ...backupItem,
-          payloadJson,
-          createdAt: Date.now(),
-        },
-        false
-      );
+    if (!isSupabaseConfigured()) {
       return {
-        success: true,
-        message: `Ponto de restauro "${filename}" gravado no Cofre Cloud Supabase (${stats.totalRecords} registos).`,
-        backup: backupItem,
+        success: false,
+        error: 'Supabase não configurado para gravar pontos de restauro.',
       };
     }
 
-    await setDoc(doc(db, 'backups', id), {
-      ...backupItem,
-      payloadJson,
-      createdAt: Date.now(),
-    });
-
+    await supabaseSetDoc(
+      'backups',
+      id,
+      {
+        ...backupItem,
+        payloadJson,
+        createdAt: Date.now(),
+      },
+      false
+    );
     return {
       success: true,
-      message: `Ponto de restauro "${filename}" gravado no Cofre Cloud Firestore (${stats.totalRecords} registos).`,
+      message: `Ponto de restauro "${filename}" gravado no Cofre Cloud Supabase (${stats.totalRecords} registos).`,
       backup: backupItem,
     };
   } catch (err: any) {
-    handleFirestoreError(err, OperationType.WRITE, 'backups');
+    console.warn('[BackupService] Falha ao criar backup no Supabase:', err);
     return {
       success: false,
       error: err?.message || 'Falha ao gravar ponto de restauro no Cofre Cloud.',
@@ -466,23 +434,18 @@ export async function restoreDatabaseFromBackup(
 
     const cleanId = backupIdOrFilename.replace(/\.json$/i, '');
     let docData: (BackupItem & { payloadJson?: string }) | null = null;
-    if (isSupabaseConfigured()) {
-      docData = await supabaseGetDoc<BackupItem & { payloadJson?: string }>('backups', cleanId);
-      if (!docData) {
-        return {
-          success: false,
-          error: `Ponto de restauro "${cleanId}" não encontrado no Cofre Cloud Supabase.`,
-        };
-      }
-    } else {
-      const snap = await getDoc(doc(db, 'backups', cleanId));
-      if (!snap.exists()) {
-        return {
-          success: false,
-          error: `Ponto de restauro "${cleanId}" não encontrado no Cofre Cloud Firestore.`,
-        };
-      }
-      docData = snap.data() as BackupItem & { payloadJson?: string };
+    if (!isSupabaseConfigured()) {
+      return {
+        success: false,
+        error: 'Supabase não configurado para restaurar pontos de restauro.',
+      };
+    }
+    docData = await supabaseGetDoc<BackupItem & { payloadJson?: string }>('backups', cleanId);
+    if (!docData) {
+      return {
+        success: false,
+        error: `Ponto de restauro "${cleanId}" não encontrado no Cofre Cloud Supabase.`,
+      };
     }
     if (!docData.payloadJson) {
       return {
@@ -520,7 +483,7 @@ export async function restoreDatabaseFromBackup(
       stats: docData.stats,
     };
   } catch (err: any) {
-    handleFirestoreError(err, OperationType.GET, `backups/${backupIdOrFilename}`);
+    console.warn('[BackupService] Falha ao restaurar backup do Supabase:', err);
     return {
       success: false,
       error: err?.message || 'Falha ao restaurar dados a partir do Cofre Cloud.',

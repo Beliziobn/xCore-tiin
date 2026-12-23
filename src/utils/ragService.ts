@@ -1,5 +1,3 @@
-import { collection, deleteDoc, doc, getDocs, limit, query, setDoc } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../firebase';
 import { isSupabaseConfigured } from '../supabase';
 import { supabaseDeleteDoc, supabaseFetchCollectionPaginated, supabaseSetDoc } from './supabaseSync';
 import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailability';
@@ -187,28 +185,9 @@ async function loadAllFirestoreAndBaselineDocs(): Promise<StoredRagDocument[]> {
           content,
         });
       });
-    } else {
-      const snap = await getDocs(query(collection(db, 'rag_documents'), limit(50)));
-      snap.forEach((docSnap) => {
-        const d = docSnap.data() as Partial<StoredRagDocument>;
-        if (!d.title) return;
-        const content = d.content || d.summary || d.title;
-        map.set(docSnap.id, {
-          id: d.id || docSnap.id,
-          title: d.title,
-          category: (d.category as RagCategory) || 'normativo_med',
-          summary: d.summary || content.slice(0, 180),
-          author: d.author || 'DME Quêssua',
-          legalReference: d.legalReference,
-          chunkCount: Number(d.chunkCount || 1),
-          createdAt: d.createdAt || new Date().toISOString(),
-          isCustom: d.isCustom !== false,
-          content,
-        });
-      });
     }
   } catch (err) {
-    handleFirestoreError(err, OperationType.LIST, 'rag_documents');
+    console.warn('[RAG] Falha ao ler rag_documents no Supabase:', err);
   }
 
   return Array.from(map.values()).sort(
@@ -456,12 +435,6 @@ export const ragService = {
         },
         false
       );
-    } else {
-      await setDoc(doc(db, 'rag_documents', id), {
-        ...stored,
-        legalReference: stored.legalReference || '',
-        updatedAt: Date.now(),
-      });
     }
 
     const { content: _c, ...clientDoc } = stored;
@@ -490,10 +463,9 @@ export const ragService = {
       if (isSupabaseConfigured()) {
         return await supabaseDeleteDoc('rag_documents', id);
       }
-      await deleteDoc(doc(db, 'rag_documents', id));
-      return true;
+      return false;
     } catch (err) {
-      handleFirestoreError(err, OperationType.DELETE, `rag_documents/${id}`);
+      console.warn('[RAG] Falha ao remover rag_documents no Supabase:', err);
       return false;
     }
   },

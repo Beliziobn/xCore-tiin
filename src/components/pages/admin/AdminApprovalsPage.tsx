@@ -69,7 +69,6 @@ import {
 import { buildInitialDirectorDossier, saveDirector } from '../../../utils/directorStorage';
 import { resolveCanonicalSchool, isPlaceholderSchoolName } from '../../../utils/schoolMatcher';
 import {
-  isFirestoreReadQuotaExhausted,
   PAGINATION_PAGE_SIZE,
   type DashboardStats,
 } from '../../../utils/firestoreSync';
@@ -105,9 +104,6 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [selectedApp, setSelectedApp] = useState<PendingApplication | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [cloudReadQuotaBlocked, setCloudReadQuotaBlocked] = useState<boolean>(
-    () => isFirestoreReadQuotaExhausted() && !isExpressApiAvailable()
-  );
   const [archiveCursor, setArchiveCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
   const [hasMoreArchive, setHasMoreArchive] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -222,7 +218,6 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       unified = deduplicateApplicationsList(all);
     }
     setApplications(unified);
-    setCloudReadQuotaBlocked(isFirestoreReadQuotaExhausted() && !isExpressApiAvailable());
     getApplicationsCountsFromServer(force)
       .then(setServerCounts)
       .catch((err) => console.error('[AdminApprovals] Erro ao obter contadores de candidaturas:', err));
@@ -262,14 +257,6 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   useEffect(() => {
     loadApplications(false);
     const handleSync = () => refreshLocalApplications();
-    const handleQuotaStatus = (ev: Event) => {
-      const detail = (ev as CustomEvent<{ readExhausted?: boolean }>).detail;
-      const blocked =
-        typeof detail?.readExhausted === 'boolean'
-          ? detail.readExhausted
-          : isFirestoreReadQuotaExhausted();
-      setCloudReadQuotaBlocked(blocked && !isExpressApiAvailable());
-    };
     const handleStatsUpdated = (ev: Event) => {
       const s = (ev as CustomEvent<{ stats?: DashboardStats }>).detail?.stats;
       if (s && typeof s.totalApplications === 'number') {
@@ -283,12 +270,10 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
     };
     window.addEventListener('sigre-data-synced', handleSync);
     window.addEventListener('sigre-homologados-cleared', handleSync);
-    window.addEventListener('sigre-firestore-quota-status', handleQuotaStatus);
     window.addEventListener('sigre-dashboard-stats-updated', handleStatsUpdated);
     return () => {
       window.removeEventListener('sigre-data-synced', handleSync);
       window.removeEventListener('sigre-homologados-cleared', handleSync);
-      window.removeEventListener('sigre-firestore-quota-status', handleQuotaStatus);
       window.removeEventListener('sigre-dashboard-stats-updated', handleStatsUpdated);
     };
   }, []);
@@ -754,15 +739,6 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 relative z-10 space-y-4">
-        {cloudReadQuotaBlocked && (
-          <div className="p-3.5 rounded-xl bg-slate-100 border border-slate-200 text-[#002133] flex items-center gap-3 text-xs sm:text-sm">
-            <AlertTriangle className="w-4 h-4 text-[#002133] shrink-0" />
-            <span className="font-medium">
-              Limite diário gratuito do Firebase atingido. As leituras serão retomadas após a reposição automática.
-            </span>
-          </div>
-        )}
-
         {/* Unified Controls Toolbar */}
         <section className="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100">
           {/* Status Tabs + Primary Actions */}

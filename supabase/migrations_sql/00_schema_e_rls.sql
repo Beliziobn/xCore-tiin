@@ -115,28 +115,6 @@ BEGIN
 END;
 $$;
 
-CREATE OR REPLACE FUNCTION public.sigre_is_admin()
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = public
-AS $$
-  SELECT auth.role() = 'authenticated' AND (
-    lower(coalesce(auth.jwt() ->> 'email', '')) IN (
-      'dmedoquessua@gmail.com',
-      'beliziodos20@gmail.com',
-      'socienciadaeduca2018@gmail.com'
-    )
-    OR EXISTS (
-      SELECT 1
-      FROM public.admins a
-      WHERE a.id = auth.uid()::text
-         OR lower(coalesce(a.email, '')) = lower(coalesce(auth.jwt() ->> 'email', ''))
-    )
-  );
-$$;
-
 -- ----------------------------------------------------------------------------
 -- 2. TABELAS DE DOMÍNIO SIGRE (TODAS AS 32 TABELAS)
 --    Padrão híbrido: colunas indexadas + documento integral em `data jsonb`
@@ -302,6 +280,28 @@ CREATE TABLE IF NOT EXISTS public.admins (
   data jsonb NOT NULL DEFAULT '{}'::jsonb
 );
 CREATE INDEX IF NOT EXISTS idx_admins_email ON public.admins (lower(email));
+
+CREATE OR REPLACE FUNCTION public.sigre_is_admin()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT auth.role() = 'authenticated' AND (
+    lower(coalesce(auth.jwt() ->> 'email', '')) IN (
+      'dmedoquessua@gmail.com',
+      'beliziodos20@gmail.com',
+      'socienciadaeduca2018@gmail.com'
+    )
+    OR EXISTS (
+      SELECT 1
+      FROM public.admins a
+      WHERE a.id = auth.uid()::text
+         OR lower(coalesce(a.email, '')) = lower(coalesce(auth.jwt() ->> 'email', ''))
+    )
+  );
+$$;
 
 -- 2.9 Candidaturas e Homologações (/applications)
 CREATE TABLE IF NOT EXISTS public.applications (

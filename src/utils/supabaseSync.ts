@@ -222,7 +222,7 @@ export function buildSupabaseRow(
   const row: Record<string, any> = {
     id,
     data: cleanData,
-    sync_source: syncMeta?.syncSource || 'firestore',
+    sync_source: syncMeta?.syncSource || 'supabase',
     pending_firestore_sync: Boolean(syncMeta?.pendingFirestoreSync ?? false),
   };
 
@@ -339,7 +339,7 @@ export function buildSupabaseRow(
   } else if (table === 'system_health') {
     row.active_backend = ['firestore', 'supabase', 'hybrid'].includes(cleanData.activeBackend)
       ? cleanData.activeBackend
-      : 'firestore';
+      : 'supabase';
     row.firestore_status = ['online', 'degraded', 'quota_exceeded', 'offline'].includes(cleanData.firestoreStatus)
       ? cleanData.firestoreStatus
       : 'online';
@@ -735,7 +735,7 @@ export async function supabaseFetchCollectionCount(
   if (!client) return 0;
   const table = resolveSupabaseTable(colName);
   try {
-    let q = client.from(table).select('id', { count: 'exact', head: true });
+    let q = client.from(table).select('*', { count: 'exact', head: true });
     if (filters && filters.length > 0) {
       for (const f of filters) {
         q = applySupabaseFilter(q, table, f);
@@ -795,6 +795,94 @@ export async function supabaseFetchCollectionPage<T = any>(
   }
 }
 
+export interface FetchAllRowsOptions {
+  pageSize?: number;
+  maxItems?: number;
+  filters?: SupabaseFilter[];
+  orderField?: string;
+  orderDirection?: 'asc' | 'desc';
+  select?: string;
+}
+
+/**
+ * Busca 100% dos registos de uma tabela no Supabase em blocos paginados de 1.000
+ * (.range(from, to)), contornando o limite padrão de 1.000 linhas do PostgREST.
+ */
+export async function fetchAllRows<T = any>(
+  colNameOrTable: string,
+  options?: FetchAllRowsOptions
+): Promise<T[]> {
+  const client = getSupabaseClient();
+  if (!client) return [];
+  const table = resolveSupabaseTable(colNameOrTable);
+  const pageSize = Math.min(Math.max(options?.pageSize ?? 1000, 1), 1000);
+  const maxItems =
+    typeof options?.maxItems === 'number' && options.maxItems > 0 ? options.maxItems : Infinity;
+  const selectCols = options?.select || '*';
+  const orderCol = options?.orderField
+    ? getOrderColumn(table, options.orderField)
+    : selectCols === 'id'
+      ? 'id'
+      : getOrderColumn(table, undefined);
+  const ascending = options?.orderField ? options.orderDirection === 'asc' : selectCols === 'id';
+
+  const seenIds = new Set<string>();
+  const allItems: T[] = [];
+  let from = 0;
+
+  try {
+    while (allItems.length < maxItems) {
+      const remaining = Number.isFinite(maxItems) ? maxItems - allItems.length : pageSize;
+      const batchLen = Math.min(pageSize, remaining);
+      const to = from + batchLen - 1;
+
+      let q = client.from(table).select(selectCols);
+      if (options?.filters && options.filters.length > 0) {
+        for (const f of options.filters) {
+          q = applySupabaseFilter(q, table, f);
+        }
+      }
+      q = q.order(orderCol, { ascending });
+      if (orderCol !== 'id') {
+        q = q.order('id', { ascending: true });
+      }
+      q = q.range(from, to);
+
+      const { data, error } = await q;
+      if (error || !Array.isArray(data)) {
+        if (error) {
+          console.warn(`[Supabase] Falha na paginação de ${table} (${from}-${to}):`, error.message);
+        }
+        break;
+      }
+
+      for (const rawRow of data) {
+        const recordId = String((rawRow as any)?.id || (rawRow as any)?.data?.id || '');
+        if (recordId) {
+          if (seenIds.has(recordId)) continue;
+          seenIds.add(recordId);
+        }
+        if (selectCols === 'id') {
+          allItems.push({ id: recordId } as T);
+        } else {
+          const parsed = extractSupabaseRecord<T>(rawRow);
+          if (parsed) allItems.push(parsed);
+        }
+        if (allItems.length >= maxItems) break;
+      }
+
+      if (data.length < batchLen) {
+        break;
+      }
+      from += data.length;
+    }
+  } catch (err) {
+    console.warn(`[Supabase] Erro ao paginar ${table}:`, err);
+  }
+
+  return allItems;
+}
+
 export async function supabaseFetchCollectionPaginated<T = any>(
   colName: string,
   options?: {
@@ -805,27 +893,13 @@ export async function supabaseFetchCollectionPaginated<T = any>(
     orderDirection?: 'asc' | 'desc';
   }
 ): Promise<T[]> {
-  const client = getSupabaseClient();
-  if (!client) return [];
-  const table = resolveSupabaseTable(colName);
-  const maxItems = Math.max(options?.maxItems ?? 1000, 1);
-  const orderCol = getOrderColumn(table, options?.orderField);
-  const ascending = options?.orderDirection === 'asc';
-
-  try {
-    let q = client.from(table).select('*');
-    if (options?.filters && options.filters.length > 0) {
-      for (const f of options.filters) {
-        q = applySupabaseFilter(q, table, f);
-      }
-    }
-    q = q.order(orderCol, { ascending }).limit(maxItems);
-    const { data, error } = await q;
-    if (error || !Array.isArray(data)) return [];
-    return data.map((r) => extractSupabaseRecord<T>(r)).filter(Boolean) as T[];
-  } catch {
-    return [];
-  }
+  return fetchAllRows<T>(colName, {
+    pageSize: Math.min(Math.max(options?.pageSize ?? 1000, 1), 1000),
+    maxItems: options?.maxItems,
+    filters: options?.filters,
+    orderField: options?.orderField,
+    orderDirection: options?.orderDirection,
+  });
 }
 
 // Circuit-breaker para evitar spam de WebSockets Realtime quando a ligação WSS
@@ -885,6 +959,7 @@ export function supabaseSubscribeCollection<T = any>(
   options: {
     filters?: SupabaseFilter[];
     limitCount?: number;
+    fetchAll?: boolean;
     orderField?: string;
     orderDirection?: 'asc' | 'desc';
   },
@@ -894,7 +969,8 @@ export function supabaseSubscribeCollection<T = any>(
   const client = getSupabaseClient();
   if (!client) return () => {};
   const table = resolveSupabaseTable(colName);
-  const limitCount = Math.min(Math.max(options?.limitCount ?? 50, 1), 500);
+  const shouldFetchAll = Boolean(options?.fetchAll) || !options?.limitCount || options.limitCount >= 500;
+  const maxItems = shouldFetchAll ? undefined : Math.max(options.limitCount!, 1);
   let active = true;
   let refetchTimer: ReturnType<typeof setTimeout> | null = null;
   let stopPolling: (() => void) | null = null;
@@ -903,8 +979,8 @@ export function supabaseSubscribeCollection<T = any>(
   const pull = async () => {
     if (!active) return;
     try {
-      const items = await supabaseFetchCollectionPaginated<T>(colName, {
-        maxItems: limitCount,
+      const items = await fetchAllRows<T>(colName, {
+        maxItems,
         filters: options?.filters,
         orderField: options?.orderField,
         orderDirection: options?.orderDirection,
@@ -1096,4 +1172,300 @@ export async function supabaseLookupByEmail(
   } catch {
     return [];
   }
+}
+
+export interface SigreRealtimeChangePayload {
+  table: string;
+  eventType: string;
+  row?: any;
+  oldRow?: any;
+}
+
+/**
+ * Subscrição global única do Supabase Realtime (`sigre-sync`) para todas as
+ * tabelas do schema `public`, com reconexão automática e fallback silencioso.
+ */
+export function subscribeSigreGlobalRealtime(
+  onChange: (payload: SigreRealtimeChangePayload) => void
+): () => void {
+  const client = getSupabaseClient();
+  if (!client) return () => {};
+
+  let active = true;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let channel: ReturnType<typeof client.channel> | null = null;
+
+  const connect = () => {
+    if (!active) return;
+    if (channel) {
+      const oldChannel = channel;
+      channel = null;
+      try {
+        void client.removeChannel(oldChannel);
+      } catch {}
+    }
+
+    channel = client
+      .channel('sigre-sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public' },
+        (payload: any) => {
+          if (!active) return;
+          const table = String(payload?.table || '');
+          const eventType = String(payload?.eventType || '');
+          if (!table) return;
+          onChange({
+            table,
+            eventType,
+            row: payload?.new ? extractSupabaseRecord(payload.new) : undefined,
+            oldRow: payload?.old ? extractSupabaseRecord(payload.old) : undefined,
+          });
+        }
+      )
+      .subscribe((status) => {
+        if (!active) return;
+        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          if (retryTimer) clearTimeout(retryTimer);
+          retryTimer = setTimeout(() => {
+            if (active) connect();
+          }, 8000);
+        }
+      });
+  };
+
+  connect();
+
+  return () => {
+    active = false;
+    if (retryTimer) clearTimeout(retryTimer);
+    if (channel) {
+      const current = channel;
+      channel = null;
+      try {
+        void client.removeChannel(current);
+      } catch {}
+    }
+  };
+}
+
+/**
+ * Revalida os dados frescos do Supabase sempre que o utilizador volta ao separador
+ * do navegador (`visibilitychange` / `focus` / `online`).
+ */
+export function attachWindowFocusRevalidation(
+  onRevalidate: () => void,
+  minIntervalMs: number = 4000
+): () => void {
+  if (typeof window === 'undefined' && typeof document === 'undefined') {
+    return () => {};
+  }
+
+  let lastRunAt = 0;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const trigger = () => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const now = Date.now();
+    if (now - lastRunAt < minIntervalMs) return;
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      lastRunAt = Date.now();
+      onRevalidate();
+    }, 180);
+  };
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('focus', trigger);
+    window.addEventListener('online', trigger);
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', trigger);
+  }
+
+  return () => {
+    if (timer) clearTimeout(timer);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('focus', trigger);
+      window.removeEventListener('online', trigger);
+    }
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', trigger);
+    }
+  };
+}
+
+const OFFLINE_RESCUE_DONE_KEY = 'sigre_offline_rescue_v1_done';
+
+const LEGACY_LOCAL_RESCUE_MAP: Array<{ table: string; keys: string[] }> = [
+  { table: 'schools', keys: ['ucore_admin_schools'] },
+  { table: 'directors', keys: ['ucore_admin_directors'] },
+  { table: 'dme_staff', keys: ['ucore_dme_staff_list'] },
+  { table: 'staff', keys: ['ucore_registered_staff_v1'] },
+  {
+    table: 'teachers',
+    keys: ['ucore_admin_teachers', 'ucore_registered_teachers_v2', 'ucore_director_teachers_v1'],
+  },
+  {
+    table: 'students',
+    keys: ['ucore_admin_students', 'ucore_registered_students_v2', 'ucore_director_students'],
+  },
+  { table: 'users', keys: ['ucore_registered_users'] },
+  { table: 'applications', keys: ['ucore_pending_applications'] },
+  {
+    table: 'quick_requests',
+    keys: ['sigre_quick_services_local_cache', 'ucore_quick_service_requests_v1'],
+  },
+  { table: 'efectividade', keys: ['sigre_cadastramento_efectividade_v2'] },
+  { table: 'declaracao_servico', keys: ['sigre_declaracao_servico_v1'] },
+  { table: 'guias_ferias', keys: ['sigre_guias_ferias_records_v1'] },
+  { table: 'guias_colocacao', keys: ['sigre_guias_colocacao_records_v1'] },
+  { table: 'fichas_avaliacao', keys: ['sigre_fichas_avaliacao_records_v1'] },
+  { table: 'cadastro_docente', keys: ['cadastro-docente-registos'] },
+  { table: 'grades', keys: ['sigre_teacher_mini_pautas_v5_blank'] },
+  { table: 'rooms', keys: ['ucore_director_rooms'] },
+  { table: 'classes', keys: ['ucore_director_classes'] },
+];
+
+const LEGACY_PENDING_QUEUE_KEYS = [
+  'sigre_offline_queue',
+  'sigre_pending_sync_queue',
+  'sigre_pending_firestore_sync',
+  'sigre_pending_mutations_v1',
+  'ucore_offline_queue',
+  'ucore_pending_sync_v1',
+];
+
+function readLocalRecordsArray(storageKey: string): Array<{ id: string; data: Record<string, any> }> {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    const list: any[] = Array.isArray(parsed)
+      ? parsed
+      : parsed && typeof parsed === 'object'
+        ? Object.entries(parsed).map(([k, v]) =>
+            v && typeof v === 'object' ? { id: (v as any).id || k, ...(v as any) } : null
+          ).filter(Boolean)
+        : [];
+    const out: Array<{ id: string; data: Record<string, any> }> = [];
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const rawId = typeof item.id === 'string' ? item.id.trim() : '';
+      if (!rawId || rawId.length > 200) continue;
+      out.push({ id: rawId, data: { ...item, id: rawId } });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Rotina única de resgate: ao abrir o site pela primeira vez após a unificação,
+ * envia para o Supabase quaisquer registos locais antigos que ainda não existam
+ * no servidor (`.upsert(..., { onConflict: 'id' })`) e limpa filas offline antigas.
+ */
+export async function rescuePendingOfflineQueueToSupabase(): Promise<{
+  ran: boolean;
+  rescuedCount: number;
+  tables: Record<string, number>;
+}> {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return { ran: false, rescuedCount: 0, tables: {} };
+  }
+  if (localStorage.getItem(OFFLINE_RESCUE_DONE_KEY) === '1') {
+    return { ran: false, rescuedCount: 0, tables: {} };
+  }
+  const client = getSupabaseClient();
+  if (!client) {
+    return { ran: false, rescuedCount: 0, tables: {} };
+  }
+
+  let rescuedCount = 0;
+  const tables: Record<string, number> = {};
+  let hadFatalError = false;
+
+  try {
+    // 1. Verificar filas offline antigas genéricas
+    for (const qKey of LEGACY_PENDING_QUEUE_KEYS) {
+      try {
+        const raw = localStorage.getItem(qKey);
+        if (!raw) continue;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const grouped = new Map<string, Array<{ id: string; data: Record<string, any> }>>();
+          for (const entry of parsed) {
+            const col = String(entry?.table || entry?.collection || '').trim();
+            const docId = String(entry?.id || entry?.docId || entry?.data?.id || '').trim();
+            const dataObj = entry?.data && typeof entry.data === 'object' ? entry.data : entry;
+            if (!col || !docId || !COLLECTION_TO_TABLE[col]) continue;
+            const targetTable = resolveSupabaseTable(col);
+            const list = grouped.get(targetTable) || [];
+            list.push({ id: docId, data: { ...dataObj, id: docId } });
+            grouped.set(targetTable, list);
+          }
+          for (const [targetTable, entries] of grouped.entries()) {
+            const existingRows = await fetchAllRows<{ id: string }>(targetTable, { select: 'id' });
+            const existingIds = new Set(existingRows.map((r) => r.id));
+            const missing = entries.filter((e) => !existingIds.has(e.id));
+            if (missing.length > 0) {
+              const res = await supabaseBatchUpsertDetailed(targetTable, missing, {
+                batchSize: 100,
+                syncMeta: { syncSource: 'local', pendingFirestoreSync: false },
+                confirmCount: false,
+              });
+              rescuedCount += res.upsertedCount;
+              tables[targetTable] = (tables[targetTable] || 0) + res.upsertedCount;
+              if (res.failedBatches > 0) hadFatalError = true;
+            }
+          }
+        }
+        localStorage.removeItem(qKey);
+      } catch {
+        // Ignore malformed legacy queue
+      }
+    }
+
+    // 2. Resgatar apenas registos locais ausentes no Supabase (ex.: criados offline antes da unificação)
+    for (const mapping of LEGACY_LOCAL_RESCUE_MAP) {
+      const localMap = new Map<string, { id: string; data: Record<string, any> }>();
+      for (const key of mapping.keys) {
+        for (const item of readLocalRecordsArray(key)) {
+          if (!localMap.has(item.id)) {
+            localMap.set(item.id, item);
+          }
+        }
+      }
+      if (localMap.size === 0) continue;
+
+      const existingRows = await fetchAllRows<{ id: string }>(mapping.table, { select: 'id' });
+      const existingIds = new Set(existingRows.map((r) => r.id));
+      const missing: Array<{ id: string; data: Record<string, any> }> = [];
+      for (const entry of localMap.values()) {
+        if (!existingIds.has(entry.id)) {
+          missing.push(entry);
+        }
+      }
+
+      if (missing.length > 0) {
+        const res = await supabaseBatchUpsertDetailed(mapping.table, missing, {
+          batchSize: 100,
+          syncMeta: { syncSource: 'local', pendingFirestoreSync: false },
+          confirmCount: false,
+        });
+        rescuedCount += res.upsertedCount;
+        tables[mapping.table] = (tables[mapping.table] || 0) + res.upsertedCount;
+        if (res.failedBatches > 0) hadFatalError = true;
+      }
+    }
+
+    if (!hadFatalError) {
+      localStorage.setItem(OFFLINE_RESCUE_DONE_KEY, '1');
+    }
+  } catch (err) {
+    console.warn('[Supabase] Resgate offline interrompido:', err);
+  }
+
+  return { ran: true, rescuedCount, tables };
 }

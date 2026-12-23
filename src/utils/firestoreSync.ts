@@ -67,6 +67,7 @@ import {
   supabaseSubscribeSingleDoc,
   supabaseIncrementDashboardStats,
   supabaseLookupByEmail,
+  fetchAllRows,
   type SupabaseFilter,
 } from './supabaseSync';
 
@@ -206,15 +207,8 @@ function writeSessionCooldown(key: string, untilMs: number): void {
 let firestoreReadCooldownUntil = readSessionCooldown(SESSION_READ_QUOTA_KEY);
 let firestoreWriteCooldownUntil = readSessionCooldown(SESSION_WRITE_QUOTA_KEY);
 
-function notifyFirestoreQuotaStatus(readExhausted: boolean, writeExhausted: boolean): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.dispatchEvent(
-      new CustomEvent('sigre-firestore-quota-status', {
-        detail: { readExhausted, writeExhausted },
-      })
-    );
-  } catch {}
+function notifyFirestoreQuotaStatus(_readExhausted: boolean, _writeExhausted: boolean): void {
+  // Desativado definitivamente: Supabase é o único banco de dados principal do SIGRE.
 }
 
 export function isFirestoreQuotaError(err: unknown): boolean {
@@ -230,69 +224,19 @@ export function isFirestoreQuotaError(err: unknown): boolean {
 }
 
 export function isFirestoreReadQuotaExhausted(): boolean {
-  if (isSupabaseConfigured()) return false;
-  if (firestoreReadCooldownUntil === 0) {
-    firestoreReadCooldownUntil = readSessionCooldown(SESSION_READ_QUOTA_KEY);
-  }
-  if (firestoreReadCooldownUntil === 0) return false;
-  if (Date.now() >= firestoreReadCooldownUntil) {
-    firestoreReadCooldownUntil = 0;
-    writeSessionCooldown(SESSION_READ_QUOTA_KEY, 0);
-    return false;
-  }
-  return true;
+  return false;
 }
 
 export function isFirestoreWriteQuotaExhausted(): boolean {
-  if (isSupabaseConfigured()) return false;
-  if (firestoreWriteCooldownUntil === 0) {
-    firestoreWriteCooldownUntil = readSessionCooldown(SESSION_WRITE_QUOTA_KEY);
-  }
-  if (firestoreWriteCooldownUntil === 0) return false;
-  if (Date.now() >= firestoreWriteCooldownUntil) {
-    firestoreWriteCooldownUntil = 0;
-    writeSessionCooldown(SESSION_WRITE_QUOTA_KEY, 0);
-    return false;
-  }
-  return true;
+  return false;
 }
 
 export function isFirestoreQuotaExhausted(): boolean {
-  return isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted();
+  return false;
 }
 
-export function markFirestoreQuotaIfExhausted(err: any, operation: 'read' | 'write' = 'read'): void {
-  if (!isFirestoreQuotaError(err)) return;
-  const msg = String(err?.message || err || '').toLowerCase();
-  const isDailyFreeTierCap =
-    msg.includes('free daily read units') || msg.includes('free daily write units');
-
-  const isReadSpecific =
-    msg.includes('read units') ||
-    msg.includes('read quota') ||
-    (operation === 'read' && !msg.includes('write units'));
-
-  if (isReadSpecific) {
-    const wasExhausted = isFirestoreReadQuotaExhausted();
-    firestoreReadCooldownUntil = Date.now() + (isDailyFreeTierCap ? 10 * 60_000 : 120_000);
-    writeSessionCooldown(SESSION_READ_QUOTA_KEY, firestoreReadCooldownUntil);
-    if (!wasExhausted) {
-      console.warn(
-        '[Firestore] Cota diária gratuita de leituras atingida. A pausar subscrições em tempo real temporariamente e a operar em cache local.'
-      );
-      notifyFirestoreQuotaStatus(true, isFirestoreWriteQuotaExhausted());
-    }
-  } else {
-    const wasWriteExhausted = isFirestoreWriteQuotaExhausted();
-    firestoreWriteCooldownUntil = Date.now() + (isDailyFreeTierCap ? 10 * 60_000 : 60_000);
-    writeSessionCooldown(SESSION_WRITE_QUOTA_KEY, firestoreWriteCooldownUntil);
-    if (!wasWriteExhausted) {
-      console.warn(
-        '[Firestore] Cota diária gratuita de escritas atingida. A pausar escritas temporariamente.'
-      );
-      notifyFirestoreQuotaStatus(isFirestoreReadQuotaExhausted(), true);
-    }
-  }
+export function markFirestoreQuotaIfExhausted(_err: any, _operation: 'read' | 'write' = 'read'): void {
+  // Sem bloqueios nem alertas de cota do Firestore.
 }
 
 function forwardNonQuotaSubscriptionError(
@@ -827,9 +771,6 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
 
     if (isSupabaseConfigured()) {
       await supabaseSetDoc(STATS_COL, DASHBOARD_STATS_DOC_ID, payload, true).catch(() => {});
-    } else if (!isFirestoreWriteQuotaExhausted() && !shouldSkipUnchangedWrite(STATS_COL, DASHBOARD_STATS_DOC_ID, payload)) {
-      await setDoc(doc(db, STATS_COL, DASHBOARD_STATS_DOC_ID), payload, { merge: true }).catch(() => {});
-      markWrittenDocFingerprint(STATS_COL, DASHBOARD_STATS_DOC_ID, payload);
     }
     firestoreReadTtlCache.set(`${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`, {
       value: payload,
@@ -864,76 +805,28 @@ export async function fetchCollectionPage<T = any>(
     fromServer?: boolean;
   }
 ): Promise<FirestorePageResult<T>> {
-  if (isFirestoreReadQuotaExhausted()) {
-    return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: true };
+  if (!isSupabaseConfigured()) {
+    return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
   }
-  const maxLimitForCollection =
-    colName === ANNOUNCEMENTS_COL ? 100 : 250;
-  const maxPageSize = Math.max(1, maxLimitForCollection - 1);
-  const pageSize = Math.min(Math.max(options?.pageSize ?? PAGINATION_PAGE_SIZE, 1), maxPageSize);
-  const orderField = options?.orderField;
-  const orderDirection = options?.orderDirection || 'desc';
-  const hasWhereConstraints = Array.isArray(options?.constraints) && options!.constraints.length > 0;
-  const readDocs = options?.fromServer ? getDocsFromServer : getDocs;
-
-  try {
-    const queryParts: QueryConstraint[] = [
-      ...(options?.constraints || []),
-      ...(orderField ? [orderBy(orderField, orderDirection)] : []),
-      ...(options?.cursor ? [startAfter(options.cursor)] : []),
-      limit(pageSize + 1),
-    ];
-    const snap = await Promise.race([
-      readDocs(query(collection(db, colName), ...queryParts)),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore page read timeout')), 8000)),
-    ]);
-    const hasMore = snap.docs.length > pageSize;
-    const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
-    const items = docs.map((d) => d.data() as T);
-    const lastDoc = docs.length > 0 ? docs[docs.length - 1] : null;
-    return { items, lastDoc, hasMore, ok: true, quotaExhausted: false };
-  } catch (err) {
-    const errMsg = String((err as any)?.message || err || '').toLowerCase();
-    // Fallback automático caso o índice composto (where + orderBy) ainda esteja a ser construído no Firebase
-    if (hasWhereConstraints && !options?.cursor && (errMsg.includes('index') || errMsg.includes('failed-precondition'))) {
-      try {
-        const fallbackParts: QueryConstraint[] = [
-          ...(options?.constraints || []),
-          limit(pageSize + 1),
-        ];
-        const snap = await Promise.race([
-          readDocs(query(collection(db, colName), ...fallbackParts)),
-          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore fallback timeout')), 7000)),
-        ]);
-        const hasMore = snap.docs.length > pageSize;
-        const docs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
-        const items = docs
-          .map((d) => d.data() as T)
-          .sort((a: any, b: any) => {
-            const aTs = Number(a?._updatedAt || Date.parse(a?.updatedAt || '') || 0);
-            const bTs = Number(b?._updatedAt || Date.parse(b?.updatedAt || '') || 0);
-            return orderDirection === 'asc' ? aTs - bTs : bTs - aTs;
-          });
-        const lastDoc = docs.length > 0 ? docs[docs.length - 1] : null;
-        return { items, lastDoc, hasMore, ok: true, quotaExhausted: false };
-      } catch {}
-    }
-
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, colName);
-    return {
-      items: [],
-      lastDoc: null,
-      hasMore: false,
-      ok: false,
-      quotaExhausted: isFirestoreReadQuotaExhausted(),
-    };
-  }
+  const pageSize = Math.min(Math.max(options?.pageSize ?? PAGINATION_PAGE_SIZE, 1), 500);
+  const res = await supabaseFetchCollectionPage<T>(colName, {
+    pageSize,
+    cursor: options?.cursor ?? null,
+    orderField: options?.orderField,
+    orderDirection: options?.orderDirection || 'desc',
+  });
+  return {
+    items: res.items,
+    lastDoc: res.lastDoc as any,
+    hasMore: res.hasMore,
+    ok: res.ok,
+    quotaExhausted: false,
+  };
 }
 
 /**
- * Cursor-based multi-page reader (`startAfter`) that strictly respects per-query
- * limits in Firestore security rules (<= 250 per page, <= 100 for announcements).
- * Supports `fromServer: true` to bypass local IndexedDB cache when authoritative server truth is required.
+ * Full Supabase paginated reader backed by `fetchAllRows` (.range(from, to) in 1,000-row blocks).
+ * Zero Firestore reads are ever executed.
  */
 export async function fetchCollectionPaginated<T = any>(
   colName: string,
@@ -947,81 +840,13 @@ export async function fetchCollectionPaginated<T = any>(
     fromServer?: boolean;
   }
 ): Promise<T[]> {
-  if (isFirestoreReadQuotaExhausted()) return [];
-  const maxRuleLimit = colName === ANNOUNCEMENTS_COL ? 100 : 200;
-  const pageSize = Math.min(Math.max(options?.pageSize ?? maxRuleLimit, 1), maxRuleLimit);
-  const maxItems = Math.max(options?.maxItems ?? 2000, pageSize);
-  const orderField = options?.orderField;
-  const orderDirection = options?.orderDirection || 'desc';
-  const timeoutMs = options?.timeoutMs ?? 9000;
-  const baseConstraints = options?.constraints || [];
-  const readDocs = options?.fromServer ? getDocsFromServer : getDocs;
-
-  const collected: T[] = [];
-  const seenIds = new Set<string>();
-  let cursor: QueryDocumentSnapshot<DocumentData> | null = null;
-  const maxPages = Math.ceil(maxItems / pageSize);
-
-  for (let pageIdx = 0; pageIdx < maxPages; pageIdx++) {
-    if (isFirestoreReadQuotaExhausted()) break;
-    const remaining = maxItems - collected.length;
-    if (remaining <= 0) break;
-    const batchLimit = Math.min(pageSize, remaining);
-
-    try {
-      const parts: QueryConstraint[] = [
-        ...baseConstraints,
-        ...(orderField ? [orderBy(orderField, orderDirection)] : []),
-        ...(cursor ? [startAfter(cursor)] : []),
-        limit(batchLimit),
-      ];
-      const snap = await Promise.race([
-        readDocs(query(collection(db, colName), ...parts)),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
-      ]);
-      if (!snap || snap.empty) break;
-
-      snap.forEach((d) => {
-        const data = d.data() as any;
-        const key = String(data?.id || d.id || '');
-        if (key && seenIds.has(key)) return;
-        if (key) seenIds.add(key);
-        collected.push({ ...data, id: data?.id || d.id } as T);
-      });
-
-      if (snap.docs.length < batchLimit) break;
-      cursor = snap.docs[snap.docs.length - 1];
-    } catch (err) {
-      const errMsg = String((err as any)?.message || err || '').toLowerCase();
-      if (
-        pageIdx === 0 &&
-        orderField &&
-        baseConstraints.length > 0 &&
-        (errMsg.includes('index') || errMsg.includes('failed-precondition'))
-      ) {
-        try {
-          const fallbackSnap = await Promise.race([
-            getDocs(query(collection(db, colName), ...baseConstraints, limit(batchLimit))),
-            new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs)),
-          ]);
-          if (fallbackSnap && !fallbackSnap.empty) {
-            fallbackSnap.forEach((d) => {
-              const data = d.data() as any;
-              const key = String(data?.id || d.id || '');
-              if (key && seenIds.has(key)) return;
-              if (key) seenIds.add(key);
-              collected.push(data as T);
-            });
-          }
-        } catch {}
-        break;
-      }
-      logFirestorePermissionOrQuotaError(err, OperationType.LIST, colName);
-      break;
-    }
-  }
-
-  return collected;
+  if (!isSupabaseConfigured()) return [];
+  return fetchAllRows<T>(colName, {
+    pageSize: Math.min(Math.max(options?.pageSize ?? 1000, 1), 1000),
+    maxItems: options?.maxItems,
+    orderField: options?.orderField,
+    orderDirection: options?.orderDirection || 'desc',
+  });
 }
 
 export function isBannedSchoolOrEntity(item: any): boolean {
@@ -1679,8 +1504,7 @@ export function subscribeToApplications(
     return supabaseSubscribeCollection<PendingApplication>(
       APPLICATIONS_COL,
       {
-        filters: [{ field: 'status', value: 'pendente' }],
-        limitCount: REALTIME_LISTENER_LIMIT,
+        fetchAll: true,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       },
@@ -2097,8 +1921,7 @@ export function subscribeToQuickRequests(
     return supabaseSubscribeCollection<QuickServiceRequest>(
       QUICK_REQUESTS_COL,
       {
-        filters: [{ field: 'status', op: 'in', value: [...ACTIVE_QUICK_REQUEST_STATUSES] }],
-        limitCount: REALTIME_LISTENER_LIMIT,
+        fetchAll: true,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       },
@@ -2626,8 +2449,7 @@ export function subscribeToUsers(
     return supabaseSubscribeCollection<UserAccount>(
       USERS_COL,
       {
-        filters: [{ field: 'status', value: 'pendente' }],
-        limitCount: REALTIME_LISTENER_LIMIT,
+        fetchAll: true,
         orderField: 'updatedAt',
         orderDirection: 'desc',
       },
@@ -2817,10 +2639,9 @@ export function subscribeToSchools(
   maxLimit: number = SCHOOLS_LIST_LIMIT
 ): Unsubscribe {
   if (isSupabaseConfigured()) {
-    const safeLimit = Math.min(Math.max(maxLimit, 1), SCHOOLS_LIST_LIMIT);
     return supabaseSubscribeCollection<AdminSchool>(
       SCHOOLS_COL,
-      { limitCount: safeLimit, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       (rows) => {
         onUpdate(rows.filter((data) => data && data.name && !data.name.toLowerCase().includes('modelo central')));
       }
@@ -3100,12 +2921,11 @@ export function subscribeToTeachers(
   options?: { schoolId?: string; schoolName?: string; limitCount?: number }
 ): Unsubscribe {
   if (isSupabaseConfigured()) {
-    const safeLimit = Math.min(Math.max(options?.limitCount ?? REALTIME_LISTENER_LIMIT, 1), 120);
     const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
     return supabaseSubscribeCollection<any>(
       TEACHERS_COL,
       {
-        limitCount: safeLimit,
+        fetchAll: true,
         filters: canonicalScopeId ? [{ field: 'schoolId', value: canonicalScopeId }] : undefined,
         orderField: 'updatedAt',
         orderDirection: 'desc',
@@ -3429,12 +3249,11 @@ export function subscribeToStudents(
   options?: { schoolId?: string; schoolName?: string; limitCount?: number }
 ): Unsubscribe {
   if (isSupabaseConfigured()) {
-    const safeLimit = Math.min(Math.max(options?.limitCount ?? 40, 1), 150);
     const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
     return supabaseSubscribeCollection<any>(
       STUDENTS_COL,
       {
-        limitCount: safeLimit,
+        fetchAll: true,
         filters: canonicalScopeId ? [{ field: 'schoolId', value: canonicalScopeId }] : undefined,
         orderField: 'updatedAt',
         orderDirection: 'desc',
@@ -3580,7 +3399,7 @@ export function subscribeToDirectors(onUpdate: (directors: any[]) => void): Unsu
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       DIRECTORS_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -3672,7 +3491,7 @@ export function subscribeToDmeStaff(onUpdate: (staff: any[]) => void): Unsubscri
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       DME_STAFF_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -3797,7 +3616,7 @@ export function subscribeToStaff(onUpdate: (staff: any[]) => void): Unsubscribe 
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       STAFF_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -4188,7 +4007,7 @@ export function subscribeToEfectividade(onUpdate: (records: any[]) => void): Uns
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       EFECTIVIDADE_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -4364,7 +4183,7 @@ export function subscribeToDeclaracaoServico(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       DECLARACAO_SERVICO_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate,
       onError
     );
@@ -4485,7 +4304,7 @@ export function subscribeToMiniPautas(onUpdate: (records: any[]) => void): Unsub
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       GRADES_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -4611,7 +4430,7 @@ export function subscribeToAttendance(onUpdate: (records: any[]) => void): Unsub
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       ATTENDANCE_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -4805,7 +4624,7 @@ export function subscribeToRooms(onUpdate: (list: DirectorRoom[]) => void): Unsu
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<DirectorRoom>(
       ROOMS_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -4897,7 +4716,7 @@ export function subscribeToClasses(onUpdate: (list: DirectorClass[]) => void): U
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<DirectorClass>(
       CLASSES_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate
     );
   }
@@ -5065,7 +4884,7 @@ export function subscribeToGuiasFerias(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       GUIAS_FERIAS_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate,
       onError
     );
@@ -5173,7 +4992,7 @@ export function subscribeToGuiasColocacao(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       GUIAS_COLOCACAO_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate,
       onError
     );
@@ -5281,7 +5100,7 @@ export function subscribeToFichasAvaliacao(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       FICHAS_AVALIACAO_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate,
       onError
     );
@@ -5388,7 +5207,7 @@ export function subscribeToCadastroDocente(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       CADASTRO_DOCENTE_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       onUpdate,
       onError
     );
@@ -5519,7 +5338,7 @@ export function subscribeToTombstones(onUpdate: (keys: string[]) => void): Unsub
   if (isSupabaseConfigured()) {
     return supabaseSubscribeCollection<any>(
       TOMBSTONES_COL,
-      { limitCount: REALTIME_LISTENER_LIMIT, orderField: 'updatedAt', orderDirection: 'desc' },
+      { fetchAll: true, orderField: 'updatedAt', orderDirection: 'desc' },
       (rows) => {
         const keys: string[] = [];
         rows.forEach((data) => {
@@ -6276,9 +6095,11 @@ export function initViewScopedRealtimeSync(
               }
             };
 
-            localReg.forEach(ingestTeacherItem);
-            localAdmin.forEach(ingestTeacherItem);
-            localDir.forEach(ingestTeacherItem);
+            if (!isSupabaseConfigured()) {
+              localReg.forEach(ingestTeacherItem);
+              localAdmin.forEach(ingestTeacherItem);
+              localDir.forEach(ingestTeacherItem);
+            }
             cloudTeachers.forEach(ingestTeacherItem);
 
             const c1 = safeWriteJsonIfChanged('ucore_registered_teachers_v2', regList);
@@ -6629,11 +6450,13 @@ export function initViewScopedRealtimeSync(
               teacherMap.set(key, teacherStObj);
             };
 
-            // Ingest from lowest fidelity -> highest fidelity so full school-bound records ALWAYS win
-            localTeacher.forEach(ingestStudentItem);
-            localDir.forEach(ingestStudentItem);
-            localAdmin.forEach(ingestStudentItem);
-            localReg.forEach(ingestStudentItem);
+            // Supabase é a fonte única de verdade; não ressuscitar registos obsoletos de localStorage
+            if (!isSupabaseConfigured()) {
+              localTeacher.forEach(ingestStudentItem);
+              localDir.forEach(ingestStudentItem);
+              localAdmin.forEach(ingestStudentItem);
+              localReg.forEach(ingestStudentItem);
+            }
             cloudStudents.forEach(ingestStudentItem);
 
             const unifiedAdminStudents = Array.from(adminMap.values());
@@ -6746,8 +6569,10 @@ export function initViewScopedRealtimeSync(
             adminMap.set(key, { ...(existingAdmin || {}), ...adminObj });
           };
 
-          localReg.forEach(ingestDirector);
-          localAdmin.forEach(ingestDirector);
+          if (!isSupabaseConfigured()) {
+            localReg.forEach(ingestDirector);
+            localAdmin.forEach(ingestDirector);
+          }
           cloudDirs.forEach(ingestDirector);
 
           const c1 = safeWriteJsonIfChanged('ucore_registered_directors_v2', Array.from(regMap.values()));
@@ -6772,12 +6597,14 @@ export function initViewScopedRealtimeSync(
         try {
           const localStaff = safeReadJsonArray<any>('ucore_dme_staff_list');
           const map = new Map<string, any>();
-          localStaff.forEach((s) => {
-            if (!s || isBannedSchoolOrEntity(s)) return;
-            const k = norm(s.id || s.email || s.role);
-            if (!k || isEntityTombstoned(DME_STAFF_COL, k)) return;
-            map.set(k, s);
-          });
+          if (!isSupabaseConfigured()) {
+            localStaff.forEach((s) => {
+              if (!s || isBannedSchoolOrEntity(s)) return;
+              const k = norm(s.id || s.email || s.role);
+              if (!k || isEntityTombstoned(DME_STAFF_COL, k)) return;
+              map.set(k, s);
+            });
+          }
           cloudStaff.forEach((cs) => {
             if (!cs || isBannedSchoolOrEntity(cs)) return;
             const k = norm(cs.id || cs.email || cs.role);
@@ -6805,11 +6632,13 @@ export function initViewScopedRealtimeSync(
           const deletedSet = new Set(deletedRaw.map((id) => norm(id)));
           const map = new Map<string, any>();
 
-          localRecs.forEach((lr) => {
-            if (!lr || !lr.id || isBannedSchoolOrEntity(lr)) return;
-            if (deletedSet.has(norm(lr.id)) || isEntityTombstoned(EFECTIVIDADE_COL, lr.id)) return;
-            map.set(lr.id, lr);
-          });
+          if (!isSupabaseConfigured()) {
+            localRecs.forEach((lr) => {
+              if (!lr || !lr.id || isBannedSchoolOrEntity(lr)) return;
+              if (deletedSet.has(norm(lr.id)) || isEntityTombstoned(EFECTIVIDADE_COL, lr.id)) return;
+              map.set(lr.id, lr);
+            });
+          }
           recentCloudRecords.forEach((cr) => {
             if (!cr || !cr.id || isBannedSchoolOrEntity(cr)) return;
             if (deletedSet.has(norm(cr.id)) || isEntityTombstoned(EFECTIVIDADE_COL, cr.id)) return;
@@ -6844,11 +6673,13 @@ export function initViewScopedRealtimeSync(
           const deletedSet = new Set(deletedRaw.map((id) => norm(id)));
           const map = new Map<string, any>();
 
-          localRecs.forEach((lr) => {
-            if (!lr || !lr.id || isBannedSchoolOrEntity(lr)) return;
-            if (deletedSet.has(norm(lr.id)) || isEntityTombstoned(DECLARACAO_SERVICO_COL, lr.id)) return;
-            map.set(lr.id, lr);
-          });
+          if (!isSupabaseConfigured()) {
+            localRecs.forEach((lr) => {
+              if (!lr || !lr.id || isBannedSchoolOrEntity(lr)) return;
+              if (deletedSet.has(norm(lr.id)) || isEntityTombstoned(DECLARACAO_SERVICO_COL, lr.id)) return;
+              map.set(lr.id, lr);
+            });
+          }
           recentCloudRecords.forEach((cr) => {
             if (!cr || !cr.id || isBannedSchoolOrEntity(cr)) return;
             if (deletedSet.has(norm(cr.id)) || isEntityTombstoned(DECLARACAO_SERVICO_COL, cr.id)) return;
@@ -6883,12 +6714,14 @@ export function initViewScopedRealtimeSync(
         try {
           const localStaff = safeReadJsonArray<any>('ucore_registered_staff_v1');
           const map = new Map<string, any>();
-          localStaff.forEach((ls) => {
-            if (!ls || isBannedSchoolOrEntity(ls)) return;
-            const k = norm(ls.id || ls.bi || ls.agente || ls.nomeCompleto || ls.name);
-            if (!k || isEntityTombstoned(STAFF_COL, k) || (ls.id && isEntityTombstoned(STAFF_COL, ls.id))) return;
-            map.set(k, ls);
-          });
+          if (!isSupabaseConfigured()) {
+            localStaff.forEach((ls) => {
+              if (!ls || isBannedSchoolOrEntity(ls)) return;
+              const k = norm(ls.id || ls.bi || ls.agente || ls.nomeCompleto || ls.name);
+              if (!k || isEntityTombstoned(STAFF_COL, k) || (ls.id && isEntityTombstoned(STAFF_COL, ls.id))) return;
+              map.set(k, ls);
+            });
+          }
           cloudStaff.forEach((cs) => {
             if (!cs || isBannedSchoolOrEntity(cs)) return;
             const k = norm(cs.id || cs.bi || cs.agente || cs.nomeCompleto || cs.name);
@@ -6963,15 +6796,17 @@ export function initViewScopedRealtimeSync(
           }
           return 0;
         };
-        localPautas.forEach((lp) => {
-          if (!lp || isBannedSchoolOrEntity(lp)) return;
-          const k = getKey(lp);
-          if (!k) return;
-          const existing = map.get(k);
-          if (!existing || parseRecordTs(lp) >= parseRecordTs(existing)) {
-            map.set(k, lp);
-          }
-        });
+        if (!isSupabaseConfigured()) {
+          localPautas.forEach((lp) => {
+            if (!lp || isBannedSchoolOrEntity(lp)) return;
+            const k = getKey(lp);
+            if (!k) return;
+            const existing = map.get(k);
+            if (!existing || parseRecordTs(lp) >= parseRecordTs(existing)) {
+              map.set(k, lp);
+            }
+          });
+        }
         cloudPautas.forEach((cp) => {
           if (!cp || isBannedSchoolOrEntity(cp)) return;
           const k = getKey(cp);
@@ -7021,14 +6856,16 @@ export function initViewScopedRealtimeSync(
           const stuMap = new Map<string, any>();
           const teaMap = new Map<string, any>();
 
-          localStudentsAtt.forEach((r) => {
-            if (!r || !r.studentId || !r.date || isBannedSchoolOrEntity(r)) return;
-            stuMap.set(`${r.studentId}_${r.date}`, r);
-          });
-          localTeachersAtt.forEach((r) => {
-            if (!r || !r.teacherId || !r.date || isBannedSchoolOrEntity(r)) return;
-            teaMap.set(`${r.teacherId}_${r.date}`, r);
-          });
+          if (!isSupabaseConfigured()) {
+            localStudentsAtt.forEach((r) => {
+              if (!r || !r.studentId || !r.date || isBannedSchoolOrEntity(r)) return;
+              stuMap.set(`${r.studentId}_${r.date}`, r);
+            });
+            localTeachersAtt.forEach((r) => {
+              if (!r || !r.teacherId || !r.date || isBannedSchoolOrEntity(r)) return;
+              teaMap.set(`${r.teacherId}_${r.date}`, r);
+            });
+          }
           cloudAttendance.forEach((ca) => {
             if (!ca || isBannedSchoolOrEntity(ca)) return;
             if (ca.attendanceKind === 'student' || ca.studentId) {
@@ -7062,10 +6899,12 @@ export function initViewScopedRealtimeSync(
         try {
           const localAnn = safeReadJsonArray<SchoolAnnouncement>('ucore_school_announcements_v1');
           const map = new Map<string, SchoolAnnouncement>();
-          localAnn.forEach((la) => {
-            if (!la || !la.id || isEntityTombstoned(ANNOUNCEMENTS_COL, la.id) || isBannedSchoolOrEntity(la)) return;
-            map.set(la.id, la);
-          });
+          if (!isSupabaseConfigured()) {
+            localAnn.forEach((la) => {
+              if (!la || !la.id || isEntityTombstoned(ANNOUNCEMENTS_COL, la.id) || isBannedSchoolOrEntity(la)) return;
+              map.set(la.id, la);
+            });
+          }
           cloudAnn.forEach((ca) => {
             if (!ca || !ca.id || isEntityTombstoned(ANNOUNCEMENTS_COL, ca.id) || isBannedSchoolOrEntity(ca)) return;
             map.set(ca.id, mergeByRealtimeTimestamp(map.get(ca.id), ca));
@@ -7088,10 +6927,12 @@ export function initViewScopedRealtimeSync(
         try {
           const localRooms = safeReadJsonArray<DirectorRoom>('ucore_director_rooms');
           const map = new Map<string, DirectorRoom>();
-          localRooms.forEach((lr) => {
-            if (!lr || !lr.id || isEntityTombstoned(ROOMS_COL, lr.id) || isBannedSchoolOrEntity(lr)) return;
-            map.set(lr.id, lr);
-          });
+          if (!isSupabaseConfigured()) {
+            localRooms.forEach((lr) => {
+              if (!lr || !lr.id || isEntityTombstoned(ROOMS_COL, lr.id) || isBannedSchoolOrEntity(lr)) return;
+              map.set(lr.id, lr);
+            });
+          }
           cloudRooms.forEach((cr) => {
             if (!cr || !cr.id || isEntityTombstoned(ROOMS_COL, cr.id) || isBannedSchoolOrEntity(cr)) return;
             map.set(cr.id, mergeByRealtimeTimestamp(map.get(cr.id), cr));
@@ -7114,10 +6955,12 @@ export function initViewScopedRealtimeSync(
         try {
           const localClasses = safeReadJsonArray<DirectorClass>('ucore_director_classes');
           const map = new Map<string, DirectorClass>();
-          localClasses.forEach((lc) => {
-            if (!lc || !lc.id || isEntityTombstoned(CLASSES_COL, lc.id) || isBannedSchoolOrEntity(lc)) return;
-            map.set(lc.id, lc);
-          });
+          if (!isSupabaseConfigured()) {
+            localClasses.forEach((lc) => {
+              if (!lc || !lc.id || isEntityTombstoned(CLASSES_COL, lc.id) || isBannedSchoolOrEntity(lc)) return;
+              map.set(lc.id, lc);
+            });
+          }
           cloudClasses.forEach((cc) => {
             if (!cc || !cc.id || isEntityTombstoned(CLASSES_COL, cc.id) || isBannedSchoolOrEntity(cc)) return;
             map.set(cc.id, mergeByRealtimeTimestamp(map.get(cc.id), cc));
@@ -7141,10 +6984,12 @@ export function initViewScopedRealtimeSync(
         try {
           const localGuias = safeReadJsonArray<any>('sigre_guias_ferias_records_v1');
           const map = new Map<string, any>();
-          localGuias.forEach((lg) => {
-            if (!lg || !lg.id || isEntityTombstoned(GUIAS_FERIAS_COL, lg.id) || isBannedSchoolOrEntity(lg)) return;
-            map.set(lg.id, lg);
-          });
+          if (!isSupabaseConfigured()) {
+            localGuias.forEach((lg) => {
+              if (!lg || !lg.id || isEntityTombstoned(GUIAS_FERIAS_COL, lg.id) || isBannedSchoolOrEntity(lg)) return;
+              map.set(lg.id, lg);
+            });
+          }
           cloudGuias.forEach((cg) => {
             if (!cg || !cg.id || isEntityTombstoned(GUIAS_FERIAS_COL, cg.id) || isBannedSchoolOrEntity(cg)) return;
             map.set(cg.id, mergeByRealtimeTimestamp(map.get(cg.id), cg));
@@ -7168,10 +7013,12 @@ export function initViewScopedRealtimeSync(
         try {
           const localGuias = safeReadJsonArray<any>('sigre_guias_colocacao_records_v1');
           const map = new Map<string, any>();
-          localGuias.forEach((lg) => {
-            if (!lg || !lg.id || isEntityTombstoned(GUIAS_COLOCACAO_COL, lg.id) || isBannedSchoolOrEntity(lg)) return;
-            map.set(lg.id, lg);
-          });
+          if (!isSupabaseConfigured()) {
+            localGuias.forEach((lg) => {
+              if (!lg || !lg.id || isEntityTombstoned(GUIAS_COLOCACAO_COL, lg.id) || isBannedSchoolOrEntity(lg)) return;
+              map.set(lg.id, lg);
+            });
+          }
           cloudGuias.forEach((cg) => {
             if (!cg || !cg.id || isEntityTombstoned(GUIAS_COLOCACAO_COL, cg.id) || isBannedSchoolOrEntity(cg)) return;
             map.set(cg.id, mergeByRealtimeTimestamp(map.get(cg.id), cg));
@@ -7195,10 +7042,12 @@ export function initViewScopedRealtimeSync(
         try {
           const localFichas = safeReadJsonArray<any>('sigre_fichas_avaliacao_records_v1');
           const map = new Map<string, any>();
-          localFichas.forEach((lf) => {
-            if (!lf || !lf.id || isEntityTombstoned(FICHAS_AVALIACAO_COL, lf.id) || isBannedSchoolOrEntity(lf)) return;
-            map.set(lf.id, lf);
-          });
+          if (!isSupabaseConfigured()) {
+            localFichas.forEach((lf) => {
+              if (!lf || !lf.id || isEntityTombstoned(FICHAS_AVALIACAO_COL, lf.id) || isBannedSchoolOrEntity(lf)) return;
+              map.set(lf.id, lf);
+            });
+          }
           cloudFichas.forEach((cf) => {
             if (!cf || !cf.id || isEntityTombstoned(FICHAS_AVALIACAO_COL, cf.id) || isBannedSchoolOrEntity(cf)) return;
             map.set(cf.id, mergeByRealtimeTimestamp(map.get(cf.id), cf));
@@ -7222,10 +7071,12 @@ export function initViewScopedRealtimeSync(
         try {
           const localCadastros = safeReadJsonArray<any>('cadastro-docente-registos');
           const map = new Map<string, any>();
-          localCadastros.forEach((lc) => {
-            if (!lc || !lc.id || isEntityTombstoned(CADASTRO_DOCENTE_COL, lc.id) || isBannedSchoolOrEntity(lc)) return;
-            map.set(String(lc.id), lc);
-          });
+          if (!isSupabaseConfigured()) {
+            localCadastros.forEach((lc) => {
+              if (!lc || !lc.id || isEntityTombstoned(CADASTRO_DOCENTE_COL, lc.id) || isBannedSchoolOrEntity(lc)) return;
+              map.set(String(lc.id), lc);
+            });
+          }
           cloudCadastros.forEach((cc) => {
             if (!cc || !cc.id || isEntityTombstoned(CADASTRO_DOCENTE_COL, cc.id) || isBannedSchoolOrEntity(cc)) return;
             map.set(String(cc.id), mergeByRealtimeTimestamp(map.get(String(cc.id)), cc));
@@ -7730,130 +7581,148 @@ export async function forceCloudFullSync(scope?: {
   schoolId?: string;
   schoolName?: string;
 }): Promise<ForceCloudSyncResult> {
-  if (isFirestoreReadQuotaExhausted()) {
-    if (isExpressApiAvailable()) {
-      const backupRes = await hydrateAllFromExpressBackup();
-      if (backupRes?.ok) return backupRes;
-    }
+  if (!isSupabaseConfigured()) {
     return {
       ok: false,
-      error: 'Limite diário de leituras na nuvem atingido. Os dados locais continuam protegidos.',
+      error: 'Supabase não está configurado. Verifique as variáveis de ambiente do projeto.',
     };
   }
   try {
+    // Limpa todo o estado em memória e caches de contagem antes de reler diretamente do Supabase
     clearFirestoreQuotaCaches();
     hydratedCollectionAt.clear();
     lastStatsServerRefreshAt = 0;
 
-    const roleLower = String(scope?.role || '').toLowerCase();
-    const isSchoolScoped =
-      roleLower === 'director' || roleLower === 'diretor' || roleLower === 'teacher' || roleLower === 'professor';
-    const schoolOpts = isSchoolScoped
-      ? { schoolId: scope?.schoolId, schoolName: scope?.schoolName, fromServer: true }
-      : { fromServer: true };
-
-    const [schools, efectividade, declaracaoServico, students, teachers, appsResult, counts] = await Promise.all([
-      fetchSchoolsFromFirestore(200, { fromServer: true }),
-      fetchEfectividadeFromFirestore(5000, { fromServer: true }),
-      fetchDeclaracaoServicoFromFirestore(2000, { fromServer: true }),
-      fetchStudentsFromFirestore({ ...schoolOpts, limitCount: 3000 }),
-      fetchTeachersFromFirestore({ ...schoolOpts, limitCount: 1000 }),
-      fetchApplicationsFromFirestoreWithStatus('todos', 500, { fromServer: true }),
+    const [
+      schools,
+      teachers,
+      students,
+      directors,
+      dmeStaff,
+      staff,
+      users,
+      applications,
+      quickRequests,
+      efectividade,
+      declaracaoServico,
+      guiasFerias,
+      guiasColocacao,
+      fichasAvaliacao,
+      cadastroDocente,
+      rooms,
+      classes,
+      grades,
+      announcements,
+      counts,
+    ] = await Promise.all([
+      fetchAllRows<AdminSchool>(SCHOOLS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(TEACHERS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(STUDENTS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(DIRECTORS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(DME_STAFF_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(STAFF_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(USERS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<PendingApplication>(APPLICATIONS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<QuickServiceRequest>(QUICK_REQUESTS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(EFECTIVIDADE_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(DECLARACAO_SERVICO_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(GUIAS_FERIAS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(GUIAS_COLOCACAO_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(FICHAS_AVALIACAO_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(CADASTRO_DOCENTE_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<DirectorRoom>(ROOMS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<DirectorClass>(CLASSES_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>(GRADES_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<SchoolAnnouncement>(ANNOUNCEMENTS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
       refreshDashboardStatsFromServerCounts(true),
     ]);
 
-    const quotaBecameExhausted = isFirestoreReadQuotaExhausted();
-    const needsExpressFallback =
-      quotaBecameExhausted ||
-      schools.length === 0 ||
-      efectividade.length === 0 ||
-      declaracaoServico.length === 0;
+    const roleLower = String(scope?.role || '').toLowerCase();
+    const isSchoolScoped =
+      roleLower === 'director' || roleLower === 'diretor' || roleLower === 'teacher' || roleLower === 'professor';
 
-    let backupRes: ForceCloudSyncResult | null = null;
-    if (needsExpressFallback && isExpressApiAvailable()) {
-      backupRes = await hydrateAllFromExpressBackup();
-    }
+    const cleanSchools = deduplicateSchoolsCanonical(
+      schools.filter((s) => s && s.name && !isBannedSchoolOrEntity(s) && !isPlaceholderSchoolName(s.name)),
+      (s) => isBannedSchoolOrEntity(s)
+    );
+    const cleanTeachers = (
+      isSchoolScoped ? filterCloudTeachersForSchoolScope(teachers, scope) : teachers
+    ).filter((t) => t && !isBannedSchoolOrEntity(t));
+    const cleanStudents = (
+      isSchoolScoped ? filterCloudStudentsForSchoolScope(students, scope) : students
+    ).filter((s) => s && !isBannedSchoolOrEntity(s));
+    const cleanDirectors = directors.filter((d) => d && !isBannedSchoolOrEntity(d));
+    const cleanDmeStaff = dmeStaff.filter((s) => s && !isBannedSchoolOrEntity(s));
+    const cleanStaff = staff.filter((s) => s && !isBannedSchoolOrEntity(s));
+    const cleanUsers = users.filter((u) => u && !isBannedSchoolOrEntity(u));
+    const cleanApps = applications.filter((a) => a && a.id && !isBannedSchoolOrEntity(a));
+    const cleanQuick = quickRequests.filter((q) => q && q.id && !isBannedSchoolOrEntity(q));
+    const cleanEfec = efectividade.filter((e) => e && e.id && !isBannedSchoolOrEntity(e));
+    const cleanDecl = declaracaoServico.filter((d) => d && d.id && !isBannedSchoolOrEntity(d));
+    const cleanGuiasFerias = guiasFerias.filter((g) => g && g.id && !isBannedSchoolOrEntity(g));
+    const cleanGuiasColocacao = guiasColocacao.filter((g) => g && g.id && !isBannedSchoolOrEntity(g));
+    const cleanFichas = fichasAvaliacao.filter((f) => f && f.id && !isBannedSchoolOrEntity(f));
+    const cleanCadastro = cadastroDocente.filter((c) => c && c.id && !isBannedSchoolOrEntity(c));
+    const cleanRooms = rooms.filter((r) => r && r.id && !isBannedSchoolOrEntity(r));
+    const cleanClasses = classes.filter((c) => c && c.id && !isBannedSchoolOrEntity(c));
+    const cleanGrades = grades.filter((g) => g && !isBannedSchoolOrEntity(g));
+    const cleanAnnouncements = announcements.filter((a) => a && a.id && !isBannedSchoolOrEntity(a));
 
     if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
-      if (Array.isArray(schools) && schools.length > 0) {
-        const cleanSchools = deduplicateSchoolsCanonical(
-          schools.filter((s) => s && s.name && !isBannedSchoolOrEntity(s) && !isPlaceholderSchoolName(s.name)),
-          (s) => isBannedSchoolOrEntity(s)
-        );
-        if (cleanSchools.length > 0) {
-          safeWriteJsonIfChanged('ucore_admin_schools', cleanSchools);
-          safeWriteJsonIfChanged('ucore_registered_schools_v1', cleanSchools);
-        }
+      safeWriteJsonIfChanged('ucore_admin_schools', cleanSchools);
+      safeWriteJsonIfChanged('ucore_registered_schools_v1', cleanSchools);
+      safeWriteJsonIfChanged('ucore_admin_teachers', cleanTeachers);
+      safeWriteJsonIfChanged('ucore_registered_teachers_v2', cleanTeachers);
+      safeWriteJsonIfChanged('ucore_director_teachers_v1', cleanTeachers);
+      safeWriteJsonIfChanged('ucore_admin_students', cleanStudents);
+      safeWriteJsonIfChanged('ucore_registered_students_v2', cleanStudents);
+      safeWriteJsonIfChanged('ucore_director_students', cleanStudents);
+      safeWriteJsonIfChanged('ucore_admin_directors', cleanDirectors);
+      safeWriteJsonIfChanged('ucore_dme_staff_list', cleanDmeStaff);
+      safeWriteJsonIfChanged('ucore_registered_staff_v1', cleanStaff);
+      safeWriteJsonIfChanged('ucore_registered_users', cleanUsers);
+      safeWriteJsonIfChanged('ucore_pending_applications', cleanApps);
+      safeWriteJsonIfChanged('sigre_quick_services_local_cache', cleanQuick);
+      safeWriteJsonIfChanged('sigre_cadastramento_efectividade_v2', cleanEfec);
+      safeWriteJsonIfChanged('sigre_declaracao_servico_v1', cleanDecl);
+      safeWriteJsonIfChanged('sigre_guias_ferias_records_v1', cleanGuiasFerias);
+      safeWriteJsonIfChanged('sigre_guias_colocacao_records_v1', cleanGuiasColocacao);
+      safeWriteJsonIfChanged('sigre_fichas_avaliacao_records_v1', cleanFichas);
+      safeWriteJsonIfChanged('cadastro-docente-registos', cleanCadastro);
+      safeWriteJsonIfChanged('ucore_director_rooms', cleanRooms);
+      safeWriteJsonIfChanged('ucore_director_classes', cleanClasses);
+      safeWriteJsonIfChanged('sigre_teacher_mini_pautas_v5_blank', cleanGrades);
+      safeWriteJsonIfChanged('ucore_school_announcements_v1', cleanAnnouncements);
+
+      window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { records: cleanEfec, forced: true } }));
+      window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: cleanDecl, forced: true } }));
+      window.dispatchEvent(new CustomEvent('ucore_applications_updated', { detail: { forced: true } }));
+      window.dispatchEvent(new CustomEvent('ucore-teachers-updated', { detail: { forced: true } }));
+      window.dispatchEvent(new CustomEvent('ucore-students-updated', { detail: { forced: true } }));
+      window.dispatchEvent(new CustomEvent('sigre-guia-ferias-updated', { detail: { forced: true } }));
+      window.dispatchEvent(new CustomEvent('sigre-guia-colocacao-updated', { detail: { forced: true } }));
+      window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated', { detail: { forced: true } }));
+      window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated', { detail: { records: cleanCadastro, forced: true } }));
+      if (counts) {
+        window.dispatchEvent(new CustomEvent('sigre-dashboard-stats-updated', { detail: counts }));
       }
-
-      if (Array.isArray(efectividade) && efectividade.length > 0) {
-        const cleanEfec = efectividade.filter((e) => e && e.id && !isBannedSchoolOrEntity(e));
-        if (cleanEfec.length > 0) {
-          safeWriteJsonIfChanged('sigre_cadastramento_efectividade_v2', cleanEfec);
-          window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { records: cleanEfec, forced: true } }));
-        }
-      }
-
-      if (Array.isArray(declaracaoServico) && declaracaoServico.length > 0) {
-        const cleanDecl = declaracaoServico.filter((d) => d && d.id && !isBannedSchoolOrEntity(d));
-        if (cleanDecl.length > 0) {
-          safeWriteJsonIfChanged('sigre_declaracao_servico_v1', cleanDecl);
-          window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated', { detail: { records: cleanDecl, forced: true } }));
-        }
-      }
-
-      if (Array.isArray(students) && students.length > 0) {
-        const cleanStudents = students.filter((s) => s && !isBannedSchoolOrEntity(s));
-        if (cleanStudents.length > 0) {
-          safeWriteJsonIfChanged('ucore_admin_students', cleanStudents);
-        }
-      }
-
-      if (Array.isArray(teachers) && teachers.length > 0) {
-        const cleanTeachers = teachers.filter((t) => t && !isBannedSchoolOrEntity(t));
-        if (cleanTeachers.length > 0) {
-          safeWriteJsonIfChanged('ucore_admin_teachers', cleanTeachers);
-        }
-      }
-
-      if (appsResult?.ok && Array.isArray(appsResult.apps) && appsResult.apps.length > 0) {
-        const cleanApps = appsResult.apps.filter((a) => a && a.id && !isBannedSchoolOrEntity(a));
-        if (cleanApps.length > 0) {
-          safeWriteJsonIfChanged('ucore_pending_applications', cleanApps);
-          window.dispatchEvent(new CustomEvent('ucore_applications_updated', { detail: { forced: true } }));
-        }
-      }
-
-      window.dispatchEvent(new CustomEvent('sigre-data-synced', { detail: { forced: true, counts: counts || backupRes?.counts } }));
-    }
-
-    if (backupRes?.ok && (quotaBecameExhausted || (efectividade.length === 0 && (backupRes.efectividadeCount ?? 0) > 0))) {
-      return backupRes;
+      window.dispatchEvent(new CustomEvent('sigre-data-synced', { detail: { forced: true, counts } }));
     }
 
     return {
       ok: true,
-      counts: counts || backupRes?.counts,
-      schools: schools.length > 0 ? schools : backupRes?.schools,
-      students: students.length > 0 ? students : backupRes?.students,
-      teachers: teachers.length > 0 ? teachers : backupRes?.teachers,
-      efectividadeCount: efectividade.length > 0 ? efectividade.length : backupRes?.efectividadeCount,
-      applicationsCount: appsResult?.ok && appsResult.apps.length > 0 ? appsResult.apps.length : backupRes?.applicationsCount,
+      counts: counts || undefined,
+      schools: cleanSchools,
+      students: cleanStudents,
+      teachers: cleanTeachers,
+      efectividadeCount: cleanEfec.length,
+      applicationsCount: cleanApps.length,
     };
   } catch (err) {
-    if (isFirestoreQuotaError(err)) {
-      markFirestoreQuotaIfExhausted(err, 'read');
-      console.warn('[forceCloudFullSync] Cota diária do Firestore atingida durante sincronização manual.');
-      if (isExpressApiAvailable()) {
-        const backupRes = await hydrateAllFromExpressBackup();
-        if (backupRes?.ok) return backupRes;
-      }
-    } else {
-      console.error('[forceCloudFullSync] Falha ao sincronizar com o servidor:', err);
-    }
+    console.error('[forceCloudFullSync] Falha ao sincronizar com o Supabase:', err);
     return {
       ok: false,
-      error: formatCloudWriteError(err, 'Falha ao sincronizar dados frescos com o servidor na nuvem.'),
+      error: formatCloudWriteError(err, 'Falha ao sincronizar dados frescos com o Supabase.'),
     };
   }
 }

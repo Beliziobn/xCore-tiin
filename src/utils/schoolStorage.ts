@@ -23,6 +23,11 @@ import {
   removeEntityTombstone,
   deleteApplicationFromFirestore,
 } from './firestoreSync';
+import {
+  isQuotaExceededError,
+  reclaimLocalStorageSpace,
+  ensureWebStorageHeadroom,
+} from './localStorageQuotaGuard';
 import { purgeDeletedAccountCredentials, deduplicateApplicationsList, stripAppIdPrefix } from './authApprovalStorage';
 import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailability';
 import {
@@ -1278,14 +1283,88 @@ export function initUniversalRealtimeSyncEngine(): void {
     interceptorInstalled = true;
     const rawSetItem = Storage.prototype.setItem;
     const rawGetItem = Storage.prototype.getItem;
+    const rawRemoveItem = Storage.prototype.removeItem;
+    const rawMethods = {
+      getItem: (k: string) => rawGetItem.call(window.localStorage, k),
+      setItem: (k: string, v: string) => rawSetItem.call(window.localStorage, k, v),
+      removeItem: (k: string) => rawRemoveItem.call(window.localStorage, k),
+    };
+    let lastFirestoreQuotaWarnAt = 0;
+
+    // Proactively reclaim bloated caches on startup only if headroom is exhausted
+    ensureWebStorageHeadroom(128 * 1024, rawMethods);
+
+    const safeReclaim = (protectedKey: string, aggressive: boolean): number => {
+      const prevFlag = isApplyingServerState;
+      const prevWinFlag = Boolean((window as any).__SIGRE_APPLYING_SERVER_STATE);
+      isApplyingServerState = true;
+      (window as any).__SIGRE_APPLYING_SERVER_STATE = true;
+      try {
+        return reclaimLocalStorageSpace(window.localStorage, protectedKey, rawMethods, aggressive);
+      } finally {
+        isApplyingServerState = prevFlag;
+        (window as any).__SIGRE_APPLYING_SERVER_STATE = prevWinFlag;
+      }
+    };
 
     Storage.prototype.setItem = function (key: string, value: string) {
+      // Fast-path Firestore multi-tab coordination keys so a full localStorage
+      // never crashes Firestore's internal AsyncQueue (fatal assertion ID: b815).
+      if (this === window.localStorage && key.startsWith('firestore_')) {
+        try {
+          rawSetItem.call(this, key, value);
+          return;
+        } catch (err) {
+          if (!isQuotaExceededError(err)) {
+            throw err;
+          }
+          safeReclaim(key, false);
+          try {
+            rawSetItem.call(this, key, value);
+            return;
+          } catch {
+            safeReclaim(key, true);
+            try {
+              rawSetItem.call(this, key, value);
+              return;
+            } catch {
+              const now = Date.now();
+              if (now - lastFirestoreQuotaWarnAt > 15_000) {
+                lastFirestoreQuotaWarnAt = now;
+                console.warn(
+                  `[schoolStorage] localStorage sem espaço para coordenar chave Firestore (${key}); a evitar falha fatal do SDK.`
+                );
+              }
+              return;
+            }
+          }
+        }
+      }
+
       const prevRaw = rawGetItem.call(this, key);
       if (prevRaw === value) {
         return;
       }
 
-      rawSetItem.call(this, key, value);
+      try {
+        rawSetItem.call(this, key, value);
+      } catch (err) {
+        if (this === window.localStorage && isQuotaExceededError(err)) {
+          safeReclaim(key, false);
+          try {
+            rawSetItem.call(this, key, value);
+          } catch (retryErr) {
+            if (isQuotaExceededError(retryErr)) {
+              safeReclaim(key, true);
+              rawSetItem.call(this, key, value);
+            } else {
+              throw retryErr;
+            }
+          }
+        } else {
+          throw err;
+        }
+      }
 
       if (
         this !== window.localStorage ||

@@ -13,13 +13,13 @@ const envSupabaseAnonKey =
 const envActiveDb =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_ACTIVE_DB
     ? String(import.meta.env.VITE_ACTIVE_DB).trim().toLowerCase()
-    : 'firestore';
+    : 'supabase';
 
 export const SUPABASE_URL = envSupabaseUrl;
 export const SUPABASE_ANON_KEY = envSupabaseAnonKey;
 
 /**
- * Returns true if valid Supabase URL + Anon Key are present (used by the Firestore -> Supabase migration tool).
+ * Returns true if valid Supabase URL + Anon Key are present.
  */
 export function hasSupabaseCredentials(): boolean {
   return Boolean(
@@ -30,15 +30,6 @@ export function hasSupabaseCredentials(): boolean {
 }
 
 const FAILOVER_STORAGE_KEY = 'sigre_supabase_emergency_failover_v1';
-
-function readEmergencyFailoverFlag(): boolean {
-  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return false;
-  try {
-    return localStorage.getItem(FAILOVER_STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
 
 export function setSupabaseEmergencyFailover(active: boolean): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
@@ -52,13 +43,14 @@ export function setSupabaseEmergencyFailover(active: boolean): void {
 }
 
 /**
- * Single Unified Cloud Database Guard (Rule 2):
- * Prevents split-brain where one device writes to Supabase and another writes to Firestore.
- * Firestore is the SINGLE active database across all devices unless VITE_ACTIVE_DB=supabase
- * or emergency quota failover is activated alongside valid Supabase credentials.
+ * Single Unified Cloud Database Guard:
+ * Supabase is now the SOLE primary database across ALL devices whenever
+ * Supabase credentials are present (never depends on per-device localStorage flags
+ * or an omitted VITE_ACTIVE_DB env var).
  */
 export function isSupabaseConfigured(): boolean {
-  return (envActiveDb === 'supabase' || readEmergencyFailoverFlag()) && hasSupabaseCredentials();
+  if (!hasSupabaseCredentials()) return false;
+  return envActiveDb !== 'disabled';
 }
 
 export function getActiveCloudBackend(): 'supabase' | 'firestore' {

@@ -13,7 +13,11 @@ if (typeof window !== 'undefined') {
   console.error = (...args: unknown[]) => {
     origConsoleError.apply(console, args);
     const msg = args.map((a) => String(a)).join(' ');
-    if (msg.includes('OverQuotaMapError') || msg.includes('QuotaExceededError')) {
+    const isStorageQuotaError =
+      msg.includes("on 'Storage'") ||
+      msg.includes('firestore_') ||
+      msg.includes('localStorage');
+    if (!isStorageQuotaError && (msg.includes('OverQuotaMapError') || msg.includes('Maps'))) {
       window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
     }
   };

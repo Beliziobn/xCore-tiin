@@ -10,10 +10,6 @@ import { collection, doc, setDoc } from 'firebase/firestore';
 import { isSupabaseConfigured } from '../supabase';
 import { supabaseSetDoc } from '../utils/supabaseSync';
 import { isExpressApiAvailable } from '../utils/apiAvailability';
-import {
-  isFirestoreWriteQuotaExhausted,
-  markFirestoreQuotaIfExhausted,
-} from '../utils/firestoreSync';
 
 const LOCAL_STORAGE_KEY = 'ucore_audit_logs_v1';
 const MAX_LOCAL_LOGS = 500;
@@ -108,6 +104,8 @@ export class AuditLogger {
       logItem.action === 'INTEGRITY_CHECK_FAILED' ||
       String(logItem.action).startsWith('SECURITY_');
 
+    // 3. Persistir primeiro no Supabase (fonte principal); backup opcional silencioso no Firestore
+    let supabaseSaved = false;
     if (typeof window !== 'undefined' && isSupabaseConfigured()) {
       try {
         await Promise.race([
@@ -127,41 +125,42 @@ export class AuditLogger {
               updatedAt: logItem.timestamp,
             },
             false
-          ),
+          ).then((ok) => {
+            supabaseSaved = Boolean(ok);
+          }),
           new Promise<void>((resolve) => setTimeout(resolve, 4000)),
         ]);
       } catch {}
-    } else if (
+    }
+
+    if (
+      supabaseSaved &&
       shouldPersistToFirestore &&
       typeof window !== 'undefined' &&
       currentUserId &&
       currentUserId === actorId &&
-      !isFirestoreWriteQuotaExhausted()
+      db
     ) {
-      try {
-        if (db) {
+      // Backup assíncrono silencioso após confirmação no Supabase (sem bloqueios ou avisos de cota)
+      void (async () => {
+        try {
           const docRef = doc(collection(db, 'audit_logs'), id);
-          await Promise.race([
-            setDoc(docRef, {
-              id: logItem.id,
-              action: logItem.action,
-              severity: logItem.severity,
-              actorId: logItem.actorId,
-              actorRole: logItem.actorRole,
-              targetId: logItem.targetId || null,
-              targetType: logItem.targetType || null,
-              details: logItem.details,
-              timestamp: logItem.timestamp,
-              updatedAt: logItem.timestamp,
-            }),
-            new Promise<never>((_, reject) =>
-              setTimeout(() => reject(new Error('Audit log Firestore write timeout')), 5000)
-            ),
-          ]);
+          await setDoc(docRef, {
+            id: logItem.id,
+            action: logItem.action,
+            severity: logItem.severity,
+            actorId: logItem.actorId,
+            actorRole: logItem.actorRole,
+            targetId: logItem.targetId || null,
+            targetType: logItem.targetType || null,
+            details: logItem.details,
+            timestamp: logItem.timestamp,
+            updatedAt: logItem.timestamp,
+          });
+        } catch {
+          // Backup silencioso ignorado em caso de falha ou cota do Firestore
         }
-      } catch (err) {
-        markFirestoreQuotaIfExhausted(err, 'write');
-      }
+      })();
     }
 
     return logItem;

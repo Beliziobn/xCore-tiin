@@ -13,6 +13,7 @@ import {
   Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+import { ensureWebStorageHeadroom } from './utils/localStorageQuotaGuard';
 
 const envFirebaseApiKey =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_FIREBASE_API_KEY
@@ -71,32 +72,35 @@ const PERSISTENT_CACHE_SIZE_BYTES = 50 * 1024 * 1024;
 
 function initDurableFirestore(): Firestore {
   purgeLegacyFirestoreWebStorage();
+  const hasWebStorageHeadroom = ensureWebStorageHeadroom(128 * 1024);
   const databaseId = (firebaseConfig as Record<string, any>).firestoreDatabaseId;
   const initWithSettings = (settings: Parameters<typeof initializeFirestore>[1]) =>
     databaseId ? initializeFirestore(app, settings, databaseId) : initializeFirestore(app, settings);
 
-  // 1. Prefer IndexedDB persistent cache shared across browser tabs
+  // 1. Prefer IndexedDB persistent cache shared across browser tabs when WebStorage has headroom
   if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
-    try {
-      return initWithSettings({
-        localCache: persistentLocalCache({
-          tabManager: persistentMultipleTabManager(),
-          cacheSizeBytes: PERSISTENT_CACHE_SIZE_BYTES,
-        }),
-        experimentalAutoDetectLongPolling: true,
-      });
-    } catch {
-      // 2. Fallback to single-tab IndexedDB persistence if multi-tab coordination is unavailable
+    if (hasWebStorageHeadroom) {
       try {
         return initWithSettings({
           localCache: persistentLocalCache({
-            tabManager: persistentSingleTabManager({ forceOwnership: false }),
+            tabManager: persistentMultipleTabManager(),
             cacheSizeBytes: PERSISTENT_CACHE_SIZE_BYTES,
           }),
           experimentalAutoDetectLongPolling: true,
         });
       } catch {}
     }
+
+    // 2. Fallback to single-tab IndexedDB persistence if multi-tab coordination or WebStorage quota is unavailable
+    try {
+      return initWithSettings({
+        localCache: persistentLocalCache({
+          tabManager: persistentSingleTabManager({ forceOwnership: false }),
+          cacheSizeBytes: PERSISTENT_CACHE_SIZE_BYTES,
+        }),
+        experimentalAutoDetectLongPolling: true,
+      });
+    } catch {}
   }
 
   // 3. Final fallback for SSR / Node tests / private browsing without IndexedDB
@@ -181,33 +185,14 @@ export function handleFirestoreError(
     (lowerMsg.includes('quota') && !lowerMsg.includes('deadline')) ||
     lowerMsg.includes('free daily read units') ||
     lowerMsg.includes('free daily write units');
-  if (isQuotaError) {
-    console.warn('Firestore Quota Warning: ', JSON.stringify(errInfo));
-  } else {
-    console.error('Firestore Error: ', JSON.stringify(errInfo));
+  if (!isQuotaError) {
+    console.warn('Firestore Backup Notice: ', JSON.stringify(errInfo));
   }
   return errInfo;
 }
 
-// Validate connection to Firestore non-blockingly at most once per browser tab session
+// Firestore is disabled as primary database; testConnection is a safe no-op to avoid reads/quota usage.
 export async function testConnection(): Promise<void> {
-  try {
-    await Promise.race([
-      getDocFromServer(doc(db, 'test', 'connection')),
-      new Promise<void>((resolve) => setTimeout(resolve, 4000)),
-    ]);
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.warn('Firebase client is offline or network connection is limited.');
-    }
-  }
-}
-
-if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
-  try {
-    if (!sessionStorage.getItem('sigre_fs_conn_checked')) {
-      sessionStorage.setItem('sigre_fs_conn_checked', '1');
-    }
-  } catch {}
+  return;
 }
 
