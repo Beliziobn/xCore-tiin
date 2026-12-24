@@ -2,7 +2,6 @@ import {
   saveDeclaracaoServicoToFirestore,
   deleteDeclaracaoServicoFromFirestore,
   fetchDeclaracaoServicoFromFirestore,
-  isFirestoreReadQuotaExhausted,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
 
@@ -386,8 +385,10 @@ export function saveDeclaracaoServicoRecord(
   removeDeletedServicoId(saved.id);
   localStorage.setItem(STORAGE_KEY_SERVICO, JSON.stringify(nextRecords));
 
-  // Sync to server & Firestore (strictly isolated in declaracao_servico)
-  saveDeclaracaoServicoToFirestore(saved).catch(() => {});
+  // Sync to server & Supabase (strictly isolated in declaracao_servico)
+  saveDeclaracaoServicoToFirestore(saved).catch((err) =>
+    console.error('[DeclaracaoServicoStorage] Erro ao gravar declaração de serviço no Supabase:', err)
+  );
   fetch('/api/declaracao-servico', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -406,7 +407,9 @@ export function deleteDeclaracaoServicoRecord(id: string): void {
   const current = getStoredDeclaracaoServicoRecords().filter((r) => r.id !== id);
   localStorage.setItem(STORAGE_KEY_SERVICO, JSON.stringify(current));
 
-  deleteDeclaracaoServicoFromFirestore(id).catch(() => {});
+  deleteDeclaracaoServicoFromFirestore(id).catch((err) =>
+    console.error('[DeclaracaoServicoStorage] Erro ao eliminar declaração de serviço no Supabase:', err)
+  );
   fetch(`/api/declaracao-servico/${encodeURIComponent(id)}`, {
     method: 'DELETE',
   }).catch(() => {});
@@ -423,19 +426,17 @@ export async function syncDeclaracaoServicoFromServer(): Promise<DeclaracaoServi
     const deletedIds = getDeletedServicoIds();
     const recordMap = new Map<string, DeclaracaoServicoRecord>();
 
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const cloudRecords = await fetchDeclaracaoServicoFromFirestore();
-        if (Array.isArray(cloudRecords)) {
-          cloudRecords.forEach((cr: any) => {
-            if (cr && cr.id && !deletedIds.has(cr.id)) {
-              recordMap.set(cr.id, cr as DeclaracaoServicoRecord);
-            }
-          });
-        }
-      } catch (err) {
-        console.error('[DeclaracaoServicoStorage] Erro ao obter declarações do Firestore:', err);
+    try {
+      const cloudRecords = await fetchDeclaracaoServicoFromFirestore();
+      if (Array.isArray(cloudRecords)) {
+        cloudRecords.forEach((cr: any) => {
+          if (cr && cr.id && !deletedIds.has(cr.id)) {
+            recordMap.set(cr.id, cr as DeclaracaoServicoRecord);
+          }
+        });
       }
+    } catch (err) {
+      console.error('[DeclaracaoServicoStorage] Erro ao obter declarações do Supabase:', err);
     }
 
     if (isExpressApiAvailable()) {

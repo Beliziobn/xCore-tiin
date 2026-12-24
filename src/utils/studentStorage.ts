@@ -1417,7 +1417,9 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
                 studentsWithoutDocs: withoutDocs,
               };
               if (isTargetSchool) {
-                saveSchoolToFirestore(updatedSc).catch(() => {});
+                saveSchoolToFirestore(updatedSc).catch((err) =>
+                  console.error('[studentStorage] Erro ao atualizar contadores da escola no Supabase:', err)
+                );
               }
               return updatedSc;
             }
@@ -1430,8 +1432,10 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
       console.warn('[studentStorage] Erro ao atualizar contadores em ucore_admin_schools:', err);
     }
 
-    // 6. ALWAYS persist immediately to Firebase Firestore, backend network store, and notify React listeners
-    saveStudentToFirestore(ensuredData).catch(() => {});
+    // 6. ALWAYS persist immediately to Supabase PostgreSQL, backend network store, and notify React listeners
+    saveStudentToFirestore(ensuredData).catch((err) =>
+      console.error('[studentStorage] Erro ao gravar estudante no Supabase:', err)
+    );
     fetch('/api/network/sync', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1540,7 +1544,9 @@ export function deleteStudent(id: string, studentName?: string): boolean {
               removedDetailed &&
               doesStudentBelongToSchool(removedDetailed, sc, schoolsList)
             ) {
-              saveSchoolToFirestore(updatedSc).catch(() => {});
+              saveSchoolToFirestore(updatedSc).catch((err) =>
+                console.error('[studentStorage] Erro ao atualizar escola após eliminar aluno:', err)
+              );
             }
             return updatedSc;
           });
@@ -1548,10 +1554,14 @@ export function deleteStudent(id: string, studentName?: string): boolean {
         }
       }
 
-      // Delete from Firestore in real time by canonical ID
-      deleteStudentFromFirestore(id).catch(() => {});
+      // Delete from Supabase in real time by canonical ID
+      deleteStudentFromFirestore(id).catch((err) =>
+        console.error('[studentStorage] Erro ao eliminar estudante no Supabase:', err)
+      );
       if (removedDetailed?.id && removedDetailed.id !== id) {
-        deleteStudentFromFirestore(removedDetailed.id).catch(() => {});
+        deleteStudentFromFirestore(removedDetailed.id).catch((err) =>
+          console.error('[studentStorage] Erro ao eliminar estudante duplicado no Supabase:', err)
+        );
       }
 
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
@@ -1571,7 +1581,9 @@ export function deleteAllStudents(): boolean {
       localStorage.setItem('ucore_admin_students', JSON.stringify([]));
       localStorage.setItem('ucore_director_students', JSON.stringify([]));
       localStorage.setItem('ucore_teacher_students', JSON.stringify([]));
-      clearAllStudentsFromFirestore().catch(() => {});
+      clearAllStudentsFromFirestore().catch((err) =>
+        console.error('[studentStorage] Erro ao limpar estudantes no Supabase:', err)
+      );
 
       const rawSchools = localStorage.getItem('ucore_admin_schools');
       if (rawSchools) {

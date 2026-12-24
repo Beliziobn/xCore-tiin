@@ -26,7 +26,6 @@ import {
 import {
   subscribeToSingleUserStatus,
   fetchUserFromFirestore,
-  isFirestoreReadQuotaExhausted,
 } from '../../utils/firestoreSync';
 import { isExpressApiAvailable } from '../../utils/apiAvailability';
 import { SectionShader } from '../SectionShader';
@@ -133,7 +132,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
         const latestUser = currentUserRef.current;
         if (isExpressApiAvailable()) {
           await syncApplicationsFromServer(false);
-        } else if (!useExpressOnlyIfQuotaExhausted && !isFirestoreReadQuotaExhausted()) {
+        } else if (!useExpressOnlyIfQuotaExhausted) {
           const singleUser = await fetchUserFromFirestore(latestUser.email || latestUser.id);
           if (singleUser && (singleUser.status === 'ativo' || Boolean(singleUser.approvedAt))) {
             triggerPromotion(singleUser.approvedBy, singleUser.approvedAt);

@@ -31,6 +31,10 @@ import {
 } from 'lucide-react';
 import type { ChatChannel, ChatMessage, ChatRole, UserAccount } from '../../types';
 import { realtimeChat } from '../../utils/realtimeChat';
+import {
+  compressImageFileToDataUrl,
+  MAX_INLINE_IMAGE_BYTES,
+} from '../../utils/imageCompressor';
 
 interface SupportChatModalProps {
   isOpen: boolean;
@@ -243,8 +247,8 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
     };
   }, [activeChannel.id, currentSenderName, isWaitingForReply, soundEnabled]);
 
-  // Handle file selection
-  const handleProcessFile = (file: File) => {
+  // Handle file selection (compress images < 60KB and avoid giant Base64 blobs in DB)
+  const handleProcessFile = async (file: File) => {
     if (!file) return;
 
     let attachmentType: 'image' | 'pdf' | 'document' | 'other' = 'other';
@@ -258,6 +262,43 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
       file.name.match(/\.(docx?|xlsx?|pptx?|txt)$/i)
     ) {
       attachmentType = 'document';
+    }
+
+    if (attachmentType === 'image') {
+      try {
+        const compressed = await compressImageFileToDataUrl(file, {
+          maxWidth: 480,
+          maxHeight: 480,
+          quality: 0.7,
+          maxBytes: 58 * 1024,
+        });
+        const approxBytes = Math.round(compressed.length * 0.75);
+        setPendingAttachment({
+          name: file.name,
+          size: formatFileSize(approxBytes),
+          type: 'image',
+          url: compressed,
+        });
+      } catch {
+        // Fallback metadata only
+        setPendingAttachment({
+          name: file.name,
+          size: formatFileSize(file.size),
+          type: 'image',
+          url: '',
+        });
+      }
+      return;
+    }
+
+    if (file.size > MAX_INLINE_IMAGE_BYTES) {
+      setPendingAttachment({
+        name: file.name,
+        size: formatFileSize(file.size),
+        type: attachmentType,
+        url: '',
+      });
+      return;
     }
 
     const reader = new FileReader();

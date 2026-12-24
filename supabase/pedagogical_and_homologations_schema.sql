@@ -52,7 +52,7 @@ BEGIN
 END;
 $$;
 
--- Atualiza a validação de candidaturas/homologações para aceitar 'indefinido' e 'homologado'
+-- Atualiza a validação de candidaturas/homologações para aceitar 'indefinido', 'indeferido' e 'homologado'
 CREATE OR REPLACE FUNCTION public.sigre_valid_application_payload(payload jsonb, doc_status text)
 RETURNS boolean
 LANGUAGE sql
@@ -60,7 +60,7 @@ IMMUTABLE
 AS $$
   SELECT public.sigre_bounded_jsonb(payload)
     AND coalesce(lower(doc_status), 'pendente') IN (
-      'pendente', 'indefinido', 'em_analise', 'aprovado', 'homologado', 'rejeitado'
+      'pendente', 'indefinido', 'indeferido', 'em_analise', 'aprovado', 'homologado', 'rejeitado'
     )
     AND (
       NOT (payload ? 'email')
@@ -74,7 +74,7 @@ AS $$
       OR (
         jsonb_typeof(payload -> 'status') = 'string'
         AND lower(payload ->> 'status') IN (
-          'pendente', 'indefinido', 'em_analise', 'aprovado', 'homologado', 'rejeitado'
+          'pendente', 'indefinido', 'indeferido', 'em_analise', 'aprovado', 'homologado', 'rejeitado'
         )
       )
     );
@@ -443,6 +443,12 @@ DECLARE
 BEGIN
   FOREACH rt_tbl IN ARRAY rt_tables
   LOOP
+    BEGIN
+      EXECUTE format('ALTER TABLE public.%I REPLICA IDENTITY FULL;', rt_tbl);
+    EXCEPTION
+      WHEN undefined_table THEN NULL;
+      WHEN OTHERS THEN NULL;
+    END;
     BEGIN
       EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I;', rt_tbl);
     EXCEPTION

@@ -403,7 +403,10 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       } catch {}
       return nextSchool;
     });
-    void saveClassToFirestore(formatted).catch(() => {});
+    void saveClassToFirestore(formatted).catch((err) => {
+      console.error('[DirectorClassesPage] Erro ao gravar classe no Supabase:', err);
+      setRedefineToast(`Erro ao gravar classe no Supabase: ${err?.message || 'falha de rede'}`);
+    });
     const resolvedPeriodName = newClass.period === 'Tarde' ? 'Tarde' : newClass.period === 'Noite' ? 'Noite' : 'Manhã';
     void saveTurmaToSupabase({
       id: `${formatted.id}__${normTurma}`,
@@ -417,7 +420,14 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       capacidade: 45,
       anoLectivo: '2025/2026',
       status: 'Ativa',
-    }).catch(() => {});
+    }).then((res) => {
+      if (!res.ok) {
+        setRedefineToast(`Erro ao gravar turma no Supabase: ${res.error || 'falha desconhecida'}`);
+      }
+    }).catch((err) => {
+      console.error('[DirectorClassesPage] Erro ao gravar turma no Supabase:', err);
+      setRedefineToast(`Erro ao gravar turma no Supabase: ${err?.message || 'falha de rede'}`);
+    });
     const matchedPeriod = DEFAULT_PERIODOS_BASE.find(
       (p) => p.nome.toLowerCase() === resolvedPeriodName.toLowerCase()
     );
@@ -426,7 +436,13 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
         ...matchedPeriod,
         schoolId: currentUser?.schoolId,
         schoolName: formatted.schoolName,
-      }).catch(() => {});
+      }).then((res) => {
+        if (!res.ok) {
+          setRedefineToast(`Erro ao gravar período no Supabase: ${res.error || 'falha desconhecida'}`);
+        }
+      }).catch((err) => {
+        console.error('[DirectorClassesPage] Erro ao gravar período no Supabase:', err);
+      });
     }
     setSelectedClassId(formatted.id);
   };

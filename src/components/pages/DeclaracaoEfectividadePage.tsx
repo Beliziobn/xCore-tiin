@@ -67,7 +67,6 @@ import {
 } from '../../utils/efectividadeStorage';
 import {
   fetchCollectionCount,
-  isFirestoreReadQuotaExhausted,
   subscribeToEfectividade,
 } from '../../utils/firestoreSync';
 import { isExpressApiAvailable } from '../../utils/apiAvailability';
@@ -342,11 +341,6 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
       }
     };
 
-    if (isFirestoreReadQuotaExhausted()) {
-      fallbackToExpressOrNull();
-      return;
-    }
-
     fetchCollectionCount('efectividade', undefined, { forceServer })
       .then((cnt) => {
         if (typeof cnt === 'number' && cnt > 0) {
@@ -365,11 +359,9 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
     try {
       const synced = await syncEfectividadeFromServer(undefined, true);
       let exactCount: number | null = null;
-      if (!isFirestoreReadQuotaExhausted()) {
-        const fsCnt = await fetchCollectionCount('efectividade', undefined, { forceServer: true }).catch(() => null);
-        if (typeof fsCnt === 'number' && fsCnt > 0) {
-          exactCount = fsCnt;
-        }
+      const fsCnt = await fetchCollectionCount('efectividade', undefined, { forceServer: true }).catch(() => null);
+      if (typeof fsCnt === 'number' && fsCnt > 0) {
+        exactCount = fsCnt;
       }
       if (exactCount === null && synced.length > 0) {
         exactCount = synced.length;

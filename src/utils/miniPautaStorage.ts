@@ -1562,7 +1562,9 @@ export function saveTeacherMiniPauta(
         // ignore secondary sync errors
       }
 
-      saveMiniPautaToFirestore(updatedRecord).catch(() => {});
+      saveMiniPautaToFirestore(updatedRecord).catch((err) =>
+        console.error('[MiniPautaStorage] Erro ao gravar mini-pauta no Supabase:', err)
+      );
       if (typeof fetch === 'function') {
         fetch('/api/network/sync', {
           method: 'POST',

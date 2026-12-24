@@ -291,8 +291,10 @@ export function saveDirector(
       localStorage.setItem('ucore_admin_directors', JSON.stringify(safeAdminDirs));
     } catch {}
 
-    // Persist immediately to Firebase Firestore and Express backend network store
-    saveDirectorToFirestore({ ...(updatedDirector as any), updatedAt: now, _updatedAt: nowTs }).catch(() => {});
+    // Persist immediately to Supabase PostgreSQL and Express backend network store
+    saveDirectorToFirestore({ ...(updatedDirector as any), updatedAt: now, _updatedAt: nowTs }).catch((err) =>
+      console.error('[directorStorage] Erro ao gravar director no Supabase:', err)
+    );
     if (typeof window !== 'undefined' && isExpressApiAvailable() && persistedAdminEntry) {
       fetch('/api/network/sync', {
         method: 'POST',

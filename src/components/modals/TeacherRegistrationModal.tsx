@@ -4,6 +4,10 @@ import {
   AlertCircle,
   Trash2,
 } from 'lucide-react';
+import {
+  compressImageFileToDataUrl,
+  MAX_INLINE_IMAGE_BYTES,
+} from '../../utils/imageCompressor';
 import type {
   AdminSchool,
   TeacherRegistrationData,
@@ -705,18 +709,58 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
     });
   };
 
-  // Real file attachment upload via FileReader (capped at 500KB for cloud persistence)
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Fast attachment upload: compresses images to < 60KB on client and prevents huge Base64 payloads
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
     const file = files[0];
-    if (file.size > 512 * 1024) {
+    setErrorMessage(null);
+
+    if (file.type.startsWith('image/')) {
+      try {
+        const compressed = await compressImageFileToDataUrl(file, {
+          maxWidth: 640,
+          maxHeight: 640,
+          quality: 0.65,
+          maxBytes: 58 * 1024,
+        });
+        const approxKb = Math.max(1, Math.round((compressed.length * 0.75) / 1024));
+        const newDoc: TeacherAttachedDoc = {
+          id: `doc-${Date.now()}`,
+          nome: file.name,
+          tamanho: `${approxKb} KB`,
+          tipo: 'image/jpeg',
+          data: new Date().toISOString().substring(0, 10),
+          url: compressed,
+        };
+        setDocumentosAnexos((prev) => [newDoc, ...prev]);
+        if (!documentoValidacaoNome) {
+          setDocumentoValidacaoNome(file.name);
+        }
+      } catch {
+        setErrorMessage('Não foi possível comprimir a imagem selecionada.');
+      }
+      return;
+    }
+
+    if (file.size > MAX_INLINE_IMAGE_BYTES) {
+      const newDoc: TeacherAttachedDoc = {
+        id: `doc-${Date.now()}`,
+        nome: file.name,
+        tamanho: `${(file.size / 1024).toFixed(1)} KB`,
+        tipo: file.type || 'Ficheiro',
+        data: new Date().toISOString().substring(0, 10),
+      };
+      setDocumentosAnexos((prev) => [newDoc, ...prev]);
+      if (!documentoValidacaoNome) {
+        setDocumentoValidacaoNome(file.name);
+      }
       setErrorMessage(
-        `O ficheiro "${file.name}" excede o limite de 500 KB (${(file.size / 1024).toFixed(0)} KB). Comprima o PDF/imagem antes de anexar.`
+        `O ficheiro "${file.name}" (${(file.size / 1024).toFixed(0)} KB) excede 60 KB para armazenamento inline. O registo documental foi guardado sem bloquear a sincronização; para pré-visualização rápida, anexe em imagem JPG/PNG.`
       );
       return;
     }
-    setErrorMessage(null);
+
     const reader = new FileReader();
     reader.onload = () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : undefined;

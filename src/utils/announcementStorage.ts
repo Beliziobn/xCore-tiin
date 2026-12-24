@@ -69,7 +69,9 @@ export function saveAnnouncement(announcement: SchoolAnnouncement): SchoolAnnoun
 
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    saveAnnouncementToFirestore(announcement).catch(() => {});
+    saveAnnouncementToFirestore(announcement).catch((err) =>
+      console.error('[announcementStorage] Erro ao gravar comunicado no Supabase:', err)
+    );
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     }
@@ -84,7 +86,9 @@ export function deleteAnnouncement(id: string): SchoolAnnouncement[] {
   const updated = current.filter((a) => a.id !== id);
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-    deleteAnnouncementFromFirestore(id).catch(() => {});
+    deleteAnnouncementFromFirestore(id).catch((err) =>
+      console.error('[announcementStorage] Erro ao eliminar comunicado no Supabase:', err)
+    );
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     }

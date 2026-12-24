@@ -3,7 +3,6 @@ import {
   fetchCadastroDocenteFromFirestore,
   isEntityTombstoned,
   isBannedSchoolOrEntity,
-  isFirestoreReadQuotaExhausted,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
 
@@ -157,18 +156,16 @@ export async function syncVagasDocentesFromFirestore(): Promise<CadastroDocenteV
   if (typeof window === 'undefined') return [];
   const local = loadVagaDocenteRecords();
 
-  if (!isFirestoreReadQuotaExhausted()) {
-    try {
-      const cloudRecords = await fetchCadastroDocenteFromFirestore(100);
-      if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
-        const merged = mergeCadastroDocenteCloudSnapshot(cloudRecords);
-        window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated'));
-        window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
-        return merged;
-      }
-    } catch {
-      // Fallback below
+  try {
+    const cloudRecords = await fetchCadastroDocenteFromFirestore(100);
+    if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
+      const merged = mergeCadastroDocenteCloudSnapshot(cloudRecords);
+      window.dispatchEvent(new CustomEvent('sigre-cadastro-docente-updated'));
+      window.dispatchEvent(new CustomEvent('sigre-vagas-docentes-updated'));
+      return merged;
     }
+  } catch (err) {
+    console.error('[VagaDocenteStorage] Falha ao ler Supabase:', err);
   }
 
   if (!isExpressApiAvailable()) {

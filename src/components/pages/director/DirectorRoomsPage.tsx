@@ -6,15 +6,20 @@ import { DirectorRegistrationModal } from './DirectorRegistrationModal';
 import type { DirectorRoom } from '../../../types';
 import { StatCardItem } from '../../StatCardItem';
 import { saveRoomToFirestore } from '../../../utils/firestoreSync';
+import { areSameCanonicalSchool } from '../../../utils/schoolMatcher';
 
 interface DirectorRoomsPageProps {
   onOpenGetStarted: () => void;
   isLoggedIn?: boolean;
+  schoolName?: string;
+  schoolId?: string;
 }
 
 export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
   onOpenGetStarted,
   isLoggedIn,
+  schoolName = '',
+  schoolId = '',
 }) => {
   const [rooms, setRooms] = useState<DirectorRoom[]>(() => {
     try {
@@ -48,9 +53,16 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
     return () => window.removeEventListener('sigre-data-synced', handleSync);
   }, []);
 
-  // Filtered rooms
+  // Filtered rooms (inclusive for legacy rooms without schoolName so valid records are never hidden)
   const filteredRooms = useMemo(() => {
     return rooms.filter((r) => {
+      const rAny = r as any;
+      if (schoolName && rAny?.schoolName) {
+        const sameById = Boolean(schoolId && rAny?.schoolId && rAny.schoolId === schoolId);
+        const sameByName = areSameCanonicalSchool({ name: rAny.schoolName }, { name: schoolName });
+        if (!sameById && !sameByName) return false;
+      }
+
       const matchesSearch =
         r.roomNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
         r.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -60,7 +72,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
       const matchesType = typeFilter === 'all' || r.type === typeFilter;
       return matchesSearch && matchesType;
     });
-  }, [rooms, searchQuery, typeFilter]);
+  }, [rooms, searchQuery, typeFilter, schoolName, schoolId]);
 
   const currentRoom =
     rooms.find((r) => r.id === selectedRoomId) || filteredRooms[0] || rooms[0] || null;
@@ -89,19 +101,23 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
             : existing.classes;
         const updatedRoom: DirectorRoom = {
           ...existing,
+          ...(schoolName ? { schoolName } : {}),
+          ...(schoolId ? { schoolId } : {}),
           name: newRoom.name || existing.name,
           turmas: nextTurmas,
           turmasCount: nextTurmas.length,
           classes: nextClasses,
           capacity: newRoom.studentCount || existing.capacity || 45,
           type: newRoom.type || existing.type,
-        };
+        } as DirectorRoom;
         next = [...prev];
         next[existingIdx] = updatedRoom;
         setSelectedRoomId(updatedRoom.id);
       } else {
         const formatted: DirectorRoom = {
           id: newRoom.id || `room-${Date.now()}`,
+          ...(schoolName ? { schoolName } : {}),
+          ...(schoolId ? { schoolId } : {}),
           roomNumber: resolvedRoomNum,
           name: newRoom.name || `Sala de Aula ${newRoom.gradeClass || ''}`.trim(),
           turmasCount: turmaLabel ? 1 : 0,
@@ -113,13 +129,17 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
           currentStudents: 0,
           status: 'Ativa',
           type: newRoom.type || 'Regular',
-        };
+        } as DirectorRoom;
         next = [formatted, ...prev];
         setSelectedRoomId(formatted.id);
-        saveRoomToFirestore(formatted).catch(() => {});
+        saveRoomToFirestore(formatted).catch((err) =>
+          console.error('[DirectorRoomsPage] Erro ao gravar sala no Supabase:', err)
+        );
       }
       if (existingIdx >= 0 && next[existingIdx]) {
-        saveRoomToFirestore(next[existingIdx]).catch(() => {});
+        saveRoomToFirestore(next[existingIdx]).catch((err) =>
+          console.error('[DirectorRoomsPage] Erro ao atualizar sala no Supabase:', err)
+        );
       }
       try {
         localStorage.setItem('ucore_director_rooms', JSON.stringify(next));

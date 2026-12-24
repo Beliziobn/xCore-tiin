@@ -42,7 +42,8 @@ import type {
   AdminStaffRole,
   SchoolStaffRole,
 } from '../../../types';
-import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
+import type { CloudPageCursor } from '../../../utils/firestoreSync';
+import { PaginationControls } from '../../PaginationControls';
 import {
   getPendingApplications,
   approveApplicationAsync,
@@ -105,7 +106,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [selectedApp, setSelectedApp] = useState<PendingApplication | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
-  const [archiveCursor, setArchiveCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [archiveCursor, setArchiveCursor] = useState<CloudPageCursor | null>(null);
   const [hasMoreArchive, setHasMoreArchive] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [serverCounts, setServerCounts] = useState<{
@@ -167,7 +168,9 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
     try {
       const result = await clearAllHomologatedData();
       await loadApplications();
-      getApplicationsCountsFromServer().then(setServerCounts).catch(() => {});
+      getApplicationsCountsFromServer(true)
+        .then(setServerCounts)
+        .catch((err) => console.error('[AdminApprovals] Erro ao atualizar contadores após limpar homologados:', err));
       showToast?.(result.message || 'Todos os dados homologados foram eliminados com sucesso!');
     } catch (e) {
       console.error('Erro ao limpar homologados:', e);
@@ -284,7 +287,12 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   useEffect(() => {
     setArchiveCursor(null);
     setHasMoreArchive(false);
-    if (statusFilter === 'aprovado' || statusFilter === 'rejeitado' || statusFilter === 'todos') {
+    if (
+      statusFilter === 'aprovado' ||
+      statusFilter === 'rejeitado' ||
+      statusFilter === 'indefinido' ||
+      statusFilter === 'todos'
+    ) {
       loadArchiveStatusPage(statusFilter, false);
     }
   }, [statusFilter]);
@@ -344,6 +352,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       // Status filter
       if (statusFilter === 'aprovado') {
         if (st !== 'aprovado' && st !== 'homologado') return false;
+      } else if (statusFilter === 'rejeitado') {
+        if (st !== 'rejeitado' && st !== 'indeferido') return false;
       } else if (statusFilter === 'indefinido') {
         if (st !== 'indefinido' && st !== 'em_analise') return false;
       } else if (statusFilter !== 'todos' && st !== statusFilter) {
@@ -395,6 +405,20 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
     });
   }, [applications, statusFilter, roleScopeFilter, selectedSchoolFilter, selectedClasseFilter, searchQuery]);
 
+  const LIST_PAGE_SIZE = 35;
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter, roleScopeFilter, selectedSchoolFilter, selectedClasseFilter, searchQuery, viewMode]);
+
+  const paginatedApps = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredApps.length / LIST_PAGE_SIZE));
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * LIST_PAGE_SIZE;
+    return filteredApps.slice(start, start + LIST_PAGE_SIZE);
+  }, [filteredApps, currentPage]);
+
   // Metric counts (prefer exact server counts for global totals)
   const counts = useMemo(() => {
     const localTotal = applications.length;
@@ -407,7 +431,10 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
       const s = String(a.status || '').toLowerCase();
       return s === 'aprovado' || s === 'homologado';
     }).length;
-    const localRejeitados = applications.filter((a) => String(a.status || '').toLowerCase() === 'rejeitado').length;
+    const localRejeitados = applications.filter((a) => {
+      const s = String(a.status || '').toLowerCase();
+      return s === 'rejeitado' || s === 'indeferido';
+    }).length;
 
     const total = serverCounts ? serverCounts.total : localTotal;
     const pendentes = serverCounts ? serverCounts.pendentes : localPendentes;
@@ -1001,7 +1028,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         ) : viewMode === 'cards' ? (
           /* Simplified Cards View */
           <div className="space-y-3">
-            {filteredApps.map((app) => {
+            {paginatedApps.map((app) => {
               const isPending = app.status === 'pendente';
               const isApproved = app.status === 'aprovado';
               const isRejected = app.status === 'rejeitado';
@@ -1165,7 +1192,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredApps.map((app) => {
+                  {paginatedApps.map((app) => {
                     const isPending = app.status === 'pendente';
                     const isApproved = app.status === 'aprovado';
                     const isRejected = app.status === 'rejeitado';
@@ -1311,6 +1338,16 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
               </table>
             </div>
           </div>
+        )}
+
+        {filteredApps.length > 0 && (
+          <PaginationControls
+            currentPage={currentPage}
+            totalItems={filteredApps.length}
+            pageSize={LIST_PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="homologações"
+          />
         )}
 
         {/* Paginated Load More for Archived/All Queries (Rule 2) */}

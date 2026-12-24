@@ -258,35 +258,56 @@ export function subscribeSupabaseParticipants(
 
   void pull();
 
-  let pollTimer: ReturnType<typeof setInterval> | null = null;
-  let channel: ReturnType<typeof client.channel> | null = client
-    .channel(`supa_meet_part_${safeRoomId}_${Math.random().toString(36).slice(2, 6)}`)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'meeting_participants', filter: `room_id=eq.${safeRoomId}` },
-      () => {
-        void pull();
-      }
-    )
-    .subscribe((status) => {
-      if (!active) return;
-      if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !pollTimer) {
-        if (channel) {
-          const dead = channel;
-          channel = null;
-          try {
-            void client.removeChannel(dead);
-          } catch {}
+  let wasDisconnected = false;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let channel: ReturnType<typeof client.channel> | null = null;
+
+  const connect = () => {
+    if (!active) return;
+    if (channel) {
+      const old = channel;
+      channel = null;
+      try {
+        void client.removeChannel(old);
+      } catch {}
+    }
+    channel = client
+      .channel(`supa_meet_part_${safeRoomId}_${Math.random().toString(36).slice(2, 6)}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'meeting_participants', filter: `room_id=eq.${safeRoomId}` },
+        () => {
+          void pull();
         }
-        pollTimer = setInterval(() => {
-          if (active) void pull();
-        }, 4000);
-      }
-    });
+      )
+      .subscribe((status) => {
+        if (!active) return;
+        if (status === 'SUBSCRIBED') {
+          if (wasDisconnected) {
+            wasDisconnected = false;
+            void pull();
+          }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          wasDisconnected = true;
+          if (reconnectTimer) clearTimeout(reconnectTimer);
+          reconnectTimer = setTimeout(() => {
+            if (active) connect();
+          }, 5000);
+        }
+      });
+  };
+
+  connect();
+  const pollTimer = setInterval(() => {
+    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      void pull();
+    }
+  }, 20_000);
 
   return () => {
     active = false;
-    if (pollTimer) clearInterval(pollTimer);
+    clearInterval(pollTimer);
+    if (reconnectTimer) clearTimeout(reconnectTimer);
     if (channel) {
       try {
         void client.removeChannel(channel);
@@ -338,35 +359,56 @@ export function subscribeSupabaseSignals(
 
   void pullSignals();
 
-  let pollTimer: ReturnType<typeof setInterval> | null = null;
-  let channel: ReturnType<typeof client.channel> | null = client
-    .channel(`supa_meet_sig_${safeRoomId}_${safeMyPeer}_${Math.random().toString(36).slice(2, 6)}`)
-    .on(
-      'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'meeting_signals', filter: `room_id=eq.${safeRoomId}` },
-      (payload: any) => {
-        if (payload?.new) consumeRow(payload.new);
-      }
-    )
-    .subscribe((status) => {
-      if (!active) return;
-      if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !pollTimer) {
-        if (channel) {
-          const dead = channel;
-          channel = null;
-          try {
-            void client.removeChannel(dead);
-          } catch {}
+  let wasDisconnected = false;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let channel: ReturnType<typeof client.channel> | null = null;
+
+  const connect = () => {
+    if (!active) return;
+    if (channel) {
+      const old = channel;
+      channel = null;
+      try {
+        void client.removeChannel(old);
+      } catch {}
+    }
+    channel = client
+      .channel(`supa_meet_sig_${safeRoomId}_${safeMyPeer}_${Math.random().toString(36).slice(2, 6)}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'meeting_signals', filter: `room_id=eq.${safeRoomId}` },
+        (payload: any) => {
+          if (payload?.new) consumeRow(payload.new);
         }
-        pollTimer = setInterval(() => {
-          if (active) void pullSignals();
-        }, 2500);
-      }
-    });
+      )
+      .subscribe((status) => {
+        if (!active) return;
+        if (status === 'SUBSCRIBED') {
+          if (wasDisconnected) {
+            wasDisconnected = false;
+            void pullSignals();
+          }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          wasDisconnected = true;
+          if (reconnectTimer) clearTimeout(reconnectTimer);
+          reconnectTimer = setTimeout(() => {
+            if (active) connect();
+          }, 3000);
+        }
+      });
+  };
+
+  connect();
+  const pollTimer = setInterval(() => {
+    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      void pullSignals();
+    }
+  }, 5000);
 
   return () => {
     active = false;
-    if (pollTimer) clearInterval(pollTimer);
+    clearInterval(pollTimer);
+    if (reconnectTimer) clearTimeout(reconnectTimer);
     if (channel) {
       try {
         void client.removeChannel(channel);
@@ -429,35 +471,56 @@ export function subscribeSupabaseMeetingChat(
 
   void pull();
 
-  let pollTimer: ReturnType<typeof setInterval> | null = null;
-  let channel: ReturnType<typeof client.channel> | null = client
-    .channel(`supa_meet_chat_${safeRoomId}_${Math.random().toString(36).slice(2, 6)}`)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'meeting_chat', filter: `room_id=eq.${safeRoomId}` },
-      () => {
-        void pull();
-      }
-    )
-    .subscribe((status) => {
-      if (!active) return;
-      if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !pollTimer) {
-        if (channel) {
-          const dead = channel;
-          channel = null;
-          try {
-            void client.removeChannel(dead);
-          } catch {}
+  let wasDisconnected = false;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let channel: ReturnType<typeof client.channel> | null = null;
+
+  const connect = () => {
+    if (!active) return;
+    if (channel) {
+      const old = channel;
+      channel = null;
+      try {
+        void client.removeChannel(old);
+      } catch {}
+    }
+    channel = client
+      .channel(`supa_meet_chat_${safeRoomId}_${Math.random().toString(36).slice(2, 6)}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'meeting_chat', filter: `room_id=eq.${safeRoomId}` },
+        () => {
+          void pull();
         }
-        pollTimer = setInterval(() => {
-          if (active) void pull();
-        }, 4000);
-      }
-    });
+      )
+      .subscribe((status) => {
+        if (!active) return;
+        if (status === 'SUBSCRIBED') {
+          if (wasDisconnected) {
+            wasDisconnected = false;
+            void pull();
+          }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          wasDisconnected = true;
+          if (reconnectTimer) clearTimeout(reconnectTimer);
+          reconnectTimer = setTimeout(() => {
+            if (active) connect();
+          }, 5000);
+        }
+      });
+  };
+
+  connect();
+  const pollTimer = setInterval(() => {
+    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      void pull();
+    }
+  }, 20_000);
 
   return () => {
     active = false;
-    if (pollTimer) clearInterval(pollTimer);
+    clearInterval(pollTimer);
+    if (reconnectTimer) clearTimeout(reconnectTimer);
     if (channel) {
       try {
         void client.removeChannel(channel);
@@ -489,35 +552,56 @@ export function subscribeSupabaseRoomMeta(
 
   void pullMeta();
 
-  let pollTimer: ReturnType<typeof setInterval> | null = null;
-  let channel: ReturnType<typeof client.channel> | null = client
-    .channel(`supa_meet_meta_${safeRoomId}_${Math.random().toString(36).slice(2, 6)}`)
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public', table: 'meetings', filter: `id=eq.${safeRoomId}` },
-      (payload: any) => {
-        if (active && payload?.new?.data) onMeta(payload.new.data);
-      }
-    )
-    .subscribe((status) => {
-      if (!active) return;
-      if ((status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') && !pollTimer) {
-        if (channel) {
-          const dead = channel;
-          channel = null;
-          try {
-            void client.removeChannel(dead);
-          } catch {}
+  let wasDisconnected = false;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let channel: ReturnType<typeof client.channel> | null = null;
+
+  const connect = () => {
+    if (!active) return;
+    if (channel) {
+      const old = channel;
+      channel = null;
+      try {
+        void client.removeChannel(old);
+      } catch {}
+    }
+    channel = client
+      .channel(`supa_meet_meta_${safeRoomId}_${Math.random().toString(36).slice(2, 6)}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'meetings', filter: `id=eq.${safeRoomId}` },
+        (payload: any) => {
+          if (active && payload?.new?.data) onMeta(payload.new.data);
         }
-        pollTimer = setInterval(() => {
-          if (active) void pullMeta();
-        }, 5000);
-      }
-    });
+      )
+      .subscribe((status) => {
+        if (!active) return;
+        if (status === 'SUBSCRIBED') {
+          if (wasDisconnected) {
+            wasDisconnected = false;
+            void pullMeta();
+          }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          wasDisconnected = true;
+          if (reconnectTimer) clearTimeout(reconnectTimer);
+          reconnectTimer = setTimeout(() => {
+            if (active) connect();
+          }, 5000);
+        }
+      });
+  };
+
+  connect();
+  const pollTimer = setInterval(() => {
+    if (active && (typeof document === 'undefined' || document.visibilityState === 'visible')) {
+      void pullMeta();
+    }
+  }, 20_000);
 
   return () => {
     active = false;
-    if (pollTimer) clearInterval(pollTimer);
+    clearInterval(pollTimer);
+    if (reconnectTimer) clearTimeout(reconnectTimer);
     if (channel) {
       try {
         void client.removeChannel(channel);

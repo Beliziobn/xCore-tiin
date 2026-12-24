@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { verifyPassword, updatePassword, hasRegisteredPassword } from '../../utils/passwordService';
+import { compressImageFileToDataUrl } from '../../utils/imageCompressor';
 import {
   User,
   CreditCard,
@@ -210,16 +211,23 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
     }
   };
 
-  const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setEditAvatar(reader.result);
-      }
-    };
-    reader.readAsDataURL(file);
+    if (!file.type.startsWith('image/')) {
+      showToast('Selecione uma imagem válida (JPG, PNG ou WebP).');
+      return;
+    }
+    try {
+      const compressed = await compressImageFileToDataUrl(file, {
+        maxWidth: 200,
+        maxHeight: 200,
+        quality: 0.7,
+      });
+      setEditAvatar(compressed);
+    } catch {
+      showToast('Não foi possível otimizar a imagem. Tente outra foto.');
+    }
   };
 
   // Handlers

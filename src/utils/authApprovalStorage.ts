@@ -9,19 +9,15 @@ import type {
 import { initialAdminSchools, initialAdminDirectors } from '../data/adminData';
 import { CANONICAL_APPLICATIONS, CANONICAL_USERS } from '../data/canonicalNetworkSeed';
 import { directorTeachersData } from '../data/directorData';
-import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import {
   saveApplicationToFirestore,
   fetchApplicationsFromFirestoreWithStatus,
   fetchApplicationsByStatusPage,
   fetchCollectionCount,
   fetchDashboardStats,
+  type CloudPageCursor,
   type FirestorePageResult,
   PAGINATION_PAGE_SIZE,
-  isFirestoreReadQuotaExhausted,
-  isFirestoreWriteQuotaExhausted,
-  isFirestoreQuotaError,
-  markFirestoreQuotaIfExhausted,
   updateApplicationInFirestore,
   deleteApplicationFromFirestore,
   clearApprovedApplicationsFromFirestore,
@@ -1161,7 +1157,7 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
         Promise.race([
           fetchApplicationsFromFirestoreWithStatus('todos', 500, { fromServer: force }),
           new Promise<{ apps: PendingApplication[]; ok: boolean; quotaExhausted: boolean }>((resolve) =>
-            setTimeout(() => resolve({ apps: [], ok: false, quotaExhausted: isFirestoreReadQuotaExhausted() }), 12000)
+            setTimeout(() => resolve({ apps: [], ok: false, quotaExhausted: false }), 12000)
           ),
         ]),
       ]);
@@ -1252,8 +1248,8 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
         }).catch(() => {});
       }
 
-      // 5. Mirror missing 'pendente' or newly upgraded ('aprovado'/'rejeitado'/cargo-updated) apps ONLY when Firestore read succeeded & write quota available
-      if (firestoreReadSucceeded && !isFirestoreWriteQuotaExhausted()) {
+      // 5. Mirror missing 'pendente' or newly upgraded ('aprovado'/'rejeitado'/cargo-updated) apps to Supabase
+      if (firestoreReadSucceeded) {
         const missingOrUpgradedInFirestore = merged.filter((ma) => {
           const fsMatch = firestoreApps.find((fa) => matchesRecordIdentity(fa, ma));
           const maTs = getAppTimestampMs(ma);
@@ -1277,7 +1273,6 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
 
         const BATCH_SIZE = 6;
         for (let i = 0; i < missingOrUpgradedInFirestore.length; i += BATCH_SIZE) {
-          if (isFirestoreWriteQuotaExhausted()) break;
           const chunk = missingOrUpgradedInFirestore.slice(i, i + BATCH_SIZE);
           await Promise.allSettled(
             chunk.map(async (item) => {
@@ -1309,7 +1304,7 @@ export async function syncApplicationsFromServer(force: boolean = false): Promis
 export async function syncArchivedApplicationsPage(options: {
   status?: 'aprovado' | 'rejeitado' | 'pendente' | 'todos';
   pageSize?: number;
-  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+  cursor?: CloudPageCursor | null;
 }): Promise<FirestorePageResult<PendingApplication> & { merged: PendingApplication[] }> {
   const targetStatus = options.status || 'aprovado';
   const pageSize = options.pageSize ?? PAGINATION_PAGE_SIZE;
@@ -1349,35 +1344,28 @@ export async function syncArchivedApplicationsPage(options: {
 export async function getApplicationsCountsFromServer(forceServer: boolean = false): Promise<{
   total: number;
   pendentes: number;
+  indefinidos: number;
   aprovados: number;
   rejeitados: number;
 }> {
   try {
-    if (!isFirestoreReadQuotaExhausted()) {
-      const countOpts = forceServer ? { forceServer: true } : undefined;
-      const [total, pendentes, aprovados, rejeitados] = await Promise.all([
-        fetchCollectionCount('applications', undefined, countOpts),
-        fetchCollectionCount('applications', [{ field: 'status', value: 'pendente' }], countOpts),
-        fetchCollectionCount('applications', [{ field: 'status', value: 'aprovado' }], countOpts),
-        fetchCollectionCount('applications', [{ field: 'status', value: 'rejeitado' }], countOpts),
-      ]);
-      return { total, pendentes, aprovados, rejeitados };
-    }
-    const stats = await fetchDashboardStats();
-    if (stats && typeof stats.totalApplications === 'number') {
-      return {
-        total: stats.totalApplications,
-        pendentes: stats.pendingApplications ?? 0,
-        aprovados: stats.approvedApplications ?? 0,
-        rejeitados: stats.rejectedApplications ?? 0,
-      };
-    }
-    const local = getPendingApplications();
+    const countOpts = forceServer ? { forceServer: true } : undefined;
+    const [total, pendentes, aprovados, homologados, rejeitados, indeferidos, indefinidos, emAnalise] = await Promise.all([
+      fetchCollectionCount('applications', undefined, countOpts),
+      fetchCollectionCount('applications', [{ field: 'status', value: 'pendente' }], countOpts),
+      fetchCollectionCount('applications', [{ field: 'status', value: 'aprovado' }], countOpts),
+      fetchCollectionCount('applications', [{ field: 'status', value: 'homologado' }], countOpts),
+      fetchCollectionCount('applications', [{ field: 'status', value: 'rejeitado' }], countOpts),
+      fetchCollectionCount('applications', [{ field: 'status', value: 'indeferido' }], countOpts),
+      fetchCollectionCount('applications', [{ field: 'status', value: 'indefinido' }], countOpts),
+      fetchCollectionCount('applications', [{ field: 'status', value: 'em_analise' }], countOpts),
+    ]);
     return {
-      total: local.length,
-      pendentes: local.filter((a) => a.status === 'pendente').length,
-      aprovados: local.filter((a) => a.status === 'aprovado').length,
-      rejeitados: local.filter((a) => a.status === 'rejeitado').length,
+      total,
+      pendentes,
+      indefinidos: indefinidos + emAnalise,
+      aprovados: aprovados + homologados,
+      rejeitados: rejeitados + indeferidos,
     };
   } catch (err) {
     console.error('[authApprovalStorage] Falha ao obter contagens de candidaturas:', err);
@@ -1386,6 +1374,7 @@ export async function getApplicationsCountsFromServer(forceServer: boolean = fal
       return {
         total: stats.totalApplications,
         pendentes: stats.pendingApplications ?? 0,
+        indefinidos: 0,
         aprovados: stats.approvedApplications ?? 0,
         rejeitados: stats.rejectedApplications ?? 0,
       };
@@ -1393,55 +1382,59 @@ export async function getApplicationsCountsFromServer(forceServer: boolean = fal
     const local = getPendingApplications();
     return {
       total: local.length,
-      pendentes: local.filter((a) => a.status === 'pendente').length,
-      aprovados: local.filter((a) => a.status === 'aprovado').length,
-      rejeitados: local.filter((a) => a.status === 'rejeitado').length,
+      pendentes: local.filter((a) => String(a.status || 'pendente').toLowerCase() === 'pendente').length,
+      indefinidos: local.filter((a) => {
+        const s = String(a.status || '').toLowerCase();
+        return s === 'indefinido' || s === 'em_analise';
+      }).length,
+      aprovados: local.filter((a) => {
+        const s = String(a.status || '').toLowerCase();
+        return s === 'aprovado' || s === 'homologado';
+      }).length,
+      rejeitados: local.filter((a) => {
+        const s = String(a.status || '').toLowerCase();
+        return s === 'rejeitado' || s === 'indeferido';
+      }).length,
     };
   }
 }
 
 /**
- * Initializes a real-time Cloud Firestore listener strictly scoped to active pending applications
- * (where status == 'pendente', orderBy updatedAt desc, limit 30). Archived/completed items stay preserved
- * in local cache when loaded via syncArchivedApplicationsPage without redundant cloud writes.
+ * Initializes a real-time Supabase listener for applications, propagating INSERT, UPDATE and DELETE
+ * immediately across all connected users without resurrecting deleted rows from stale localStorage.
  */
 let realtimeUnsubscribe: (() => void) | null = null;
 export function initRealtimeApplicationsSync(
   onUpdate?: (apps: PendingApplication[]) => void,
   onError?: (err: unknown) => void
 ): () => void {
-  if (isFirestoreReadQuotaExhausted()) {
-    onError?.(new Error('Firestore read quota exhausted'));
-    return () => {};
-  }
   if (realtimeUnsubscribe) {
     return realtimeUnsubscribe;
   }
 
-  let latestFirestoreApps: PendingApplication[] = [];
+  let latestSupabaseApps: PendingApplication[] = [];
   let hasReceivedSnapshot = false;
 
-  const applyCombinedSnapshot = (firestoreApps: PendingApplication[]) => {
+  const applyCombinedSnapshot = (cloudApps: PendingApplication[]) => {
     try {
-      const liveFsApps = (firestoreApps || []).filter((a) => a && !isApplicationTombstoned(a));
-      liveFsApps.forEach((fa) => {
+      const liveCloudApps = (cloudApps || []).filter((a) => a && !isApplicationTombstoned(a));
+      liveCloudApps.forEach((fa) => {
         removeDeletedApplicationId(fa.id, fa.userId, fa.email, normalizeBi(fa.biNumber));
       });
-      const localApps = getPendingApplications();
-      const userBackedApps = reconcileUsersIntoApplications();
-      const validApps = deduplicateApplicationsList([...liveFsApps, ...localApps, ...userBackedApps]);
+      // Supabase is authoritative: never resurrect rows that were deleted in Supabase from stale localStorage.
+      const validApps = deduplicateApplicationsList(liveCloudApps);
       reconcileApprovedAppsIntoLocalUsersAndRosters(validApps);
 
       const prevRaw = localStorage.getItem(STORAGE_KEY_APPLICATIONS);
       const nextRaw = JSON.stringify(validApps);
       if (prevRaw !== nextRaw) {
         writeApplicationsWithoutDirtyEcho(validApps);
-        if (isExpressApiAvailable() && liveFsApps.length > 0) {
+        if (isExpressApiAvailable() && liveCloudApps.length > 0) {
           fetch('/api/network/applications', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ applications: validApps }),
-          }).catch(() => {});
+          }).catch((err) => console.error('[authApprovalStorage] Erro ao espelhar candidaturas:', err));
         }
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('sigre-data-synced'));
@@ -1455,25 +1448,20 @@ export function initRealtimeApplicationsSync(
   };
 
   const fsUnsub = subscribeToApplications(
-    (firestoreApps) => {
+    (cloudApps) => {
       hasReceivedSnapshot = true;
-      latestFirestoreApps = firestoreApps || [];
-      applyCombinedSnapshot(latestFirestoreApps);
+      latestSupabaseApps = cloudApps || [];
+      applyCombinedSnapshot(latestSupabaseApps);
     },
     (err) => {
-      if (isFirestoreQuotaError(err)) {
-        markFirestoreQuotaIfExhausted(err, 'read');
-        console.warn('[authApprovalStorage] Quota diária de leituras do Firestore atingida; a operar com cache local.');
-        return;
-      }
-      console.error('[authApprovalStorage] Erro na subscrição Firestore de candidaturas:', err);
+      console.error('[authApprovalStorage] Erro na subscrição Supabase de candidaturas:', err);
       onError?.(err);
     }
   );
 
   const handleUsersUpdated = () => {
     if (hasReceivedSnapshot) {
-      applyCombinedSnapshot(latestFirestoreApps);
+      applyCombinedSnapshot(latestSupabaseApps);
     }
   };
   if (typeof window !== 'undefined') {

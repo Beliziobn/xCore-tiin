@@ -2,9 +2,6 @@ import type { ChatMessage } from '../types';
 import {
   saveChatMessageToFirestore,
   subscribeToChatMessages,
-  isFirestoreReadQuotaExhausted,
-  isFirestoreQuotaError,
-  markFirestoreQuotaIfExhausted,
 } from './firestoreSync';
 
 export interface RealtimeTypingEvent {
@@ -65,8 +62,7 @@ class RealtimeChatManager {
     if (
       typeof window === 'undefined' ||
       this.firestoreUnsub ||
-      this.messageListeners.size === 0 ||
-      isFirestoreReadQuotaExhausted()
+      this.messageListeners.size === 0
     ) {
       return;
     }
@@ -81,21 +77,11 @@ class RealtimeChatManager {
           });
         },
         (err) => {
-          if (isFirestoreQuotaError(err)) {
-            markFirestoreQuotaIfExhausted(err, 'read');
-            this.stopCloudSync();
-            console.warn('[RealtimeChat] Quota diária de leituras do Firestore atingida; chat em modo local.');
-            return;
-          }
-          console.error('[RealtimeChat] Firestore subscription error:', err);
+          console.error('[RealtimeChat] Supabase subscription error:', err);
         }
       );
     } catch (err) {
-      if (isFirestoreQuotaError(err)) {
-        markFirestoreQuotaIfExhausted(err, 'read');
-        return;
-      }
-      console.error('[RealtimeChat] Failed to start cloud chat sync:', err);
+      console.error('[RealtimeChat] Failed to start Supabase chat sync:', err);
     }
   }
 
@@ -112,7 +98,9 @@ class RealtimeChatManager {
     if (message?.id) {
       this.seenMessageIds.add(message.id);
     }
-    saveChatMessageToFirestore(message).catch(() => {});
+    saveChatMessageToFirestore(message).catch((err) =>
+      console.error('[RealtimeChat] Erro ao gravar mensagem no Supabase:', err)
+    );
     const payload = {
       type: 'CHAT_MESSAGE',
       payload: message,

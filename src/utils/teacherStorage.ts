@@ -1788,7 +1788,9 @@ export function deleteTeacher(
         biNumber: targetBi,
       });
       removedAppIds.forEach((appId) => {
-        deleteApplicationFromFirestore(appId).catch(() => {});
+        deleteApplicationFromFirestore(appId).catch((err) =>
+          console.error('[teacherStorage] Erro ao eliminar candidatura ligada ao docente:', err)
+        );
       });
 
       // Remover referências de regência em ucore_director_classes
@@ -1820,16 +1822,20 @@ export function deleteTeacher(
         }
       }
 
-      // Remover do Firestore e sincronizar servidor em tempo real pelo ID canónico
-      deleteTeacherFromFirestore(id).catch(() => {});
+      // Remover do Supabase e sincronizar servidor em tempo real pelo ID canónico
+      deleteTeacherFromFirestore(id).catch((err) =>
+        console.error('[teacherStorage] Erro ao eliminar docente no Supabase:', err)
+      );
       if (removed?.id && removed.id !== id) {
-        deleteTeacherFromFirestore(removed.id).catch(() => {});
+        deleteTeacherFromFirestore(removed.id).catch((err) =>
+          console.error('[teacherStorage] Erro ao eliminar registo duplicado de docente no Supabase:', err)
+        );
       }
       fetch('/api/network/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ teachers: filteredAdmin }),
-      }).catch(() => {});
+      }).catch((err) => console.error('[teacherStorage] Erro ao espelhar lista de docentes:', err));
 
       window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
@@ -1846,7 +1852,9 @@ export function deleteAllTeachers(): void {
       localStorage.setItem(STORAGE_KEY_TEACHERS, JSON.stringify([]));
       localStorage.setItem('ucore_admin_teachers', JSON.stringify([]));
       localStorage.setItem('ucore_director_teachers_v1', JSON.stringify([]));
-      clearAllTeachersFromFirestore().catch(() => {});
+      clearAllTeachersFromFirestore().catch((err) =>
+        console.error('[teacherStorage] Erro ao limpar docentes no Supabase:', err)
+      );
       window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
       window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     } catch (e) {
@@ -3033,7 +3041,9 @@ export function distributeTeacherTurmas(
         };
         if (clsChanged) {
           anyGlobalChange = true;
-          saveClassToFirestore(updatedCls).catch(() => {});
+          saveClassToFirestore(updatedCls).catch((err) =>
+            console.error('[teacherStorage] Erro ao atualizar classe no Supabase:', err)
+          );
         }
         return updatedCls;
       });

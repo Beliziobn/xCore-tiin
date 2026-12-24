@@ -8,7 +8,6 @@ import {
   fetchGuiasColocacaoFromFirestore,
   isEntityTombstoned,
   isBannedSchoolOrEntity,
-  isFirestoreReadQuotaExhausted,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
 
@@ -349,18 +348,16 @@ export async function syncGuiaColocacaoFromServer(): Promise<GuiaColocacaoRecord
   if (typeof window === 'undefined') return [];
   const local = getStoredGuiaColocacaoRecords();
 
-  // 1. Primary source of truth: Cloud Firestore (skip when daily read quota is exhausted)
-  if (!isFirestoreReadQuotaExhausted()) {
-    try {
-      const cloudRecords = await fetchGuiasColocacaoFromFirestore(200);
-      if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
-        const merged = mergeGuiaColocacaoCloudSnapshot(cloudRecords);
-        window.dispatchEvent(new CustomEvent('sigre-guia-colocacao-updated'));
-        return merged;
-      }
-    } catch (cloudErr) {
-      console.warn('[GuiaColocacaoStorage] Falha ao ler Firestore:', cloudErr);
+  // 1. Primary source of truth: Supabase PostgreSQL
+  try {
+    const cloudRecords = await fetchGuiasColocacaoFromFirestore(200);
+    if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
+      const merged = mergeGuiaColocacaoCloudSnapshot(cloudRecords);
+      window.dispatchEvent(new CustomEvent('sigre-guia-colocacao-updated'));
+      return merged;
     }
+  } catch (cloudErr) {
+    console.error('[GuiaColocacaoStorage] Falha ao ler Supabase:', cloudErr);
   }
 
   // 2. Non-destructive Express fallback via GET /api/network/state

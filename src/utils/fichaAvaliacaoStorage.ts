@@ -9,7 +9,6 @@ import {
   fetchFichasAvaliacaoFromFirestore,
   isEntityTombstoned,
   isBannedSchoolOrEntity,
-  isFirestoreReadQuotaExhausted,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
 
@@ -297,18 +296,16 @@ export async function syncFichaAvaliacaoFromServer(): Promise<FichaAvaliacaoReco
   if (typeof window === 'undefined') return [];
   const local = getStoredFichaAvaliacaoRecords();
 
-  // 1. Primary source of truth: Cloud Firestore (skip when daily read quota is exhausted)
-  if (!isFirestoreReadQuotaExhausted()) {
-    try {
-      const cloudRecords = await fetchFichasAvaliacaoFromFirestore(200);
-      if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
-        const merged = mergeFichaAvaliacaoCloudSnapshot(cloudRecords);
-        window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated'));
-        return merged;
-      }
-    } catch (cloudErr) {
-      console.warn('[FichaAvaliacaoStorage] Falha ao ler Firestore:', cloudErr);
+  // 1. Primary source of truth: Supabase PostgreSQL
+  try {
+    const cloudRecords = await fetchFichasAvaliacaoFromFirestore(200);
+    if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
+      const merged = mergeFichaAvaliacaoCloudSnapshot(cloudRecords);
+      window.dispatchEvent(new CustomEvent('sigre-ficha-avaliacao-updated'));
+      return merged;
     }
+  } catch (cloudErr) {
+    console.error('[FichaAvaliacaoStorage] Falha ao ler Supabase:', cloudErr);
   }
 
   // 2. Non-destructive Express fallback via GET /api/network/state

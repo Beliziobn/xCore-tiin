@@ -53,8 +53,8 @@ export function isSupabaseConfigured(): boolean {
   return envActiveDb !== 'disabled';
 }
 
-export function getActiveCloudBackend(): 'supabase' | 'firestore' {
-  return isSupabaseConfigured() ? 'supabase' : 'firestore';
+export function getActiveCloudBackend(): 'supabase' {
+  return 'supabase';
 }
 
 let supabaseInstance: SupabaseClient | null = null;

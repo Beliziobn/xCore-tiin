@@ -7,7 +7,7 @@
 import { AuditLog, AuditAction, AuditSeverity } from '../types/audit';
 import { auth } from '../firebase';
 import { isSupabaseConfigured } from '../supabase';
-import { supabaseSetDoc } from '../utils/supabaseSync';
+import { supabaseSetDocDetailed } from '../utils/supabaseSync';
 import { isExpressApiAvailable } from '../utils/apiAvailability';
 
 const LOCAL_STORAGE_KEY = 'ucore_audit_logs_v1';
@@ -88,15 +88,17 @@ export class AuditLogger {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(logItem),
-        }).catch(() => {});
+        }).catch((err) => {
+          console.warn('[AuditLogger] Falha ao enviar log para API local:', err);
+        });
       } catch {}
     }
 
     // 3. Persistir exclusivamente no Supabase (único destino de escrita do SIGRE)
     if (typeof window !== 'undefined' && isSupabaseConfigured()) {
       try {
-        await Promise.race([
-          supabaseSetDoc(
+        const res = await Promise.race([
+          supabaseSetDocDetailed(
             'audit_logs',
             id,
             {
@@ -113,9 +115,16 @@ export class AuditLogger {
             },
             false
           ),
-          new Promise<void>((resolve) => setTimeout(resolve, 4000)),
+          new Promise<{ ok: boolean; error?: string }>((resolve) =>
+            setTimeout(() => resolve({ ok: false, error: 'Tempo limite excedido ao gravar audit_logs.' }), 4000)
+          ),
         ]);
-      } catch {}
+        if (!res.ok && res.error) {
+          console.warn('[AuditLogger] Falha ao persistir em audit_logs no Supabase:', res.error);
+        }
+      } catch (err) {
+        console.warn('[AuditLogger] Exceção ao persistir em audit_logs no Supabase:', err);
+      }
     }
 
     return logItem;

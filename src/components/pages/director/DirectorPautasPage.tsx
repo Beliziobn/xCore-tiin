@@ -7,6 +7,7 @@ import {
   X,
 } from 'lucide-react';
 import { Hero } from '../../Hero';
+import { PaginationControls } from '../../PaginationControls';
 import { DirectorTurmaGradeLaunchModal } from '../../modals/DirectorTurmaGradeLaunchModal';
 import emblemAngolaImg from '../../../assets/images/Emblem_of_Angola.svg.webp';
 import type { UserAccount } from '../../../types';
@@ -77,18 +78,33 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
   const [isHomologating, setIsHomologating] = useState(false);
   const canLaunchGrades = canDirectorOrSubdirectorLaunchGrades(currentUser);
 
-  const loadHomologationsFromSupabase = async () => {
+  const loadHomologationsFromSupabase = async (targetSchoolName?: string) => {
     try {
-      const rows = await fetchPautasFinaisFromSupabase(currentUser?.schoolId);
+      const rows = await fetchPautasFinaisFromSupabase();
+      const refSchoolName = (targetSchoolName || schoolName || currentUser?.schoolName || '').trim();
+      const refSchoolId = (currentUser?.schoolId || '').trim();
       const map: Record<string, boolean> = {};
       rows.forEach((row) => {
-        if (String(row.status || '').toLowerCase() === 'homologada') {
+        const statusLow = String(row.status || '').toLowerCase();
+        if (statusLow !== 'homologada' && statusLow !== 'homologado' && statusLow !== 'aprovado') {
+          return;
+        }
+        const matchesSchool =
+          !refSchoolName && !refSchoolId
+            ? true
+            : Boolean(
+                (refSchoolId && row.schoolId && row.schoolId === refSchoolId) ||
+                  (refSchoolName &&
+                    row.schoolName &&
+                    areSameCanonicalSchool({ name: row.schoolName }, { name: refSchoolName }))
+              );
+        if (matchesSchool) {
           map[`${normalizeClasseName(row.classe)}::${normalizeTurmaName(row.turma)}`] = true;
         }
       });
       setHomologatedTurmas(map);
-    } catch {
-      // Mantém estado atual em erro transitório de rede
+    } catch (err) {
+      console.error('[DirectorPautasPage] Erro ao carregar pautas homologadas do Supabase:', err);
     }
   };
 
@@ -259,6 +275,20 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
         s.codigo.toLowerCase().includes(q)
     );
   }, [consolidated.students, searchQuery]);
+
+  const PAUTA_PAGE_SIZE = 40;
+  const [pautaPage, setPautaPage] = useState(1);
+
+  useEffect(() => {
+    setPautaPage(1);
+  }, [searchQuery, selectedClasse, selectedTurma, selectedPeriodo, selectedDisciplinaFilter]);
+
+  const paginatedStudents = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAUTA_PAGE_SIZE));
+    const safePage = Math.min(pautaPage, totalPages);
+    const start = (safePage - 1) * PAUTA_PAGE_SIZE;
+    return filteredStudents.slice(start, start + PAUTA_PAGE_SIZE);
+  }, [filteredStudents, pautaPage]);
 
   // Summary metrics dynamically computed for the active Period (I, II, III, FINAL) AND active Discipline Filter ('TODAS' or single discipline)
   const turmaMetrics = useMemo(() => {
@@ -863,7 +893,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         </tr>
                       ))
                     ) : (
-                      filteredStudents.map((stu, idx) => {
+                      paginatedStudents.map((stu, idx) => {
                         const d = stu.byDiscipline[selectedDisciplinaFilter];
                         if (!d) {
                           return (
@@ -1043,7 +1073,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         </tr>
                       ))
                     ) : (
-                      filteredStudents.map((stu, idx) => {
+                      paginatedStudents.map((stu, idx) => {
                         const d = stu.byDiscipline[selectedDisciplinaFilter];
                         if (!d) {
                           return (
@@ -1269,7 +1299,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         </tr>
                       ))
                     ) : (
-                      filteredStudents.map((stu, idx) => {
+                      paginatedStudents.map((stu, idx) => {
                         const overallVal =
                           selectedPeriodo === 'FINAL'
                             ? stu.mediaFinalGeral
@@ -1405,6 +1435,18 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                 </table>
               )}
             </div>
+
+            {filteredStudents.length > PAUTA_PAGE_SIZE && (
+              <div className="px-4 pb-4 bg-white">
+                <PaginationControls
+                  currentPage={pautaPage}
+                  totalItems={filteredStudents.length}
+                  pageSize={PAUTA_PAGE_SIZE}
+                  onPageChange={setPautaPage}
+                  itemLabel="alunos na pauta"
+                />
+              </div>
+            )}
 
             {/* Rodapé Oficial de Assinaturas (Ministério da Educação — Dados Reais do Sistema) */}
             <div className="p-5 bg-white border-t border-neutral-900 grid grid-cols-1 sm:grid-cols-2 gap-6 text-center font-serif text-xs text-black">

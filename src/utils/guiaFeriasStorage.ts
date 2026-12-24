@@ -8,7 +8,6 @@ import {
   fetchGuiasFeriasFromFirestore,
   isEntityTombstoned,
   isBannedSchoolOrEntity,
-  isFirestoreReadQuotaExhausted,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
 
@@ -180,18 +179,16 @@ export async function syncGuiaFeriasFromServer(): Promise<GuiaFeriasRecord[]> {
   if (typeof window === 'undefined') return [];
   const local = getStoredGuiaFeriasRecords();
 
-  // 1. Primary source of truth: Cloud Firestore (skip when daily read quota is exhausted)
-  if (!isFirestoreReadQuotaExhausted()) {
-    try {
-      const cloudRecords = await fetchGuiasFeriasFromFirestore(200);
-      if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
-        const merged = mergeGuiaFeriasCloudSnapshot(cloudRecords);
-        window.dispatchEvent(new CustomEvent('sigre-guia-ferias-updated'));
-        return merged;
-      }
-    } catch (cloudErr) {
-      console.warn('[GuiaFeriasStorage] Falha ao ler Firestore:', cloudErr);
+  // 1. Primary source of truth: Supabase PostgreSQL
+  try {
+    const cloudRecords = await fetchGuiasFeriasFromFirestore(200);
+    if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
+      const merged = mergeGuiaFeriasCloudSnapshot(cloudRecords);
+      window.dispatchEvent(new CustomEvent('sigre-guia-ferias-updated'));
+      return merged;
     }
+  } catch (cloudErr) {
+    console.error('[GuiaFeriasStorage] Falha ao ler Supabase:', cloudErr);
   }
 
   // 2. Non-destructive Express fallback via GET /api/network/state

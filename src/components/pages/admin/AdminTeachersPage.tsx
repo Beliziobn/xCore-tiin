@@ -22,6 +22,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { Hero } from '../../Hero';
+import { PaginationControls } from '../../PaginationControls';
 import type { AdminSchool, AdminTeacher, TeacherRegistrationData } from '../../../types';
 import {
   getStoredTeachers,
@@ -168,6 +169,20 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
       return matchesSearch && matchesSchool && matchesNatureza && matchesFormacao;
     });
   }, [detailedTeachers, searchTerm, schoolFilter, naturezaFilter, formacaoFilter, roleViewFilter]);
+
+  const PAGE_SIZE = 35;
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, schoolFilter, naturezaFilter, formacaoFilter, roleViewFilter]);
+
+  const paginatedTeachers = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredTeachers.length / PAGE_SIZE));
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredTeachers.slice(start, start + PAGE_SIZE);
+  }, [filteredTeachers, currentPage]);
 
   const activeTeacher: TeacherRegistrationData | undefined =
     filteredTeachers.find((t) => t.id === selectedTeacherId) ||
@@ -495,7 +510,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredTeachers.map((t) => {
+                {paginatedTeachers.map((t) => {
                   const isSelected = t.id === activeTeacher?.id;
                   return (
                     <tr
@@ -619,6 +634,15 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                 })}
               </tbody>
             </table>
+          </div>
+          <div className="px-4 pb-4">
+            <PaginationControls
+              currentPage={currentPage}
+              totalItems={filteredTeachers.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              itemLabel="professores"
+            />
           </div>
         </div>
       </div>

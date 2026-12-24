@@ -1,10 +1,11 @@
 import { getSupabaseClient, isSupabaseConfigured } from '../supabase';
+import { sanitizeOversizedBase64InRecord, stripHeavyFieldsForList } from './imageCompressor';
 
 export { isSupabaseConfigured };
 
 export interface SupabaseFilter {
   field: string;
-  op?: '==' | 'in';
+  op?: '==' | 'in' | 'ilike';
   value: any;
 }
 
@@ -12,6 +13,9 @@ export interface SupabasePageOptions {
   pageSize?: number;
   cursor?: any;
   filters?: SupabaseFilter[];
+  searchField?: string;
+  searchQuery?: string;
+  lightweight?: boolean;
   orderField?: string;
   orderDirection?: 'asc' | 'desc';
 }
@@ -341,9 +345,16 @@ export function buildSupabaseRow(
   rawData: Record<string, any>,
   syncMeta?: SupabaseSyncMeta
 ): Record<string, any> {
-  const cleanData = sanitizeJsonValue({ ...rawData, id: rawData.id || id });
-  const updatedAtIso = toIsoSafe(cleanData.updatedAt || cleanData._updatedAt);
-  const updatedAtMs = toMsSafe(cleanData._updatedAt || updatedAtIso);
+  const updatedAtIso = toIsoSafe(rawData.updatedAt || rawData.updated_at || rawData._updatedAt || rawData.updated_at_ms);
+  const updatedAtMs = toMsSafe(rawData._updatedAt || rawData.updated_at_ms || updatedAtIso);
+  const cleanData = sanitizeOversizedBase64InRecord(
+    sanitizeJsonValue({
+      ...rawData,
+      id: rawData.id || id,
+      updatedAt: updatedAtIso,
+      _updatedAt: updatedAtMs,
+    })
+  );
 
   const row: Record<string, any> = {
     id,
@@ -616,16 +627,57 @@ export function buildSupabaseRow(
     row.updated_at_ms = updatedAtMs;
   }
 
+  // Sincronização bidirecional estrita: garantir que o JSONB `data` espelha sempre
+  // os valores normalizados gravados nas colunas tipadas do Postgres.
+  const syncedData: Record<string, any> = { ...cleanData, id: cleanData.id || id };
+  if ('status' in row && row.status != null) syncedData.status = row.status;
+  if ('email' in row && row.email != null) syncedData.email = row.email;
+  if ('school_id' in row && row.school_id != null && !syncedData.schoolId) syncedData.schoolId = row.school_id;
+  if ('school_name' in row && row.school_name != null && !syncedData.schoolName) syncedData.schoolName = row.school_name;
+  if ('classe' in row && row.classe != null && !syncedData.classe) syncedData.classe = row.classe;
+  if ('turma' in row && row.turma != null && !syncedData.turma) syncedData.turma = row.turma;
+  if ('periodo' in row && row.periodo != null && !syncedData.periodo) syncedData.periodo = row.periodo;
+  if ('disciplina' in row && row.disciplina != null && !syncedData.disciplina) syncedData.disciplina = row.disciplina;
+  if ('trimestre' in row && row.trimestre != null && !syncedData.trimestre) syncedData.trimestre = row.trimestre;
+  if ('perfil' in row && row.perfil != null && !syncedData.perfil) syncedData.perfil = row.perfil;
+  if ('updated_at' in row && row.updated_at != null) syncedData.updatedAt = row.updated_at;
+  if ('updated_at_ms' in row && row.updated_at_ms != null) syncedData._updatedAt = row.updated_at_ms;
+  row.data = syncedData;
+
   return row;
 }
 
 export function extractSupabaseRecord<T = any>(row: any): T | null {
   if (!row) return null;
   if (row.data && typeof row.data === 'object') {
-    return {
-      ...row.data,
-      id: row.data.id || row.id,
-    } as T;
+    const base: Record<string, any> = { ...row.data };
+    // Sincronizar colunas tipadas do Postgres de volta no objeto JS para que
+    // edições diretas nas colunas nunca fiquem invisíveis na UI.
+    base.id = base.id || row.id;
+    if (row.status != null && (base.status == null || base.status === '')) base.status = row.status;
+    if (row.email != null && !base.email) base.email = row.email;
+    if (row.school_id != null && !base.schoolId) base.schoolId = row.school_id;
+    if (row.escola_id != null && !base.escolaId) base.escolaId = row.escola_id;
+    if (row.school_name != null && !base.schoolName) base.schoolName = row.school_name;
+    if (row.nome_escola != null && !base.nomeEscola) base.nomeEscola = row.nome_escola;
+    if (row.escola != null && !base.escola) base.escola = row.escola;
+    if (row.teacher_id != null && !base.teacherId) base.teacherId = row.teacher_id;
+    if (row.student_id != null && !base.studentId) base.studentId = row.student_id;
+    if (row.turma_id != null && !base.turmaId) base.turmaId = row.turma_id;
+    if (row.turma != null && !base.turma) base.turma = row.turma;
+    if (row.classe != null && !base.classe) base.classe = row.classe;
+    if (row.periodo != null && !base.periodo) base.periodo = row.periodo;
+    if (row.disciplina != null && !base.disciplina) base.disciplina = row.disciplina;
+    if (row.trimestre != null && !base.trimestre) base.trimestre = row.trimestre;
+    if (row.mac != null && base.mac == null) base.mac = Number(row.mac);
+    if (row.npt != null && base.npt == null) base.npt = Number(row.npt);
+    if (row.mt != null && base.mt == null) base.mt = Number(row.mt);
+    if (row.mfd != null && base.mfd == null) base.mfd = Number(row.mfd);
+    if (row.perfil != null && !base.perfil) base.perfil = row.perfil;
+    if (row.app_type != null && !base.type) base.type = row.app_type;
+    if (row.updated_at != null && !base.updatedAt) base.updatedAt = row.updated_at;
+    if (row.updated_at_ms != null && !base._updatedAt) base._updatedAt = Number(row.updated_at_ms);
+    return base as T;
   }
   return row as T;
 }
@@ -648,6 +700,9 @@ function applySupabaseFilter(q: any, table: string, f: SupabaseFilter): any {
     if (f.op === 'in' && Array.isArray(f.value)) {
       return q.in(col, f.value);
     }
+    if (f.op === 'ilike') {
+      return q.ilike(col, `%${String(f.value || '').trim()}%`);
+    }
     if (col === 'email' || col === 'email_pessoal') {
       return q.ilike(col, String(f.value || '').trim());
     }
@@ -658,6 +713,9 @@ function applySupabaseFilter(q: any, table: string, f: SupabaseFilter): any {
   if (!safeField) return q;
   if (f.op === 'in' && Array.isArray(f.value)) {
     return q.in(`data->>${safeField}`, f.value.map(String));
+  }
+  if (f.op === 'ilike') {
+    return q.ilike(`data->>${safeField}`, `%${String(f.value || '').trim()}%`);
   }
   return q.eq(`data->>${safeField}`, String(f.value ?? ''));
 }
@@ -691,18 +749,29 @@ export async function supabaseDocExists(colName: string, docId: string): Promise
   }
 }
 
-export async function supabaseSetDoc(
+export interface SupabaseWriteResult {
+  ok: boolean;
+  error?: string;
+  code?: string;
+}
+
+export async function supabaseSetDocDetailed(
   colName: string,
   docId: string,
   payload: Record<string, any>,
   merge: boolean = true
-): Promise<boolean> {
+): Promise<SupabaseWriteResult> {
   const client = getSupabaseClient();
-  if (!client || !docId) return false;
+  if (!client || !docId) {
+    return { ok: false, error: 'Cliente Supabase não inicializado ou ID do registo inválido.' };
+  }
   const table = resolveSupabaseTable(colName);
   try {
     let finalPayload = payload;
-    if (merge) {
+    // Gravação direta e rápida: só consulta o registo existente em patches parciais muito pequenos (<= 4 campos).
+    // Gravações completas de formulários/modais vão em 1 único upsert direto por `id` (metade da latência).
+    const payloadKeyCount = payload && typeof payload === 'object' ? Object.keys(payload).length : 0;
+    if (merge && payloadKeyCount > 0 && payloadKeyCount <= 4) {
       const existing = await supabaseGetDoc<Record<string, any>>(colName, docId);
       if (existing) {
         finalPayload = { ...existing, ...payload };
@@ -711,14 +780,25 @@ export async function supabaseSetDoc(
     const row = buildSupabaseRow(table, docId, finalPayload);
     const { error } = await client.from(table).upsert(row, { onConflict: 'id' });
     if (error) {
-      console.warn(`[Supabase] Falha ao gravar em ${table}/${docId}:`, error.message);
-      return false;
+      console.error(`[Supabase] Falha ao gravar em ${table}/${docId}:`, error.message, error.code || '');
+      return { ok: false, error: error.message, code: error.code };
     }
-    return true;
-  } catch (err) {
-    console.warn(`[Supabase] Erro ao gravar em ${table}/${docId}:`, err);
-    return false;
+    return { ok: true };
+  } catch (err: any) {
+    const message = err?.message || String(err) || 'Erro desconhecido ao gravar no Supabase.';
+    console.error(`[Supabase] Erro ao gravar em ${table}/${docId}:`, message);
+    return { ok: false, error: message, code: err?.code };
   }
+}
+
+export async function supabaseSetDoc(
+  colName: string,
+  docId: string,
+  payload: Record<string, any>,
+  merge: boolean = true
+): Promise<boolean> {
+  const res = await supabaseSetDocDetailed(colName, docId, payload, merge);
+  return res.ok;
 }
 
 export async function supabaseUpdateDoc<T = any>(
@@ -1092,6 +1172,13 @@ export async function supabaseFetchCollectionPage<T = any>(
         q = applySupabaseFilter(q, table, f);
       }
     }
+    if (options?.searchField && options?.searchQuery && options.searchQuery.trim()) {
+      q = applySupabaseFilter(q, table, {
+        field: options.searchField,
+        op: 'ilike',
+        value: options.searchQuery.trim(),
+      });
+    }
     q = q.order(orderCol, { ascending }).range(offset, offset + pageSize);
     const { data, error } = await q;
     if (error) {
@@ -1101,7 +1188,8 @@ export async function supabaseFetchCollectionPage<T = any>(
     const rows = Array.isArray(data) ? data : [];
     const hasMore = rows.length > pageSize;
     const sliced = hasMore ? rows.slice(0, pageSize) : rows;
-    const items = sliced.map((r) => extractSupabaseRecord<T>(r)).filter(Boolean) as T[];
+    const rawItems = sliced.map((r) => extractSupabaseRecord<T>(r)).filter(Boolean) as T[];
+    const items = options?.lightweight !== false ? rawItems.map((it) => stripHeavyFieldsForList(it)) : rawItems;
     return {
       items,
       lastDoc: hasMore ? { __supabaseOffset: offset + pageSize } : null,
@@ -1221,28 +1309,51 @@ export async function supabaseFetchCollectionPaginated<T = any>(
   });
 }
 
-// Circuit-breaker para evitar spam de WebSockets Realtime quando a ligação WSS
-// cai no iframe/rede ou a publicação supabase_realtime ainda não está activa.
-const REALTIME_COOLDOWN_MS = 5 * 60 * 1000;
-let realtimeDegradedUntil = 0;
+/**
+ * Intervalo padrão de fallback de segurança em segundo plano (60 segundos enquanto o separador estiver visível).
+ * Evita tempestades de requisições durante edição de formulários; só dispara quando necessário.
+ */
+export const SUPABASE_FALLBACK_POLL_MS = 60_000;
 
-function isSupabaseRealtimeDegraded(): boolean {
-  return Date.now() < realtimeDegradedUntil;
-}
+const LIGHTWEIGHT_LIST_TABLES = new Set([
+  'students',
+  'teachers',
+  'users',
+  'applications',
+  'directors',
+  'staff',
+  'dme_staff',
+]);
 
-function markSupabaseRealtimeDegraded(): void {
-  realtimeDegradedUntil = Date.now() + REALTIME_COOLDOWN_MS;
+function matchesLocalFilters(record: any, filters?: SupabaseFilter[]): boolean {
+  if (!record || !filters || filters.length === 0) return true;
+  return filters.every((f) => {
+    const actual = record[f.field];
+    if (f.op === 'in' && Array.isArray(f.value)) {
+      return f.value.some((v) => String(v).toLowerCase() === String(actual ?? '').toLowerCase());
+    }
+    if (f.op === 'ilike') {
+      return String(actual ?? '').toLowerCase().includes(String(f.value ?? '').trim().toLowerCase());
+    }
+    if (f.field === 'email' || f.field === 'emailPessoal') {
+      return String(actual ?? '').trim().toLowerCase() === String(f.value ?? '').trim().toLowerCase();
+    }
+    return String(actual ?? '') === String(f.value ?? '');
+  });
 }
 
 function attachVisibilityFallbackPolling(
   pull: () => Promise<void>,
   isActive: () => boolean,
-  intervalMs: number = 25000
+  intervalMs: number = SUPABASE_FALLBACK_POLL_MS,
+  shouldPoll?: () => boolean
 ): () => void {
   let timer: ReturnType<typeof setInterval> | null = null;
+  let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
   const safePull = () => {
     if (!isActive()) return;
+    if (shouldPoll && !shouldPoll()) return;
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     void pull();
   };
@@ -1251,7 +1362,8 @@ function attachVisibilityFallbackPolling(
 
   const onVisibilityOrOnline = () => {
     if (typeof document === 'undefined' || document.visibilityState === 'visible') {
-      safePull();
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(safePull, 2500);
     }
   };
 
@@ -1264,6 +1376,7 @@ function attachVisibilityFallbackPolling(
 
   return () => {
     if (timer) clearInterval(timer);
+    if (debounceTimer) clearTimeout(debounceTimer);
     if (typeof window !== 'undefined') {
       window.removeEventListener('online', onVisibilityOrOnline);
     }
@@ -1283,81 +1396,180 @@ export function supabaseSubscribeCollection<T = any>(
     orderDirection?: 'asc' | 'desc';
   },
   onUpdate: (items: T[]) => void,
-  _onError?: (err: unknown) => void
+  onError?: (err: unknown) => void
 ): () => void {
   const client = getSupabaseClient();
   if (!client) return () => {};
   const table = resolveSupabaseTable(colName);
   const shouldFetchAll = Boolean(options?.fetchAll) || !options?.limitCount || options.limitCount >= 500;
   const maxItems = shouldFetchAll ? undefined : Math.max(options.limitCount!, 1);
+
+  const useLightProjection = LIGHTWEIGHT_LIST_TABLES.has(table);
   let active = true;
-  let refetchTimer: ReturnType<typeof setTimeout> | null = null;
-  let stopPolling: (() => void) | null = null;
+  let currentItems: T[] = [];
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let reconnectAttempts = 0;
+  let wasDisconnected = false;
+  let isChannelSubscribed = false;
   let channel: ReturnType<typeof client.channel> | null = null;
+
+  const normalizeForList = (item: T): T =>
+    useLightProjection ? stripHeavyFieldsForList(item) : item;
 
   const pull = async () => {
     if (!active) return;
     try {
-      const items = await fetchAllRows<T>(colName, {
+      const rawItems = await fetchAllRows<T>(colName, {
         maxItems,
         filters: options?.filters,
         orderField: options?.orderField,
         orderDirection: options?.orderDirection,
       });
-      if (active) onUpdate(items);
-    } catch {
-      // Falha transitória de rede não deve quebrar a UI nem inundar o console
+      if (active) {
+        currentItems = useLightProjection ? rawItems.map(normalizeForList) : rawItems;
+        onUpdate(currentItems);
+      }
+    } catch (err) {
+      onError?.(err);
     }
   };
 
-  const activateFallbackPolling = () => {
-    if (!active || stopPolling) return;
+  const applyRealtimeDelta = (payload: any) => {
+    if (!active) return;
+    const eventType = String(payload?.eventType || '').toUpperCase();
+    if (eventType === 'INSERT') {
+      const rawInserted = extractSupabaseRecord<T>(payload?.new);
+      const inserted = rawInserted ? normalizeForList(rawInserted) : null;
+      const insertedId = String((inserted as any)?.id || payload?.new?.id || '');
+      if (!inserted || !insertedId) return;
+      if (!matchesLocalFilters(inserted, options?.filters)) return;
+      const idx = currentItems.findIndex((it: any) => String(it?.id || '') === insertedId);
+      let next: T[];
+      if (idx >= 0) {
+        next = [...currentItems];
+        next[idx] = inserted;
+      } else {
+        next = options?.orderDirection === 'asc' ? [...currentItems, inserted] : [inserted, ...currentItems];
+        if (maxItems && next.length > maxItems) {
+          next = next.slice(0, maxItems);
+        }
+      }
+      currentItems = next;
+      onUpdate(next);
+      return;
+    }
+
+    if (eventType === 'UPDATE') {
+      const rawUpdated = extractSupabaseRecord<T>(payload?.new);
+      const updated = rawUpdated ? normalizeForList(rawUpdated) : null;
+      const updatedId = String((updated as any)?.id || payload?.new?.id || '');
+      if (!updated || !updatedId) return;
+      const matches = matchesLocalFilters(updated, options?.filters);
+      const idx = currentItems.findIndex((it: any) => String(it?.id || '') === updatedId);
+      let next: T[];
+      if (!matches) {
+        if (idx < 0) return;
+        next = currentItems.filter((it: any) => String(it?.id || '') !== updatedId);
+      } else if (idx >= 0) {
+        next = [...currentItems];
+        next[idx] = updated;
+      } else {
+        next = options?.orderDirection === 'asc' ? [...currentItems, updated] : [updated, ...currentItems];
+        if (maxItems && next.length > maxItems) {
+          next = next.slice(0, maxItems);
+        }
+      }
+      currentItems = next;
+      onUpdate(next);
+      return;
+    }
+
+    if (eventType === 'DELETE') {
+      const deletedId = String(payload?.old?.id || payload?.old?.data?.id || '');
+      if (!deletedId) {
+        void pull();
+        return;
+      }
+      const next = currentItems.filter((it: any) => String(it?.id || '') !== deletedId);
+      if (next.length !== currentItems.length) {
+        currentItems = next;
+        onUpdate(next);
+      }
+    }
+  };
+
+  const scheduleReconnect = () => {
+    if (!active) return;
+    isChannelSubscribed = false;
+    wasDisconnected = true;
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    const delayMs = Math.min(3000 * Math.pow(2, reconnectAttempts), SUPABASE_FALLBACK_POLL_MS);
+    reconnectAttempts = Math.min(reconnectAttempts + 1, 4);
+    reconnectTimer = setTimeout(() => {
+      if (active) connectChannel();
+    }, delayMs);
+  };
+
+  const connectChannel = () => {
+    if (!active) return;
     if (channel) {
-      const deadChannel = channel;
+      const oldChannel = channel;
       channel = null;
       try {
-        void client.removeChannel(deadChannel);
+        void client.removeChannel(oldChannel);
       } catch {}
     }
-    stopPolling = attachVisibilityFallbackPolling(pull, () => active, 25000);
-  };
 
-  // Initial fetch
-  void pull();
-
-  if (isSupabaseRealtimeDegraded()) {
-    activateFallbackPolling();
-  } else {
-    // Live PostgreSQL Realtime channel com fallback automático em caso de queda do WebSocket
     const channelName = `sigre_rt_${table}_${Math.random().toString(36).slice(2, 8)}`;
     channel = client
       .channel(channelName)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table },
-        () => {
-          if (!active) return;
-          if (refetchTimer) clearTimeout(refetchTimer);
-          refetchTimer = setTimeout(() => {
-            void pull();
-          }, 120);
+        (payload: any) => {
+          applyRealtimeDelta(payload);
         }
       )
       .subscribe((status) => {
         if (!active) return;
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          markSupabaseRealtimeDegraded();
-          activateFallbackPolling();
+        if (status === 'SUBSCRIBED') {
+          isChannelSubscribed = true;
+          reconnectAttempts = 0;
+          if (wasDisconnected) {
+            wasDisconnected = false;
+            void pull();
+          }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          scheduleReconnect();
         }
       });
+  };
+
+  // Carga inicial sob demanda + Realtime cirúrgico + fallback 60s apenas se WebSocket estiver desconectado/bloqueado
+  void pull();
+  connectChannel();
+  const stopPolling = attachVisibilityFallbackPolling(
+    pull,
+    () => active,
+    SUPABASE_FALLBACK_POLL_MS,
+    () => !isChannelSubscribed
+  );
+
+  const onBrowserOnline = () => {
+    if (!active) return;
+    wasDisconnected = true;
+    connectChannel();
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', onBrowserOnline);
   }
 
   return () => {
     active = false;
-    if (refetchTimer) clearTimeout(refetchTimer);
-    if (stopPolling) {
-      stopPolling();
-      stopPolling = null;
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    stopPolling();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', onBrowserOnline);
     }
     if (channel) {
       const currentChannel = channel;
@@ -1373,42 +1585,50 @@ export function supabaseSubscribeSingleDoc<T = any>(
   colName: string,
   docId: string,
   onUpdate: (data: T) => void,
-  _onError?: (err: unknown) => void
+  onError?: (err: unknown) => void
 ): () => void {
   const client = getSupabaseClient();
   if (!client || !docId) return () => {};
   const table = resolveSupabaseTable(colName);
   let active = true;
-  let stopPolling: (() => void) | null = null;
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  let reconnectAttempts = 0;
+  let wasDisconnected = false;
   let channel: ReturnType<typeof client.channel> | null = null;
 
+  let isChannelSubscribed = false;
   const pull = async () => {
     if (!active) return;
     try {
       const item = await supabaseGetDoc<T>(colName, docId);
       if (active && item) onUpdate(item);
-    } catch {
-      // Falha transitória de rede ignorada com segurança
+    } catch (err) {
+      onError?.(err);
     }
   };
 
-  const activateFallbackPolling = () => {
-    if (!active || stopPolling) return;
+  const scheduleReconnect = () => {
+    if (!active) return;
+    isChannelSubscribed = false;
+    wasDisconnected = true;
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    const delayMs = Math.min(3000 * Math.pow(2, reconnectAttempts), SUPABASE_FALLBACK_POLL_MS);
+    reconnectAttempts = Math.min(reconnectAttempts + 1, 4);
+    reconnectTimer = setTimeout(() => {
+      if (active) connectChannel();
+    }, delayMs);
+  };
+
+  const connectChannel = () => {
+    if (!active) return;
     if (channel) {
-      const deadChannel = channel;
+      const oldChannel = channel;
       channel = null;
       try {
-        void client.removeChannel(deadChannel);
+        void client.removeChannel(oldChannel);
       } catch {}
     }
-    stopPolling = attachVisibilityFallbackPolling(pull, () => active, 30000);
-  };
 
-  void pull();
-
-  if (isSupabaseRealtimeDegraded()) {
-    activateFallbackPolling();
-  } else {
     const channelName = `sigre_doc_${table}_${docId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)}_${Math.random().toString(36).slice(2, 6)}`;
     channel = client
       .channel(channelName)
@@ -1417,28 +1637,52 @@ export function supabaseSubscribeSingleDoc<T = any>(
         { event: '*', schema: 'public', table, filter: `id=eq.${docId}` },
         (payload: any) => {
           if (!active) return;
-          if (payload?.new) {
+          const eventType = String(payload?.eventType || '').toUpperCase();
+          if ((eventType === 'INSERT' || eventType === 'UPDATE') && payload?.new) {
             const item = extractSupabaseRecord<T>(payload.new);
             if (item) onUpdate(item);
-          } else {
-            void pull();
           }
         }
       )
       .subscribe((status) => {
         if (!active) return;
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          markSupabaseRealtimeDegraded();
-          activateFallbackPolling();
+        if (status === 'SUBSCRIBED') {
+          isChannelSubscribed = true;
+          reconnectAttempts = 0;
+          if (wasDisconnected) {
+            wasDisconnected = false;
+            void pull();
+          }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          scheduleReconnect();
         }
       });
+  };
+
+  void pull();
+  connectChannel();
+  const stopPolling = attachVisibilityFallbackPolling(
+    pull,
+    () => active,
+    SUPABASE_FALLBACK_POLL_MS,
+    () => !isChannelSubscribed
+  );
+
+  const onBrowserOnline = () => {
+    if (!active) return;
+    wasDisconnected = true;
+    connectChannel();
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', onBrowserOnline);
   }
 
   return () => {
     active = false;
-    if (stopPolling) {
-      stopPolling();
-      stopPolling = null;
+    if (reconnectTimer) clearTimeout(reconnectTimer);
+    stopPolling();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', onBrowserOnline);
     }
     if (channel) {
       const currentChannel = channel;
@@ -1495,24 +1739,47 @@ export async function supabaseLookupByEmail(
 
 export interface SigreRealtimeChangePayload {
   table: string;
-  eventType: string;
+  eventType: 'INSERT' | 'UPDATE' | 'DELETE' | string;
   row?: any;
   oldRow?: any;
 }
 
+export interface SigreGlobalRealtimeOptions {
+  onStatusChange?: (status: 'SUBSCRIBED' | 'CHANNEL_ERROR' | 'TIMED_OUT' | 'CLOSED' | string) => void;
+  onReconnect?: () => void;
+  onBackgroundPoll?: () => void;
+  pollIntervalMs?: number;
+}
+
 /**
  * Subscrição global única do Supabase Realtime (`sigre-sync`) para todas as
- * tabelas do schema `public`, com reconexão automática e fallback silencioso.
+ * tabelas do schema `public`, com monitorização de estado (SUBSCRIBED, CHANNEL_ERROR,
+ * TIMED_OUT, CLOSED), reconexão automática + refetch imediato após queda em redes móveis,
+ * e fallback silencioso a cada 20s enquanto o separador estiver visível.
  */
 export function subscribeSigreGlobalRealtime(
-  onChange: (payload: SigreRealtimeChangePayload) => void
+  onChange: (payload: SigreRealtimeChangePayload) => void,
+  options?: SigreGlobalRealtimeOptions
 ): () => void {
   const client = getSupabaseClient();
   if (!client) return () => {};
 
   let active = true;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let reconnectAttempts = 0;
+  let wasDisconnected = false;
   let channel: ReturnType<typeof client.channel> | null = null;
+
+  const scheduleReconnect = () => {
+    if (!active) return;
+    wasDisconnected = true;
+    if (retryTimer) clearTimeout(retryTimer);
+    const delayMs = Math.min(3000 * Math.pow(2, reconnectAttempts), SUPABASE_FALLBACK_POLL_MS);
+    reconnectAttempts = Math.min(reconnectAttempts + 1, 4);
+    retryTimer = setTimeout(() => {
+      if (active) connect();
+    }, delayMs);
+  };
 
   const connect = () => {
     if (!active) return;
@@ -1532,32 +1799,67 @@ export function subscribeSigreGlobalRealtime(
         (payload: any) => {
           if (!active) return;
           const table = String(payload?.table || '');
-          const eventType = String(payload?.eventType || '');
+          const eventType = String(payload?.eventType || '').toUpperCase();
           if (!table) return;
+          const newRecord = payload?.new ? extractSupabaseRecord(payload.new) : undefined;
+          const oldRecord = payload?.old
+            ? {
+                ...(extractSupabaseRecord(payload.old) || {}),
+                id: payload.old.id ?? payload.old?.data?.id,
+              }
+            : undefined;
           onChange({
             table,
             eventType,
-            row: payload?.new ? extractSupabaseRecord(payload.new) : undefined,
-            oldRow: payload?.old ? extractSupabaseRecord(payload.old) : undefined,
+            row: newRecord,
+            oldRow: oldRecord,
           });
         }
       )
       .subscribe((status) => {
         if (!active) return;
-        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
-          if (retryTimer) clearTimeout(retryTimer);
-          retryTimer = setTimeout(() => {
-            if (active) connect();
-          }, 8000);
+        options?.onStatusChange?.(status);
+        if (status === 'SUBSCRIBED') {
+          reconnectAttempts = 0;
+          if (wasDisconnected) {
+            wasDisconnected = false;
+            options?.onReconnect?.();
+          }
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          scheduleReconnect();
         }
       });
   };
 
   connect();
 
+  const stopPolling = options?.onBackgroundPoll
+    ? attachVisibilityFallbackPolling(
+        async () => {
+          options.onBackgroundPoll?.();
+        },
+        () => active,
+        options.pollIntervalMs ?? SUPABASE_FALLBACK_POLL_MS
+      )
+    : null;
+
+  const onBrowserOnline = () => {
+    if (!active) return;
+    wasDisconnected = true;
+    connect();
+    options?.onReconnect?.();
+  };
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', onBrowserOnline);
+  }
+
   return () => {
     active = false;
     if (retryTimer) clearTimeout(retryTimer);
+    if (stopPolling) stopPolling();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('online', onBrowserOnline);
+    }
     if (channel) {
       const current = channel;
       channel = null;
@@ -1574,7 +1876,8 @@ export function subscribeSigreGlobalRealtime(
  */
 export function attachWindowFocusRevalidation(
   onRevalidate: () => void,
-  minIntervalMs: number = 4000
+  minIntervalMs: number = 15_000,
+  debounceMs: number = 2_500
 ): () => void {
   if (typeof window === 'undefined' && typeof document === 'undefined') {
     return () => {};
@@ -1589,9 +1892,10 @@ export function attachWindowFocusRevalidation(
     if (now - lastRunAt < minIntervalMs) return;
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       lastRunAt = Date.now();
       onRevalidate();
-    }, 180);
+    }, Math.max(2000, debounceMs));
   };
 
   if (typeof window !== 'undefined') {
@@ -1694,6 +1998,21 @@ export async function rescuePendingOfflineQueueToSupabase(): Promise<{
     return { ran: false, rescuedCount: 0, tables: {} };
   }
   if (localStorage.getItem(OFFLINE_RESCUE_DONE_KEY) === '1') {
+    return { ran: false, rescuedCount: 0, tables: {} };
+  }
+  const hasAnyLegacyQueue = LEGACY_PENDING_QUEUE_KEYS.some((k) => {
+    try {
+      const raw = localStorage.getItem(k);
+      return Boolean(raw && raw.trim() && raw.trim() !== '[]');
+    } catch {
+      return false;
+    }
+  });
+  if (!hasAnyLegacyQueue) {
+    // Sem filas offline legadas pendentes — não dispara 18 consultas de arranque ao Supabase
+    try {
+      localStorage.setItem(OFFLINE_RESCUE_DONE_KEY, '1');
+    } catch {}
     return { ran: false, rescuedCount: 0, tables: {} };
   }
   const client = getSupabaseClient();

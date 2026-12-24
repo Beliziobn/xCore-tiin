@@ -3,17 +3,16 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-describe('Firestore Quota-Shield Rigorous Configuration', () => {
-  test('src/firebase.ts enables persistentLocalCache with multi-tab manager and 50MB IndexedDB budget', () => {
+describe('SIGRE Pure-Supabase Architecture & Zero-Firestore Verification', () => {
+  test('src/firebase.ts retains Firebase Auth only and removes 100% of firebase/firestore', () => {
     const firebaseSrc = fs.readFileSync(path.resolve('src/firebase.ts'), 'utf8');
-    assert.match(firebaseSrc, /persistentLocalCache/);
-    assert.match(firebaseSrc, /persistentMultipleTabManager/);
-    assert.match(firebaseSrc, /persistentSingleTabManager/);
-    assert.match(firebaseSrc, /PERSISTENT_CACHE_SIZE_BYTES\s*=\s*50\s*\*\s*1024\s*\*\s*1024/);
-    assert.match(firebaseSrc, /cacheSizeBytes:\s*PERSISTENT_CACHE_SIZE_BYTES/);
+    assert.match(firebaseSrc, /firebase\/auth/);
+    assert.doesNotMatch(firebaseSrc, /firebase\/firestore/);
+    assert.doesNotMatch(firebaseSrc, /getFirestore/);
+    assert.doesNotMatch(firebaseSrc, /initializeFirestore/);
   });
 
-  test('src/utils/firestoreSync.ts enforces strict bounded query limits and getCountFromServer counts', async () => {
+  test('src/utils/firestoreSync.ts routes 100% of operations through Supabase with explicit write errors', async () => {
     const syncModule = await import('../utils/firestoreSync');
     assert.ok(syncModule.REALTIME_LISTENER_LIMIT <= 20, 'REALTIME_LISTENER_LIMIT must be <= 20');
     assert.ok(syncModule.PAGINATION_PAGE_SIZE <= 25, 'PAGINATION_PAGE_SIZE must be <= 25');
@@ -25,31 +24,41 @@ describe('Firestore Quota-Shield Rigorous Configuration', () => {
     assert.equal(typeof syncModule.invalidateFirestoreReadCache, 'function');
     assert.equal(typeof syncModule.clearFirestoreQuotaCaches, 'function');
 
-    // Ensure cache helpers execute cleanly even without browser storage
     assert.doesNotThrow(() => {
       syncModule.invalidateFirestoreReadCache('schools');
       syncModule.clearFirestoreQuotaCaches();
     });
 
     const syncSrc = fs.readFileSync(path.resolve('src/utils/firestoreSync.ts'), 'utf8');
-    assert.match(syncSrc, /getCountFromServer\(/);
-    assert.match(syncSrc, /ensureLiveSubscription\(/);
-    assert.match(syncSrc, /hydrateOnceWithTtl\(/);
-    assert.match(syncSrc, /shouldSkipUnchangedWrite\(/);
-    assert.match(syncSrc, /STATS_FLUSH_DEBOUNCE_MS/);
-    // Ensure redundant 200-doc mini-pauta backfill burst was removed
-    assert.doesNotMatch(syncSrc, /fetchMiniPautasFromFirestore\(200\)/);
+    assert.doesNotMatch(syncSrc, /firebase\/firestore/);
+    assert.match(syncSrc, /strictSupabaseSetDoc/);
+    assert.match(syncSrc, /strictSupabaseDeleteDoc/);
+    assert.match(syncSrc, /notifyCloudWriteError/);
   });
 
-  test('src/services/auditLogger.ts skips Firestore writes for routine INFO events', () => {
+  test('src/services/auditLogger.ts writes audit logs to Supabase via supabaseSetDocDetailed', () => {
     const auditSrc = fs.readFileSync(path.resolve('src/services/auditLogger.ts'), 'utf8');
-    assert.match(auditSrc, /shouldPersistToFirestore/);
-    assert.match(auditSrc, /logItem\.severity !== 'INFO'/);
+    assert.doesNotMatch(auditSrc, /firebase\/firestore/);
+    assert.match(auditSrc, /supabaseSetDocDetailed/);
   });
 
-  test('src/App.tsx avoids duplicate startup reads for stats/dashboard and schools', () => {
+  test('src/services/pedagogicalSupabaseService.ts persists all pedagogical & homologation tables with explicit errors', () => {
+    const pedSrc = fs.readFileSync(path.resolve('src/services/pedagogicalSupabaseService.ts'), 'utf8');
+    assert.match(pedSrc, /supabaseSetDocDetailed/);
+    assert.match(pedSrc, /sigre-cloud-write-error/);
+    assert.match(pedSrc, /periodos/);
+    assert.match(pedSrc, /turmas/);
+    assert.match(pedSrc, /notas_alunos/);
+    assert.match(pedSrc, /mini_pautas_trimestrais/);
+    assert.match(pedSrc, /mini_pautas_disciplinas/);
+    assert.match(pedSrc, /pautas_finais/);
+    assert.match(pedSrc, /homologacoes/);
+  });
+
+  test('src/App.tsx avoids duplicate startup reads and runs 0% Firestore quota checks', () => {
     const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
     assert.doesNotMatch(appSrc, /fetchDashboardStats\(\)/);
-    assert.match(appSrc, /sigre_schools_fs_hydrated_at/);
+    assert.doesNotMatch(appSrc, /isFirestoreReadQuotaExhausted/);
+    assert.doesNotMatch(appSrc, /firebase\/firestore/);
   });
 });

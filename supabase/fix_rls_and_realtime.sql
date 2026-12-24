@@ -33,9 +33,10 @@ DECLARE
   tbl text;
   operational_tables text[] := ARRAY[
     'schools', 'directors', 'dme_staff', 'staff', 'teachers', 'students',
-    'users', 'applications', 'quick_requests', 'efectividade',
-    'declaracao_servico', 'grades', 'attendance', 'announcements',
-    'rooms', 'classes', 'chat_messages', 'guias_ferias',
+    'users', 'applications', 'homologacoes', 'quick_requests', 'efectividade',
+    'declaracao_servico', 'grades', 'notas_alunos', 'mini_pautas_trimestrais',
+    'mini_pautas_disciplinas', 'pautas_finais', 'attendance', 'announcements',
+    'rooms', 'classes', 'periodos', 'turmas', 'chat_messages', 'guias_ferias',
     'guias_colocacao', 'fichas_avaliacao', 'cadastro_docente',
     'tombstones', 'stats', 'meetings', 'meeting_participants',
     'meeting_signals', 'meeting_chat', 'rag_documents', 'system_health'
@@ -49,6 +50,7 @@ BEGIN
     END IF;
 
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', tbl);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO anon, authenticated;', tbl);
 
     -- Remove políticas antigas (incluindo eventuais filtros por criador/owner)
     EXECUTE format('DROP POLICY IF EXISTS sigre_select_%I ON public.%I;', tbl, tbl);
@@ -88,6 +90,7 @@ BEGIN
     END IF;
 
     EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY;', tbl);
+    EXECUTE format('GRANT SELECT, INSERT ON TABLE public.%I TO anon, authenticated;', tbl);
     EXECUTE format('DROP POLICY IF EXISTS sigre_select_%I ON public.%I;', tbl, tbl);
     EXECUTE format('DROP POLICY IF EXISTS sigre_insert_%I ON public.%I;', tbl, tbl);
     EXECUTE format('DROP POLICY IF EXISTS sigre_global_select_%I ON public.%I;', tbl, tbl);
@@ -104,15 +107,17 @@ BEGIN
   END LOOP;
 END $$;
 
--- 3. Ativar Supabase Realtime em todas as tabelas principais
+-- 3. Ativar REPLICA IDENTITY FULL e Supabase Realtime em todas as tabelas principais
+--    (REPLICA IDENTITY FULL garante que payload.old envia id e dados completos em eventos DELETE)
 DO $$
 DECLARE
   rt_tbl text;
   rt_tables text[] := ARRAY[
     'schools', 'directors', 'dme_staff', 'staff', 'teachers', 'students',
-    'users', 'applications', 'quick_requests', 'efectividade',
-    'declaracao_servico', 'grades', 'attendance', 'announcements',
-    'rooms', 'classes', 'chat_messages', 'guias_ferias',
+    'users', 'applications', 'homologacoes', 'quick_requests', 'efectividade',
+    'declaracao_servico', 'grades', 'notas_alunos', 'mini_pautas_trimestrais',
+    'mini_pautas_disciplinas', 'pautas_finais', 'attendance', 'announcements',
+    'rooms', 'classes', 'periodos', 'turmas', 'chat_messages', 'guias_ferias',
     'guias_colocacao', 'fichas_avaliacao', 'cadastro_docente',
     'audit_logs', 'tombstones', 'stats', 'meetings',
     'meeting_participants', 'meeting_signals', 'meeting_chat',
@@ -124,6 +129,11 @@ BEGIN
     IF to_regclass('public.' || rt_tbl) IS NULL THEN
       CONTINUE;
     END IF;
+    BEGIN
+      EXECUTE format('ALTER TABLE public.%I REPLICA IDENTITY FULL;', rt_tbl);
+    EXCEPTION
+      WHEN OTHERS THEN NULL;
+    END;
     BEGIN
       EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE public.%I;', rt_tbl);
     EXCEPTION

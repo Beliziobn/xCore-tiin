@@ -4,6 +4,10 @@ import {
   AlertCircle,
   Zap,
 } from 'lucide-react';
+import {
+  compressImageFileToDataUrl,
+  MAX_INLINE_IMAGE_BYTES,
+} from '../../utils/imageCompressor';
 import type {
   StudentDocumentType,
   StudentRegistrationData,
@@ -610,33 +614,64 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     }
   };
 
-  // Photo handlers
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Photo handlers (client-side compressed to <= 200x200px JPEG, < 60KB)
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2 * 1024 * 1024) {
-      setErrorMessage('A fotografia não pode exceder 2MB.');
+    if (!file.type.startsWith('image/')) {
+      setErrorMessage('Por favor selecione um ficheiro de imagem válido (JPG, PNG ou WebP).');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setFoto(reader.result as string);
-    };
-    reader.readAsDataURL(file);
+    if (file.size > 8 * 1024 * 1024) {
+      setErrorMessage('A fotografia original não pode exceder 8MB.');
+      return;
+    }
+    try {
+      const compressed = await compressImageFileToDataUrl(file, {
+        maxWidth: 200,
+        maxHeight: 200,
+        quality: 0.7,
+      });
+      setFoto(compressed);
+      setErrorMessage(null);
+    } catch {
+      setErrorMessage('Não foi possível comprimir a fotografia. Tente outra imagem.');
+    }
   };
 
-  // Document attachment handler
-  const handleDocUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Document attachment handler (images compressed < 60KB; non-images capped at 60KB for fast JSONB sync)
+  const handleDocUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      setErrorMessage('O documento anexo não pode exceder 5MB.');
+    if (file.type.startsWith('image/')) {
+      try {
+        const compressed = await compressImageFileToDataUrl(file, {
+          maxWidth: 640,
+          maxHeight: 640,
+          quality: 0.65,
+          maxBytes: 58 * 1024,
+        });
+        setAnexoDocumentoNome(file.name);
+        setAnexoDocumento(compressed);
+        setErrorMessage(null);
+      } catch {
+        setErrorMessage('Não foi possível comprimir o documento de imagem.');
+      }
+      return;
+    }
+    if (file.size > MAX_INLINE_IMAGE_BYTES) {
+      setAnexoDocumentoNome(file.name);
+      setAnexoDocumento('');
+      setErrorMessage(
+        `O anexo "${file.name}" (${(file.size / 1024).toFixed(0)} KB) excede 60 KB para gravação rápida. O nome foi registado; para anexar a imagem do documento, envie em JPG/PNG (comprimido automaticamente).`
+      );
       return;
     }
     setAnexoDocumentoNome(file.name);
     const reader = new FileReader();
     reader.onload = () => {
       setAnexoDocumento(reader.result as string);
+      setErrorMessage(null);
     };
     reader.readAsDataURL(file);
   };

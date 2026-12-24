@@ -3,7 +3,6 @@ import {
   deleteEfectividadeFromFirestore,
   clearAllEfectividadeFromFirestore,
   fetchEfectividadeFromFirestore,
-  isFirestoreReadQuotaExhausted,
 } from './firestoreSync';
 import { isExpressApiAvailable } from './apiAvailability';
 
@@ -207,22 +206,19 @@ export async function syncEfectividadeFromServer(
     const recordMap = new Map<string, CadastramentoEfectividadeRecord>();
     let cloudSucceeded = false;
 
-    // 1. Pull FULL authoritative dataset from Cloud Firestore ONLY when read quota is healthy.
-    //    CRITICAL: Never treat an empty [] returned during quota exhaustion or timeout as "database is empty"!
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const cloudRecords = await fetchEfectividadeFromFirestore(5000, { fromServer: forceServer });
-        if (Array.isArray(cloudRecords) && cloudRecords.length > 0 && !isFirestoreReadQuotaExhausted()) {
-          cloudSucceeded = true;
-          cloudRecords.forEach((cr: any) => {
-            if (cr && cr.id && !deletedIds.has(cr.id)) {
-              recordMap.set(cr.id, cr as CadastramentoEfectividadeRecord);
-            }
-          });
-        }
-      } catch (cloudErr) {
-        console.warn('[Efectividade] Falha ao ler nuvem:', cloudErr);
+    // 1. Pull FULL authoritative dataset directly from Supabase PostgreSQL
+    try {
+      const cloudRecords = await fetchEfectividadeFromFirestore(5000, { fromServer: forceServer });
+      if (Array.isArray(cloudRecords) && cloudRecords.length > 0) {
+        cloudSucceeded = true;
+        cloudRecords.forEach((cr: any) => {
+          if (cr && cr.id && !deletedIds.has(cr.id)) {
+            recordMap.set(cr.id, cr as CadastramentoEfectividadeRecord);
+          }
+        });
       }
+    } catch (cloudErr) {
+      console.error('[Efectividade] Falha ao ler Supabase:', cloudErr);
     }
 
     // 2. Fall back to Express /api/efectividade whenever cloud read failed, hit quota, or returned empty.
@@ -492,8 +488,10 @@ export function deleteEfectividadeRecord(id: string): boolean {
     localStorage.setItem(STORAGE_KEY_EFECTIVIDADE, JSON.stringify(next));
     window.dispatchEvent(new CustomEvent('sigre-efectividade-updated', { detail: { id, deleted: true } }));
 
-    // Delete immediately on Firebase Firestore cloud database
-    deleteEfectividadeFromFirestore(id).catch(() => {});
+    // Delete immediately on Supabase PostgreSQL cloud database
+    deleteEfectividadeFromFirestore(id).catch((err) =>
+      console.error('[EfectividadeStorage] Erro ao eliminar declaração de efectividade no Supabase:', err)
+    );
 
     // Delete immediately on the shared backend database
     fetch(`/api/efectividade/${encodeURIComponent(id)}`, {

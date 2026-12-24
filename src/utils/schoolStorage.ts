@@ -775,16 +775,24 @@ export function deleteSchoolAndRelatedData(schoolId: string, schoolName?: string
       }
     } catch {}
 
-    // Also delete from Firestore cloud database in real time
-    deleteSchoolFromFirestore(targetId || matchedSchool?.id || '', schoolName || matchedSchool?.name).catch(() => {});
+    // Also delete from Supabase PostgreSQL in real time
+    deleteSchoolFromFirestore(targetId || matchedSchool?.id || '', schoolName || matchedSchool?.name).catch((err) =>
+      console.error('[SchoolStorage] Erro ao eliminar escola no Supabase:', err)
+    );
     removedStudentIds.forEach((sid) => {
-      deleteStudentFromFirestore(sid).catch(() => {});
+      deleteStudentFromFirestore(sid).catch((err) =>
+        console.error('[SchoolStorage] Erro ao eliminar aluno da escola no Supabase:', err)
+      );
     });
     removedTeacherIds.forEach((tid) => {
-      deleteTeacherFromFirestore(tid).catch(() => {});
+      deleteTeacherFromFirestore(tid).catch((err) =>
+        console.error('[SchoolStorage] Erro ao eliminar professor da escola no Supabase:', err)
+      );
     });
     if (matchedSchool?.id) {
-      deleteDirectorFromFirestore(`dir-${matchedSchool.id}`).catch(() => {});
+      deleteDirectorFromFirestore(`dir-${matchedSchool.id}`).catch((err) =>
+        console.error('[SchoolStorage] Erro ao eliminar director da escola no Supabase:', err)
+      );
     }
 
     // Also delete from backend network store so all other users/sessions see the removal
@@ -947,8 +955,10 @@ export function saveRegisteredSchool(school: AdminSchool): AdminSchool[] {
     const finalCanonicalName = schoolWithReg.name;
     cascadeSchoolRenameToLinkedEntities(finalCanonicalId, finalCanonicalName, oldSchoolName);
 
-    // 3. Persist immediately to Firebase Firestore cloud database in real time (shared across ALL devices & URLs)
-    saveSchoolToFirestore({ ...schoolWithReg, id: finalCanonicalId }).catch(() => {});
+    // 3. Persist immediately to Supabase PostgreSQL in real time (shared across ALL devices & URLs)
+    saveSchoolToFirestore({ ...schoolWithReg, id: finalCanonicalId }).catch((err) =>
+      console.error('[SchoolStorage] Erro ao gravar escola no Supabase:', err)
+    );
 
     // 4. Push to shared backend store so other users/browsers on this server see this school immediately
     if (isExpressApiAvailable()) {

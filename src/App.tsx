@@ -46,10 +46,6 @@ import {
   subscribeToDashboardStats,
   fetchSchoolsFromFirestore,
   type DashboardStats,
-  isFirestoreReadQuotaExhausted,
-  isFirestoreWriteQuotaExhausted,
-  isFirestoreQuotaError,
-  markFirestoreQuotaIfExhausted,
   resetRealtimeSyncScopeCache,
   saveTeacherToFirestore,
   saveStudentToFirestore,
@@ -68,6 +64,7 @@ import {
   rescuePendingOfflineQueueToSupabase,
   subscribeSigreGlobalRealtime,
   attachWindowFocusRevalidation,
+  SUPABASE_FALLBACK_POLL_MS,
 } from './utils/supabaseSync';
 import { isExpressApiAvailable } from './utils/apiAvailability';
 import { saveStudent, setActiveDirectorSchoolId, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
@@ -850,7 +847,7 @@ export default function App() {
         });
       })();
 
-      if (isFirestoreReadQuotaExhausted() || hasMissingCoreCache) {
+      if (hasMissingCoreCache) {
         hydrateAllFromExpressBackup()
           .then((res) => {
             if (res?.ok) {
@@ -861,7 +858,7 @@ export default function App() {
               runSyncNow();
             }
           })
-          .catch(() => {});
+          .catch((err) => console.error('[App] Falha ao hidratar backup:', err));
       }
     }
 
@@ -1262,10 +1259,9 @@ export default function App() {
     };
   }, []);
 
-  // Cross-device real-time Firestore subscription to the active user's account/cargo document
+  // Cross-device real-time Supabase subscription to the active user's account/cargo document
   useEffect(() => {
     if (!currentUser || currentUser.status !== 'ativo') return;
-    if (isFirestoreReadQuotaExhausted()) return;
     const emailLow = String(currentUser.email || '').trim().toLowerCase();
     if (emailLow === 'dmedoquessua@gmail.com' || emailLow === 'beliziodos20@gmail.com') return;
 
@@ -1356,40 +1352,51 @@ export default function App() {
   // View-scoped, role-scoped & session-gated real-time Firestore listeners (Rules 1-5):
   // Attaches ONLY listeners needed for the current view/role + single-doc stats/dashboard,
   // Session-level Firestore listeners (dashboard stats, applications, quick requests)
-  // Kept alive across tab switches so navigating never tears down or re-reads Firestore.
+  // Session-level lightweight stats listener ONLY (no full-table listeners on Dashboard boot)
   useEffect(() => {
     if (!currentUser || currentUser.status !== 'ativo') {
       resetRealtimeSyncScopeCache();
       return;
     }
-    const cleanups: Array<() => void> = [];
-
-    const handleRealtimeListenerError = (label: string, err: unknown) => {
-      console.warn(`[App] Aviso na subscrição Supabase de ${label}:`, err);
-    };
-
-    // Quota Shield: subscribeToDashboardStats (single-doc onSnapshot) already delivers the initial
-    // stats/dashboard snapshot in 1 read (or 0 reads from IndexedDB cache); no duplicate getDoc needed.
     const unsubStats = subscribeToDashboardStats(
       (stats) => {
         setDashboardStats(stats);
       },
       (err) => {
-        handleRealtimeListenerError('stats/dashboard', err);
+        console.warn('[App] Aviso na subscrição Supabase de stats/dashboard:', err);
       }
     );
-    cleanups.push(unsubStats);
 
-    if (currentUser.role === 'admin') {
+    return () => {
+      try {
+        unsubStats();
+      } catch {}
+      resetRealtimeSyncScopeCache();
+    };
+  }, [currentUser?.id, currentUser?.role, currentUser?.status, firestoreReinitTick]);
+
+  // Lazy-loaded module listeners: attach applications / quick-requests Realtime ONLY while inside those views
+  useEffect(() => {
+    if (!currentUser || currentUser.status !== 'ativo') return;
+    const viewLow = String(currentView || '').toLowerCase();
+    const cleanups: Array<() => void> = [];
+
+    if (
+      currentUser.role === 'admin' &&
+      (viewLow.includes('aprovac') || viewLow.includes('approval') || viewLow.includes('inscric'))
+    ) {
       const unsubApps = initRealtimeApplicationsSync(undefined, (err) => {
-        handleRealtimeListenerError('candidaturas', err);
+        console.warn('[App] Aviso na subscrição Supabase de candidaturas:', err);
       });
       if (typeof unsubApps === 'function') cleanups.push(unsubApps);
     }
 
-    if (currentUser.role === 'admin' || currentUser.role === 'diretor') {
+    if (
+      (currentUser.role === 'admin' || currentUser.role === 'diretor') &&
+      (viewLow.includes('servico') || viewLow.includes('quick'))
+    ) {
       const unsubQuick = initRealtimeQuickRequestsSync(undefined, (err) => {
-        handleRealtimeListenerError('serviços rápidos', err);
+        console.warn('[App] Aviso na subscrição Supabase de serviços rápidos:', err);
       });
       if (typeof unsubQuick === 'function') cleanups.push(unsubQuick);
     }
@@ -1400,9 +1407,8 @@ export default function App() {
           fn();
         } catch {}
       });
-      resetRealtimeSyncScopeCache();
     };
-  }, [currentUser?.id, currentUser?.role, currentUser?.status, firestoreReinitTick]);
+  }, [currentUser?.id, currentUser?.role, currentUser?.status, currentView, firestoreReinitTick]);
 
   // View-scoped Supabase listener — reuses live subscriptions whenever the collection set is unchanged
   useEffect(() => {
@@ -1462,77 +1468,190 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [currentUser?.id, currentUser?.status, activeRole]);
 
-  // Rotina única de resgate offline + Supabase Realtime global (`sigre-sync`) + revalidação ao focar separador
+  // Canal global cirúrgico Supabase Realtime (`sigre-sync`) + contadores leves (head: true) + fallback 60s
   const globalRealtimeRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (!currentUser || currentUser.status !== 'ativo') return;
 
     let cancelled = false;
-    let isRevalidating = false;
+    let isRefreshingCounts = false;
 
-    const runFreshRevalidation = async (reason: string) => {
-      if (cancelled || isRevalidating) return;
-      isRevalidating = true;
+    // Atualiza APENAS contadores exatos (.select('*', { count: 'exact', head: true })) — ZERO linhas transferidas!
+    const refreshLightweightCounts = async (reason: string) => {
+      if (cancelled || isRefreshingCounts) return;
+      isRefreshingCounts = true;
       try {
-        const res = await forceCloudFullSync({
-          role: currentUser.role || activeRole,
-          schoolId: currentUser.schoolId,
-          schoolName: currentUser.schoolName,
-        });
-        if (!cancelled && res.ok) {
-          if (res.counts) setDashboardStats(res.counts);
-          if (Array.isArray(res.schools)) setAdminSchools(res.schools);
-          if (Array.isArray(res.students)) setAdminStudents(res.students);
-          if (Array.isArray(res.teachers)) setAdminTeachers(res.teachers);
+        const stats = await refreshDashboardStatsFromServerCounts(true);
+        if (!cancelled && stats) {
+          setDashboardStats(stats);
         }
       } catch (err) {
-        console.warn(`[App] Revalidação automática (${reason}) falhou:`, err);
+        console.warn(`[App] Atualização leve de contadores (${reason}) falhou:`, err);
       } finally {
-        isRevalidating = false;
+        isRefreshingCounts = false;
       }
     };
 
-    // 1. Resgatar uma única vez quaisquer registos locais pendentes antigos ausentes no Supabase
-    void (async () => {
-      const rescue = await rescuePendingOfflineQueueToSupabase();
-      if (!cancelled && rescue.ran && rescue.rescuedCount > 0) {
-        await runFreshRevalidation('offline-rescue');
-      } else if (!cancelled) {
-        const stats = await refreshDashboardStatsFromServerCounts(true);
-        if (!cancelled && stats) setDashboardStats(stats);
-      }
-    })();
-
-    // 2. Canal global Supabase Realtime (`sigre-sync`) para qualquer INSERT/UPDATE/DELETE em `public`
-    const unsubGlobalRealtime = subscribeSigreGlobalRealtime((payload) => {
-      if (cancelled) return;
-      if (payload.table === 'tombstones' && payload.row?.col && payload.row?.entityId) {
-        addEntityTombstone(String(payload.row.col), String(payload.row.entityId), true);
-      }
-      if (payload.eventType === 'DELETE' && payload.oldRow?.id) {
-        const deletedId = String(payload.oldRow.id);
-        if (payload.table === 'schools') {
-          setAdminSchools((prev) => prev.filter((s) => s.id !== deletedId));
-        } else if (payload.table === 'teachers') {
-          setAdminTeachers((prev) => prev.filter((t) => t.id !== deletedId));
-        } else if (payload.table === 'students') {
-          setAdminStudents((prev) => prev.filter((s) => s.id !== deletedId));
-        }
-      }
+    const scheduleLightweightCountsRefresh = (reason: string, delayMs: number = 2500) => {
       if (globalRealtimeRefreshTimerRef.current) {
         clearTimeout(globalRealtimeRefreshTimerRef.current);
       }
       globalRealtimeRefreshTimerRef.current = setTimeout(() => {
         if (!cancelled) {
-          void runFreshRevalidation(`realtime:${payload.table}:${payload.eventType}`);
+          void refreshLightweightCounts(reason);
         }
-      }, 250);
-    });
+      }, delayMs);
+    };
 
-    // 3. Revalidação automática ao focar a janela ou voltar ao separador do navegador
+    // 1. Arranque ultrarrápido: apenas contadores exatos (head: true) + resgate offline só se existir fila legada
+    void (async () => {
+      await rescuePendingOfflineQueueToSupabase();
+      if (!cancelled) {
+        await refreshLightweightCounts('startup-head-counts');
+      }
+    })();
+
+    // 2. Atualização cirúrgica direta em memória (INSERT, UPDATE, DELETE) — ZERO fetchAllRows em massa!
+    const upsertById = <T extends { id: string }>(prev: T[], incoming: T): T[] => {
+      const idx = prev.findIndex((item) => item.id === incoming.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = { ...prev[idx], ...incoming };
+        return next;
+      }
+      return [incoming, ...prev];
+    };
+
+    const TABLE_LOCAL_STORAGE_MIRRORS: Record<string, string[]> = {
+      schools: ['ucore_admin_schools', 'ucore_registered_schools_v1'],
+      teachers: ['ucore_admin_teachers', 'ucore_registered_teachers_v2', 'ucore_director_teachers_v1'],
+      students: ['ucore_admin_students', 'ucore_registered_students_v2', 'ucore_director_students'],
+      directors: ['ucore_admin_directors'],
+      applications: ['ucore_pending_applications'],
+      quick_requests: ['sigre_quick_services_local_cache'],
+      efectividade: ['sigre_cadastramento_efectividade_v2'],
+      declaracao_servico: ['sigre_declaracao_servico_v1'],
+      rooms: ['ucore_director_rooms'],
+      classes: ['ucore_director_classes'],
+      grades: ['sigre_teacher_mini_pautas_v5_blank'],
+      announcements: ['ucore_school_announcements_v1'],
+      guias_ferias: ['sigre_guias_ferias_records_v1'],
+      guias_colocacao: ['sigre_guias_colocacao_records_v1'],
+      fichas_avaliacao: ['sigre_fichas_avaliacao_records_v1'],
+      cadastro_docente: ['cadastro-docente-registos'],
+    };
+
+    const patchLocalStorageMirrorSurgically = (
+      table: string,
+      eventType: string,
+      row?: any,
+      oldRow?: any
+    ) => {
+      const keys = TABLE_LOCAL_STORAGE_MIRRORS[table];
+      if (!keys || typeof localStorage === 'undefined') return;
+      const prevFlag = Boolean((window as any).__SIGRE_APPLYING_SERVER_STATE);
+      (window as any).__SIGRE_APPLYING_SERVER_STATE = true;
+      try {
+        for (const key of keys) {
+          const raw = localStorage.getItem(key);
+          if (!raw) continue;
+          const parsed = JSON.parse(raw);
+          if (!Array.isArray(parsed)) continue;
+          let next: any[] | null = null;
+          if ((eventType === 'INSERT' || eventType === 'UPDATE') && row?.id) {
+            next = upsertById(parsed, row);
+          } else if (eventType === 'DELETE' && oldRow?.id) {
+            const delId = String(oldRow.id);
+            const filtered = parsed.filter((item: any) => String(item?.id || '') !== delId);
+            if (filtered.length !== parsed.length) next = filtered;
+          }
+          if (next) {
+            localStorage.setItem(key, JSON.stringify(next));
+          }
+        }
+        if (table === 'grades' || table === 'mini_pautas_trimestrais' || table === 'mini_pautas_disciplinas' || table === 'pautas_finais') {
+          window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
+        } else if (table === 'efectividade') {
+          window.dispatchEvent(new CustomEvent('sigre-efectividade-updated'));
+        } else if (table === 'declaracao_servico') {
+          window.dispatchEvent(new CustomEvent('sigre-declaracao-servico-updated'));
+        } else {
+          window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+        }
+      } catch {
+        // Ignora erro de JSON/quota no espelho secundário
+      } finally {
+        (window as any).__SIGRE_APPLYING_SERVER_STATE = prevFlag;
+      }
+    };
+
+    const unsubGlobalRealtime = subscribeSigreGlobalRealtime(
+      (payload) => {
+        if (cancelled) return;
+        if (payload.table === 'tombstones' && payload.row?.col && payload.row?.entityId) {
+          addEntityTombstone(String(payload.row.col), String(payload.row.entityId), true);
+        }
+
+        if (payload.eventType === 'INSERT' && payload.row?.id) {
+          const inserted = payload.row as any;
+          if (payload.table === 'schools') {
+            setAdminSchools((prev) => upsertById(prev, inserted));
+          } else if (payload.table === 'teachers') {
+            setAdminTeachers((prev) => upsertById(prev, inserted));
+          } else if (payload.table === 'students') {
+            setAdminStudents((prev) => upsertById(prev, inserted));
+          } else if (payload.table === 'directors') {
+            setAdminDirectors((prev) => upsertById(prev, inserted));
+          }
+        } else if (payload.eventType === 'UPDATE' && payload.row?.id) {
+          const updated = payload.row as any;
+          if (payload.table === 'schools') {
+            setAdminSchools((prev) => upsertById(prev, updated));
+          } else if (payload.table === 'teachers') {
+            setAdminTeachers((prev) => upsertById(prev, updated));
+          } else if (payload.table === 'students') {
+            setAdminStudents((prev) => upsertById(prev, updated));
+          } else if (payload.table === 'directors') {
+            setAdminDirectors((prev) => upsertById(prev, updated));
+          }
+        } else if (payload.eventType === 'DELETE' && payload.oldRow?.id) {
+          const deletedId = String(payload.oldRow.id);
+          if (payload.table === 'schools') {
+            setAdminSchools((prev) => prev.filter((s) => s.id !== deletedId));
+          } else if (payload.table === 'teachers') {
+            setAdminTeachers((prev) => prev.filter((t) => t.id !== deletedId));
+          } else if (payload.table === 'students') {
+            setAdminStudents((prev) => prev.filter((s) => s.id !== deletedId));
+          } else if (payload.table === 'directors') {
+            setAdminDirectors((prev) => prev.filter((d) => d.id !== deletedId));
+          }
+        }
+
+        patchLocalStorageMirrorSurgically(payload.table, payload.eventType, payload.row, payload.oldRow);
+        // Atualiza apenas contadores leves (head: true) com debounce de 2.5s — sem refetch da tabela inteira!
+        scheduleLightweightCountsRefresh(`realtime:${payload.table}:${payload.eventType}`, 2500);
+      },
+      {
+        onReconnect: () => {
+          if (!cancelled) {
+            resetRealtimeSyncScopeCache();
+            setFirestoreReinitTick((t) => t + 1);
+            void refreshLightweightCounts('realtime-reconnect');
+          }
+        },
+        onBackgroundPoll: () => {
+          if (!cancelled) {
+            void refreshLightweightCounts('background-poll-60s');
+          }
+        },
+        pollIntervalMs: SUPABASE_FALLBACK_POLL_MS,
+      }
+    );
+
+    // 3. Revalidação leve com debounce de 2.5s (minInterval 15s) ao regressar ao separador
     const unsubFocus = attachWindowFocusRevalidation(() => {
-      void runFreshRevalidation('focus-visibility');
-    }, 4000);
+      void refreshLightweightCounts('focus-visibility');
+    }, 15_000, 2_500);
 
     return () => {
       cancelled = true;
@@ -4111,10 +4230,27 @@ export default function App() {
       );
     }
     if (currentView === 'diretor-salas') {
+      const activeDirectorSchool = getActiveDirectorSchool(
+        adminSchools,
+        currentUser?.schoolName,
+        currentUser?.schoolId,
+        currentUser?.role !== 'admin'
+      );
+      const roomsSchoolName =
+        activeDirectorSchool?.name ||
+        currentUser?.schoolName ||
+        (currentUser?.role === 'admin' ? adminSchools[0]?.name : '') ||
+        '';
+      const roomsSchoolId =
+        activeDirectorSchool?.id ||
+        currentUser?.schoolId ||
+        '';
       return (
         <DirectorRoomsPage
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
+          schoolName={roomsSchoolName}
+          schoolId={roomsSchoolId}
         />
       );
     }

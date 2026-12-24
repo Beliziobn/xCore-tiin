@@ -19,6 +19,7 @@ import {
   Clock
 } from 'lucide-react';
 import { Hero } from '../../Hero';
+import { PaginationControls } from '../../PaginationControls';
 import type { AdminStudent, AdminSchool, StudentRegistrationData } from '../../../types';
 import { StudentAnalyticalMatrixModal } from '../../modals/StudentAnalyticalMatrixModal';
 import { StudentDetailModal } from '../../modals/StudentDetailModal';
@@ -59,6 +60,8 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
   const [docFilter, setDocFilter] = useState('all');
   const [schoolFilter, setSchoolFilter] = useState('all');
   const [selectedStudentId, setSelectedStudentId] = useState<string>(students[0]?.id || '');
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 35;
 
   // Modals state (Matrícula, Consulta, Matriz Analítica & Exclusão)
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
@@ -225,6 +228,17 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
       return true;
     });
   }, [students, schools, searchTerm, schoolFilter, docFilter]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, schoolFilter, docFilter]);
+
+  const paginatedStudents = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredStudents.length / PAGE_SIZE));
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredStudents.slice(start, start + PAGE_SIZE);
+  }, [filteredStudents, currentPage]);
 
   const activeStudent = students.find((s) => s.id === selectedStudentId) || filteredStudents[0] || students[0];
 
@@ -603,7 +617,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {filteredStudents.map((st) => {
+                {paginatedStudents.map((st) => {
                   const isSelected = st.id === activeStudent?.id;
                   const isAlbino = Boolean(st.albinismo || st.registrationData?.albinismo);
                   return (
@@ -702,6 +716,15 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                 })}
               </tbody>
             </table>
+          </div>
+          <div className="px-4 pb-4">
+            <PaginationControls
+              currentPage={currentPage}
+              totalItems={filteredStudents.length}
+              pageSize={PAGE_SIZE}
+              onPageChange={setCurrentPage}
+              itemLabel="alunos"
+            />
           </div>
         </div>
       </div>

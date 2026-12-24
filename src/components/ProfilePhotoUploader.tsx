@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { Camera, Upload, Trash2, User } from 'lucide-react';
+import { compressImageFileToDataUrl } from '../utils/imageCompressor';
 
 interface ProfilePhotoUploaderProps {
   id?: string;
@@ -30,32 +31,32 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const processFile = (file: File) => {
+  const processFile = async (file: File) => {
     if (!file.type.startsWith('image/')) {
       setErrorMsg('Por favor selecione um arquivo de imagem (JPEG, PNG, etc).');
       setTimeout(() => setErrorMsg(null), 3500);
       return;
     }
 
-    // Limit to ~5MB
-    if (file.size > 5 * 1024 * 1024) {
-      setErrorMsg('A imagem deve ter no máximo 5MB.');
+    // Limit raw input to ~8MB before client-side compression
+    if (file.size > 8 * 1024 * 1024) {
+      setErrorMsg('A imagem deve ter no máximo 8MB.');
       setTimeout(() => setErrorMsg(null), 3500);
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        onPhotoChange(reader.result);
-        setErrorMsg(null);
-      }
-    };
-    reader.onerror = () => {
-      setErrorMsg('Erro ao carregar a imagem. Tente novamente.');
+    try {
+      const compressed = await compressImageFileToDataUrl(file, {
+        maxWidth: 200,
+        maxHeight: 200,
+        quality: 0.7,
+      });
+      onPhotoChange(compressed);
+      setErrorMsg(null);
+    } catch {
+      setErrorMsg('Erro ao comprimir a imagem. Tente novamente.');
       setTimeout(() => setErrorMsg(null), 3500);
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
   const handleDragOver = (e: React.DragEvent) => {

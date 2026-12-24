@@ -16,7 +16,7 @@ import {
   fetchAllRows,
   supabaseBatchUpsertDetailed,
   supabaseDeleteConfirmed,
-  supabaseSetDoc,
+  supabaseSetDocDetailed,
   supabaseUpdateDoc,
 } from '../utils/supabaseSync';
 
@@ -159,6 +159,14 @@ function emitEvent(name: string, detail?: any): void {
   } catch {}
 }
 
+function emitCloudWriteError(table: string, message: string): void {
+  emitEvent('sigre-cloud-write-error', {
+    collection: table,
+    message: message || `Erro ao gravar na tabela "${table}" no Supabase.`,
+    timestamp: Date.now(),
+  });
+}
+
 function ensureSafeId(raw: string, prefix: string): string {
   const cleaned = normSlug(raw).slice(0, 110);
   if (cleaned) return cleaned;
@@ -208,8 +216,12 @@ export async function savePeriodoToSupabase(
     updatedAt: nowIso,
     _updatedAt: nowTs,
   };
-  const ok = await supabaseSetDoc('periodos', id, payload, true);
-  if (!ok) return { ok: false, error: 'Falha ao gravar período no Supabase.' };
+  const res = await supabaseSetDocDetailed('periodos', id, payload, true);
+  if (!res.ok) {
+    const errMsg = `Erro ao gravar período "${payload.nome}" no Supabase: ${res.error || 'falha desconhecida'}`;
+    emitCloudWriteError('periodos', errMsg);
+    return { ok: false, error: errMsg };
+  }
   emitEvent('sigre-periodos-updated', { record: payload });
   return { ok: true, data: payload };
 }
@@ -218,6 +230,8 @@ export async function deletePeriodoFromSupabase(id: string): Promise<{ ok: boole
   const res = await supabaseDeleteConfirmed('periodos', id, { recordTombstone: true });
   if (res.ok) {
     emitEvent('sigre-periodos-updated', { deletedId: id });
+  } else {
+    emitCloudWriteError('periodos', `Erro ao eliminar período no Supabase: ${res.error || 'falha desconhecida'}`);
   }
   return res;
 }
@@ -267,8 +281,12 @@ export async function saveTurmaToSupabase(
     updatedAt: nowIso,
     _updatedAt: nowTs,
   };
-  const ok = await supabaseSetDoc('turmas', id, payload, true);
-  if (!ok) return { ok: false, error: 'Falha ao gravar turma no Supabase.' };
+  const res = await supabaseSetDocDetailed('turmas', id, payload, true);
+  if (!res.ok) {
+    const errMsg = `Erro ao gravar turma "${payload.nome}" no Supabase: ${res.error || 'falha desconhecida'}`;
+    emitCloudWriteError('turmas', errMsg);
+    return { ok: false, error: errMsg };
+  }
   emitEvent('sigre-turmas-updated', { record: payload });
   return { ok: true, data: payload };
 }
@@ -280,6 +298,8 @@ export async function updateTurmaInSupabase(
   const res = await supabaseUpdateDoc<SupabaseTurmaRecord>('turmas', id, patch);
   if (res.ok) {
     emitEvent('sigre-turmas-updated', { record: res.data });
+  } else {
+    emitCloudWriteError('turmas', `Erro ao atualizar turma no Supabase: ${res.error || 'falha desconhecida'}`);
   }
   return res;
 }
@@ -288,6 +308,8 @@ export async function deleteTurmaFromSupabase(id: string): Promise<{ ok: boolean
   const res = await supabaseDeleteConfirmed('turmas', id, { recordTombstone: true });
   if (res.ok) {
     emitEvent('sigre-turmas-updated', { deletedId: id });
+  } else {
+    emitCloudWriteError('turmas', `Erro ao eliminar turma no Supabase: ${res.error || 'falha desconhecida'}`);
   }
   return res;
 }
@@ -339,8 +361,12 @@ export async function savePautaFinalToSupabase(
     updatedAt: nowIso,
     _updatedAt: nowTs,
   };
-  const ok = await supabaseSetDoc('pautas_finais', id, payload, true);
-  if (!ok) return { ok: false, error: 'Falha ao gravar pauta final no Supabase.' };
+  const res = await supabaseSetDocDetailed('pautas_finais', id, payload, true);
+  if (!res.ok) {
+    const errMsg = `Erro ao gravar pauta final (${payload.classe} ${payload.turma}) no Supabase: ${res.error || 'falha desconhecida'}`;
+    emitCloudWriteError('pautas_finais', errMsg);
+    return { ok: false, error: errMsg };
+  }
   emitEvent('sigre-pautas-finais-updated', { record: payload });
   return { ok: true, data: payload };
 }
@@ -349,6 +375,8 @@ export async function deletePautaFinalFromSupabase(id: string): Promise<{ ok: bo
   const res = await supabaseDeleteConfirmed('pautas_finais', id, { recordTombstone: true });
   if (res.ok) {
     emitEvent('sigre-pautas-finais-updated', { deletedId: id });
+  } else {
+    emitCloudWriteError('pautas_finais', `Erro ao eliminar pauta final no Supabase: ${res.error || 'falha desconhecida'}`);
   }
   return res;
 }
@@ -390,8 +418,10 @@ export async function syncMiniPautaBundleToSupabase(record: Record<string, any>)
       ? 'em_andamento'
       : 'em_preenchimento';
 
+  const errors: string[] = [];
+
   // 1. Mini-pauta por disciplina & escola
-  const discOk = await supabaseSetDoc(
+  const discRes = await supabaseSetDocDetailed(
     'mini_pautas_disciplinas',
     discId,
     {
@@ -413,6 +443,11 @@ export async function syncMiniPautaBundleToSupabase(record: Record<string, any>)
     },
     true
   );
+  if (!discRes.ok) {
+    const errMsg = `mini_pautas_disciplinas: ${discRes.error || 'falha desconhecida'}`;
+    errors.push(errMsg);
+    emitCloudWriteError('mini_pautas_disciplinas', `Erro ao gravar mini-pauta por disciplina no Supabase: ${discRes.error || 'falha desconhecida'}`);
+  }
 
   // 2. Mini-pautas trimestrais (I, II, III)
   const trimEntries: Array<{ id: string; data: Record<string, any> }> = [];
@@ -456,10 +491,15 @@ export async function syncMiniPautaBundleToSupabase(record: Record<string, any>)
     });
   }
   if (trimEntries.length > 0) {
-    await supabaseBatchUpsertDetailed('mini_pautas_trimestrais', trimEntries, {
+    const trimRes = await supabaseBatchUpsertDetailed('mini_pautas_trimestrais', trimEntries, {
       batchSize: 100,
       confirmCount: false,
     });
+    if (trimRes.errors.length > 0) {
+      const firstErr = trimRes.errors[0];
+      errors.push(`mini_pautas_trimestrais: ${firstErr}`);
+      emitCloudWriteError('mini_pautas_trimestrais', `Erro ao gravar mini-pautas trimestrais no Supabase: ${firstErr}`);
+    }
   }
 
   // 3. Notas individuais por aluno, disciplina e trimestre
@@ -510,15 +550,20 @@ export async function syncMiniPautaBundleToSupabase(record: Record<string, any>)
     }
   }
   if (notaEntries.length > 0) {
-    await supabaseBatchUpsertDetailed('notas_alunos', notaEntries, {
+    const notaRes = await supabaseBatchUpsertDetailed('notas_alunos', notaEntries, {
       batchSize: 100,
       confirmCount: false,
     });
+    if (notaRes.errors.length > 0) {
+      const firstErr = notaRes.errors[0];
+      errors.push(`notas_alunos: ${firstErr}`);
+      emitCloudWriteError('notas_alunos', `Erro ao gravar notas dos alunos no Supabase: ${firstErr}`);
+    }
   }
 
-  return discOk
+  return errors.length === 0
     ? { ok: true }
-    : { ok: false, error: 'Falha ao gravar mini-pauta por disciplina no Supabase.' };
+    : { ok: false, error: errors.join(' | ') };
 }
 
 export async function deleteMiniPautaBundleFromSupabase(
@@ -526,6 +571,9 @@ export async function deleteMiniPautaBundleFromSupabase(
   meta?: { schoolName?: string; classe?: string; turma?: string; disciplina?: string; anoLectivo?: string }
 ): Promise<{ ok: boolean; error?: string }> {
   const res = await supabaseDeleteConfirmed('grades', legacyDocId, { recordTombstone: true });
+  if (!res.ok) {
+    emitCloudWriteError('grades', `Erro ao eliminar mini-pauta no Supabase: ${res.error || 'falha desconhecida'}`);
+  }
   if (meta?.classe && meta?.turma && meta?.disciplina) {
     const schoolSlug = normSlug(meta.schoolName || 'escola-geral');
     const anoLectivo = meta.anoLectivo || '2025/2026';
@@ -533,7 +581,11 @@ export async function deleteMiniPautaBundleFromSupabase(
       `mpd-${schoolSlug}-${meta.classe}-${meta.turma}-${meta.disciplina}-${anoLectivo}`,
       'mpd'
     );
-    await supabaseDeleteConfirmed('mini_pautas_disciplinas', discId, { recordTombstone: true }).catch(() => {});
+    const discDel = await supabaseDeleteConfirmed('mini_pautas_disciplinas', discId, { recordTombstone: true });
+    if (!discDel.ok) {
+      console.error('[PedagogicalSupabase] Falha ao eliminar mini_pautas_disciplinas:', discDel.error);
+      emitCloudWriteError('mini_pautas_disciplinas', `Erro ao eliminar mini-pauta por disciplina: ${discDel.error || 'falha desconhecida'}`);
+    }
   }
   return res;
 }
@@ -548,7 +600,7 @@ export async function mirrorApplicationToHomologacoes(
 ): Promise<boolean> {
   if (!isSupabaseConfigured() || !docId) return false;
   const normalizedStatus = String(payload.status || 'pendente').toLowerCase();
-  return supabaseSetDoc(
+  const res = await supabaseSetDocDetailed(
     'homologacoes',
     docId,
     {
@@ -569,10 +621,18 @@ export async function mirrorApplicationToHomologacoes(
     },
     true
   );
+  if (!res.ok) {
+    emitCloudWriteError('homologacoes', `Erro ao sincronizar homologação no Supabase: ${res.error || 'falha desconhecida'}`);
+  }
+  return res.ok;
 }
 
 export async function deleteHomologacaoFromSupabase(docId: string): Promise<{ ok: boolean; error?: string }> {
-  return supabaseDeleteConfirmed('homologacoes', docId, { recordTombstone: true });
+  const res = await supabaseDeleteConfirmed('homologacoes', docId, { recordTombstone: true });
+  if (!res.ok) {
+    emitCloudWriteError('homologacoes', `Erro ao eliminar homologação no Supabase: ${res.error || 'falha desconhecida'}`);
+  }
+  return res;
 }
 
 // ============================================================================

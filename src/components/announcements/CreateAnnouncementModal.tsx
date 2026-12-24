@@ -19,6 +19,7 @@ import { SchoolAnnouncement, SchoolDemandType } from '../../types';
 import { PRESET_COVER_IMAGES } from '../../utils/announcementStorage';
 import { GoogleAnnouncementCard } from './GoogleAnnouncementCard';
 import { Textarea } from '@/components/ui/textarea';
+import { compressImageFileToDataUrl } from '../../utils/imageCompressor';
 
 interface CreateAnnouncementModalProps {
   isOpen: boolean;
@@ -69,8 +70,8 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
 
   if (!isOpen) return null;
 
-  // Handle Cover File Upload (Drag and Drop / File Input)
-  const handleFileUpload = (file: File) => {
+  // Handle Cover File Upload (Drag and Drop / File Input) with client-side compression (< 60KB)
+  const handleFileUpload = async (file: File) => {
     if (!file.type.startsWith('image/')) {
       setValidationError('Por favor, selecione um arquivo de imagem válido (JPG, PNG, WebP).');
       return;
@@ -81,14 +82,19 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const result = e.target?.result as string;
-      setCoverImage(result);
+    try {
+      const compressed = await compressImageFileToDataUrl(file, {
+        maxWidth: 480,
+        maxHeight: 300,
+        quality: 0.7,
+        maxBytes: 58 * 1024,
+      });
+      setCoverImage(compressed);
       setCoverImageName(file.name);
       setValidationError('');
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      setValidationError('Não foi possível comprimir a imagem selecionada.');
+    }
   };
 
   const handleDrop = (e: React.DragEvent) => {

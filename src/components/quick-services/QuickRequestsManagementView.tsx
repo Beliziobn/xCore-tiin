@@ -39,7 +39,7 @@ import {
   Eye,
 } from 'lucide-react';
 import type { QuickServiceRequest, QuickServiceStatus, QuickServiceType, UserAccount } from '../../types';
-import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
+import type { CloudPageCursor } from '../../utils/firestoreSync';
 import {
   fetchQuickRequests,
   getCachedQuickRequests,
@@ -95,7 +95,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
   const [statusFilter, setStatusFilter] = useState<'TODOS' | QuickServiceStatus>('TODOS');
   const [typeFilter, setTypeFilter] = useState<'TODOS' | QuickServiceType>('TODOS');
   const [managementTab, setManagementTab] = useState<'PEDIDOS_ORIGEM' | 'CONSULTAS_VAGA_DESTINO'>('PEDIDOS_ORIGEM');
-  const [archiveCursor, setArchiveCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [archiveCursor, setArchiveCursor] = useState<CloudPageCursor | null>(null);
   const [hasMoreArchive, setHasMoreArchive] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [serverCounts, setServerCounts] = useState<{

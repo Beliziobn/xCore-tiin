@@ -5,12 +5,12 @@ import type {
   QuickServiceGradeItem,
 } from '../types';
 import { MAX_TURMA_CAPACITY } from '../types';
-import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
 import {
   saveQuickRequestToFirestore,
   fetchQuickRequestsFromFirestore,
   fetchQuickRequestsByStatusPage,
   fetchDashboardStats,
+  type CloudPageCursor,
   type FirestorePageResult,
   PAGINATION_PAGE_SIZE,
   updateQuickRequestInFirestore,
@@ -18,10 +18,6 @@ import {
   clearAllQuickRequestsFromFirestore,
   subscribeToQuickRequests,
   fetchStudentsFromFirestore,
-  isFirestoreReadQuotaExhausted,
-  isFirestoreWriteQuotaExhausted,
-  isFirestoreQuotaError,
-  markFirestoreQuotaIfExhausted,
 } from './firestoreSync';
 import { getStoredStudents } from './studentStorage';
 import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailability';
@@ -679,11 +675,9 @@ export async function fetchQuickRequests(filters?: {
             data.requests.forEach((r: QuickServiceRequest) => {
               if (r && r.id && !map.has(r.id)) {
                 map.set(r.id, r);
-                if (!isFirestoreWriteQuotaExhausted()) {
-                  saveQuickRequestToFirestore(r).catch((err) =>
-                    console.warn('[QuickServices] Falha ao espelhar pedido no Firestore:', err)
-                  );
-                }
+                saveQuickRequestToFirestore(r).catch((err) =>
+                  console.error('[QuickServices] Falha ao espelhar pedido no Supabase:', err)
+                );
               }
             });
           }
@@ -1133,7 +1127,7 @@ export async function clearAllQuickRequests(): Promise<{ success: boolean; count
 export async function fetchArchivedQuickRequestsPage(options: {
   status?: QuickServiceStatus | 'TODOS';
   pageSize?: number;
-  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+  cursor?: CloudPageCursor | null;
 }): Promise<FirestorePageResult<QuickServiceRequest>> {
   const page = await fetchQuickRequestsByStatusPage({
     status: options.status === 'TODOS' ? undefined : options.status,
@@ -1202,10 +1196,6 @@ export function initRealtimeQuickRequestsSync(
   onUpdate?: (requests: QuickServiceRequest[]) => void,
   onError?: (err: unknown) => void
 ): () => void {
-  if (isFirestoreReadQuotaExhausted()) {
-    onError?.(new Error('Firestore read quota exhausted'));
-    return () => {};
-  }
   if (quickRequestsUnsubscribe) {
     return quickRequestsUnsubscribe;
   }
@@ -1213,45 +1203,26 @@ export function initRealtimeQuickRequestsSync(
   const fsUnsub = subscribeToQuickRequests(
     (activeCloudList) => {
       try {
-        const cached = getCachedQuickRequests();
         const map = new Map<string, QuickServiceRequest>();
-        // Retain previously loaded archived requests in local cache
-        cached.forEach((item) => {
-          if (
-            item &&
-            item.id &&
-            (item.status === 'CONCLUIDO' ||
-              item.status === 'REJEITADO' ||
-              item.status === 'CANCELADO' ||
-              item.status === 'SEM_VAGA_DESTINO')
-          ) {
+        (activeCloudList || []).forEach((item) => {
+          if (item && item.id) {
             map.set(item.id, item);
           }
         });
-        activeCloudList.forEach((item) => {
-          if (item && item.id) {
-            map.set(item.id, { ...(map.get(item.id) || {}), ...item });
-          }
-        });
-        const merged = Array.from(map.values());
-        const changed = writeQuickCacheQuietly(merged);
+        const authoritative = Array.from(map.values());
+        const changed = writeQuickCacheQuietly(authoritative);
         lastQuickRequestsFetchAt = Date.now();
         if (changed && typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('sigre-data-synced'));
         }
-        onUpdate?.(merged);
+        onUpdate?.(authoritative);
       } catch (e) {
         console.error('[QuickServices] Erro no listener em tempo real:', e);
         onError?.(e);
       }
     },
     (err) => {
-      if (isFirestoreQuotaError(err)) {
-        markFirestoreQuotaIfExhausted(err, 'read');
-        console.warn('[QuickServices] Quota diária de leituras do Firestore atingida; a operar com cache local.');
-        return;
-      }
-      console.error('[QuickServices] Erro na subscrição Firestore de Serviços Rápidos:', err);
+      console.error('[QuickServices] Erro na subscrição Supabase de Serviços Rápidos:', err);
       onError?.(err);
     }
   );

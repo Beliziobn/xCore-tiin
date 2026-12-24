@@ -24,6 +24,7 @@ import {
   FileSpreadsheet
 } from 'lucide-react';
 import { Hero } from '../../Hero';
+import { PaginationControls } from '../../PaginationControls';
 import { directorTeachersData as initialTeachers } from '../../../data/directorData';
 import { DirectorRegistrationModal } from './DirectorRegistrationModal';
 import { DirectorTeacherEditModal } from '../../modals/DirectorTeacherEditModal';
@@ -489,6 +490,20 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
       return matchesSearch && matchesShift && matchesUnassigned;
     });
   }, [schoolTeachers, searchQuery, filterShift, onlyUnassignedFilter]);
+
+  const PAGE_SIZE = 35;
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, filterShift, onlyUnassignedFilter]);
+
+  const paginatedTeachers = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredTeachers.length / PAGE_SIZE));
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredTeachers.slice(start, start + PAGE_SIZE);
+  }, [filteredTeachers, currentPage]);
 
   const teachingOnlyFilteredTeachers = useMemo(
     () => filteredTeachers.filter((t) => !isSubdirectorOrNonTeachingRole(t)),
@@ -1439,7 +1454,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredTeachers.map((teacher) => {
+                  {paginatedTeachers.map((teacher) => {
                     const roleProf = getSubdirectorRoleProfile(teacher);
                     const rowAssignments = roleProf.isNonTeaching
                       ? []
@@ -1560,6 +1575,15 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                   })}
                 </tbody>
               </table>
+            </div>
+            <div className="px-4 pb-4">
+              <PaginationControls
+                currentPage={currentPage}
+                totalItems={filteredTeachers.length}
+                pageSize={PAGE_SIZE}
+                onPageChange={setCurrentPage}
+                itemLabel="professores"
+              />
             </div>
           </div>
         ) : !currentTeacher ? (

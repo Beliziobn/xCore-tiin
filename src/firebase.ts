@@ -1,12 +1,5 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, Auth } from 'firebase/auth';
-import {
-  getFirestore,
-  initializeFirestore,
-  memoryLocalCache,
-  setLogLevel,
-  Firestore,
-} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const envFirebaseApiKey =
@@ -36,10 +29,6 @@ function initSafeFirebaseApp(): FirebaseApp {
 
 const app = initSafeFirebaseApp();
 
-try {
-  setLogLevel('silent');
-} catch {}
-
 // Clear any orphaned legacy Firestore WebStorage keys that could crowd localStorage
 function purgeLegacyFirestoreWebStorage(): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
@@ -59,19 +48,7 @@ function purgeLegacyFirestoreWebStorage(): void {
   } catch {}
 }
 
-// Supabase é o único banco de dados principal do SIGRE.
-// Mantemos a instância `db` apenas em memória para compatibilidade de compilação (ex.: utilitário manual de migração).
-function initMemoryOnlyFirestore(): Firestore {
-  purgeLegacyFirestoreWebStorage();
-  const databaseId = (firebaseConfig as Record<string, any>).firestoreDatabaseId;
-  try {
-    return databaseId
-      ? initializeFirestore(app, { localCache: memoryLocalCache() }, databaseId)
-      : initializeFirestore(app, { localCache: memoryLocalCache() });
-  } catch {
-    return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
-  }
-}
+purgeLegacyFirestoreWebStorage();
 
 function initSafeAuth(): Auth {
   try {
@@ -82,7 +59,8 @@ function initSafeAuth(): Auth {
   }
 }
 
-export const db = initMemoryOnlyFirestore();
+// 0% Firestore: Supabase é o único banco de dados principal do SIGRE.
+export const db: null = null;
 export const auth = initSafeAuth();
 export const googleProvider = new GoogleAuthProvider();
 
@@ -112,10 +90,6 @@ export interface FirestoreErrorInfo {
   };
 }
 
-/**
- * Logs structured Firestore error diagnostics without throwing an uncaught synchronous exception
- * that could unmount the React render tree on custom domains.
- */
 export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
@@ -138,19 +112,10 @@ export function handleFirestoreError(
     operationType,
     path,
   };
-  const lowerMsg = errInfo.error.toLowerCase();
-  const isQuotaError =
-    lowerMsg.includes('resource-exhausted') ||
-    (lowerMsg.includes('quota') && !lowerMsg.includes('deadline')) ||
-    lowerMsg.includes('free daily read units') ||
-    lowerMsg.includes('free daily write units');
-  if (!isQuotaError) {
-    console.warn('Firestore Backup Notice: ', JSON.stringify(errInfo));
-  }
+  console.warn('[SIGRE Cloud Notice]:', JSON.stringify(errInfo));
   return errInfo;
 }
 
-// Firestore is disabled as primary database; testConnection is a safe no-op to avoid reads/quota usage.
 export async function testConnection(): Promise<void> {
   return;
 }

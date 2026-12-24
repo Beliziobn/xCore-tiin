@@ -40,7 +40,8 @@ import type {
   PendingApprovalComplementaryData, 
   TeacherRegistrationData 
 } from '../../../types';
-import type { QueryDocumentSnapshot, DocumentData } from 'firebase/firestore';
+import type { CloudPageCursor } from '../../../utils/firestoreSync';
+import { PaginationControls } from '../../PaginationControls';
 import {
   getPendingApplications,
   approveApplication,
@@ -88,7 +89,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
   const [roleFilter, setRoleFilter] = useState<'todos' | 'professor' | 'aluno' | 'funcionario'>('todos');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [selectedApp, setSelectedApp] = useState<PendingApplication | null>(null);
-  const [archiveCursor, setArchiveCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [archiveCursor, setArchiveCursor] = useState<CloudPageCursor | null>(null);
   const [hasMoreArchive, setHasMoreArchive] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const hasInitializedStatusRef = useRef(false);
@@ -221,6 +222,20 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
       return true;
     });
   }, [schoolScopedApps, statusFilter, roleFilter, searchQuery]);
+
+  const LIST_PAGE_SIZE = 35;
+  const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [statusFilter, roleFilter, searchQuery, viewMode]);
+
+  const paginatedApps = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(filteredApps.length / LIST_PAGE_SIZE));
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * LIST_PAGE_SIZE;
+    return filteredApps.slice(start, start + LIST_PAGE_SIZE);
+  }, [filteredApps, currentPage]);
 
   // Counts
   const counts = useMemo(() => {
@@ -647,7 +662,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredApps.map((app) => {
+                  {paginatedApps.map((app) => {
                     const isPending = app.status === "pendente";
                     const isApproved = app.status === "aprovado";
                     const isRejected = app.status === "rejeitado";
@@ -798,7 +813,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
         ) : (
           /* CARDS VIEW */
           <div className="space-y-2.5">
-            {filteredApps.map((app) => {
+            {paginatedApps.map((app) => {
               const isPending = app.status === "pendente";
               const isApproved = app.status === "aprovado";
               const isRejected = app.status === "rejeitado";
@@ -914,6 +929,16 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
               );
             })}
           </div>
+        )}
+
+        {filteredApps.length > 0 && (
+          <PaginationControls
+            currentPage={currentPage}
+            totalItems={filteredApps.length}
+            pageSize={LIST_PAGE_SIZE}
+            onPageChange={setCurrentPage}
+            itemLabel="homologações"
+          />
         )}
 
         {hasMoreArchive && (
