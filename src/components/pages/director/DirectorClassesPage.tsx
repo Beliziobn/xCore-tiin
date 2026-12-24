@@ -13,6 +13,11 @@ import {
 } from '../../../utils/miniPautaStorage';
 import { saveClassToFirestore } from '../../../utils/firestoreSync';
 import {
+  DEFAULT_PERIODOS_BASE,
+  savePeriodoToSupabase,
+  saveTurmaToSupabase,
+} from '../../../services/pedagogicalSupabaseService';
+import {
   assignResponsibleTeacherToClassTurma,
   getOrInitializeSchoolClasses,
   getStoredTeachers,
@@ -398,7 +403,31 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       } catch {}
       return nextSchool;
     });
-    saveClassToFirestore(formatted).catch(() => {});
+    void saveClassToFirestore(formatted).catch(() => {});
+    const resolvedPeriodName = newClass.period === 'Tarde' ? 'Tarde' : newClass.period === 'Noite' ? 'Noite' : 'Manhã';
+    void saveTurmaToSupabase({
+      id: `${formatted.id}__${normTurma}`,
+      schoolId: currentUser?.schoolId,
+      schoolName: formatted.schoolName,
+      classeId: formatted.id,
+      classe: normClassName,
+      periodo: resolvedPeriodName,
+      nome: normTurma,
+      sala: newClass.room || 'A definir',
+      capacidade: 45,
+      anoLectivo: '2025/2026',
+      status: 'Ativa',
+    }).catch(() => {});
+    const matchedPeriod = DEFAULT_PERIODOS_BASE.find(
+      (p) => p.nome.toLowerCase() === resolvedPeriodName.toLowerCase()
+    );
+    if (matchedPeriod) {
+      void savePeriodoToSupabase({
+        ...matchedPeriod,
+        schoolId: currentUser?.schoolId,
+        schoolName: formatted.schoolName,
+      }).catch(() => {});
+    }
     setSelectedClassId(formatted.id);
   };
 

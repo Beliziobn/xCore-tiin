@@ -1923,7 +1923,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             schoolName: refApp?.schoolName || cloudLookup.director?.schoolName || cloudLookup.teacher?.schoolName || '',
             schoolId: refApp?.schoolId,
             biNumber: inputBi,
-            status: refApp?.status === 'aprovado' ? 'ativo' : refApp?.status === 'rejeitado' ? 'rejeitado' : 'ativo',
+            status:
+              refApp?.status === 'aprovado' || (refApp as any)?.status === 'homologado'
+                ? 'ativo'
+                : refApp?.status === 'rejeitado'
+                ? 'rejeitado'
+                : 'pendente',
             passwordVerifier: newVerifier,
           }).catch(() => {})
         );

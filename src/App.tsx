@@ -61,6 +61,7 @@ import {
   refreshDashboardStatsFromServerCounts,
   hydrateAllFromExpressBackup,
   isBannedSchoolOrEntity,
+  addEntityTombstone,
   isEntityTombstoned,
 } from './utils/firestoreSync';
 import {
@@ -1505,6 +1506,19 @@ export default function App() {
     // 2. Canal global Supabase Realtime (`sigre-sync`) para qualquer INSERT/UPDATE/DELETE em `public`
     const unsubGlobalRealtime = subscribeSigreGlobalRealtime((payload) => {
       if (cancelled) return;
+      if (payload.table === 'tombstones' && payload.row?.col && payload.row?.entityId) {
+        addEntityTombstone(String(payload.row.col), String(payload.row.entityId), true);
+      }
+      if (payload.eventType === 'DELETE' && payload.oldRow?.id) {
+        const deletedId = String(payload.oldRow.id);
+        if (payload.table === 'schools') {
+          setAdminSchools((prev) => prev.filter((s) => s.id !== deletedId));
+        } else if (payload.table === 'teachers') {
+          setAdminTeachers((prev) => prev.filter((t) => t.id !== deletedId));
+        } else if (payload.table === 'students') {
+          setAdminStudents((prev) => prev.filter((s) => s.id !== deletedId));
+        }
+      }
       if (globalRealtimeRefreshTimerRef.current) {
         clearTimeout(globalRealtimeRefreshTimerRef.current);
       }
@@ -1512,7 +1526,7 @@ export default function App() {
         if (!cancelled) {
           void runFreshRevalidation(`realtime:${payload.table}:${payload.eventType}`);
         }
-      }, 350);
+      }, 250);
     });
 
     // 3. Revalidação automática ao focar a janela ou voltar ao separador do navegador
@@ -3466,9 +3480,17 @@ export default function App() {
       }
     }
 
-    // 0.2 Pending Approval Waiting Screen
-    // "se um diretor de escola criar a conta dele , vai ficar pendente em uma tela de espera até o admin autorizar, se for o professor o director é quem deve autorizar"
-    if (currentUser?.status === 'pendente') {
+    const normalizedUserStatus = String(currentUser?.status || '').toLowerCase();
+    const isSuperAdminAccount =
+      currentUser?.email?.toLowerCase() === 'dmedoquessua@gmail.com' ||
+      currentUser?.role === 'superadmin';
+    if (
+      currentUser &&
+      !isSuperAdminAccount &&
+      normalizedUserStatus !== 'ativo' &&
+      normalizedUserStatus !== 'aprovado' &&
+      normalizedUserStatus !== 'homologado'
+    ) {
       return (
         <PendingApprovalPage
           currentUser={currentUser}

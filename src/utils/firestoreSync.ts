@@ -1,27 +1,10 @@
-import {
-  collection,
-  doc,
-  getDocs,
-  getDocsFromServer,
-  getDoc,
-  getDocFromServer,
-  setDoc,
-  deleteDoc,
-  onSnapshot,
-  writeBatch,
-  query,
-  where,
-  orderBy,
-  limit,
-  startAfter,
-  getCountFromServer,
-  increment,
-  Unsubscribe,
+import type {
   QueryConstraint,
+  Unsubscribe,
   QueryDocumentSnapshot,
   DocumentData,
 } from 'firebase/firestore';
-import { db, auth, OperationType } from '../firebase';
+import { auth, OperationType } from '../firebase';
 import type {
   PendingApplication,
   QuickServiceRequest,
@@ -57,7 +40,9 @@ import {
   supabaseGetDoc,
   supabaseDocExists,
   supabaseSetDoc,
+  supabaseUpdateDoc,
   supabaseDeleteDoc,
+  supabaseDeleteConfirmed,
   supabaseBatchUpsert,
   supabaseDeleteAllFiltered,
   supabaseFetchCollectionCount,
@@ -70,6 +55,13 @@ import {
   fetchAllRows,
   type SupabaseFilter,
 } from './supabaseSync';
+import {
+  syncMiniPautaBundleToSupabase,
+  mirrorApplicationToHomologacoes,
+  deleteHomologacaoFromSupabase,
+  saveTurmaToSupabase,
+  deleteTurmaFromSupabase,
+} from '../services/pedagogicalSupabaseService';
 
 const APPLICATIONS_COL = 'applications';
 const QUICK_REQUESTS_COL = 'quickRequests';
@@ -126,14 +118,11 @@ export function notifyCloudWriteError(collectionName: string, message: string): 
 function formatCloudWriteError(err: unknown, fallback: string): string {
   const code = String((err as any)?.code || '').toLowerCase();
   const msg = String((err as any)?.message || err || '').trim();
-  if (code.includes('permission-denied') || msg.toLowerCase().includes('permission')) {
-    return 'Permissão negada pelo servidor na nuvem ao gravar os dados. Verifique a sua sessão ou permissões.';
-  }
-  if (code.includes('resource-exhausted') || msg.toLowerCase().includes('quota')) {
-    return 'Limite diário de escritas na nuvem atingido temporariamente. Os dados não foram confirmados no servidor.';
+  if (code.includes('permission-denied') || msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('row-level security')) {
+    return 'Permissão negada pelo Supabase ao gravar os dados. Verifique a sessão ou as políticas RLS.';
   }
   if (msg.toLowerCase().includes('timeout') || code.includes('unavailable')) {
-    return 'Tempo limite excedido ao aguardar confirmação da nuvem. Verifique a ligação à internet e tente novamente.';
+    return 'Tempo limite excedido ao aguardar confirmação do Supabase. Verifique a ligação à internet e tente novamente.';
   }
   return msg ? `${fallback} (${msg})` : fallback;
 }
@@ -489,27 +478,7 @@ export async function fetchDashboardStats(): Promise<DashboardStats | null> {
   if (isSupabaseConfigured()) {
     return supabaseGetDoc<DashboardStats>(STATS_COL, DASHBOARD_STATS_DOC_ID);
   }
-  if (isFirestoreReadQuotaExhausted()) return null;
-  return cachedFirestoreRead<DashboardStats | null>(
-    `${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`,
-    DEFAULT_COLLECTION_CACHE_TTL_MS,
-    async () => {
-      try {
-        const snap = await Promise.race([
-          getDoc(doc(db, STATS_COL, DASHBOARD_STATS_DOC_ID)),
-          new Promise<null>((resolve) => setTimeout(() => resolve(null), 3500)),
-        ]);
-        if (snap && snap.exists()) {
-          return snap.data() as DashboardStats;
-        }
-        return null;
-      } catch (err) {
-        logFirestorePermissionOrQuotaError(err, OperationType.GET, `${STATS_COL}/${DASHBOARD_STATS_DOC_ID}`);
-        return null;
-      }
-    },
-    { persistInSession: true }
-  );
+  return null;
 }
 
 export function subscribeToDashboardStats(
@@ -519,30 +488,7 @@ export function subscribeToDashboardStats(
   if (isSupabaseConfigured()) {
     return supabaseSubscribeSingleDoc<DashboardStats>(STATS_COL, DASHBOARD_STATS_DOC_ID, onUpdate, onError);
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    return onSnapshot(
-      doc(db, STATS_COL, DASHBOARD_STATS_DOC_ID),
-      (snap) => {
-        if (snap.exists()) {
-          const data = snap.data() as DashboardStats;
-          firestoreReadTtlCache.set(`${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`, {
-            value: data,
-            expiresAt: Date.now() + DEFAULT_COLLECTION_CACHE_TTL_MS,
-          });
-          onUpdate(data);
-        }
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.GET, `${STATS_COL}/${DASHBOARD_STATS_DOC_ID}`);
-        forwardNonQuotaSubscriptionError(err, onError);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    forwardNonQuotaSubscriptionError(err, onError);
-    return () => {};
-  }
+  return () => {};
 }
 
 // Coalesce rapid incrementDashboardStats deltas over 4s into a single Firestore write
@@ -566,19 +512,7 @@ async function flushPendingDashboardStats(): Promise<void> {
     await supabaseIncrementDashboardStats(cleanDeltas);
     return;
   }
-  if (isFirestoreWriteQuotaExhausted()) return;
-  try {
-    const updatePayload: Record<string, any> = {
-      updatedAt: new Date().toISOString(),
-    };
-    for (const [k, v] of entries) {
-      updatePayload[k] = increment(v);
-    }
-    await setDoc(doc(db, STATS_COL, DASHBOARD_STATS_DOC_ID), updatePayload, { merge: true });
-    invalidateFirestoreReadCache(STATS_COL);
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.UPDATE, `${STATS_COL}/${DASHBOARD_STATS_DOC_ID}`);
-  }
+  return;
 }
 
 if (typeof window !== 'undefined') {
@@ -620,56 +554,7 @@ export async function fetchCollectionCount(
   if (isSupabaseConfigured()) {
     return supabaseFetchCollectionCount(colName, filters);
   }
-  if (isFirestoreReadQuotaExhausted()) return 0;
-  const filterKey = filters && filters.length > 0 ? JSON.stringify(filters) : 'all';
-  const cacheKey = `count::${colName}::${filterKey}`;
-  const runServerCount = async (): Promise<number> => {
-    try {
-      const constraints: QueryConstraint[] = [];
-      if (filters && filters.length > 0) {
-        filters.forEach((f) => constraints.push(where(f.field, f.op || '==', f.value)));
-      }
-      const q = constraints.length > 0 ? query(collection(db, colName), ...constraints) : collection(db, colName);
-      const snap = await Promise.race([
-        getCountFromServer(q),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore count timeout')), 8000)),
-      ]);
-      const count = snap.data().count;
-      const expiresAt = Date.now() + COUNT_CACHE_TTL_MS;
-      firestoreReadTtlCache.set(cacheKey, { value: count, expiresAt });
-      if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
-        try {
-          sessionStorage.setItem(`${SESSION_COUNT_CACHE_PREFIX}${cacheKey}`, JSON.stringify({ value: count, expiresAt }));
-        } catch {}
-      }
-      return count;
-    } catch (err) {
-      logFirestorePermissionOrQuotaError(err, OperationType.LIST, colName);
-      throw err;
-    }
-  };
-
-  if (options?.forceServer) {
-    firestoreReadTtlCache.delete(cacheKey);
-    try {
-      return await runServerCount();
-    } catch {
-      return 0;
-    }
-  }
-
-  return cachedFirestoreRead<number>(
-    cacheKey,
-    COUNT_CACHE_TTL_MS,
-    async () => {
-      try {
-        return await runServerCount();
-      } catch {
-        return 0;
-      }
-    },
-    { persistInSession: true }
-  );
+  return 0;
 }
 
 /**
@@ -974,16 +859,6 @@ export function addEntityTombstone(col: string, id: string, skipRemotePropagatio
             true
           ).catch(() => {});
         }
-      } else if (!isFirestoreWriteQuotaExhausted()) {
-        const tombDocId = sanitizeDocId(tombKey);
-        if (tombDocId) {
-          const { nowTs, nowIso } = resolveNowTimestamp();
-          setDoc(
-            doc(db, TOMBSTONES_COL, tombDocId),
-            { key: tombKey, col, id: cleanId, deletedAt: nowIso, updatedAt: nowIso, _updatedAt: nowTs },
-            { merge: true }
-          ).catch((e) => markFirestoreQuotaIfExhausted(e, 'write'));
-        }
       }
       if (isExpressApiAvailable()) {
         fetch(`/api/network/entity/${encodeURIComponent(col)}/${encodeURIComponent(id)}`, {
@@ -1023,14 +898,7 @@ export function removeEntityTombstone(col: string, id: string): void {
         [sanitizeDocId(`${col}::${cleanId}`), sanitizeDocId(`${col}:${rawClean}`)].filter(Boolean)
       );
       candidateDocIds.forEach((tombDocId) => {
-        supabaseDeleteDoc(TOMBSTONES_COL, tombDocId).catch(() => {});
-      });
-    } else if (!isFirestoreWriteQuotaExhausted()) {
-      const candidateDocIds = new Set(
-        [sanitizeDocId(`${col}::${cleanId}`), sanitizeDocId(`${col}:${rawClean}`)].filter(Boolean)
-      );
-      candidateDocIds.forEach((tombDocId) => {
-        deleteDoc(doc(db, TOMBSTONES_COL, tombDocId)).catch((e) => markFirestoreQuotaIfExhausted(e, 'write'));
+        supabaseDeleteDoc(TOMBSTONES_COL, tombDocId, { recordTombstone: false }).catch(() => {});
       });
     }
   } catch {}
@@ -1083,11 +951,18 @@ export async function saveApplicationToFirestore(app: PendingApplication): Promi
       }
     });
 
-    const safeStatus: 'pendente' | 'aprovado' | 'rejeitado' =
-      app.status === 'rejeitado'
+    const rawStatus = String(app.status || '').toLowerCase();
+    const safeStatus: string =
+      rawStatus === 'rejeitado'
         ? 'rejeitado'
-        : app.status === 'aprovado' || Boolean(app.approvedAt)
+        : rawStatus === 'homologado'
+        ? 'homologado'
+        : rawStatus === 'aprovado' || Boolean(app.approvedAt)
         ? 'aprovado'
+        : rawStatus === 'indefinido'
+        ? 'indefinido'
+        : rawStatus === 'em_analise'
+        ? 'em_analise'
         : 'pendente';
 
     const { nowTs, nowIso } = resolveNowTimestamp();
@@ -1100,7 +975,7 @@ export async function saveApplicationToFirestore(app: PendingApplication): Promi
       approverDirectorName: 'Director Municipal da Educação (dmedoquessua@gmail.com)',
       status: safeStatus,
       ...(safeStatus === 'rejeitado' ? { approvedAt: '' } : {}),
-      ...(safeStatus === 'aprovado' ? { rejectionReason: '' } : {}),
+      ...(safeStatus === 'aprovado' || safeStatus === 'homologado' ? { rejectionReason: '' } : {}),
       updatedAt: nowIso,
       _updatedAt: nowTs,
     };
@@ -1109,7 +984,6 @@ export async function saveApplicationToFirestore(app: PendingApplication): Promi
     } else {
       delete rawPayload.email;
     }
-    // Strip top-level null values so Firestore rules (e.g. email is string) never reject null fields
     Object.keys(rawPayload).forEach((k) => {
       if (rawPayload[k] === null || rawPayload[k] === undefined) {
         delete rawPayload[k];
@@ -1119,30 +993,33 @@ export async function saveApplicationToFirestore(app: PendingApplication): Promi
     if (isSupabaseConfigured()) {
       let prevStatus: string | null = null;
       const existing = await supabaseGetDoc<Record<string, any>>(APPLICATIONS_COL, docId);
-      if (existing) prevStatus = String(existing.status || 'pendente');
-      const ok = await supabaseSetDoc(APPLICATIONS_COL, docId, cleanObject(rawPayload), true);
+      if (existing) prevStatus = String(existing.status || 'pendente').toLowerCase();
+      const cleaned = cleanObject(rawPayload);
+      const ok = await supabaseSetDoc(APPLICATIONS_COL, docId, cleaned, true);
       if (!ok) return false;
+      void mirrorApplicationToHomologacoes(docId, cleaned).catch(() => {});
+      const isApprovedLike = (s: string) => s === 'aprovado' || s === 'homologado';
       if (prevStatus === null) {
         incrementDashboardStats({
           totalApplications: 1,
-          ...(safeStatus === 'pendente'
+          ...(safeStatus === 'pendente' || safeStatus === 'indefinido'
             ? { pendingApplications: 1 }
-            : safeStatus === 'aprovado'
+            : isApprovedLike(safeStatus)
             ? { approvedApplications: 1 }
             : { rejectedApplications: 1 }),
         }).catch(() => {});
       } else if (prevStatus !== safeStatus) {
         incrementDashboardStats({
-          ...(prevStatus === 'pendente'
+          ...(prevStatus === 'pendente' || prevStatus === 'indefinido'
             ? { pendingApplications: -1 }
-            : prevStatus === 'aprovado'
+            : isApprovedLike(prevStatus)
             ? { approvedApplications: -1 }
             : prevStatus === 'rejeitado'
             ? { rejectedApplications: -1 }
             : {}),
-          ...(safeStatus === 'pendente'
+          ...(safeStatus === 'pendente' || safeStatus === 'indefinido'
             ? { pendingApplications: 1 }
-            : safeStatus === 'aprovado'
+            : isApprovedLike(safeStatus)
             ? { approvedApplications: 1 }
             : { rejectedApplications: 1 }),
         }).catch(() => {});
@@ -1150,46 +1027,7 @@ export async function saveApplicationToFirestore(app: PendingApplication): Promi
       return true;
     }
 
-    const ref = doc(db, APPLICATIONS_COL, docId);
-    let prevStatus: string | null = null;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const existingSnap = await getDoc(ref);
-        if (existingSnap.exists()) {
-          prevStatus = String(existingSnap.data()?.status || 'pendente');
-        }
-      } catch {}
-    }
-
-    await setDoc(ref, cleanObject(rawPayload), { merge: true });
-
-    // Keep stats/dashboard atomically synchronized without client full-collection counts
-    if (prevStatus === null) {
-      incrementDashboardStats({
-        totalApplications: 1,
-        ...(safeStatus === 'pendente'
-          ? { pendingApplications: 1 }
-          : safeStatus === 'aprovado'
-          ? { approvedApplications: 1 }
-          : { rejectedApplications: 1 }),
-      }).catch(() => {});
-    } else if (prevStatus !== safeStatus) {
-      incrementDashboardStats({
-        ...(prevStatus === 'pendente'
-          ? { pendingApplications: -1 }
-          : prevStatus === 'aprovado'
-          ? { approvedApplications: -1 }
-          : prevStatus === 'rejeitado'
-          ? { rejectedApplications: -1 }
-          : {}),
-        ...(safeStatus === 'pendente'
-          ? { pendingApplications: 1 }
-          : safeStatus === 'aprovado'
-          ? { approvedApplications: 1 }
-          : { rejectedApplications: 1 }),
-      }).catch(() => {});
-    }
-    return true;
+    return false;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, APPLICATIONS_COL);
     console.warn('[Firestore] Erro ao gravar candidatura no Firestore:', error);
@@ -1231,15 +1069,7 @@ export async function fetchApplicationsByStatusPage(options?: {
       quotaExhausted: false,
     };
   }
-  const constraints: QueryConstraint[] =
-    status !== 'todos' ? [where('status', '==', status)] : [];
-  return fetchCollectionPage<PendingApplication>(APPLICATIONS_COL, {
-    pageSize: options?.pageSize ?? PAGINATION_PAGE_SIZE,
-    cursor: options?.cursor ?? null,
-    constraints,
-    orderField: 'updatedAt',
-    orderDirection: 'desc',
-  });
+  return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
 }
 
 export async function fetchApplicationsFromFirestoreWithStatus(
@@ -1263,34 +1093,7 @@ export async function fetchApplicationsFromFirestoreWithStatus(
       });
       return { apps: items, ok: true, quotaExhausted: false, lastDoc: null, hasMore: false };
     }
-    const constraints: QueryConstraint[] =
-      statusFilter !== 'todos' ? [where('status', '==', statusFilter)] : [];
-    const items = await Promise.race([
-      fetchCollectionPaginated<PendingApplication>(APPLICATIONS_COL, {
-        pageSize: 200,
-        maxItems: safeMax,
-        constraints,
-        fromServer: options?.fromServer,
-        timeoutMs: 10000,
-      }),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error('Firestore read timeout')), 15000)),
-    ]);
-    items.sort((a: any, b: any) => {
-      const aTs = Number(a?._updatedAt || Date.parse(a?.updatedAt || a?.submittedAt || '') || 0);
-      const bTs = Number(b?._updatedAt || Date.parse(b?.updatedAt || b?.submittedAt || '') || 0);
-      return bTs - aTs;
-    });
-    if (firestoreReadCooldownUntil !== 0) {
-      firestoreReadCooldownUntil = 0;
-      notifyFirestoreQuotaStatus(false, isFirestoreWriteQuotaExhausted());
-    }
-    return {
-      apps: items,
-      ok: true,
-      quotaExhausted: false,
-      lastDoc: null,
-      hasMore: false,
-    };
+    return { apps: [], ok: false, quotaExhausted: false };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.LIST, APPLICATIONS_COL);
     return { apps: [], ok: false, quotaExhausted: isFirestoreReadQuotaExhausted() };
@@ -1307,13 +1110,7 @@ export async function fetchApplicationsFromFirestore(maxItems: number = 300): Pr
       orderDirection: 'desc',
     });
   }
-  return fetchCollectionPaginated<PendingApplication>(APPLICATIONS_COL, {
-    pageSize: 50,
-    maxItems,
-    constraints: [where('status', '==', 'pendente')],
-    orderField: 'updatedAt',
-    orderDirection: 'desc',
-  });
+  return [];
 }
 
 export async function updateApplicationInFirestore(
@@ -1329,27 +1126,34 @@ export async function updateApplicationInFirestore(
       let prevStatus: string | null = null;
       if (updates.status) {
         const existing = await supabaseGetDoc<Record<string, any>>(APPLICATIONS_COL, docId);
-        if (existing) prevStatus = String(existing.status || 'pendente');
+        if (existing) prevStatus = String(existing.status || 'pendente').toLowerCase();
       }
-      await supabaseSetDoc(
+      const res = await supabaseUpdateDoc<Record<string, any>>(
         APPLICATIONS_COL,
         docId,
-        cleanObject({ ...updates, updatedAt: nowIso, _updatedAt: nowTs }),
-        true
+        cleanObject({ ...updates, updatedAt: nowIso, _updatedAt: nowTs })
       );
-      if (updates.status && prevStatus !== null && prevStatus !== updates.status) {
-        const nextStatus = updates.status;
+      if (!res.ok) {
+        notifyCloudWriteError(APPLICATIONS_COL, res.error || 'Falha ao atualizar homologação no Supabase.');
+        return;
+      }
+      if (res.data) {
+        void mirrorApplicationToHomologacoes(docId, res.data).catch(() => {});
+      }
+      if (updates.status && prevStatus !== null && prevStatus !== String(updates.status).toLowerCase()) {
+        const nextStatus = String(updates.status).toLowerCase();
+        const isApprovedLike = (s: string) => s === 'aprovado' || s === 'homologado';
         incrementDashboardStats({
-          ...(prevStatus === 'pendente'
+          ...(prevStatus === 'pendente' || prevStatus === 'indefinido'
             ? { pendingApplications: -1 }
-            : prevStatus === 'aprovado'
+            : isApprovedLike(prevStatus)
             ? { approvedApplications: -1 }
             : prevStatus === 'rejeitado'
             ? { rejectedApplications: -1 }
             : {}),
-          ...(nextStatus === 'pendente'
+          ...(nextStatus === 'pendente' || nextStatus === 'indefinido'
             ? { pendingApplications: 1 }
-            : nextStatus === 'aprovado'
+            : isApprovedLike(nextStatus)
             ? { approvedApplications: 1 }
             : nextStatus === 'rejeitado'
             ? { rejectedApplications: 1 }
@@ -1359,38 +1163,7 @@ export async function updateApplicationInFirestore(
       return;
     }
 
-    const ref = doc(db, APPLICATIONS_COL, docId);
-    let prevStatus: string | null = null;
-    if (updates.status && !isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        if (snap.exists()) prevStatus = String(snap.data()?.status || 'pendente');
-      } catch {}
-    }
-    await setDoc(
-      ref,
-      cleanObject({ ...updates, updatedAt: nowIso, _updatedAt: nowTs }),
-      { merge: true }
-    );
-    if (updates.status && prevStatus !== null && prevStatus !== updates.status) {
-      const nextStatus = updates.status;
-      incrementDashboardStats({
-        ...(prevStatus === 'pendente'
-          ? { pendingApplications: -1 }
-          : prevStatus === 'aprovado'
-          ? { approvedApplications: -1 }
-          : prevStatus === 'rejeitado'
-          ? { rejectedApplications: -1 }
-          : {}),
-        ...(nextStatus === 'pendente'
-          ? { pendingApplications: 1 }
-          : nextStatus === 'aprovado'
-          ? { approvedApplications: 1 }
-          : nextStatus === 'rejeitado'
-          ? { rejectedApplications: 1 }
-          : {}),
-      }).catch(() => {});
-    }
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.UPDATE, APPLICATIONS_COL);
   }
@@ -1400,17 +1173,22 @@ export async function deleteApplicationFromFirestore(appId: string): Promise<voi
   try {
     const docId = sanitizeDocId(appId);
     if (!docId) return;
-    addEntityTombstone(APPLICATIONS_COL, docId);
     if (isSupabaseConfigured()) {
       const existing = await supabaseGetDoc<Record<string, any>>(APPLICATIONS_COL, docId);
-      const prevStatus = existing ? String(existing.status || 'pendente') : null;
-      await supabaseDeleteDoc(APPLICATIONS_COL, docId);
+      const prevStatus = existing ? String(existing.status || 'pendente').toLowerCase() : null;
+      const delRes = await supabaseDeleteConfirmed(APPLICATIONS_COL, docId, { recordTombstone: true });
+      if (!delRes.ok) {
+        notifyCloudWriteError(APPLICATIONS_COL, delRes.error || 'Falha ao eliminar candidatura no Supabase.');
+        return;
+      }
+      addEntityTombstone(APPLICATIONS_COL, docId, true);
+      void deleteHomologacaoFromSupabase(docId).catch(() => {});
       if (prevStatus !== null) {
         incrementDashboardStats({
           totalApplications: -1,
-          ...(prevStatus === 'pendente'
+          ...(prevStatus === 'pendente' || prevStatus === 'indefinido'
             ? { pendingApplications: -1 }
-            : prevStatus === 'aprovado'
+            : prevStatus === 'aprovado' || prevStatus === 'homologado'
             ? { approvedApplications: -1 }
             : prevStatus === 'rejeitado'
             ? { rejectedApplications: -1 }
@@ -1419,28 +1197,7 @@ export async function deleteApplicationFromFirestore(appId: string): Promise<voi
       }
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    const ref = doc(db, APPLICATIONS_COL, docId);
-    let prevStatus: string | null = null;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        if (snap.exists()) prevStatus = String(snap.data()?.status || 'pendente');
-      } catch {}
-    }
-    await deleteDoc(ref);
-    if (prevStatus !== null) {
-      incrementDashboardStats({
-        totalApplications: -1,
-        ...(prevStatus === 'pendente'
-          ? { pendingApplications: -1 }
-          : prevStatus === 'aprovado'
-          ? { approvedApplications: -1 }
-          : prevStatus === 'rejeitado'
-          ? { rejectedApplications: -1 }
-          : {}),
-      }).catch(() => {});
-    }
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, APPLICATIONS_COL);
   }
@@ -1458,38 +1215,7 @@ export async function clearApprovedApplicationsFromFirestore(): Promise<number> 
     }
     return deleted.length;
   }
-  if (isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted()) return 0;
-  try {
-    let totalDeleted = 0;
-    while (true) {
-      const q = query(
-        collection(db, APPLICATIONS_COL),
-        where('status', '==', 'aprovado'),
-        orderBy('updatedAt', 'desc'),
-        limit(50)
-      );
-      const snapshot = await getDocs(q);
-      if (snapshot.empty) break;
-      const batch = writeBatch(db);
-      snapshot.forEach((d) => {
-        addEntityTombstone(APPLICATIONS_COL, d.id);
-        batch.delete(d.ref);
-        totalDeleted++;
-      });
-      await batch.commit();
-      if (snapshot.size < 50) break;
-    }
-    if (totalDeleted > 0) {
-      incrementDashboardStats({
-        totalApplications: -totalDeleted,
-        approvedApplications: -totalDeleted,
-      }).catch(() => {});
-    }
-    return totalDeleted;
-  } catch (error) {
-    logFirestorePermissionOrQuotaError(error, OperationType.DELETE, APPLICATIONS_COL);
-    return 0;
-  }
+  return 0;
 }
 
 /**
@@ -1512,71 +1238,7 @@ export function subscribeToApplications(
       onError
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  let fallbackUnsub: Unsubscribe | null = null;
-  try {
-    const q = query(
-      collection(db, APPLICATIONS_COL),
-      where('status', '==', 'pendente'),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    const primaryUnsub = onSnapshot(
-      q,
-      (snapshot) => {
-        if (firestoreReadCooldownUntil !== 0) {
-          firestoreReadCooldownUntil = 0;
-          notifyFirestoreQuotaStatus(false, isFirestoreWriteQuotaExhausted());
-        }
-        const apps: PendingApplication[] = [];
-        snapshot.forEach((docSnap) => {
-          apps.push(docSnap.data() as PendingApplication);
-        });
-        onUpdate(apps);
-      },
-      (error) => {
-        const errMsg = String((error as any)?.message || error || '').toLowerCase();
-        if (!fallbackUnsub && (errMsg.includes('index') || errMsg.includes('failed-precondition'))) {
-          try {
-            const fallbackQ = query(
-              collection(db, APPLICATIONS_COL),
-              where('status', '==', 'pendente'),
-              limit(REALTIME_LISTENER_LIMIT)
-            );
-            fallbackUnsub = onSnapshot(
-              fallbackQ,
-              (snap) => {
-                const apps: PendingApplication[] = [];
-                snap.forEach((d) => apps.push(d.data() as PendingApplication));
-                onUpdate(apps);
-              },
-              (fbErr) => {
-                logFirestorePermissionOrQuotaError(fbErr, OperationType.LIST, APPLICATIONS_COL);
-                forwardNonQuotaSubscriptionError(fbErr, onError);
-              }
-            );
-            return;
-          } catch {}
-        }
-        logFirestorePermissionOrQuotaError(error, OperationType.LIST, APPLICATIONS_COL);
-        forwardNonQuotaSubscriptionError(error, onError);
-      }
-    );
-    return () => {
-      try {
-        primaryUnsub();
-      } catch {}
-      if (fallbackUnsub) {
-        try {
-          fallbackUnsub();
-        } catch {}
-      }
-    };
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    forwardNonQuotaSubscriptionError(err, onError);
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -1618,41 +1280,7 @@ export async function saveQuickRequestToFirestore(request: QuickServiceRequest):
       return;
     }
 
-    const ref = doc(db, QUICK_REQUESTS_COL, docId);
-    let prevStatus: string | null = null;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        if (snap.exists()) prevStatus = String(snap.data()?.status || '');
-      } catch {}
-    }
-    await setDoc(
-      ref,
-      cleanObject({ ...request, updatedAt: nowIso, _updatedAt: nowTs }),
-      { merge: true }
-    );
-    const isNowActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(request.status as any);
-    const isNowCompleted = request.status === 'CONCLUIDO';
-    if (prevStatus === null) {
-      incrementDashboardStats({
-        totalQuickRequests: 1,
-        ...(isNowActive ? { pendingQuickRequests: 1 } : {}),
-        ...(isNowCompleted ? { completedQuickRequests: 1 } : {}),
-      }).catch(() => {});
-    } else if (prevStatus !== request.status) {
-      const wasActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(prevStatus as any);
-      const wasCompleted = prevStatus === 'CONCLUIDO';
-      const deltas: Partial<Record<Exclude<keyof DashboardStats, 'updatedAt'>, number>> = {};
-      if (wasActive !== isNowActive) {
-        deltas.pendingQuickRequests = isNowActive ? 1 : -1;
-      }
-      if (wasCompleted !== isNowCompleted) {
-        deltas.completedQuickRequests = isNowCompleted ? 1 : -1;
-      }
-      if (Object.keys(deltas).length > 0) {
-        incrementDashboardStats(deltas).catch(() => {});
-      }
-    }
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, QUICK_REQUESTS_COL);
   }
@@ -1693,24 +1321,7 @@ export async function fetchQuickRequestsByStatusPage(options?: {
       quotaExhausted: false,
     };
   }
-  const constraints: QueryConstraint[] = [];
-  if (options?.protocol) {
-    constraints.push(where('protocol', '==', options.protocol.toUpperCase()));
-  } else if (options?.statuses && options.statuses.length > 0) {
-    constraints.push(where('status', 'in', options.statuses));
-  } else if (options?.status && options.status !== 'TODOS') {
-    constraints.push(where('status', '==', options.status));
-  }
-  if (options?.schoolId) {
-    constraints.push(where('targetSchoolId', '==', options.schoolId));
-  }
-  return fetchCollectionPage<QuickServiceRequest>(QUICK_REQUESTS_COL, {
-    pageSize: options?.pageSize ?? PAGINATION_PAGE_SIZE,
-    cursor: options?.cursor ?? null,
-    constraints,
-    orderField: 'updatedAt',
-    orderDirection: 'desc',
-  });
+  return { items: [], lastDoc: null, hasMore: false, ok: false, quotaExhausted: false };
 }
 
 export async function fetchQuickRequestsFromFirestore(options?: {
@@ -1770,35 +1381,7 @@ export async function updateQuickRequestInFirestore(
       return;
     }
 
-    const ref = doc(db, QUICK_REQUESTS_COL, docId);
-    let prevStatus: string | null = null;
-    if (updates.status && !isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        if (snap.exists()) prevStatus = String(snap.data()?.status || '');
-      } catch {}
-    }
-    await setDoc(
-      ref,
-      cleanObject({ ...updates, updatedAt: nowIso, _updatedAt: nowTs }),
-      { merge: true }
-    );
-    if (updates.status && prevStatus !== null && prevStatus !== updates.status) {
-      const wasActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(prevStatus as any);
-      const isNowActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(updates.status as any);
-      const wasCompleted = prevStatus === 'CONCLUIDO';
-      const isNowCompleted = updates.status === 'CONCLUIDO';
-      const deltas: Partial<Record<Exclude<keyof DashboardStats, 'updatedAt'>, number>> = {};
-      if (wasActive !== isNowActive) {
-        deltas.pendingQuickRequests = isNowActive ? 1 : -1;
-      }
-      if (wasCompleted !== isNowCompleted) {
-        deltas.completedQuickRequests = isNowCompleted ? 1 : -1;
-      }
-      if (Object.keys(deltas).length > 0) {
-        incrementDashboardStats(deltas).catch(() => {});
-      }
-    }
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.UPDATE, QUICK_REQUESTS_COL);
   }
@@ -1824,30 +1407,7 @@ export async function deleteQuickRequestFromFirestore(id: string): Promise<void>
       }
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    const ref = doc(db, QUICK_REQUESTS_COL, docId);
-    let wasActive = false;
-    let wasCompleted = false;
-    let existed = false;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        if (snap.exists()) {
-          existed = true;
-          const st = snap.data()?.status;
-          wasActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(st);
-          wasCompleted = st === 'CONCLUIDO';
-        }
-      } catch {}
-    }
-    await deleteDoc(ref);
-    if (existed) {
-      incrementDashboardStats({
-        totalQuickRequests: -1,
-        ...(wasActive ? { pendingQuickRequests: -1 } : {}),
-        ...(wasCompleted ? { completedQuickRequests: -1 } : {}),
-      }).catch(() => {});
-    }
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, QUICK_REQUESTS_COL);
   }
@@ -1873,40 +1433,7 @@ export async function clearAllQuickRequestsFromFirestore(): Promise<number> {
     }
     return deleted.length;
   }
-  if (isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted()) return 0;
-  try {
-    let totalDeleted = 0;
-    let deletedActive = 0;
-    let deletedCompleted = 0;
-    while (true) {
-      const snapshot = await getDocs(
-        query(collection(db, QUICK_REQUESTS_COL), orderBy('updatedAt', 'desc'), limit(50))
-      );
-      if (snapshot.empty) break;
-      const batch = writeBatch(db);
-      snapshot.forEach((d) => {
-        const st = d.data()?.status;
-        if (ACTIVE_QUICK_REQUEST_STATUSES.includes(st)) deletedActive++;
-        if (st === 'CONCLUIDO') deletedCompleted++;
-        addEntityTombstone(QUICK_REQUESTS_COL, d.id);
-        batch.delete(d.ref);
-        totalDeleted++;
-      });
-      await batch.commit();
-      if (snapshot.size < 50) break;
-    }
-    if (totalDeleted > 0) {
-      incrementDashboardStats({
-        totalQuickRequests: -totalDeleted,
-        ...(deletedActive > 0 ? { pendingQuickRequests: -deletedActive } : {}),
-        ...(deletedCompleted > 0 ? { completedQuickRequests: -deletedCompleted } : {}),
-      }).catch(() => {});
-    }
-    return totalDeleted;
-  } catch (error) {
-    logFirestorePermissionOrQuotaError(error, OperationType.DELETE, QUICK_REQUESTS_COL);
-    return 0;
-  }
+  return 0;
 }
 
 /**
@@ -1929,67 +1456,7 @@ export function subscribeToQuickRequests(
       onError
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  let fallbackUnsub: Unsubscribe | null = null;
-  try {
-    const q = query(
-      collection(db, QUICK_REQUESTS_COL),
-      where('status', 'in', [...ACTIVE_QUICK_REQUEST_STATUSES]),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    const primaryUnsub = onSnapshot(
-      q,
-      (snapshot) => {
-        const list: QuickServiceRequest[] = [];
-        snapshot.forEach((docSnap) => {
-          list.push(docSnap.data() as QuickServiceRequest);
-        });
-        onUpdate(list);
-      },
-      (error) => {
-        const errMsg = String((error as any)?.message || error || '').toLowerCase();
-        if (!fallbackUnsub && (errMsg.includes('index') || errMsg.includes('failed-precondition'))) {
-          try {
-            const fbQ = query(
-              collection(db, QUICK_REQUESTS_COL),
-              where('status', 'in', [...ACTIVE_QUICK_REQUEST_STATUSES]),
-              limit(REALTIME_LISTENER_LIMIT)
-            );
-            fallbackUnsub = onSnapshot(
-              fbQ,
-              (snap) => {
-                const list: QuickServiceRequest[] = [];
-                snap.forEach((d) => list.push(d.data() as QuickServiceRequest));
-                onUpdate(list);
-              },
-              (fbErr) => {
-                logFirestorePermissionOrQuotaError(fbErr, OperationType.LIST, QUICK_REQUESTS_COL);
-                forwardNonQuotaSubscriptionError(fbErr, onError);
-              }
-            );
-            return;
-          } catch {}
-        }
-        logFirestorePermissionOrQuotaError(error, OperationType.LIST, QUICK_REQUESTS_COL);
-        forwardNonQuotaSubscriptionError(error, onError);
-      }
-    );
-    return () => {
-      try {
-        primaryUnsub();
-      } catch {}
-      if (fallbackUnsub) {
-        try {
-          fallbackUnsub();
-        } catch {}
-      }
-    };
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    forwardNonQuotaSubscriptionError(err, onError);
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -2043,18 +1510,7 @@ export async function saveUserToFirestore(user: UserAccount): Promise<void> {
       if (isNew) incrementDashboardStats({ totalUsers: 1 }).catch(() => {});
       return;
     }
-    const ref = doc(db, USERS_COL, docId);
-    let isNew = false;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        isNew = !snap.exists();
-      } catch {}
-    }
-    await setDoc(ref, cleanObject(rawUser), { merge: true });
-    if (isNew) {
-      incrementDashboardStats({ totalUsers: 1 }).catch(() => {});
-    }
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, USERS_COL);
   }
@@ -2100,45 +1556,6 @@ export async function fetchUserFromFirestore(userIdOrEmail: string): Promise<Use
     }
 
     // 1. Direct doc lookup by sanitized email/id
-    const ref = doc(db, USERS_COL, key);
-    const snap = await Promise.race([
-      getDoc(ref),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6500)),
-    ]);
-    if (snap && snap.exists()) {
-      const data = snap.data() as UserAccount;
-      if (!isTombstonedUser(data)) {
-        return data;
-      }
-      return null;
-    }
-
-    // 2. Fallback bounded query by email field (catches docs stored under usr_* IDs or mixed-case emails)
-    if (cleanLower.includes('@')) {
-      const queries = [
-        query(collection(db, USERS_COL), where('email', '==', cleanLower), limit(5)),
-      ];
-      if (rawTrimmed && rawTrimmed !== cleanLower) {
-        queries.push(query(collection(db, USERS_COL), where('email', '==', rawTrimmed), limit(5)));
-      }
-      const queryResults = await Promise.race([
-        Promise.allSettled(queries.map((q) => getDocs(q))),
-        new Promise<null>((resolve) => setTimeout(() => resolve(null), 6500)),
-      ]);
-      if (Array.isArray(queryResults)) {
-        for (const res of queryResults) {
-          if (res.status === 'fulfilled' && res.value && !res.value.empty) {
-            for (const d of res.value.docs) {
-              const data = d.data() as UserAccount;
-              if (!isTombstonedUser(data)) {
-                return data;
-              }
-            }
-          }
-        }
-      }
-    }
-
     return null;
   } catch (error) {
     markFirestoreQuotaIfExhausted(error, 'read');
@@ -2266,144 +1683,27 @@ export async function fetchAccountRecordsByEmailFromFirestore(
     }
   }
 
-  const emailVariants = trimmed !== cleanEmail ? [cleanEmail, trimmed] : [cleanEmail];
-
-  const runQueryFirst = async <T extends Record<string, any>>(
-    colName: string,
-    fieldNames: string[],
-    filterFn?: (item: T) => boolean
-  ): Promise<T | null> => {
-    const candidates: T[] = [];
-    const promises: Promise<any>[] = [];
-    for (const field of fieldNames) {
-      for (const variant of emailVariants) {
-        promises.push(
-          getDocs(query(collection(db, colName), where(field, '==', variant), limit(5))).catch(() => null)
-        );
-      }
-    }
-    const snapshots = await Promise.all(promises);
-    for (const snap of snapshots) {
-      if (!snap || snap.empty) continue;
-      snap.forEach((docSnap: any) => {
-        const data = docSnap.data() as T;
-        if (!data) return;
-        const docId = docSnap.id;
-        if (isEntityTombstoned(colName, docId)) return;
-        if (data.id && isEntityTombstoned(colName, String(data.id))) return;
-        if (data.email && isEntityTombstoned(colName, String(data.email))) return;
-        if (filterFn && !filterFn(data)) return;
-        candidates.push({ ...data, id: data.id || docId });
-      });
-    }
-    if (candidates.length === 0) return null;
-    // Prefer the most recently updated record (or approved record when timestamps tie)
-    candidates.sort((a, b) => {
-      const tsA = Number(a._cargoUpdatedAt || a._updatedAt || Date.parse(String(a.updatedAt || '')) || 0);
-      const tsB = Number(b._cargoUpdatedAt || b._updatedAt || Date.parse(String(b.updatedAt || '')) || 0);
-      if (tsB !== tsA) return tsB - tsA;
-      const aActive = a.status === 'ativo' || a.status === 'aprovado' || Boolean(a.approvedAt) ? 1 : 0;
-      const bActive = b.status === 'ativo' || b.status === 'aprovado' || Boolean(b.approvedAt) ? 1 : 0;
-      return bActive - aActive;
-    });
-    return candidates[0];
-  };
-
-  let timedOut = false;
-  try {
-    const lookupPromise = (async (): Promise<CloudAccountLookupResult> => {
-      const [directUserSnap, queriedUser, application, director, teacher, dmeStaff] = await Promise.all([
-        getDoc(doc(db, USERS_COL, key)).catch(() => null),
-        runQueryFirst<UserAccount>(USERS_COL, ['email'], (u) => {
-          return !(
-            (u.id && isEntityTombstoned(APPLICATIONS_COL, u.id)) ||
-            (u.email && isEntityTombstoned(APPLICATIONS_COL, u.email))
-          );
-        }),
-        runQueryFirst<PendingApplication>(APPLICATIONS_COL, ['email'], (a) => {
-          return !(
-            (a.id && isEntityTombstoned(USERS_COL, a.id)) ||
-            (a.userId && isEntityTombstoned(USERS_COL, a.userId))
-          );
-        }),
-        runQueryFirst<any>(DIRECTORS_COL, ['email', 'emailPessoal']),
-        runQueryFirst<any>(TEACHERS_COL, ['email']),
-        runQueryFirst<any>(DME_STAFF_COL, ['email']),
-      ]);
-
-      let directUser: UserAccount | null = null;
-      if (directUserSnap && directUserSnap.exists()) {
-        const data = directUserSnap.data() as UserAccount;
-        const blocked =
-          (data?.email && isEntityTombstoned(USERS_COL, data.email)) ||
-          (data?.id && isEntityTombstoned(USERS_COL, data.id)) ||
-          (data?.id && isEntityTombstoned(APPLICATIONS_COL, data.id));
-        if (!blocked) {
-          directUser = data;
-        }
-      }
-
-      // Pick the freshest user record between directUser and queriedUser
-      let resolvedUser = directUser || queriedUser;
-      if (directUser && queriedUser) {
-        const dTs = Number((directUser as any)._cargoUpdatedAt || (directUser as any)._updatedAt || 0);
-        const qTs = Number((queriedUser as any)._cargoUpdatedAt || (queriedUser as any)._updatedAt || 0);
-        resolvedUser = qTs > dTs ? queriedUser : directUser;
-      }
-
-      return {
-        user: resolvedUser,
-        application,
-        director,
-        teacher,
-        dmeStaff,
-        timedOut: false,
-      };
-    })();
-
-    const timeoutPromise = new Promise<CloudAccountLookupResult>((resolve) =>
-      setTimeout(() => {
-        timedOut = true;
-        resolve({ ...empty, timedOut: true });
-      }, timeoutMs)
-    );
-
-    const result = await Promise.race([lookupPromise, timeoutPromise]);
-    return { ...result, timedOut: timedOut || result.timedOut };
-  } catch (error) {
-    markFirestoreQuotaIfExhausted(error, 'read');
-    console.warn('[Firestore] Erro na pesquisa multi-colecção de conta por e-mail:', error);
-    return empty;
-  }
+  return empty;
 }
 
 export async function deleteUserFromFirestore(userIdOrEmail: string): Promise<void> {
   try {
     const docId = sanitizeDocId((userIdOrEmail || '').trim().toLowerCase());
     if (!docId) return;
-    addEntityTombstone(USERS_COL, docId);
     if (isSupabaseConfigured()) {
       const existed = await supabaseDocExists(USERS_COL, docId);
-      await supabaseDeleteDoc(USERS_COL, docId);
+      const delRes = await supabaseDeleteConfirmed(USERS_COL, docId, { recordTombstone: true });
+      if (!delRes.ok) {
+        notifyCloudWriteError(USERS_COL, delRes.error || 'Falha ao eliminar utilizador no Supabase.');
+        return;
+      }
+      addEntityTombstone(USERS_COL, docId, true);
       if (existed) incrementDashboardStats({ totalUsers: -1 }).catch(() => {});
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    const ref = doc(db, USERS_COL, docId);
-    let existed = false;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        existed = snap.exists();
-      } catch {}
-    }
-    await deleteDoc(ref);
-    if (existed) {
-      incrementDashboardStats({ totalUsers: -1 }).catch(() => {});
-    }
+    return;
   } catch (error) {
-    markFirestoreQuotaIfExhausted(error, 'write');
-    console.warn('[Firestore] Erro ao eliminar usuário no Firestore:', error);
+    console.warn('[Supabase] Erro ao eliminar utilizador:', error);
   }
 }
 
@@ -2417,28 +1717,7 @@ export function subscribeToSingleUserStatus(
     if (!docId) return () => {};
     return supabaseSubscribeSingleDoc<UserAccount>(USERS_COL, docId, onUpdate, onError);
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const docId = sanitizeDocId((userIdOrEmail || '').trim().toLowerCase());
-    if (!docId) return () => {};
-    const ref = doc(db, USERS_COL, docId);
-    return onSnapshot(
-      ref,
-      (snap) => {
-        if (snap.exists()) {
-          onUpdate(snap.data() as UserAccount);
-        }
-      },
-      (err) => {
-        markFirestoreQuotaIfExhausted(err, 'read');
-        forwardNonQuotaSubscriptionError(err, onError);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    forwardNonQuotaSubscriptionError(err, onError);
-    return () => {};
-  }
+  return () => {};
 }
 
 export function subscribeToUsers(
@@ -2457,34 +1736,7 @@ export function subscribeToUsers(
       onError
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, USERS_COL),
-      where('status', '==', 'pendente'),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: UserAccount[] = [];
-        snapshot.forEach((d) => list.push(d.data() as UserAccount));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, USERS_COL);
-        if (!isFirestoreQuotaError(err)) {
-          console.warn('[Firestore] Users subscription error:', err);
-        }
-        forwardNonQuotaSubscriptionError(err, onError);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    forwardNonQuotaSubscriptionError(err, onError);
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -2521,18 +1773,7 @@ export async function saveSchoolToFirestore(school: AdminSchool): Promise<CloudW
       if (!existed) incrementDashboardStats({ totalSchools: 1 }).catch(() => {});
       return { ok: true, id: docId };
     }
-    if (shouldSkipUnchangedWrite(SCHOOLS_COL, docId, schoolPayload)) {
-      return { ok: true, id: docId };
-    }
-    const ref = doc(db, SCHOOLS_COL, docId);
-    const isNew = !hasLocalRecordWithId(['ucore_admin_schools', 'ucore_registered_schools_v1'], docId);
-    await awaitCloudWrite(setDoc(ref, schoolPayload, { merge: true }));
-    markWrittenDocFingerprint(SCHOOLS_COL, docId, schoolPayload);
-    invalidateFirestoreReadCache(SCHOOLS_COL);
-    if (isNew) {
-      incrementDashboardStats({ totalSchools: 1 }).catch(() => {});
-    }
-    return { ok: true, id: docId };
+    return { ok: false, error: "Supabase não configurado." };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, SCHOOLS_COL);
     const errMsg = formatCloudWriteError(error, 'Erro ao gravar escola na nuvem.');
@@ -2547,44 +1788,27 @@ export async function deleteSchoolFromFirestore(schoolId: string, schoolName?: s
     if (isSupabaseConfigured()) {
       let existed = false;
       if (docId) {
-        addEntityTombstone(SCHOOLS_COL, docId);
         existed = await supabaseDocExists(SCHOOLS_COL, docId);
-        await supabaseDeleteDoc(SCHOOLS_COL, docId);
+        const delRes = await supabaseDeleteConfirmed(SCHOOLS_COL, docId, { recordTombstone: true });
+        if (!delRes.ok) {
+          notifyCloudWriteError(SCHOOLS_COL, delRes.error || 'Falha ao eliminar escola no Supabase.');
+          return;
+        }
+        addEntityTombstone(SCHOOLS_COL, docId, true);
       }
       if (schoolName) {
         const nameId = sanitizeDocId(schoolName.trim().toLowerCase());
-        addEntityTombstone(SCHOOLS_COL, schoolName.trim().toLowerCase());
         if (nameId && nameId !== docId) {
-          await supabaseDeleteDoc(SCHOOLS_COL, nameId);
+          const delNameRes = await supabaseDeleteConfirmed(SCHOOLS_COL, nameId, { recordTombstone: true });
+          if (delNameRes.ok) {
+            addEntityTombstone(SCHOOLS_COL, schoolName.trim().toLowerCase(), true);
+          }
         }
       }
       if (existed) incrementDashboardStats({ totalSchools: -1 }).catch(() => {});
       return;
     }
-    let existed = false;
-    if (docId) {
-      addEntityTombstone(SCHOOLS_COL, docId);
-      if (!isFirestoreWriteQuotaExhausted()) {
-        const ref = doc(db, SCHOOLS_COL, docId);
-        if (!isFirestoreReadQuotaExhausted()) {
-          try {
-            const snap = await getDoc(ref);
-            existed = snap.exists();
-          } catch {}
-        }
-        await deleteDoc(ref);
-      }
-    }
-    if (schoolName && !isFirestoreWriteQuotaExhausted()) {
-      const nameId = sanitizeDocId(schoolName.trim().toLowerCase());
-      addEntityTombstone(SCHOOLS_COL, schoolName.trim().toLowerCase());
-      if (nameId && nameId !== docId) {
-        await deleteDoc(doc(db, SCHOOLS_COL, nameId)).catch(() => {});
-      }
-    }
-    if (existed) {
-      incrementDashboardStats({ totalSchools: -1 }).catch(() => {});
-    }
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, SCHOOLS_COL);
   }
@@ -2647,34 +1871,7 @@ export function subscribeToSchools(
       }
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const safeLimit = Math.min(Math.max(maxLimit, 1), SCHOOLS_LIST_LIMIT);
-    const q = query(
-      collection(db, SCHOOLS_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: AdminSchool[] = [];
-        snapshot.forEach((d) => {
-          const data = d.data() as AdminSchool;
-          if (data && data.name && !data.name.toLowerCase().includes('modelo central')) {
-            list.push(data);
-          }
-        });
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, SCHOOLS_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -2754,14 +1951,7 @@ export async function saveTeacherToFirestore(
       await awaitCloudWrite(supabaseSetDoc(TEACHERS_COL, id, teacherPayload, true));
       return { ok: true, id };
     }
-    if (shouldSkipUnchangedWrite(TEACHERS_COL, id, teacherPayload)) {
-      return { ok: true, id };
-    }
-    const ref = doc(db, TEACHERS_COL, id);
-    await awaitCloudWrite(setDoc(ref, teacherPayload, { merge: true }));
-    markWrittenDocFingerprint(TEACHERS_COL, id, teacherPayload);
-    invalidateFirestoreReadCache(TEACHERS_COL);
-    return { ok: true, id };
+    return { ok: false, error: "Supabase não configurado." };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, TEACHERS_COL);
     const errMsg = formatCloudWriteError(error, 'Erro ao gravar docente na nuvem.');
@@ -2774,26 +1964,18 @@ export async function deleteTeacherFromFirestore(teacherId: string): Promise<voi
   try {
     const docId = sanitizeDocId(teacherId);
     if (!docId) return;
-    addEntityTombstone(TEACHERS_COL, docId);
     if (isSupabaseConfigured()) {
       const existed = await supabaseDocExists(TEACHERS_COL, docId);
-      await supabaseDeleteDoc(TEACHERS_COL, docId);
+      const delRes = await supabaseDeleteConfirmed(TEACHERS_COL, docId, { recordTombstone: true });
+      if (!delRes.ok) {
+        notifyCloudWriteError(TEACHERS_COL, delRes.error || 'Falha ao eliminar professor no Supabase.');
+        return;
+      }
+      addEntityTombstone(TEACHERS_COL, docId, true);
       if (existed) incrementDashboardStats({ totalTeachers: -1 }).catch(() => {});
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    const ref = doc(db, TEACHERS_COL, docId);
-    let existed = false;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        existed = snap.exists();
-      } catch {}
-    }
-    await deleteDoc(ref);
-    if (existed) {
-      incrementDashboardStats({ totalTeachers: -1 }).catch(() => {});
-    }
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, TEACHERS_COL);
   }
@@ -2806,31 +1988,7 @@ export async function clearAllTeachersFromFirestore(): Promise<number> {
     if (deleted.length > 0) incrementDashboardStats({ totalTeachers: -deleted.length }).catch(() => {});
     return deleted.length;
   }
-  if (isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted()) return 0;
-  try {
-    let totalDeleted = 0;
-    while (true) {
-      const snapshot = await getDocs(
-        query(collection(db, TEACHERS_COL), orderBy('updatedAt', 'desc'), limit(50))
-      );
-      if (snapshot.empty) break;
-      const batch = writeBatch(db);
-      snapshot.forEach((d) => {
-        addEntityTombstone(TEACHERS_COL, d.id);
-        batch.delete(d.ref);
-        totalDeleted++;
-      });
-      await batch.commit();
-      if (snapshot.size < 50) break;
-    }
-    if (totalDeleted > 0) {
-      incrementDashboardStats({ totalTeachers: -totalDeleted }).catch(() => {});
-    }
-    return totalDeleted;
-  } catch (error) {
-    logFirestorePermissionOrQuotaError(error, OperationType.DELETE, TEACHERS_COL);
-    return 0;
-  }
+  return 0;
 }
 
 function filterCloudTeachersForSchoolScope(
@@ -2878,42 +2036,7 @@ export async function fetchTeachersFromFirestore(options?: {
     const scoped = filterCloudTeachersForSchoolScope(rows, options);
     return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  const maxItems = Math.min(Math.max(options?.limitCount ?? 1000, 20), 2000);
-  const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
-  const cacheKey = `${TEACHERS_COL}::${canonicalScopeId || 'all'}::${maxItems}`;
-  const runFetch = async (): Promise<any[]> => {
-    try {
-      const list = canonicalScopeId
-        ? await fetchCollectionPaginated<any>(TEACHERS_COL, {
-            pageSize: 200,
-            maxItems,
-            constraints: [where('schoolId', '==', canonicalScopeId)],
-            fromServer: options?.fromServer,
-          }).catch(() => [])
-        : await fetchCollectionPaginated<any>(TEACHERS_COL, {
-            pageSize: 200,
-            maxItems,
-            fromServer: options?.fromServer,
-          }).catch(() => []);
-
-      const scoped = filterCloudTeachersForSchoolScope(list, options);
-      return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
-    } catch (err) {
-      logFirestorePermissionOrQuotaError(err, OperationType.LIST, TEACHERS_COL);
-      return [];
-    }
-  };
-  if (options?.fromServer) {
-    invalidateFirestoreReadCache(TEACHERS_COL);
-    return runFetch();
-  }
-  return cachedFirestoreRead<any[]>(
-    cacheKey,
-    DEFAULT_COLLECTION_CACHE_TTL_MS,
-    runFetch,
-    { skipCacheIfEmptyArray: true }
-  );
+  return [];
 }
 
 export function subscribeToTeachers(
@@ -2937,35 +2060,7 @@ export function subscribeToTeachers(
       }
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const safeLimit = Math.min(Math.max(options?.limitCount ?? REALTIME_LISTENER_LIMIT, 1), 35);
-    const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
-    // Apenas 1 listener enxuto: filtrado por schoolId para directores/professores ou limitado para admin
-    const q = canonicalScopeId
-      ? query(collection(db, TEACHERS_COL), where('schoolId', '==', canonicalScopeId), limit(safeLimit))
-      : query(collection(db, TEACHERS_COL), orderBy('updatedAt', 'desc'), limit(safeLimit));
-
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => {
-          const data = d.data();
-          if (data) list.push(data);
-        });
-        const scoped = filterCloudTeachersForSchoolScope(list, options);
-        scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
-        onUpdate(scoped);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, TEACHERS_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -3062,21 +2157,7 @@ export async function saveStudentToFirestore(
       if (!existed) incrementDashboardStats({ totalStudents: 1 }).catch(() => {});
       return { ok: true, id };
     }
-    if (shouldSkipUnchangedWrite(STUDENTS_COL, id, studentPayload)) {
-      return { ok: true, id };
-    }
-    const ref = doc(db, STUDENTS_COL, id);
-    const isNew = !hasLocalRecordWithId(
-      ['ucore_admin_students', 'ucore_registered_students_v2', 'ucore_director_students'],
-      id
-    );
-    await awaitCloudWrite(setDoc(ref, studentPayload, { merge: true }));
-    markWrittenDocFingerprint(STUDENTS_COL, id, studentPayload);
-    invalidateFirestoreReadCache(STUDENTS_COL);
-    if (isNew) {
-      incrementDashboardStats({ totalStudents: 1 }).catch(() => {});
-    }
-    return { ok: true, id };
+    return { ok: false, error: "Supabase não configurado." };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, STUDENTS_COL);
     const errMsg = formatCloudWriteError(error, 'Erro ao gravar aluno na nuvem.');
@@ -3089,26 +2170,18 @@ export async function deleteStudentFromFirestore(studentId: string): Promise<voi
   try {
     const docId = sanitizeDocId(studentId);
     if (!docId) return;
-    addEntityTombstone(STUDENTS_COL, docId);
     if (isSupabaseConfigured()) {
       const existed = await supabaseDocExists(STUDENTS_COL, docId);
-      await supabaseDeleteDoc(STUDENTS_COL, docId);
+      const delRes = await supabaseDeleteConfirmed(STUDENTS_COL, docId, { recordTombstone: true });
+      if (!delRes.ok) {
+        notifyCloudWriteError(STUDENTS_COL, delRes.error || 'Falha ao eliminar aluno no Supabase.');
+        return;
+      }
+      addEntityTombstone(STUDENTS_COL, docId, true);
       if (existed) incrementDashboardStats({ totalStudents: -1 }).catch(() => {});
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    const ref = doc(db, STUDENTS_COL, docId);
-    let existed = false;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        existed = snap.exists();
-      } catch {}
-    }
-    await deleteDoc(ref);
-    if (existed) {
-      incrementDashboardStats({ totalStudents: -1 }).catch(() => {});
-    }
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, STUDENTS_COL);
   }
@@ -3121,31 +2194,7 @@ export async function clearAllStudentsFromFirestore(): Promise<number> {
     if (deleted.length > 0) incrementDashboardStats({ totalStudents: -deleted.length }).catch(() => {});
     return deleted.length;
   }
-  if (isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted()) return 0;
-  try {
-    let totalDeleted = 0;
-    while (true) {
-      const snapshot = await getDocs(
-        query(collection(db, STUDENTS_COL), orderBy('updatedAt', 'desc'), limit(50))
-      );
-      if (snapshot.empty) break;
-      const batch = writeBatch(db);
-      snapshot.forEach((d) => {
-        addEntityTombstone(STUDENTS_COL, d.id);
-        batch.delete(d.ref);
-        totalDeleted++;
-      });
-      await batch.commit();
-      if (snapshot.size < 50) break;
-    }
-    if (totalDeleted > 0) {
-      incrementDashboardStats({ totalStudents: -totalDeleted }).catch(() => {});
-    }
-    return totalDeleted;
-  } catch (error) {
-    logFirestorePermissionOrQuotaError(error, OperationType.DELETE, STUDENTS_COL);
-    return 0;
-  }
+  return 0;
 }
 
 function resolveCanonicalScopeSchoolId(options?: { schoolId?: string; schoolName?: string }): string | undefined {
@@ -3206,42 +2255,7 @@ export async function fetchStudentsFromFirestore(options?: {
     const scoped = filterCloudStudentsForSchoolScope(rows, options);
     return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  const maxItems = Math.min(Math.max(options?.limitCount ?? 3000, 25), 5000);
-  const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
-  const cacheKey = `${STUDENTS_COL}::${canonicalScopeId || 'all'}::${maxItems}`;
-  const runFetch = async (): Promise<any[]> => {
-    try {
-      const list = canonicalScopeId
-        ? await fetchCollectionPaginated<any>(STUDENTS_COL, {
-            pageSize: 200,
-            maxItems,
-            constraints: [where('schoolId', '==', canonicalScopeId)],
-            fromServer: options?.fromServer,
-          }).catch(() => [])
-        : await fetchCollectionPaginated<any>(STUDENTS_COL, {
-            pageSize: 200,
-            maxItems,
-            fromServer: options?.fromServer,
-          }).catch(() => []);
-
-      const scoped = filterCloudStudentsForSchoolScope(list, options);
-      return scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
-    } catch (err) {
-      logFirestorePermissionOrQuotaError(err, OperationType.LIST, STUDENTS_COL);
-      return [];
-    }
-  };
-  if (options?.fromServer) {
-    invalidateFirestoreReadCache(STUDENTS_COL);
-    return runFetch();
-  }
-  return cachedFirestoreRead<any[]>(
-    cacheKey,
-    DEFAULT_COLLECTION_CACHE_TTL_MS,
-    runFetch,
-    { skipCacheIfEmptyArray: true }
-  );
+  return [];
 }
 
 export function subscribeToStudents(
@@ -3265,35 +2279,7 @@ export function subscribeToStudents(
       }
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const canonicalScopeId = resolveCanonicalScopeSchoolId(options);
-    const safeLimit = Math.min(Math.max(options?.limitCount ?? (canonicalScopeId ? 40 : 30), 1), 45);
-    // Apenas 1 listener enxuto: filtrado por schoolId para directores/professores ou limitado para admin
-    const q = canonicalScopeId
-      ? query(collection(db, STUDENTS_COL), where('schoolId', '==', canonicalScopeId), limit(safeLimit))
-      : query(collection(db, STUDENTS_COL), orderBy('updatedAt', 'desc'), limit(safeLimit));
-
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => {
-          const data = d.data();
-          if (data) list.push(data);
-        });
-        const scoped = filterCloudStudentsForSchoolScope(list, options);
-        scoped.sort((a, b) => String(b?.updatedAt || '').localeCompare(String(a?.updatedAt || '')));
-        onUpdate(scoped);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, STUDENTS_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -3331,18 +2317,7 @@ export async function saveDirectorToFirestore(
       if (!existed) incrementDashboardStats({ totalDirectors: 1 }).catch(() => {});
       return { ok: true, id };
     }
-    if (shouldSkipUnchangedWrite(DIRECTORS_COL, id, directorPayload)) {
-      return { ok: true, id };
-    }
-    const ref = doc(db, DIRECTORS_COL, id);
-    const isNew = !hasLocalRecordWithId(['ucore_admin_directors', 'ucore_registered_directors_v2'], id);
-    await awaitCloudWrite(setDoc(ref, directorPayload, { merge: true }));
-    markWrittenDocFingerprint(DIRECTORS_COL, id, directorPayload);
-    invalidateFirestoreReadCache(DIRECTORS_COL);
-    if (isNew) {
-      incrementDashboardStats({ totalDirectors: 1 }).catch(() => {});
-    }
-    return { ok: true, id };
+    return { ok: false, error: "Supabase não configurado." };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, DIRECTORS_COL);
     const errMsg = formatCloudWriteError(error, 'Erro ao gravar director na nuvem.');
@@ -3362,11 +2337,7 @@ export async function deleteDirectorFromFirestore(directorId: string): Promise<v
       if (existed) incrementDashboardStats({ totalDirectors: -1 }).catch(() => {});
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    const ref = doc(db, DIRECTORS_COL, docId);
-    await deleteDoc(ref);
-    invalidateFirestoreReadCache(DIRECTORS_COL);
-    incrementDashboardStats({ totalDirectors: -1 }).catch(() => {});
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, DIRECTORS_COL);
   }
@@ -3403,28 +2374,7 @@ export function subscribeToDirectors(onUpdate: (directors: any[]) => void): Unsu
       onUpdate
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, DIRECTORS_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, DIRECTORS_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 export async function saveDmeStaffToFirestore(staff: Record<string, any>): Promise<void> {
@@ -3438,8 +2388,7 @@ export async function saveDmeStaffToFirestore(staff: Record<string, any>): Promi
       await supabaseSetDoc(DME_STAFF_COL, id, cleanObject({ ...staff, id, _updatedAt: nowTs, updatedAt: nowIso }), true);
       return;
     }
-    const ref = doc(db, DME_STAFF_COL, id);
-    await setDoc(ref, cleanObject({ ...staff, id, _updatedAt: nowTs, updatedAt: nowIso }), { merge: true });
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, DME_STAFF_COL);
   }
@@ -3454,8 +2403,7 @@ export async function deleteDmeStaffFromFirestore(staffId: string): Promise<void
       await supabaseDeleteDoc(DME_STAFF_COL, docId);
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    await deleteDoc(doc(db, DME_STAFF_COL, docId));
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, DME_STAFF_COL);
   }
@@ -3469,22 +2417,7 @@ export async function fetchDmeStaffFromFirestore(limitCount: number = PAGINATION
       orderDirection: 'desc',
     });
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, DME_STAFF_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, DME_STAFF_COL);
-    return [];
-  }
+  return [];
 }
 
 export function subscribeToDmeStaff(onUpdate: (staff: any[]) => void): Unsubscribe {
@@ -3495,28 +2428,7 @@ export function subscribeToDmeStaff(onUpdate: (staff: any[]) => void): Unsubscri
       onUpdate
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, DME_STAFF_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, DME_STAFF_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -3552,17 +2464,7 @@ export async function saveStaffToFirestore(staffMember: Record<string, any>): Pr
       if (!existed) incrementDashboardStats({ totalStaff: 1 }).catch(() => {});
       return;
     }
-    if (shouldSkipUnchangedWrite(STAFF_COL, id, staffPayload)) {
-      return;
-    }
-    const ref = doc(db, STAFF_COL, id);
-    const isNew = !hasLocalRecordWithId(['ucore_registered_staff_v1'], id);
-    await setDoc(ref, staffPayload, { merge: true });
-    markWrittenDocFingerprint(STAFF_COL, id, staffPayload);
-    invalidateFirestoreReadCache(STAFF_COL);
-    if (isNew) {
-      incrementDashboardStats({ totalStaff: 1 }).catch(() => {});
-    }
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, STAFF_COL);
   }
@@ -3579,11 +2481,7 @@ export async function deleteStaffFromFirestore(staffId: string): Promise<void> {
       if (existed) incrementDashboardStats({ totalStaff: -1 }).catch(() => {});
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    const ref = doc(db, STAFF_COL, docId);
-    await deleteDoc(ref);
-    invalidateFirestoreReadCache(STAFF_COL);
-    incrementDashboardStats({ totalStaff: -1 }).catch(() => {});
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, STAFF_COL);
   }
@@ -3620,28 +2518,7 @@ export function subscribeToStaff(onUpdate: (staff: any[]) => void): Unsubscribe 
       onUpdate
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, STAFF_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, STAFF_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 // High-capacity chunked batch writers (supports thousands of records in chunks of 450)
@@ -3685,45 +2562,7 @@ export async function saveBatchStudentsToFirestore(students: Record<string, any>
     if (newCount > 0) incrementDashboardStats({ totalStudents: newCount }).catch(() => {});
     return saved;
   }
-  const CHUNK_SIZE = 450;
-  for (let i = 0; i < students.length; i += CHUNK_SIZE) {
-    const chunk = students.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    chunk.forEach((student) => {
-      const id = sanitizeDocId(student.id || student.nomeCompleto || student.name);
-      if (!id) return;
-      if (!existingIds.has(id)) {
-        existingIds.add(id);
-        newCount++;
-      }
-      const nomeCompleto = student.nomeCompleto || student.name || 'Estudante';
-      const schoolId = student.schoolId || student.escola || student.schoolName || 'escola_municipal';
-      const turma = student.turma || 'Turma A';
-      const classe = student.classe || student.gradeClass || student.classeEtapaModulo || '1ª Classe';
-      const ref = doc(db, STUDENTS_COL, id);
-      batch.set(
-        ref,
-        cleanObject({
-          ...student,
-          id,
-          nomeCompleto,
-          name: nomeCompleto,
-          schoolId,
-          turma,
-          classe,
-          _updatedAt: nowTs,
-          updatedAt: nowIso,
-        }),
-        { merge: true }
-      );
-      saved++;
-    });
-    await batch.commit();
-  }
-  if (newCount > 0) {
-    incrementDashboardStats({ totalStudents: newCount }).catch(() => {});
-  }
-  return saved;
+  return 0;
 }
 
 export async function saveBatchTeachersToFirestore(teachers: Record<string, any>[]): Promise<number> {
@@ -3749,31 +2588,7 @@ export async function saveBatchTeachersToFirestore(teachers: Record<string, any>
     if (newCount > 0) incrementDashboardStats({ totalTeachers: newCount }).catch(() => {});
     return saved;
   }
-  const CHUNK_SIZE = 450;
-  for (let i = 0; i < teachers.length; i += CHUNK_SIZE) {
-    const chunk = teachers.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    chunk.forEach((teacher) => {
-      const id = sanitizeDocId(teacher.id || teacher.nomeCompleto || teacher.name);
-      if (!id) return;
-      if (!existingIds.has(id)) {
-        existingIds.add(id);
-        newCount++;
-      }
-      const ref = doc(db, TEACHERS_COL, id);
-      batch.set(
-        ref,
-        cleanObject({ ...teacher, id, _updatedAt: nowTs, updatedAt: nowIso }),
-        { merge: true }
-      );
-      saved++;
-    });
-    await batch.commit();
-  }
-  if (newCount > 0) {
-    incrementDashboardStats({ totalTeachers: newCount }).catch(() => {});
-  }
-  return saved;
+  return 0;
 }
 
 export async function saveBatchStaffToFirestore(staffList: Record<string, any>[]): Promise<number> {
@@ -3819,46 +2634,7 @@ export async function saveBatchStaffToFirestore(staffList: Record<string, any>[]
     if (newCount > 0) incrementDashboardStats({ totalStaff: newCount }).catch(() => {});
     return saved;
   }
-  const CHUNK_SIZE = 450;
-  for (let i = 0; i < staffList.length; i += CHUNK_SIZE) {
-    const chunk = staffList.slice(i, i + CHUNK_SIZE);
-    const batch = writeBatch(db);
-    chunk.forEach((staffMember) => {
-      const id = sanitizeDocId(
-        staffMember.id || staffMember.bi || staffMember.agente || staffMember.nomeCompleto || staffMember.name
-      );
-      if (!id) return;
-      if (!existingIds.has(id)) {
-        existingIds.add(id);
-        newCount++;
-      }
-      const nomeCompleto = staffMember.nomeCompleto || staffMember.name || 'Funcionário';
-      const funcao = staffMember.funcao || staffMember.role || staffMember.cargo || 'Administrativo / Apoio';
-      const schoolName =
-        staffMember.schoolName || staffMember.escola || staffMember.nomeEscola || 'Direcção Municipal de Educação';
-      const ref = doc(db, STAFF_COL, id);
-      batch.set(
-        ref,
-        cleanObject({
-          ...staffMember,
-          id,
-          nomeCompleto,
-          name: nomeCompleto,
-          funcao,
-          schoolName,
-          _updatedAt: nowTs,
-          updatedAt: nowIso,
-        }),
-        { merge: true }
-      );
-      saved++;
-    });
-    await batch.commit();
-  }
-  if (newCount > 0) {
-    incrementDashboardStats({ totalStaff: newCount }).catch(() => {});
-  }
-  return saved;
+  return 0;
 }
 
 // ============================================================================
@@ -3884,21 +2660,7 @@ export async function saveEfectividadeToFirestore(record: Record<string, any>): 
       invalidateFirestoreReadCache(EFECTIVIDADE_COL);
       return { ok: true, id: docId };
     }
-    const ref = doc(db, EFECTIVIDADE_COL, docId);
-    let isNew = false;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        isNew = !snap.exists();
-      } catch {}
-    }
-    await awaitCloudWrite(setDoc(ref, payload, { merge: true }));
-    markWrittenDocFingerprint(EFECTIVIDADE_COL, docId, payload);
-    invalidateFirestoreReadCache(EFECTIVIDADE_COL);
-    if (isNew) {
-      incrementDashboardStats({ totalEfectividade: 1 }).catch(() => {});
-    }
-    return { ok: true, id: docId };
+    return { ok: false, error: "Supabase não configurado." };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, EFECTIVIDADE_COL);
     const errMsg = formatCloudWriteError(error, 'Erro ao gravar declaração de efectividade na nuvem.');
@@ -3918,19 +2680,7 @@ export async function deleteEfectividadeFromFirestore(id: string): Promise<void>
       if (existed) incrementDashboardStats({ totalEfectividade: -1 }).catch(() => {});
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    const ref = doc(db, EFECTIVIDADE_COL, docId);
-    let existed = false;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        existed = snap.exists();
-      } catch {}
-    }
-    await deleteDoc(ref);
-    if (existed) {
-      incrementDashboardStats({ totalEfectividade: -1 }).catch(() => {});
-    }
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, EFECTIVIDADE_COL);
   }
@@ -3943,31 +2693,7 @@ export async function clearAllEfectividadeFromFirestore(): Promise<number> {
     if (deleted.length > 0) incrementDashboardStats({ totalEfectividade: -deleted.length }).catch(() => {});
     return deleted.length;
   }
-  if (isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted()) return 0;
-  try {
-    let totalDeleted = 0;
-    while (true) {
-      const snapshot = await getDocs(
-        query(collection(db, EFECTIVIDADE_COL), orderBy('updatedAt', 'desc'), limit(50))
-      );
-      if (snapshot.empty) break;
-      const batch = writeBatch(db);
-      snapshot.forEach((d) => {
-        addEntityTombstone(EFECTIVIDADE_COL, d.id);
-        batch.delete(d.ref);
-        totalDeleted++;
-      });
-      await batch.commit();
-      if (snapshot.size < 50) break;
-    }
-    if (totalDeleted > 0) {
-      incrementDashboardStats({ totalEfectividade: -totalDeleted }).catch(() => {});
-    }
-    return totalDeleted;
-  } catch (error) {
-    logFirestorePermissionOrQuotaError(error, OperationType.DELETE, EFECTIVIDADE_COL);
-    return 0;
-  }
+  return 0;
 }
 
 export async function fetchEfectividadeFromFirestore(
@@ -4011,28 +2737,7 @@ export function subscribeToEfectividade(onUpdate: (records: any[]) => void): Uns
       onUpdate
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, EFECTIVIDADE_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, EFECTIVIDADE_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -4058,21 +2763,7 @@ export async function saveDeclaracaoServicoToFirestore(record: Record<string, an
       invalidateFirestoreReadCache(DECLARACAO_SERVICO_COL);
       return { ok: true, id: docId };
     }
-    const ref = doc(db, DECLARACAO_SERVICO_COL, docId);
-    let isNew = false;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        isNew = !snap.exists();
-      } catch {}
-    }
-    await awaitCloudWrite(setDoc(ref, payload, { merge: true }));
-    markWrittenDocFingerprint(DECLARACAO_SERVICO_COL, docId, payload);
-    invalidateFirestoreReadCache(DECLARACAO_SERVICO_COL);
-    if (isNew) {
-      incrementDashboardStats({ totalDeclaracaoServico: 1 }).catch(() => {});
-    }
-    return { ok: true, id: docId };
+    return { ok: false, error: "Supabase não configurado." };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, DECLARACAO_SERVICO_COL);
     const errMsg = formatCloudWriteError(error, 'Erro ao gravar declaração de serviço na nuvem.');
@@ -4092,19 +2783,7 @@ export async function deleteDeclaracaoServicoFromFirestore(id: string): Promise<
       if (existed) incrementDashboardStats({ totalDeclaracaoServico: -1 }).catch(() => {});
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    const ref = doc(db, DECLARACAO_SERVICO_COL, docId);
-    let existed = false;
-    if (!isFirestoreReadQuotaExhausted()) {
-      try {
-        const snap = await getDoc(ref);
-        existed = snap.exists();
-      } catch {}
-    }
-    await deleteDoc(ref);
-    if (existed) {
-      incrementDashboardStats({ totalDeclaracaoServico: -1 }).catch(() => {});
-    }
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, DECLARACAO_SERVICO_COL);
   }
@@ -4117,31 +2796,7 @@ export async function clearAllDeclaracaoServicoFromFirestore(): Promise<number> 
     if (deleted.length > 0) incrementDashboardStats({ totalDeclaracaoServico: -deleted.length }).catch(() => {});
     return deleted.length;
   }
-  if (isFirestoreReadQuotaExhausted() || isFirestoreWriteQuotaExhausted()) return 0;
-  try {
-    let totalDeleted = 0;
-    while (true) {
-      const snapshot = await getDocs(
-        query(collection(db, DECLARACAO_SERVICO_COL), orderBy('updatedAt', 'desc'), limit(50))
-      );
-      if (snapshot.empty) break;
-      const batch = writeBatch(db);
-      snapshot.forEach((d) => {
-        addEntityTombstone(DECLARACAO_SERVICO_COL, d.id);
-        batch.delete(d.ref);
-        totalDeleted++;
-      });
-      await batch.commit();
-      if (snapshot.size < 50) break;
-    }
-    if (totalDeleted > 0) {
-      incrementDashboardStats({ totalDeclaracaoServico: -totalDeleted }).catch(() => {});
-    }
-    return totalDeleted;
-  } catch (error) {
-    logFirestorePermissionOrQuotaError(error, OperationType.DELETE, DECLARACAO_SERVICO_COL);
-    return 0;
-  }
+  return 0;
 }
 
 export async function fetchDeclaracaoServicoFromFirestore(
@@ -4188,30 +2843,7 @@ export function subscribeToDeclaracaoServico(
       onError
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, DECLARACAO_SERVICO_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, DECLARACAO_SERVICO_COL);
-        forwardNonQuotaSubscriptionError(err, onError);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    forwardNonQuotaSubscriptionError(err, onError);
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -4258,17 +2890,16 @@ export async function saveMiniPautaToFirestore(record: Record<string, any>): Pro
       updatedAt: validUpdatedAt,
     });
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(supabaseSetDoc(GRADES_COL, docId, payload, true));
+      const savedOk = await awaitCloudWrite(supabaseSetDoc(GRADES_COL, docId, payload, true));
+      if (!savedOk) {
+        const errMsg = 'Falha ao gravar mini-pauta na tabela grades do Supabase.';
+        notifyCloudWriteError(GRADES_COL, errMsg);
+        return { ok: false, error: errMsg };
+      }
+      await syncMiniPautaBundleToSupabase(payload).catch(() => {});
       return { ok: true, id: docId };
     }
-    if (shouldSkipUnchangedWrite(GRADES_COL, docId, payload)) {
-      return { ok: true, id: docId };
-    }
-    const ref = doc(db, GRADES_COL, docId);
-    await awaitCloudWrite(setDoc(ref, payload, { merge: true }));
-    markWrittenDocFingerprint(GRADES_COL, docId, payload);
-    invalidateFirestoreReadCache(GRADES_COL);
-    return { ok: true, id: docId };
+    return { ok: false, error: "Supabase não configurado." };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, GRADES_COL);
     const errMsg = formatCloudWriteError(error, 'Erro ao gravar mini-pauta na nuvem.');
@@ -4308,28 +2939,7 @@ export function subscribeToMiniPautas(onUpdate: (records: any[]) => void): Unsub
       onUpdate
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, GRADES_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, GRADES_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -4351,8 +2961,7 @@ export async function saveAttendanceToFirestore(
       await supabaseSetDoc(ATTENDANCE_COL, docId, payload, true);
       return;
     }
-    const ref = doc(db, ATTENDANCE_COL, docId);
-    await setDoc(ref, payload, { merge: true });
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, ATTENDANCE_COL);
   }
@@ -4381,20 +2990,7 @@ export async function saveBatchAttendanceToFirestore(
       await supabaseBatchUpsert(ATTENDANCE_COL, entries);
       return;
     }
-    const batch = writeBatch(db);
-    records.forEach((record) => {
-      const targetId = kind === 'student' ? record.studentId : record.teacherId;
-      const docId = sanitizeDocId(`${kind}_${targetId}_${record.date}`);
-      if (docId) {
-        const ref = doc(db, ATTENDANCE_COL, docId);
-        batch.set(
-          ref,
-          cleanObject({ ...record, attendanceKind: kind, docId, _updatedAt: nowTs, updatedAt: nowIso }),
-          { merge: true }
-        );
-      }
-    });
-    await batch.commit();
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, ATTENDANCE_COL);
   }
@@ -4408,22 +3004,7 @@ export async function fetchAttendanceFromFirestore(limitCount: number = PAGINATI
       orderDirection: 'desc',
     });
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, ATTENDANCE_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, ATTENDANCE_COL);
-    return [];
-  }
+  return [];
 }
 
 export function subscribeToAttendance(onUpdate: (records: any[]) => void): Unsubscribe {
@@ -4434,28 +3015,7 @@ export function subscribeToAttendance(onUpdate: (records: any[]) => void): Unsub
       onUpdate
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, ATTENDANCE_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, ATTENDANCE_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -4473,12 +3033,7 @@ export async function saveAnnouncementToFirestore(announcement: SchoolAnnounceme
       await supabaseSetDoc(ANNOUNCEMENTS_COL, docId, cleanObject({ ...announcement, _updatedAt: nowTs, updatedAt: nowIso }), true);
       return;
     }
-    const ref = doc(db, ANNOUNCEMENTS_COL, docId);
-    await setDoc(
-      ref,
-      cleanObject({ ...announcement, _updatedAt: nowTs, updatedAt: nowIso }),
-      { merge: true }
-    );
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, ANNOUNCEMENTS_COL);
   }
@@ -4493,8 +3048,7 @@ export async function deleteAnnouncementFromFirestore(id: string): Promise<void>
       await supabaseDeleteDoc(ANNOUNCEMENTS_COL, docId);
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    await deleteDoc(doc(db, ANNOUNCEMENTS_COL, docId));
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, ANNOUNCEMENTS_COL);
   }
@@ -4510,22 +3064,7 @@ export async function fetchAnnouncementsFromFirestore(
       orderDirection: 'desc',
     });
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), ANNOUNCEMENTS_LIMIT);
-    const q = query(
-      collection(db, ANNOUNCEMENTS_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: SchoolAnnouncement[] = [];
-    snapshot.forEach((d) => list.push(d.data() as SchoolAnnouncement));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, ANNOUNCEMENTS_COL);
-    return [];
-  }
+  return [];
 }
 
 export function subscribeToAnnouncements(onUpdate: (list: SchoolAnnouncement[]) => void): Unsubscribe {
@@ -4536,28 +3075,7 @@ export function subscribeToAnnouncements(onUpdate: (list: SchoolAnnouncement[]) 
       onUpdate
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, ANNOUNCEMENTS_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(ANNOUNCEMENTS_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: SchoolAnnouncement[] = [];
-        snapshot.forEach((d) => list.push(d.data() as SchoolAnnouncement));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, ANNOUNCEMENTS_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 export async function saveRoomToFirestore(room: DirectorRoom): Promise<void> {
@@ -4571,8 +3089,7 @@ export async function saveRoomToFirestore(room: DirectorRoom): Promise<void> {
       await supabaseSetDoc(ROOMS_COL, docId, cleanObject({ ...room, _updatedAt: nowTs, updatedAt: nowIso }), true);
       return;
     }
-    const ref = doc(db, ROOMS_COL, docId);
-    await setDoc(ref, cleanObject({ ...room, _updatedAt: nowTs, updatedAt: nowIso }), { merge: true });
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, ROOMS_COL);
   }
@@ -4582,13 +3099,16 @@ export async function deleteRoomFromFirestore(id: string): Promise<void> {
   try {
     const docId = sanitizeDocId(id);
     if (!docId) return;
-    addEntityTombstone(ROOMS_COL, docId);
     if (isSupabaseConfigured()) {
-      await supabaseDeleteDoc(ROOMS_COL, docId);
+      const delRes = await supabaseDeleteConfirmed(ROOMS_COL, docId, { recordTombstone: true });
+      if (!delRes.ok) {
+        notifyCloudWriteError(ROOMS_COL, delRes.error || 'Falha ao eliminar sala no Supabase.');
+        return;
+      }
+      addEntityTombstone(ROOMS_COL, docId, true);
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    await deleteDoc(doc(db, ROOMS_COL, docId));
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, ROOMS_COL);
   }
@@ -4602,22 +3122,7 @@ export async function fetchRoomsFromFirestore(limitCount: number = PAGINATION_PA
       orderDirection: 'desc',
     });
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, ROOMS_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: DirectorRoom[] = [];
-    snapshot.forEach((d) => list.push(d.data() as DirectorRoom));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, ROOMS_COL);
-    return [];
-  }
+  return [];
 }
 
 export function subscribeToRooms(onUpdate: (list: DirectorRoom[]) => void): Unsubscribe {
@@ -4628,28 +3133,7 @@ export function subscribeToRooms(onUpdate: (list: DirectorRoom[]) => void): Unsu
       onUpdate
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, ROOMS_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: DirectorRoom[] = [];
-        snapshot.forEach((d) => list.push(d.data() as DirectorRoom));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, ROOMS_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 export async function saveClassToFirestore(cls: DirectorClass): Promise<void> {
@@ -4660,11 +3144,29 @@ export async function saveClassToFirestore(cls: DirectorClass): Promise<void> {
     removeEntityTombstone(CLASSES_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
     if (isSupabaseConfigured()) {
-      await supabaseSetDoc(CLASSES_COL, docId, cleanObject({ ...cls, _updatedAt: nowTs, updatedAt: nowIso }), true);
+      const payload = cleanObject({ ...cls, _updatedAt: nowTs, updatedAt: nowIso });
+      const ok = await supabaseSetDoc(CLASSES_COL, docId, payload, true);
+      if (!ok) {
+        notifyCloudWriteError(CLASSES_COL, 'Falha ao gravar classe/turma no Supabase.');
+        return;
+      }
+      void saveTurmaToSupabase({
+        id: docId,
+        schoolId: (cls as any).schoolId,
+        schoolName: (cls as any).schoolName,
+        classe: (cls as any).gradeLevel || (cls as any).classe || cls.name,
+        periodo: (cls as any).shift || (cls as any).period || (cls as any).periodo || 'Manhã',
+        nome: cls.name,
+        sala: (cls as any).roomName || (cls as any).roomNumber || (cls as any).sala,
+        teacherId: (cls as any).teacherId || (cls as any).directorId,
+        teacherName: (cls as any).teacherName || (cls as any).classDirector,
+        capacidade: typeof (cls as any).maxStudents === 'number' ? (cls as any).maxStudents : undefined,
+        anoLectivo: (cls as any).academicYear || '2025/2026',
+        status: (cls as any).status || 'Ativa',
+      }).catch(() => {});
       return;
     }
-    const ref = doc(db, CLASSES_COL, docId);
-    await setDoc(ref, cleanObject({ ...cls, _updatedAt: nowTs, updatedAt: nowIso }), { merge: true });
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, CLASSES_COL);
   }
@@ -4674,13 +3176,17 @@ export async function deleteClassFromFirestore(id: string): Promise<void> {
   try {
     const docId = sanitizeDocId(id);
     if (!docId) return;
-    addEntityTombstone(CLASSES_COL, docId);
     if (isSupabaseConfigured()) {
-      await supabaseDeleteDoc(CLASSES_COL, docId);
+      const delRes = await supabaseDeleteConfirmed(CLASSES_COL, docId, { recordTombstone: true });
+      if (!delRes.ok) {
+        notifyCloudWriteError(CLASSES_COL, delRes.error || 'Falha ao eliminar classe/turma no Supabase.');
+        return;
+      }
+      addEntityTombstone(CLASSES_COL, docId, true);
+      void deleteTurmaFromSupabase(docId).catch(() => {});
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    await deleteDoc(doc(db, CLASSES_COL, docId));
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, CLASSES_COL);
   }
@@ -4694,22 +3200,7 @@ export async function fetchClassesFromFirestore(limitCount: number = PAGINATION_
       orderDirection: 'desc',
     });
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, CLASSES_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: DirectorClass[] = [];
-    snapshot.forEach((d) => list.push(d.data() as DirectorClass));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, CLASSES_COL);
-    return [];
-  }
+  return [];
 }
 
 export function subscribeToClasses(onUpdate: (list: DirectorClass[]) => void): Unsubscribe {
@@ -4720,28 +3211,7 @@ export function subscribeToClasses(onUpdate: (list: DirectorClass[]) => void): U
       onUpdate
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, CLASSES_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: DirectorClass[] = [];
-        snapshot.forEach((d) => list.push(d.data() as DirectorClass));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, CLASSES_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 export async function saveChatMessageToFirestore(message: ChatMessage): Promise<void> {
@@ -4754,12 +3224,7 @@ export async function saveChatMessageToFirestore(message: ChatMessage): Promise<
       await supabaseSetDoc(CHAT_MESSAGES_COL, docId, cleanObject({ ...message, _updatedAt: nowTs, updatedAt: nowIso }), true);
       return;
     }
-    const ref = doc(db, CHAT_MESSAGES_COL, docId);
-    await setDoc(
-      ref,
-      cleanObject({ ...message, _updatedAt: nowTs, updatedAt: nowIso }),
-      { merge: true }
-    );
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, CHAT_MESSAGES_COL);
   }
@@ -4777,30 +3242,7 @@ export function subscribeToChatMessages(
       onError
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, CHAT_MESSAGES_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: ChatMessage[] = [];
-        snapshot.forEach((d) => list.push(d.data() as ChatMessage));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, CHAT_MESSAGES_COL);
-        forwardNonQuotaSubscriptionError(err, onError);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    forwardNonQuotaSubscriptionError(err, onError);
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -4823,10 +3265,7 @@ export async function saveGuiaFeriasToFirestore(record: Record<string, any>): Pr
       await awaitCloudWrite(supabaseSetDoc(GUIAS_FERIAS_COL, docId, payload, true));
       return { ok: true, id: docId };
     }
-    const ref = doc(db, GUIAS_FERIAS_COL, docId);
-    await awaitCloudWrite(setDoc(ref, payload, { merge: true }));
-    invalidateFirestoreReadCache(GUIAS_FERIAS_COL);
-    return { ok: true, id: docId };
+    return { ok: false, error: "Supabase não configurado." };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, GUIAS_FERIAS_COL);
     const errMsg = formatCloudWriteError(error, 'Erro ao gravar guia de férias na nuvem.');
@@ -4844,8 +3283,7 @@ export async function deleteGuiaFeriasFromFirestore(id: string): Promise<void> {
       await supabaseDeleteDoc(GUIAS_FERIAS_COL, docId);
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    await deleteDoc(doc(db, GUIAS_FERIAS_COL, docId));
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, GUIAS_FERIAS_COL);
   }
@@ -4859,22 +3297,7 @@ export async function fetchGuiasFeriasFromFirestore(limitCount: number = PAGINAT
       orderDirection: 'desc',
     });
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, GUIAS_FERIAS_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, GUIAS_FERIAS_COL);
-    return [];
-  }
+  return [];
 }
 
 export function subscribeToGuiasFerias(
@@ -4889,30 +3312,7 @@ export function subscribeToGuiasFerias(
       onError
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, GUIAS_FERIAS_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, GUIAS_FERIAS_COL);
-        forwardNonQuotaSubscriptionError(err, onError);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    forwardNonQuotaSubscriptionError(err, onError);
-    return () => {};
-  }
+  return () => {};
 }
 
 export async function saveGuiaColocacaoToFirestore(record: Record<string, any>): Promise<CloudWriteResult> {
@@ -4931,10 +3331,7 @@ export async function saveGuiaColocacaoToFirestore(record: Record<string, any>):
       await awaitCloudWrite(supabaseSetDoc(GUIAS_COLOCACAO_COL, docId, payload, true));
       return { ok: true, id: docId };
     }
-    const ref = doc(db, GUIAS_COLOCACAO_COL, docId);
-    await awaitCloudWrite(setDoc(ref, payload, { merge: true }));
-    invalidateFirestoreReadCache(GUIAS_COLOCACAO_COL);
-    return { ok: true, id: docId };
+    return { ok: false, error: "Supabase não configurado." };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, GUIAS_COLOCACAO_COL);
     const errMsg = formatCloudWriteError(error, 'Erro ao gravar guia de colocação na nuvem.');
@@ -4952,8 +3349,7 @@ export async function deleteGuiaColocacaoFromFirestore(id: string): Promise<void
       await supabaseDeleteDoc(GUIAS_COLOCACAO_COL, docId);
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    await deleteDoc(doc(db, GUIAS_COLOCACAO_COL, docId));
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, GUIAS_COLOCACAO_COL);
   }
@@ -4967,22 +3363,7 @@ export async function fetchGuiasColocacaoFromFirestore(limitCount: number = PAGI
       orderDirection: 'desc',
     });
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, GUIAS_COLOCACAO_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, GUIAS_COLOCACAO_COL);
-    return [];
-  }
+  return [];
 }
 
 export function subscribeToGuiasColocacao(
@@ -4997,30 +3378,7 @@ export function subscribeToGuiasColocacao(
       onError
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, GUIAS_COLOCACAO_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, GUIAS_COLOCACAO_COL);
-        forwardNonQuotaSubscriptionError(err, onError);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    forwardNonQuotaSubscriptionError(err, onError);
-    return () => {};
-  }
+  return () => {};
 }
 
 export async function saveFichaAvaliacaoToFirestore(record: Record<string, any>): Promise<CloudWriteResult> {
@@ -5039,10 +3397,7 @@ export async function saveFichaAvaliacaoToFirestore(record: Record<string, any>)
       await awaitCloudWrite(supabaseSetDoc(FICHAS_AVALIACAO_COL, docId, payload, true));
       return { ok: true, id: docId };
     }
-    const ref = doc(db, FICHAS_AVALIACAO_COL, docId);
-    await awaitCloudWrite(setDoc(ref, payload, { merge: true }));
-    invalidateFirestoreReadCache(FICHAS_AVALIACAO_COL);
-    return { ok: true, id: docId };
+    return { ok: false, error: "Supabase não configurado." };
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, FICHAS_AVALIACAO_COL);
     const errMsg = formatCloudWriteError(error, 'Erro ao gravar ficha de avaliação na nuvem.');
@@ -5060,8 +3415,7 @@ export async function deleteFichaAvaliacaoFromFirestore(id: string): Promise<voi
       await supabaseDeleteDoc(FICHAS_AVALIACAO_COL, docId);
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    await deleteDoc(doc(db, FICHAS_AVALIACAO_COL, docId));
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, FICHAS_AVALIACAO_COL);
   }
@@ -5075,22 +3429,7 @@ export async function fetchFichasAvaliacaoFromFirestore(limitCount: number = PAG
       orderDirection: 'desc',
     });
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, FICHAS_AVALIACAO_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, FICHAS_AVALIACAO_COL);
-    return [];
-  }
+  return [];
 }
 
 export function subscribeToFichasAvaliacao(
@@ -5105,30 +3444,7 @@ export function subscribeToFichasAvaliacao(
       onError
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, FICHAS_AVALIACAO_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, FICHAS_AVALIACAO_COL);
-        forwardNonQuotaSubscriptionError(err, onError);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    forwardNonQuotaSubscriptionError(err, onError);
-    return () => {};
-  }
+  return () => {};
 }
 
 export async function saveCadastroDocenteToFirestore(record: Record<string, any>): Promise<void> {
@@ -5147,12 +3463,7 @@ export async function saveCadastroDocenteToFirestore(record: Record<string, any>
       );
       return;
     }
-    const ref = doc(db, CADASTRO_DOCENTE_COL, docId);
-    await setDoc(
-      ref,
-      cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
-      { merge: true }
-    );
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, CADASTRO_DOCENTE_COL);
   }
@@ -5167,8 +3478,7 @@ export async function deleteCadastroDocenteFromFirestore(id: string): Promise<vo
       await supabaseDeleteDoc(CADASTRO_DOCENTE_COL, docId);
       return;
     }
-    if (isFirestoreWriteQuotaExhausted()) return;
-    await deleteDoc(doc(db, CADASTRO_DOCENTE_COL, docId));
+    return;
   } catch (error) {
     logFirestorePermissionOrQuotaError(error, OperationType.DELETE, CADASTRO_DOCENTE_COL);
   }
@@ -5182,22 +3492,7 @@ export async function fetchCadastroDocenteFromFirestore(limitCount: number = PAG
       orderDirection: 'desc',
     });
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, CADASTRO_DOCENTE_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, CADASTRO_DOCENTE_COL);
-    return [];
-  }
+  return [];
 }
 
 export function subscribeToCadastroDocente(
@@ -5212,30 +3507,7 @@ export function subscribeToCadastroDocente(
       onError
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, CADASTRO_DOCENTE_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, CADASTRO_DOCENTE_COL);
-        forwardNonQuotaSubscriptionError(err, onError);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    forwardNonQuotaSubscriptionError(err, onError);
-    return () => {};
-  }
+  return () => {};
 }
 
 export async function fetchAuditLogsFromFirestore(limitCount: number = PAGINATION_PAGE_SIZE): Promise<any[]> {
@@ -5246,22 +3518,7 @@ export async function fetchAuditLogsFromFirestore(limitCount: number = PAGINATIO
       orderDirection: 'desc',
     });
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  try {
-    const safeLimit = Math.min(Math.max(limitCount, 1), 50);
-    const q = query(
-      collection(db, AUDIT_LOGS_COL),
-      orderBy('timestamp', 'desc'),
-      limit(safeLimit)
-    );
-    const snapshot = await getDocs(q);
-    const list: any[] = [];
-    snapshot.forEach((d) => list.push(d.data()));
-    return list;
-  } catch (err) {
-    logFirestorePermissionOrQuotaError(err, OperationType.LIST, AUDIT_LOGS_COL);
-    return [];
-  }
+  return [];
 }
 
 export function subscribeToAuditLogs(onUpdate: (logs: any[]) => void): Unsubscribe {
@@ -5272,28 +3529,7 @@ export function subscribeToAuditLogs(onUpdate: (logs: any[]) => void): Unsubscri
       onUpdate
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, AUDIT_LOGS_COL),
-      orderBy('timestamp', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: any[] = [];
-        snapshot.forEach((d) => list.push(d.data()));
-        onUpdate(list);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, AUDIT_LOGS_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 export async function fetchTombstonesFromFirestore(limitCount: number = 30): Promise<string[]> {
@@ -5311,27 +3547,7 @@ export async function fetchTombstonesFromFirestore(limitCount: number = 30): Pro
     });
     return keys;
   }
-  if (isFirestoreReadQuotaExhausted()) return [];
-  return cachedFirestoreRead<string[]>(
-    `${TOMBSTONES_COL}::list::${bounded}`,
-    LONG_COLLECTION_CACHE_TTL_MS,
-    async () => {
-      try {
-        const q = query(collection(db, TOMBSTONES_COL), orderBy('updatedAt', 'desc'), limit(bounded));
-        const snap = await getDocs(q);
-        const keys: string[] = [];
-        snap.forEach((d) => {
-          const data = d.data();
-          if (data && typeof data.key === 'string') keys.push(data.key);
-          else if (data && data.col && data.id) keys.push(`${data.col}::${sanitizeDocId(data.id).toLowerCase()}`);
-        });
-        return keys;
-      } catch (err) {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, TOMBSTONES_COL);
-        return [];
-      }
-    }
-  );
+  return [];
 }
 
 export function subscribeToTombstones(onUpdate: (keys: string[]) => void): Unsubscribe {
@@ -5352,35 +3568,7 @@ export function subscribeToTombstones(onUpdate: (keys: string[]) => void): Unsub
       }
     );
   }
-  if (isFirestoreReadQuotaExhausted()) return () => {};
-  try {
-    const q = query(
-      collection(db, TOMBSTONES_COL),
-      orderBy('updatedAt', 'desc'),
-      limit(REALTIME_LISTENER_LIMIT)
-    );
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const keys: string[] = [];
-        snapshot.forEach((d) => {
-          const data = d.data();
-          if (data && typeof data.key === 'string') {
-            keys.push(data.key);
-          } else if (data && data.col && data.id) {
-            keys.push(`${data.col}::${sanitizeDocId(data.id).toLowerCase()}`);
-          }
-        });
-        onUpdate(keys);
-      },
-      (err) => {
-        logFirestorePermissionOrQuotaError(err, OperationType.LIST, TOMBSTONES_COL);
-      }
-    );
-  } catch (err) {
-    markFirestoreQuotaIfExhausted(err, 'read');
-    return () => {};
-  }
+  return () => {};
 }
 
 // ============================================================================
@@ -7613,6 +5801,10 @@ export async function forceCloudFullSync(scope?: {
       classes,
       grades,
       announcements,
+      _periodos,
+      _turmas,
+      _pautasFinais,
+      _homologacoes,
       counts,
     ] = await Promise.all([
       fetchAllRows<AdminSchool>(SCHOOLS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
@@ -7634,6 +5826,10 @@ export async function forceCloudFullSync(scope?: {
       fetchAllRows<DirectorClass>(CLASSES_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
       fetchAllRows<any>(GRADES_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
       fetchAllRows<SchoolAnnouncement>(ANNOUNCEMENTS_COL, { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>('periodos', { orderField: 'updatedAt', orderDirection: 'asc' }),
+      fetchAllRows<any>('turmas', { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>('pautas_finais', { orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<any>('homologacoes', { orderField: 'updatedAt', orderDirection: 'desc' }),
       refreshDashboardStatsFromServerCounts(true),
     ]);
 

@@ -3,17 +3,11 @@ import { getAuth, GoogleAuthProvider, Auth } from 'firebase/auth';
 import {
   getFirestore,
   initializeFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
-  persistentSingleTabManager,
   memoryLocalCache,
   setLogLevel,
-  doc,
-  getDocFromServer,
   Firestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
-import { ensureWebStorageHeadroom } from './utils/localStorageQuotaGuard';
 
 const envFirebaseApiKey =
   typeof import.meta !== 'undefined' && import.meta.env?.VITE_FIREBASE_API_KEY
@@ -42,8 +36,6 @@ function initSafeFirebaseApp(): FirebaseApp {
 
 const app = initSafeFirebaseApp();
 
-// Suppress internal @firebase/firestore transport timeout warnings in console.error
-// while preserving explicit application & permission error handling via handleFirestoreError
 try {
   setLogLevel('silent');
 } catch {}
@@ -67,48 +59,15 @@ function purgeLegacyFirestoreWebStorage(): void {
   } catch {}
 }
 
-// 50 MB bounded IndexedDB cache keeps reads offline/local across page reloads & tabs (0 Firestore read units)
-const PERSISTENT_CACHE_SIZE_BYTES = 50 * 1024 * 1024;
-
-function initDurableFirestore(): Firestore {
+// Supabase é o único banco de dados principal do SIGRE.
+// Mantemos a instância `db` apenas em memória para compatibilidade de compilação (ex.: utilitário manual de migração).
+function initMemoryOnlyFirestore(): Firestore {
   purgeLegacyFirestoreWebStorage();
-  const hasWebStorageHeadroom = ensureWebStorageHeadroom(128 * 1024);
   const databaseId = (firebaseConfig as Record<string, any>).firestoreDatabaseId;
-  const initWithSettings = (settings: Parameters<typeof initializeFirestore>[1]) =>
-    databaseId ? initializeFirestore(app, settings, databaseId) : initializeFirestore(app, settings);
-
-  // 1. Prefer IndexedDB persistent cache shared across browser tabs when WebStorage has headroom
-  if (typeof window !== 'undefined' && typeof indexedDB !== 'undefined') {
-    if (hasWebStorageHeadroom) {
-      try {
-        return initWithSettings({
-          localCache: persistentLocalCache({
-            tabManager: persistentMultipleTabManager(),
-            cacheSizeBytes: PERSISTENT_CACHE_SIZE_BYTES,
-          }),
-          experimentalAutoDetectLongPolling: true,
-        });
-      } catch {}
-    }
-
-    // 2. Fallback to single-tab IndexedDB persistence if multi-tab coordination or WebStorage quota is unavailable
-    try {
-      return initWithSettings({
-        localCache: persistentLocalCache({
-          tabManager: persistentSingleTabManager({ forceOwnership: false }),
-          cacheSizeBytes: PERSISTENT_CACHE_SIZE_BYTES,
-        }),
-        experimentalAutoDetectLongPolling: true,
-      });
-    } catch {}
-  }
-
-  // 3. Final fallback for SSR / Node tests / private browsing without IndexedDB
   try {
-    return initWithSettings({
-      localCache: memoryLocalCache(),
-      experimentalAutoDetectLongPolling: true,
-    });
+    return databaseId
+      ? initializeFirestore(app, { localCache: memoryLocalCache() }, databaseId)
+      : initializeFirestore(app, { localCache: memoryLocalCache() });
   } catch {
     return databaseId ? getFirestore(app, databaseId) : getFirestore(app);
   }
@@ -123,7 +82,7 @@ function initSafeAuth(): Auth {
   }
 }
 
-export const db = initDurableFirestore();
+export const db = initMemoryOnlyFirestore();
 export const auth = initSafeAuth();
 export const googleProvider = new GoogleAuthProvider();
 

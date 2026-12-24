@@ -1,0 +1,635 @@
+/**
+ * Serviço Pedagógico & Estrutural 100% Supabase
+ * Persiste e sincroniza em tempo real todas as tabelas pedagógicas e de homologação:
+ * - classes (classes/níveis)
+ * - periodos (turnos: manhã, tarde, noite)
+ * - turmas (ligadas a escola, classe e período)
+ * - notas_alunos (notas individuais por aluno, disciplina e trimestre)
+ * - mini_pautas_trimestrais (mini-pautas de cada trimestre)
+ * - mini_pautas_disciplinas (mini-pautas por disciplina e por escola)
+ * - pautas_finais (pauta final anual e estado de homologação)
+ * - homologacoes (espelho indexado por classe, escola, perfil e estado)
+ */
+
+import { isSupabaseConfigured } from '../supabase';
+import {
+  fetchAllRows,
+  supabaseBatchUpsertDetailed,
+  supabaseDeleteConfirmed,
+  supabaseSetDoc,
+  supabaseUpdateDoc,
+} from '../utils/supabaseSync';
+
+export interface SupabasePeriodoRecord {
+  id: string;
+  schoolId?: string;
+  schoolName?: string;
+  nome: string;
+  codigo: string;
+  horarioInicio?: string;
+  horarioFim?: string;
+  status: string;
+  updatedAt?: string;
+  _updatedAt?: number;
+}
+
+export interface SupabaseTurmaRecord {
+  id: string;
+  schoolId?: string;
+  schoolName?: string;
+  classeId?: string;
+  classe: string;
+  periodoId?: string;
+  periodo: string;
+  nome: string;
+  sala?: string;
+  teacherId?: string;
+  teacherName?: string;
+  capacidade?: number;
+  anoLectivo?: string;
+  status: string;
+  updatedAt?: string;
+  _updatedAt?: number;
+}
+
+export interface SupabaseNotaAlunoRecord {
+  id: string;
+  schoolId?: string;
+  schoolName?: string;
+  studentId: string;
+  studentName?: string;
+  turmaId?: string;
+  turma: string;
+  classe: string;
+  disciplina: string;
+  trimestre: string;
+  mac?: number | null;
+  npt?: number | null;
+  mt?: number | null;
+  mfd?: number | null;
+  observacao?: string;
+  teacherId?: string;
+  anoLectivo?: string;
+  status: string;
+  updatedAt?: string;
+  _updatedAt?: number;
+}
+
+export interface SupabaseMiniPautaTrimestralRecord {
+  id: string;
+  schoolId?: string;
+  schoolName?: string;
+  turmaId?: string;
+  turma: string;
+  classe: string;
+  periodo?: string;
+  disciplina: string;
+  trimestre: string;
+  teacherId?: string;
+  teacherName?: string;
+  anoLectivo?: string;
+  status: string;
+  students?: any[];
+  updatedAt?: string;
+  _updatedAt?: number;
+}
+
+export interface SupabaseMiniPautaDisciplinaRecord {
+  id: string;
+  schoolId?: string;
+  schoolName?: string;
+  turmaId?: string;
+  turma: string;
+  classe: string;
+  disciplina: string;
+  teacherId?: string;
+  teacherName?: string;
+  anoLectivo?: string;
+  status: string;
+  submittedTrimesters?: any;
+  students?: any[];
+  updatedAt?: string;
+  _updatedAt?: number;
+}
+
+export interface SupabasePautaFinalRecord {
+  id: string;
+  schoolId?: string;
+  schoolName?: string;
+  turmaId?: string;
+  turma: string;
+  classe: string;
+  periodo?: string;
+  anoLectivo?: string;
+  status: 'pendente' | 'homologada' | 'rejeitada' | string;
+  homologadaPor?: string;
+  homologadaEm?: string;
+  stats?: Record<string, any>;
+  updatedAt?: string;
+  _updatedAt?: number;
+}
+
+export const PEDAGOGICAL_STORAGE_KEYS = {
+  periodos: 'sigre_periodos_cache_v1',
+  turmas: 'sigre_turmas_cache_v1',
+  pautasFinais: 'sigre_pautas_finais_cache_v1',
+};
+
+function normSlug(value?: string): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\bn\s*\.?\s*[ºªo°]\b/gi, 'n')
+    .replace(/[ºª°]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function toSafeNumberOrNull(v: any): number | null {
+  if (v === '' || v === null || v === undefined) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function emitEvent(name: string, detail?: any): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.dispatchEvent(new CustomEvent(name, { detail }));
+  } catch {}
+}
+
+function ensureSafeId(raw: string, prefix: string): string {
+  const cleaned = normSlug(raw).slice(0, 110);
+  if (cleaned) return cleaned;
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+// ============================================================================
+// PERÍODOS (MANHÃ, TARDE, NOITE)
+// ============================================================================
+
+export const DEFAULT_PERIODOS_BASE: Array<Omit<SupabasePeriodoRecord, 'id' | 'schoolId' | 'schoolName'>> = [
+  { nome: 'Manhã', codigo: 'MANHA', horarioInicio: '07:30', horarioFim: '12:30', status: 'Ativo' },
+  { nome: 'Tarde', codigo: 'TARDE', horarioInicio: '13:00', horarioFim: '17:45', status: 'Ativo' },
+  { nome: 'Noite', codigo: 'NOITE', horarioInicio: '18:00', horarioFim: '22:00', status: 'Ativo' },
+];
+
+export async function fetchPeriodosFromSupabase(schoolId?: string): Promise<SupabasePeriodoRecord[]> {
+  if (!isSupabaseConfigured()) return [];
+  const filters = schoolId ? [{ field: 'schoolId', value: schoolId }] : undefined;
+  return fetchAllRows<SupabasePeriodoRecord>('periodos', {
+    filters,
+    orderField: 'updatedAt',
+    orderDirection: 'asc',
+  });
+}
+
+export async function savePeriodoToSupabase(
+  record: Partial<SupabasePeriodoRecord> & { nome: string }
+): Promise<{ ok: boolean; data?: SupabasePeriodoRecord; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: 'Supabase não está configurado.' };
+  }
+  const nowIso = new Date().toISOString();
+  const nowTs = Date.now();
+  const schoolSlug = record.schoolId ? normSlug(record.schoolId) : 'global';
+  const codigo = String(record.codigo || normSlug(record.nome).toUpperCase()).trim() || 'MANHA';
+  const id = ensureSafeId(record.id || `per-${schoolSlug}-${codigo}`, 'per');
+  const payload: SupabasePeriodoRecord = {
+    id,
+    schoolId: record.schoolId || undefined,
+    schoolName: record.schoolName || undefined,
+    nome: String(record.nome).trim(),
+    codigo,
+    horarioInicio: record.horarioInicio || undefined,
+    horarioFim: record.horarioFim || undefined,
+    status: record.status || 'Ativo',
+    updatedAt: nowIso,
+    _updatedAt: nowTs,
+  };
+  const ok = await supabaseSetDoc('periodos', id, payload, true);
+  if (!ok) return { ok: false, error: 'Falha ao gravar período no Supabase.' };
+  emitEvent('sigre-periodos-updated', { record: payload });
+  return { ok: true, data: payload };
+}
+
+export async function deletePeriodoFromSupabase(id: string): Promise<{ ok: boolean; error?: string }> {
+  const res = await supabaseDeleteConfirmed('periodos', id, { recordTombstone: true });
+  if (res.ok) {
+    emitEvent('sigre-periodos-updated', { deletedId: id });
+  }
+  return res;
+}
+
+// ============================================================================
+// TURMAS (LIGADAS A ESCOLA, CLASSE E PERÍODO)
+// ============================================================================
+
+export async function fetchTurmasFromSupabase(schoolId?: string): Promise<SupabaseTurmaRecord[]> {
+  if (!isSupabaseConfigured()) return [];
+  const filters = schoolId ? [{ field: 'schoolId', value: schoolId }] : undefined;
+  return fetchAllRows<SupabaseTurmaRecord>('turmas', {
+    filters,
+    orderField: 'updatedAt',
+    orderDirection: 'desc',
+  });
+}
+
+export async function saveTurmaToSupabase(
+  record: Partial<SupabaseTurmaRecord> & { nome: string; classe: string }
+): Promise<{ ok: boolean; data?: SupabaseTurmaRecord; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: 'Supabase não está configurado.' };
+  }
+  const nowIso = new Date().toISOString();
+  const nowTs = Date.now();
+  const schoolSlug = record.schoolId || record.schoolName ? normSlug(record.schoolId || record.schoolName) : 'global';
+  const id = ensureSafeId(
+    record.id || `turma-${schoolSlug}-${record.classe}-${record.nome}-${record.anoLectivo || '2025-2026'}`,
+    'turma'
+  );
+  const payload: SupabaseTurmaRecord = {
+    id,
+    schoolId: record.schoolId || undefined,
+    schoolName: record.schoolName || undefined,
+    classeId: record.classeId || undefined,
+    classe: String(record.classe).trim(),
+    periodoId: record.periodoId || undefined,
+    periodo: String(record.periodo || 'Manhã').trim(),
+    nome: String(record.nome).trim(),
+    sala: record.sala || undefined,
+    teacherId: record.teacherId || undefined,
+    teacherName: record.teacherName || undefined,
+    capacidade: typeof record.capacidade === 'number' ? record.capacidade : undefined,
+    anoLectivo: record.anoLectivo || '2025/2026',
+    status: record.status || 'Ativa',
+    updatedAt: nowIso,
+    _updatedAt: nowTs,
+  };
+  const ok = await supabaseSetDoc('turmas', id, payload, true);
+  if (!ok) return { ok: false, error: 'Falha ao gravar turma no Supabase.' };
+  emitEvent('sigre-turmas-updated', { record: payload });
+  return { ok: true, data: payload };
+}
+
+export async function updateTurmaInSupabase(
+  id: string,
+  patch: Partial<SupabaseTurmaRecord>
+): Promise<{ ok: boolean; data?: SupabaseTurmaRecord | null; error?: string }> {
+  const res = await supabaseUpdateDoc<SupabaseTurmaRecord>('turmas', id, patch);
+  if (res.ok) {
+    emitEvent('sigre-turmas-updated', { record: res.data });
+  }
+  return res;
+}
+
+export async function deleteTurmaFromSupabase(id: string): Promise<{ ok: boolean; error?: string }> {
+  const res = await supabaseDeleteConfirmed('turmas', id, { recordTombstone: true });
+  if (res.ok) {
+    emitEvent('sigre-turmas-updated', { deletedId: id });
+  }
+  return res;
+}
+
+// ============================================================================
+// PAUTAS FINAIS (ANO LECTIVO / HOMOLOGAÇÃO DE TURMA)
+// ============================================================================
+
+export async function fetchPautasFinaisFromSupabase(schoolId?: string): Promise<SupabasePautaFinalRecord[]> {
+  if (!isSupabaseConfigured()) return [];
+  const filters = schoolId ? [{ field: 'schoolId', value: schoolId }] : undefined;
+  return fetchAllRows<SupabasePautaFinalRecord>('pautas_finais', {
+    filters,
+    orderField: 'updatedAt',
+    orderDirection: 'desc',
+  });
+}
+
+export function buildPautaFinalId(schoolName: string, classe: string, turma: string, anoLectivo: string = '2025/2026'): string {
+  return ensureSafeId(`pf-${schoolName || 'escola'}-${classe}-${turma}-${anoLectivo}`, 'pf');
+}
+
+export async function savePautaFinalToSupabase(
+  record: Partial<SupabasePautaFinalRecord> & { classe: string; turma: string }
+): Promise<{ ok: boolean; data?: SupabasePautaFinalRecord; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: 'Supabase não está configurado.' };
+  }
+  const nowIso = new Date().toISOString();
+  const nowTs = Date.now();
+  const anoLectivo = record.anoLectivo || '2025/2026';
+  const id = ensureSafeId(
+    record.id || buildPautaFinalId(record.schoolName || record.schoolId || 'escola', record.classe, record.turma, anoLectivo),
+    'pf'
+  );
+  const payload: SupabasePautaFinalRecord = {
+    id,
+    schoolId: record.schoolId || undefined,
+    schoolName: record.schoolName || undefined,
+    turmaId: record.turmaId || undefined,
+    turma: record.turma,
+    classe: record.classe,
+    periodo: record.periodo || undefined,
+    anoLectivo,
+    status: record.status || 'pendente',
+    homologadaPor: record.homologadaPor || undefined,
+    homologadaEm: record.homologadaEm || undefined,
+    stats: record.stats || undefined,
+    updatedAt: nowIso,
+    _updatedAt: nowTs,
+  };
+  const ok = await supabaseSetDoc('pautas_finais', id, payload, true);
+  if (!ok) return { ok: false, error: 'Falha ao gravar pauta final no Supabase.' };
+  emitEvent('sigre-pautas-finais-updated', { record: payload });
+  return { ok: true, data: payload };
+}
+
+export async function deletePautaFinalFromSupabase(id: string): Promise<{ ok: boolean; error?: string }> {
+  const res = await supabaseDeleteConfirmed('pautas_finais', id, { recordTombstone: true });
+  if (res.ok) {
+    emitEvent('sigre-pautas-finais-updated', { deletedId: id });
+  }
+  return res;
+}
+
+// ============================================================================
+// MINI-PAUTAS TRIMESTRAIS, POR DISCIPLINA E NOTAS INDIVIDUAIS
+// ============================================================================
+
+export async function syncMiniPautaBundleToSupabase(record: Record<string, any>): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: 'Supabase não está configurado.' };
+  }
+  const nowIso = new Date().toISOString();
+  const nowTs = Date.now();
+  const schoolName = String(record.schoolName || record.escola || 'Escola Geral').trim();
+  const schoolId = record.schoolId || undefined;
+  const schoolSlug = normSlug(schoolName || schoolId || 'escola-geral');
+  const classe = String(record.classe || record.className || 'Geral').trim();
+  const turma = String(record.turma || 'Turma A').trim();
+  const disciplina = String(record.disciplina || record.subject || 'Disciplina').trim();
+  const periodo = String(record.periodo || '').trim() || undefined;
+  const anoLectivo = String(record.anoLectivo || record.academicYear || '2025/2026').trim();
+  const teacherId = record.teacherId || undefined;
+  const teacherName = record.teacherName || undefined;
+  const submitted = record.submittedTrimesters || {};
+  const students: any[] = Array.isArray(record.students) ? record.students : [];
+
+  const discId = ensureSafeId(
+    `mpd-${schoolSlug}-${classe}-${turma}-${disciplina}-${anoLectivo}`,
+    'mpd'
+  );
+  const discStatus =
+    submitted?.t3?.submitted && submitted?.t2?.submitted && submitted?.t1?.submitted
+      ? 'concluida'
+      : submitted?.t1?.submitted || submitted?.t2?.submitted || submitted?.t3?.submitted
+      ? 'em_andamento'
+      : 'em_preenchimento';
+
+  // 1. Mini-pauta por disciplina & escola
+  const discOk = await supabaseSetDoc(
+    'mini_pautas_disciplinas',
+    discId,
+    {
+      id: discId,
+      schoolId,
+      schoolName,
+      turmaId: record.turmaId || undefined,
+      turma,
+      classe,
+      disciplina,
+      teacherId,
+      teacherName,
+      anoLectivo,
+      status: discStatus,
+      submittedTrimesters: submitted,
+      students,
+      updatedAt: nowIso,
+      _updatedAt: nowTs,
+    },
+    true
+  );
+
+  // 2. Mini-pautas trimestrais (I, II, III)
+  const trimEntries: Array<{ id: string; data: Record<string, any> }> = [];
+  const trimDefs: Array<{ key: 't1' | 't2' | 't3'; label: string }> = [
+    { key: 't1', label: '1' },
+    { key: 't2', label: '2' },
+    { key: 't3', label: '3' },
+  ];
+  for (const t of trimDefs) {
+    const tMeta = submitted?.[t.key];
+    const hasGrades = students.some((st) => {
+      const g = st?.grades?.[t.key] || st?.[t.key];
+      return g && (g.mac !== '' || g.npp !== '' || g.npt !== '' || g.mt !== '');
+    });
+    if (!tMeta?.submitted && !hasGrades) continue;
+    const tId = ensureSafeId(`mpt-${schoolSlug}-${classe}-${turma}-${disciplina}-t${t.label}-${anoLectivo}`, 'mpt');
+    trimEntries.push({
+      id: tId,
+      data: {
+        id: tId,
+        schoolId,
+        schoolName,
+        turmaId: record.turmaId || undefined,
+        turma,
+        classe,
+        periodo,
+        disciplina,
+        trimestre: t.label,
+        teacherId,
+        teacherName,
+        anoLectivo,
+        status: tMeta?.submitted ? 'submetida' : 'em_preenchimento',
+        students: students.map((st) => ({
+          id: st.id || st.studentId || '',
+          name: st.name || st.fullName || '',
+          grades: st?.grades?.[t.key] || st?.[t.key] || {},
+        })),
+        updatedAt: nowIso,
+        _updatedAt: nowTs,
+      },
+    });
+  }
+  if (trimEntries.length > 0) {
+    await supabaseBatchUpsertDetailed('mini_pautas_trimestrais', trimEntries, {
+      batchSize: 100,
+      confirmCount: false,
+    });
+  }
+
+  // 3. Notas individuais por aluno, disciplina e trimestre
+  const notaEntries: Array<{ id: string; data: Record<string, any> }> = [];
+  for (const st of students) {
+    const studentId = String(st?.id || st?.studentId || '').trim();
+    const studentName = String(st?.name || st?.fullName || '').trim();
+    if (!studentId && !studentName) continue;
+    const stSlug = normSlug(studentId || studentName).slice(0, 32);
+
+    for (const t of trimDefs) {
+      const g = st?.grades?.[t.key] || st?.[t.key] || {};
+      const mac = toSafeNumberOrNull(g.mac ?? g.ac ?? g.MAC);
+      const npt = toSafeNumberOrNull(g.npt ?? g.npp ?? g.NPT ?? g.NPP);
+      const mt = toSafeNumberOrNull(g.mt ?? g.MT ?? g[`mt${t.label}`]);
+      const mfd = toSafeNumberOrNull(st?.mfd ?? st?.grades?.mfd ?? g.mfd);
+      if (mac === null && npt === null && mt === null && mfd === null) continue;
+
+      const notaId = ensureSafeId(
+        `nota-${schoolSlug}-${classe}-${turma}-${disciplina}-${stSlug}-t${t.label}-${anoLectivo}`,
+        'nota'
+      );
+      notaEntries.push({
+        id: notaId,
+        data: {
+          id: notaId,
+          schoolId,
+          schoolName,
+          studentId: studentId || stSlug,
+          studentName,
+          turmaId: record.turmaId || undefined,
+          turma,
+          classe,
+          disciplina,
+          trimestre: t.label,
+          mac,
+          npt,
+          mt,
+          mfd,
+          observacao: g.observacao || st?.observacao || undefined,
+          teacherId,
+          anoLectivo,
+          status: submitted?.[t.key]?.submitted ? 'homologada' : 'lancada',
+          updatedAt: nowIso,
+          _updatedAt: nowTs,
+        },
+      });
+    }
+  }
+  if (notaEntries.length > 0) {
+    await supabaseBatchUpsertDetailed('notas_alunos', notaEntries, {
+      batchSize: 100,
+      confirmCount: false,
+    });
+  }
+
+  return discOk
+    ? { ok: true }
+    : { ok: false, error: 'Falha ao gravar mini-pauta por disciplina no Supabase.' };
+}
+
+export async function deleteMiniPautaBundleFromSupabase(
+  legacyDocId: string,
+  meta?: { schoolName?: string; classe?: string; turma?: string; disciplina?: string; anoLectivo?: string }
+): Promise<{ ok: boolean; error?: string }> {
+  const res = await supabaseDeleteConfirmed('grades', legacyDocId, { recordTombstone: true });
+  if (meta?.classe && meta?.turma && meta?.disciplina) {
+    const schoolSlug = normSlug(meta.schoolName || 'escola-geral');
+    const anoLectivo = meta.anoLectivo || '2025/2026';
+    const discId = ensureSafeId(
+      `mpd-${schoolSlug}-${meta.classe}-${meta.turma}-${meta.disciplina}-${anoLectivo}`,
+      'mpd'
+    );
+    await supabaseDeleteConfirmed('mini_pautas_disciplinas', discId, { recordTombstone: true }).catch(() => {});
+  }
+  return res;
+}
+
+// ============================================================================
+// HOMOLOGAÇÕES (ESPELHO INDEXADO POR CLASSE, ESCOLA, PERFIL E ESTADO)
+// ============================================================================
+
+export async function mirrorApplicationToHomologacoes(
+  docId: string,
+  payload: Record<string, any>
+): Promise<boolean> {
+  if (!isSupabaseConfigured() || !docId) return false;
+  const normalizedStatus = String(payload.status || 'pendente').toLowerCase();
+  return supabaseSetDoc(
+    'homologacoes',
+    docId,
+    {
+      ...payload,
+      id: docId,
+      perfil: payload.perfil || payload.role || payload.type || 'professor',
+      classe:
+        payload.classe ||
+        payload.gradeClass ||
+        payload.registrationData?.classe ||
+        payload.registrationData?.classes?.[0] ||
+        null,
+      schoolId: payload.schoolId || payload.registrationData?.schoolId || null,
+      schoolName: payload.schoolName || payload.registrationData?.schoolName || null,
+      status: normalizedStatus,
+      updatedAt: payload.updatedAt || new Date().toISOString(),
+      _updatedAt: payload._updatedAt || Date.now(),
+    },
+    true
+  );
+}
+
+export async function deleteHomologacaoFromSupabase(docId: string): Promise<{ ok: boolean; error?: string }> {
+  return supabaseDeleteConfirmed('homologacoes', docId, { recordTombstone: true });
+}
+
+// ============================================================================
+// HIDRATAÇÃO CONSOLIDADA DO MÓDULO PEDAGÓGICO
+// ============================================================================
+
+export async function hydratePedagogicalDataFromSupabase(schoolId?: string): Promise<{
+  periodos: SupabasePeriodoRecord[];
+  turmas: SupabaseTurmaRecord[];
+  miniPautasTrimestrais: SupabaseMiniPautaTrimestralRecord[];
+  miniPautasDisciplinas: SupabaseMiniPautaDisciplinaRecord[];
+  notasAlunos: SupabaseNotaAlunoRecord[];
+  pautasFinais: SupabasePautaFinalRecord[];
+}> {
+  if (!isSupabaseConfigured()) {
+    return {
+      periodos: [],
+      turmas: [],
+      miniPautasTrimestrais: [],
+      miniPautasDisciplinas: [],
+      notasAlunos: [],
+      pautasFinais: [],
+    };
+  }
+  const filters = schoolId ? [{ field: 'schoolId', value: schoolId }] : undefined;
+  const [periodos, turmas, miniPautasTrimestrais, miniPautasDisciplinas, notasAlunos, pautasFinais] =
+    await Promise.all([
+      fetchAllRows<SupabasePeriodoRecord>('periodos', { filters, orderField: 'updatedAt', orderDirection: 'asc' }),
+      fetchAllRows<SupabaseTurmaRecord>('turmas', { filters, orderField: 'updatedAt', orderDirection: 'desc' }),
+      fetchAllRows<SupabaseMiniPautaTrimestralRecord>('mini_pautas_trimestrais', {
+        filters,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      }),
+      fetchAllRows<SupabaseMiniPautaDisciplinaRecord>('mini_pautas_disciplinas', {
+        filters,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      }),
+      fetchAllRows<SupabaseNotaAlunoRecord>('notas_alunos', {
+        filters,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      }),
+      fetchAllRows<SupabasePautaFinalRecord>('pautas_finais', {
+        filters,
+        orderField: 'updatedAt',
+        orderDirection: 'desc',
+      }),
+    ]);
+
+  return {
+    periodos,
+    turmas,
+    miniPautasTrimestrais,
+    miniPautasDisciplinas,
+    notasAlunos,
+    pautasFinais,
+  };
+}

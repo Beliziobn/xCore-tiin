@@ -42,6 +42,17 @@ const COLLECTION_TO_TABLE: Record<string, string> = {
   announcements: 'announcements',
   rooms: 'rooms',
   classes: 'classes',
+  periodos: 'periodos',
+  turmas: 'turmas',
+  notas_alunos: 'notas_alunos',
+  notasAlunos: 'notas_alunos',
+  mini_pautas_trimestrais: 'mini_pautas_trimestrais',
+  miniPautasTrimestrais: 'mini_pautas_trimestrais',
+  mini_pautas_disciplinas: 'mini_pautas_disciplinas',
+  miniPautasDisciplinas: 'mini_pautas_disciplinas',
+  pautas_finais: 'pautas_finais',
+  pautasFinais: 'pautas_finais',
+  homologacoes: 'homologacoes',
   chatMessages: 'chat_messages',
   chat_messages: 'chat_messages',
   guias_ferias: 'guias_ferias',
@@ -141,7 +152,122 @@ const FIELD_TO_COLUMN_BY_TABLE: Record<string, Record<string, string>> = {
     email: 'email',
     biNumber: 'bi_number',
     type: 'app_type',
+    perfil: 'perfil',
+    classe: 'classe',
     schoolId: 'school_id',
+    schoolName: 'school_name',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  homologacoes: {
+    id: 'id',
+    userId: 'user_id',
+    email: 'email',
+    type: 'app_type',
+    perfil: 'perfil',
+    classe: 'classe',
+    schoolId: 'school_id',
+    schoolName: 'school_name',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  classes: {
+    id: 'id',
+    schoolId: 'school_id',
+    schoolName: 'school_name',
+    teacherId: 'teacher_id',
+    classe: 'classe',
+    nivel: 'nivel',
+    ciclo: 'ciclo',
+    regime: 'regime',
+    anoLectivo: 'ano_lectivo',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  periodos: {
+    id: 'id',
+    schoolId: 'school_id',
+    schoolName: 'school_name',
+    nome: 'nome',
+    codigo: 'codigo',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  turmas: {
+    id: 'id',
+    schoolId: 'school_id',
+    schoolName: 'school_name',
+    classeId: 'classe_id',
+    classe: 'classe',
+    periodoId: 'periodo_id',
+    periodo: 'periodo',
+    nome: 'nome',
+    sala: 'sala',
+    teacherId: 'teacher_id',
+    anoLectivo: 'ano_lectivo',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  notas_alunos: {
+    id: 'id',
+    schoolId: 'school_id',
+    schoolName: 'school_name',
+    studentId: 'student_id',
+    turmaId: 'turma_id',
+    turma: 'turma',
+    classe: 'classe',
+    disciplina: 'disciplina',
+    trimestre: 'trimestre',
+    teacherId: 'teacher_id',
+    anoLectivo: 'ano_lectivo',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  mini_pautas_trimestrais: {
+    id: 'id',
+    schoolId: 'school_id',
+    schoolName: 'school_name',
+    turmaId: 'turma_id',
+    turma: 'turma',
+    classe: 'classe',
+    periodo: 'periodo',
+    disciplina: 'disciplina',
+    trimestre: 'trimestre',
+    teacherId: 'teacher_id',
+    anoLectivo: 'ano_lectivo',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  mini_pautas_disciplinas: {
+    id: 'id',
+    schoolId: 'school_id',
+    schoolName: 'school_name',
+    turmaId: 'turma_id',
+    turma: 'turma',
+    classe: 'classe',
+    disciplina: 'disciplina',
+    teacherId: 'teacher_id',
+    anoLectivo: 'ano_lectivo',
+    status: 'status',
+    updatedAt: 'updated_at',
+    _updatedAt: 'updated_at_ms',
+  },
+  pautas_finais: {
+    id: 'id',
+    schoolId: 'school_id',
+    schoolName: 'school_name',
+    turmaId: 'turma_id',
+    turma: 'turma',
+    classe: 'classe',
+    periodo: 'periodo',
+    anoLectivo: 'ano_lectivo',
     status: 'status',
     updatedAt: 'updated_at',
     _updatedAt: 'updated_at_ms',
@@ -285,13 +411,117 @@ export function buildSupabaseRow(
     row.bi_number = cleanData.biNumber || null;
     row.updated_at = updatedAtIso;
     row.updated_at_ms = updatedAtMs;
-  } else if (table === 'applications') {
+  } else if (table === 'applications' || table === 'homologacoes') {
     row.user_id = cleanData.userId || null;
     row.email = typeof cleanData.email === 'string' ? cleanData.email.trim().toLowerCase() : null;
-    row.bi_number = cleanData.biNumber || null;
-    row.app_type = cleanData.type || null;
+    if (table === 'applications') {
+      row.bi_number = cleanData.biNumber || null;
+    }
+    row.app_type = cleanData.type || cleanData.appType || null;
+    row.perfil = cleanData.perfil || cleanData.role || cleanData.type || null;
+    row.classe = cleanData.classe || cleanData.gradeClass || cleanData.registrationData?.classe || null;
     row.school_id = cleanData.schoolId || null;
+    row.school_name = cleanData.schoolName || cleanData.escola || cleanData.registrationData?.schoolName || null;
+    row.status = String(cleanData.status || 'pendente').toLowerCase();
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'classes') {
+    row.school_id = cleanData.schoolId || null;
+    row.school_name = cleanData.schoolName || null;
+    row.teacher_id = cleanData.teacherId || null;
+    row.classe = cleanData.classe || cleanData.gradeClass || cleanData.name || null;
+    row.nivel = cleanData.nivel || cleanData.level || null;
+    row.ciclo = cleanData.ciclo || null;
+    row.regime = cleanData.regime || null;
+    row.ano_lectivo = cleanData.anoLectivo || cleanData.academicYear || null;
+    row.status = cleanData.status || 'Ativa';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'periodos') {
+    row.school_id = cleanData.schoolId || null;
+    row.school_name = cleanData.schoolName || null;
+    row.nome = cleanData.nome || cleanData.name || null;
+    row.codigo = cleanData.codigo || cleanData.code || null;
+    row.horario_inicio = cleanData.horarioInicio || cleanData.startTime || null;
+    row.horario_fim = cleanData.horarioFim || cleanData.endTime || null;
+    row.status = cleanData.status || 'Ativo';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'turmas') {
+    row.school_id = cleanData.schoolId || null;
+    row.school_name = cleanData.schoolName || null;
+    row.classe_id = cleanData.classeId || null;
+    row.classe = cleanData.classe || cleanData.gradeClass || null;
+    row.periodo_id = cleanData.periodoId || null;
+    row.periodo = cleanData.periodo || cleanData.shift || null;
+    row.nome = cleanData.nome || cleanData.name || cleanData.turma || null;
+    row.sala = cleanData.sala || cleanData.roomName || null;
+    row.teacher_id = cleanData.teacherId || null;
+    row.teacher_name = cleanData.teacherName || null;
+    row.capacidade = typeof cleanData.capacidade === 'number' ? Math.round(cleanData.capacidade) : null;
+    row.ano_lectivo = cleanData.anoLectivo || cleanData.academicYear || null;
+    row.status = cleanData.status || 'Ativa';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'notas_alunos') {
+    row.school_id = cleanData.schoolId || null;
+    row.school_name = cleanData.schoolName || null;
+    row.student_id = cleanData.studentId || null;
+    row.student_name = cleanData.studentName || null;
+    row.turma_id = cleanData.turmaId || null;
+    row.turma = cleanData.turma || null;
+    row.classe = cleanData.classe || null;
+    row.disciplina = cleanData.disciplina || cleanData.subject || null;
+    row.trimestre = cleanData.trimestre || null;
+    row.mac = typeof cleanData.mac === 'number' ? cleanData.mac : null;
+    row.npt = typeof cleanData.npt === 'number' ? cleanData.npt : null;
+    row.mt = typeof cleanData.mt === 'number' ? cleanData.mt : null;
+    row.mfd = typeof cleanData.mfd === 'number' ? cleanData.mfd : null;
+    row.observacao = cleanData.observacao || null;
+    row.teacher_id = cleanData.teacherId || null;
+    row.ano_lectivo = cleanData.anoLectivo || cleanData.academicYear || null;
+    row.status = cleanData.status || 'lancada';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'mini_pautas_trimestrais') {
+    row.school_id = cleanData.schoolId || null;
+    row.school_name = cleanData.schoolName || null;
+    row.turma_id = cleanData.turmaId || null;
+    row.turma = cleanData.turma || cleanData.turmaName || null;
+    row.classe = cleanData.classe || null;
+    row.periodo = cleanData.periodo || null;
+    row.disciplina = cleanData.disciplina || cleanData.subject || null;
+    row.trimestre = cleanData.trimestre || null;
+    row.teacher_id = cleanData.teacherId || null;
+    row.teacher_name = cleanData.teacherName || null;
+    row.ano_lectivo = cleanData.anoLectivo || cleanData.academicYear || null;
+    row.status = cleanData.status || 'em_preenchimento';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'mini_pautas_disciplinas') {
+    row.school_id = cleanData.schoolId || null;
+    row.school_name = cleanData.schoolName || null;
+    row.turma_id = cleanData.turmaId || null;
+    row.turma = cleanData.turma || cleanData.turmaName || null;
+    row.classe = cleanData.classe || null;
+    row.disciplina = cleanData.disciplina || cleanData.subject || null;
+    row.teacher_id = cleanData.teacherId || null;
+    row.teacher_name = cleanData.teacherName || null;
+    row.ano_lectivo = cleanData.anoLectivo || cleanData.academicYear || null;
+    row.status = cleanData.status || 'em_preenchimento';
+    row.updated_at = updatedAtIso;
+    row.updated_at_ms = updatedAtMs;
+  } else if (table === 'pautas_finais') {
+    row.school_id = cleanData.schoolId || null;
+    row.school_name = cleanData.schoolName || null;
+    row.turma_id = cleanData.turmaId || null;
+    row.turma = cleanData.turma || cleanData.turmaName || null;
+    row.classe = cleanData.classe || null;
+    row.periodo = cleanData.periodo || null;
+    row.ano_lectivo = cleanData.anoLectivo || cleanData.academicYear || null;
     row.status = cleanData.status || 'pendente';
+    row.homologada_por = cleanData.homologadaPor || null;
+    row.homologada_em = cleanData.homologadaEm ? toIsoSafe(cleanData.homologadaEm) : null;
     row.updated_at = updatedAtIso;
     row.updated_at_ms = updatedAtMs;
   } else if (table === 'quick_requests') {
@@ -491,20 +721,109 @@ export async function supabaseSetDoc(
   }
 }
 
-export async function supabaseDeleteDoc(colName: string, docId: string): Promise<boolean> {
+export async function supabaseUpdateDoc<T = any>(
+  colName: string,
+  docId: string,
+  patch: Record<string, any>
+): Promise<{ ok: boolean; data?: T | null; error?: string }> {
   const client = getSupabaseClient();
-  if (!client || !docId) return false;
+  if (!client || !docId) {
+    return { ok: false, error: 'Cliente Supabase não inicializado ou ID inválido.' };
+  }
+  const table = resolveSupabaseTable(colName);
+  try {
+    const existing = (await supabaseGetDoc<Record<string, any>>(colName, docId)) || {};
+    const merged = {
+      ...existing,
+      ...patch,
+      id: existing.id || docId,
+      updatedAt: patch.updatedAt || new Date().toISOString(),
+      _updatedAt: typeof patch._updatedAt === 'number' ? patch._updatedAt : Date.now(),
+    };
+    const row = buildSupabaseRow(table, docId, merged);
+    const { data, error } = await client
+      .from(table)
+      .update(row)
+      .eq('id', docId)
+      .select('*')
+      .maybeSingle();
+
+    if (error) {
+      console.warn(`[Supabase] Falha ao atualizar ${table}/${docId}:`, error.message);
+      return { ok: false, error: error.message };
+    }
+    if (!data) {
+      // Se ainda não existir, executa upsert explícito para não perder a alteração
+      const { data: upserted, error: upsertErr } = await client
+        .from(table)
+        .upsert(row, { onConflict: 'id' })
+        .select('*')
+        .maybeSingle();
+      if (upsertErr) {
+        return { ok: false, error: upsertErr.message };
+      }
+      return { ok: true, data: extractSupabaseRecord<T>(upserted) };
+    }
+    return { ok: true, data: extractSupabaseRecord<T>(data) };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Erro ao atualizar registo no Supabase.' };
+  }
+}
+
+export async function supabaseDeleteConfirmed(
+  colName: string,
+  docId: string,
+  options?: { recordTombstone?: boolean }
+): Promise<{ ok: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client || !docId) {
+    return { ok: false, error: 'Cliente Supabase não inicializado ou ID inválido.' };
+  }
   const table = resolveSupabaseTable(colName);
   try {
     const { error } = await client.from(table).delete().eq('id', docId);
     if (error) {
       console.warn(`[Supabase] Falha ao remover em ${table}/${docId}:`, error.message);
-      return false;
+      return { ok: false, error: error.message };
     }
-    return true;
-  } catch {
-    return false;
+    // Registar na tabela tombstones apenas APÓS a confirmação real do DELETE no Supabase
+    if (options?.recordTombstone !== false && table !== 'tombstones') {
+      const cleanId = String(docId).trim().toLowerCase().replace(/[^a-z0-9._:-]/g, '_');
+      const tombKey = `${colName}::${cleanId}`;
+      const tombId = `${table}__${cleanId}`.slice(0, 120);
+      const nowIso = new Date().toISOString();
+      const nowMs = Date.now();
+      try {
+        await client.from('tombstones').upsert(
+          buildSupabaseRow('tombstones', tombId, {
+            id: tombId,
+            key: tombKey,
+            col: colName,
+            table,
+            entityId: docId,
+            deletedAt: nowIso,
+            updatedAt: nowIso,
+            _updatedAt: nowMs,
+          }),
+          { onConflict: 'id' }
+        );
+      } catch {
+        // Tombstone best-effort após DELETE confirmado no Supabase
+      }
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Erro ao remover registo no Supabase.' };
   }
+}
+
+export async function supabaseDeleteDoc(
+  colName: string,
+  docId: string,
+  options?: { recordTombstone?: boolean }
+): Promise<boolean> {
+  const res = await supabaseDeleteConfirmed(colName, docId, options);
+  return res.ok;
 }
 
 export interface BatchUpsertDetailedResult {

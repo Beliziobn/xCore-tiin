@@ -5,8 +5,7 @@
  */
 
 import { AuditLog, AuditAction, AuditSeverity } from '../types/audit';
-import { auth, db } from '../firebase';
-import { collection, doc, setDoc } from 'firebase/firestore';
+import { auth } from '../firebase';
 import { isSupabaseConfigured } from '../supabase';
 import { supabaseSetDoc } from '../utils/supabaseSync';
 import { isExpressApiAvailable } from '../utils/apiAvailability';
@@ -52,7 +51,7 @@ export class AuditLogger {
         currentUserId = auth?.currentUser?.uid;
         currentUserEmail = auth?.currentUser?.email || undefined;
       } catch {
-        // Firebase não disponível ou teste
+        // Firebase Auth não disponível ou teste
       }
     }
 
@@ -93,19 +92,7 @@ export class AuditLogger {
       } catch {}
     }
 
-    // 3. Persistir no Supabase (se configurado) ou Firestore (Quota Shield: apenas eventos críticos/segurança/homologação)
-    const shouldPersistToFirestore =
-      logItem.severity !== 'INFO' ||
-      logItem.action === 'AUTH_FAILED' ||
-      logItem.action === 'ROLE_ELEVATION_ATTEMPT' ||
-      logItem.action === 'USER_STATUS_CHANGE' ||
-      logItem.action === 'PAUTA_HOMOLOGATED' ||
-      logItem.action === 'TRANSACTION_ROLLBACK' ||
-      logItem.action === 'INTEGRITY_CHECK_FAILED' ||
-      String(logItem.action).startsWith('SECURITY_');
-
-    // 3. Persistir primeiro no Supabase (fonte principal); backup opcional silencioso no Firestore
-    let supabaseSaved = false;
+    // 3. Persistir exclusivamente no Supabase (único destino de escrita do SIGRE)
     if (typeof window !== 'undefined' && isSupabaseConfigured()) {
       try {
         await Promise.race([
@@ -125,42 +112,10 @@ export class AuditLogger {
               updatedAt: logItem.timestamp,
             },
             false
-          ).then((ok) => {
-            supabaseSaved = Boolean(ok);
-          }),
+          ),
           new Promise<void>((resolve) => setTimeout(resolve, 4000)),
         ]);
       } catch {}
-    }
-
-    if (
-      supabaseSaved &&
-      shouldPersistToFirestore &&
-      typeof window !== 'undefined' &&
-      currentUserId &&
-      currentUserId === actorId &&
-      db
-    ) {
-      // Backup assíncrono silencioso após confirmação no Supabase (sem bloqueios ou avisos de cota)
-      void (async () => {
-        try {
-          const docRef = doc(collection(db, 'audit_logs'), id);
-          await setDoc(docRef, {
-            id: logItem.id,
-            action: logItem.action,
-            severity: logItem.severity,
-            actorId: logItem.actorId,
-            actorRole: logItem.actorRole,
-            targetId: logItem.targetId || null,
-            targetType: logItem.targetType || null,
-            details: logItem.details,
-            timestamp: logItem.timestamp,
-            updatedAt: logItem.timestamp,
-          });
-        } catch {
-          // Backup silencioso ignorado em caso de falha ou cota do Firestore
-        }
-      })();
     }
 
     return logItem;

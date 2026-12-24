@@ -29,6 +29,11 @@ import { SCHOOL_TURMA_LETTERS } from '../../../data/classesConfig';
 import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../../utils/schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
 import { resolveSchoolLeadership } from '../../../utils/authApprovalStorage';
+import {
+  buildPautaFinalId,
+  fetchPautasFinaisFromSupabase,
+  savePautaFinalToSupabase,
+} from '../../../services/pedagogicalSupabaseService';
 
 interface DirectorPautasPageProps {
   onOpenGetStarted: () => void;
@@ -68,12 +73,29 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
   const [filterRegime] = useState<'all' | 'monodocente' | 'pluridocente'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [toastBanner, setToastBanner] = useState<string | null>(null);
-  const [homologatedTurmas] = useState<Record<string, boolean>>({});
+  const [homologatedTurmas, setHomologatedTurmas] = useState<Record<string, boolean>>({});
+  const [isHomologating, setIsHomologating] = useState(false);
   const canLaunchGrades = canDirectorOrSubdirectorLaunchGrades(currentUser);
+
+  const loadHomologationsFromSupabase = async () => {
+    try {
+      const rows = await fetchPautasFinaisFromSupabase(currentUser?.schoolId);
+      const map: Record<string, boolean> = {};
+      rows.forEach((row) => {
+        if (String(row.status || '').toLowerCase() === 'homologada') {
+          map[`${normalizeClasseName(row.classe)}::${normalizeTurmaName(row.turma)}`] = true;
+        }
+      });
+      setHomologatedTurmas(map);
+    } catch {
+      // Mantém estado atual em erro transitório de rede
+    }
+  };
 
   const reloadMiniPautas = () => {
     setAllMiniPautas(getStoredMiniPautas());
     setStudentsSyncTick((v) => v + 1);
+    void loadHomologationsFromSupabase();
   };
 
   useEffect(() => {
@@ -584,6 +606,70 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                 >
                   <Edit3 className="w-4 h-4 shrink-0" />
                   <span>Lançar Notas</span>
+                </button>
+              )}
+              {canLaunchGrades && (
+                <button
+                  id="btn-homologar-pauta-final"
+                  type="button"
+                  disabled={isHomologating}
+                  onClick={async () => {
+                    setIsHomologating(true);
+                    try {
+                      const nextStatus = isCurrentTurmaHomologated ? 'pendente' : 'homologada';
+                      const res = await savePautaFinalToSupabase({
+                        id: buildPautaFinalId(
+                          effectiveSchoolName || schoolName || currentUser?.schoolName || 'escola',
+                          selectedClasse,
+                          selectedTurma,
+                          consolidated.anoLectivo || '2025/2026'
+                        ),
+                        schoolId: currentUser?.schoolId,
+                        schoolName: effectiveSchoolName || schoolName || currentUser?.schoolName || undefined,
+                        classe: selectedClasse,
+                        turma: selectedTurma,
+                        periodo: consolidated.turno || undefined,
+                        anoLectivo: consolidated.anoLectivo || '2025/2026',
+                        status: nextStatus,
+                        homologadaPor:
+                          nextStatus === 'homologada'
+                            ? `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() || currentUser?.email || 'Director'
+                            : undefined,
+                        homologadaEm: nextStatus === 'homologada' ? new Date().toISOString() : undefined,
+                        stats: turmaMetrics,
+                      });
+                      if (!res.ok) {
+                        showQuickNotification(res.error || 'Erro ao gravar homologação no Supabase.');
+                        return;
+                      }
+                      const key = `${selectedClasse}::${selectedTurma}`;
+                      setHomologatedTurmas((prev) => ({
+                        ...prev,
+                        [key]: nextStatus === 'homologada',
+                      }));
+                      showQuickNotification(
+                        nextStatus === 'homologada'
+                          ? `Pauta Final de ${selectedClasse} · ${selectedTurma} homologada no Supabase!`
+                          : `Homologação de ${selectedClasse} · ${selectedTurma} reaberta no Supabase.`
+                      );
+                    } finally {
+                      setIsHomologating(false);
+                    }
+                  }}
+                  className={`w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                    isCurrentTurmaHomologated
+                      ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                      : 'bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-300'
+                  }`}
+                >
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>
+                    {isHomologating
+                      ? 'A gravar...'
+                      : isCurrentTurmaHomologated
+                      ? 'Pauta Homologada'
+                      : 'Homologar Pauta'}
+                  </span>
                 </button>
               )}
               <button

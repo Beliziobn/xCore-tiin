@@ -98,9 +98,10 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 }) => {
   const [applications, setApplications] = useState<PendingApplication[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'todos' | 'pendente' | 'aprovado' | 'rejeitado'>('pendente');
+  const [statusFilter, setStatusFilter] = useState<'todos' | 'pendente' | 'indefinido' | 'aprovado' | 'rejeitado'>('pendente');
   const [roleScopeFilter, setRoleScopeFilter] = useState<'todos' | 'diretor' | 'membro_dme' | 'funcionario' | 'professor'>('todos');
   const [selectedSchoolFilter, setSelectedSchoolFilter] = useState<string>('todas');
+  const [selectedClasseFilter, setSelectedClasseFilter] = useState<string>('todas');
   const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
   const [selectedApp, setSelectedApp] = useState<PendingApplication | null>(null);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -110,6 +111,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   const [serverCounts, setServerCounts] = useState<{
     total: number;
     pendentes: number;
+    indefinidos?: number;
     aprovados: number;
     rejeitados: number;
   } | null>(null);
@@ -232,14 +234,14 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
   };
 
   const loadArchiveStatusPage = async (
-    targetStatus: 'todos' | 'pendente' | 'aprovado' | 'rejeitado',
+    targetStatus: 'todos' | 'pendente' | 'indefinido' | 'aprovado' | 'rejeitado',
     append: boolean = false
   ) => {
     if (isLoadingMore) return;
     setIsLoadingMore(true);
     try {
       const res = await syncArchivedApplicationsPage({
-        status: targetStatus,
+        status: targetStatus === 'indefinido' ? 'todos' : targetStatus,
         pageSize: PAGINATION_PAGE_SIZE,
         cursor: append ? archiveCursor : null,
       });
@@ -307,11 +309,46 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'pt'));
   }, [schools, applications]);
 
+  const extractAppClasseTokens = (app: PendingApplication): string[] => {
+    const rawAny = app as any;
+    const reg = rawAny?.registrationData || {};
+    const candidates: string[] = [];
+    if (typeof rawAny?.classe === 'string' && rawAny.classe.trim()) candidates.push(rawAny.classe.trim());
+    if (typeof rawAny?.gradeClass === 'string' && rawAny.gradeClass.trim()) candidates.push(rawAny.gradeClass.trim());
+    if (typeof reg?.classe === 'string' && reg.classe.trim()) candidates.push(reg.classe.trim());
+    if (Array.isArray(reg?.classes)) {
+      reg.classes.forEach((c: any) => {
+        if (typeof c === 'string' && c.trim()) candidates.push(c.trim());
+      });
+    }
+    if (Array.isArray(reg?.selectedClasses)) {
+      reg.selectedClasses.forEach((c: any) => {
+        if (typeof c === 'string' && c.trim()) candidates.push(c.trim());
+      });
+    }
+    return Array.from(new Set(candidates));
+  };
+
+  const availableClasseOptions = useMemo(() => {
+    const set = new Set<string>();
+    applications.forEach((app) => {
+      extractAppClasseTokens(app).forEach((c) => set.add(c));
+    });
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt', { numeric: true }));
+  }, [applications]);
+
   // Filtered applications
   const filteredApps = useMemo(() => {
     return applications.filter((app) => {
+      const st = String(app.status || 'pendente').toLowerCase();
       // Status filter
-      if (statusFilter !== 'todos' && app.status !== statusFilter) return false;
+      if (statusFilter === 'aprovado') {
+        if (st !== 'aprovado' && st !== 'homologado') return false;
+      } else if (statusFilter === 'indefinido') {
+        if (st !== 'indefinido' && st !== 'em_analise') return false;
+      } else if (statusFilter !== 'todos' && st !== statusFilter) {
+        return false;
+      }
 
       // Role Scope filter
       if (roleScopeFilter !== 'todos') {
@@ -334,6 +371,14 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         return false;
       }
 
+      // Classe filter
+      if (selectedClasseFilter !== 'todas') {
+        const classesOfApp = extractAppClasseTokens(app);
+        if (!classesOfApp.some((c) => c.toLowerCase() === selectedClasseFilter.toLowerCase())) {
+          return false;
+        }
+      }
+
       // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -348,17 +393,25 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
 
       return true;
     });
-  }, [applications, statusFilter, roleScopeFilter, selectedSchoolFilter, searchQuery]);
+  }, [applications, statusFilter, roleScopeFilter, selectedSchoolFilter, selectedClasseFilter, searchQuery]);
 
-  // Metric counts (prefer stats/dashboard / getCountFromServer for global totals - Rule 4)
+  // Metric counts (prefer exact server counts for global totals)
   const counts = useMemo(() => {
     const localTotal = applications.length;
-    const localPendentes = applications.filter((a) => a.status === 'pendente').length;
-    const localAprovados = applications.filter((a) => a.status === 'aprovado').length;
-    const localRejeitados = applications.filter((a) => a.status === 'rejeitado').length;
+    const localPendentes = applications.filter((a) => String(a.status || 'pendente').toLowerCase() === 'pendente').length;
+    const localIndefinidos = applications.filter((a) => {
+      const s = String(a.status || '').toLowerCase();
+      return s === 'indefinido' || s === 'em_analise';
+    }).length;
+    const localAprovados = applications.filter((a) => {
+      const s = String(a.status || '').toLowerCase();
+      return s === 'aprovado' || s === 'homologado';
+    }).length;
+    const localRejeitados = applications.filter((a) => String(a.status || '').toLowerCase() === 'rejeitado').length;
 
     const total = serverCounts ? serverCounts.total : localTotal;
     const pendentes = serverCounts ? serverCounts.pendentes : localPendentes;
+    const indefinidos = serverCounts?.indefinidos ?? localIndefinidos;
     const aprovados = serverCounts ? serverCounts.aprovados : localAprovados;
     const rejeitados = serverCounts ? serverCounts.rejeitados : localRejeitados;
 
@@ -376,6 +429,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
     return {
       total,
       pendentes,
+      indefinidos,
       aprovados,
       rejeitados,
       directores,
@@ -746,8 +800,9 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
             <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 lg:pb-0 scrollbar-none tabular-nums">
               {[
                 { key: 'pendente', label: `Pendentes (${counts.pendentes})`, icon: Clock },
+                { key: 'indefinido', label: `Indefinidos (${counts.indefinidos})`, icon: AlertTriangle },
                 { key: 'aprovado', label: `Homologados (${counts.aprovados})`, icon: CheckCircle2 },
-                { key: 'rejeitado', label: `Indeferidos (${counts.rejeitados})`, icon: XCircle },
+                { key: 'rejeitado', label: `Rejeitados (${counts.rejeitados})`, icon: XCircle },
                 { key: 'todos', label: `Todos (${counts.total})`, icon: null },
               ].map((tab) => {
                 const Icon = tab.icon;
@@ -873,6 +928,22 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                   ))}
                 </select>
                 <Building2 className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+
+              <div className="w-full md:w-auto min-w-0 md:min-w-[160px] relative">
+                <select
+                  value={selectedClasseFilter}
+                  onChange={(e) => setSelectedClasseFilter(e.target.value)}
+                  className="w-full pl-3 pr-8 py-2 min-h-[38px] bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#002133]/15 cursor-pointer appearance-none truncate"
+                >
+                  <option value="todas">Todas as classes ({availableClasseOptions.length})</option>
+                  {availableClasseOptions.map((cName) => (
+                    <option key={cName} value={cName}>
+                      {cName}
+                    </option>
+                  ))}
+                </select>
+                <GraduationCap className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
 
               <div className="flex items-center gap-1 border border-slate-200 bg-slate-50 p-0.5 rounded-lg shrink-0 self-end md:self-auto">
