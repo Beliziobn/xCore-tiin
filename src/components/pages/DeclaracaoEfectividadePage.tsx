@@ -41,25 +41,16 @@ import { areSameCanonicalSchool } from '../../utils/schoolMatcher';
 import { canUserAccessView } from '../../utils/authGuard';
 
 import { lazyWithChunkRetry } from '../../utils/runtimeRecovery';
-import {
-  getPrefetchHandlers,
-  loadBackupManagerModal,
-  loadQuickRequestsManagementView,
-  loadDeclaracaoServicoSection,
-  loadGuiaFeriasSection,
-  loadGuiaColocacaoSection,
-  loadFichaAvaliacaoSection,
-  loadCadastroDocenteVagaSection,
-} from '../../utils/routePrefetch';
+import { getPrefetchHandlers, loadBackupManagerModal } from '../../utils/routePrefetch';
 import { runWithActionProgress } from '../../utils/actionProgress';
 
 const BackupManagerModal = lazyWithChunkRetry(loadBackupManagerModal);
-const QuickRequestsManagementView = lazyWithChunkRetry(loadQuickRequestsManagementView);
-const DeclaracaoServicoSection = lazyWithChunkRetry(loadDeclaracaoServicoSection);
-const GuiaFeriasSection = lazyWithChunkRetry(loadGuiaFeriasSection);
-const GuiaColocacaoSection = lazyWithChunkRetry(loadGuiaColocacaoSection);
-const FichaAvaliacaoSection = lazyWithChunkRetry(loadFichaAvaliacaoSection);
-const CadastroDocenteVagaSection = lazyWithChunkRetry(loadCadastroDocenteVagaSection);
+import { QuickRequestsManagementView } from '../quick-services/QuickRequestsManagementView';
+import { DeclaracaoServicoSection } from './DeclaracaoServicoSection';
+import { GuiaFeriasSection } from './GuiaFeriasSection';
+import { GuiaColocacaoSection } from './GuiaColocacaoSection';
+import { FichaAvaliacaoSection } from './FichaAvaliacaoSection';
+import { CadastroDocenteVagaSection } from './CadastroDocenteVagaSection';
 
 import { OfficialDocumentTabSkeleton } from '../common/ViewSkeletons';
 
@@ -2003,7 +1994,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                               Categoria & Escola
                             </th>
                             <th className="text-right px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
-                              Ações
+                              Acções
                             </th>
                           </tr>
                         </thead>
@@ -2564,23 +2555,15 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             Sector da {formData.sector || 'Educação'} — Município do{' '}
                             {formData.municipio || 'Quêssua'}
                           </div>
-                          <p className="text-[11px] text-slate-500 mt-1.5">
-                            O sistema vincula automaticamente o agente à Direcção Municipal de Educação.
-                          </p>
                         </div>
 
                         <div className="md:col-span-2">
-                          <div className="flex items-center justify-between mb-1.5">
-                            <label
-                              htmlFor="field-escola"
-                              className="block text-[13px] font-semibold text-slate-800"
-                            >
-                              Escola ou Complexo Escolar de colocação{' '}
-                            </label>
-                            <span className="text-[11px] text-slate-500">
-                              (Pode escrever ou escolher das sugestões)
-                            </span>
-                          </div>
+                          <label
+                            htmlFor="field-escola"
+                            className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                          >
+                            Escola ou Complexo Escolar de colocação
+                          </label>
 
                           <div className="relative" ref={schoolDropdownRef}>
                             <div className="relative flex items-center">
@@ -3057,7 +3040,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                             <th className="py-3 px-3">Categoria & Grau</th>
                             <th className="py-3 px-4">Escola / Estabelecimento</th>
                             <th className="py-3 px-3">Data Registo</th>
-                            <th className="py-3 px-4 text-center">Ações</th>
+                            <th className="py-3 px-4 text-center">Acções</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">

@@ -200,8 +200,7 @@ export const ChartDrillDownModal: React.FC<ChartDrillDownModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs text-slate-500">
-          <span>Clique em qualquer estudante para abrir seu perfil pedagógico completo</span>
+        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-end text-xs text-slate-500">
           <button
             type="button"
             onClick={onClose}

@@ -1142,7 +1142,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     Data
                   </th>
                   <th className="text-right px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
-                    Ações
+                    Acções
                   </th>
                 </tr>
               </thead>

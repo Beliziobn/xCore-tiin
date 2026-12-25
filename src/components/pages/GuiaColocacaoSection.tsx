@@ -693,7 +693,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                     Data
                   </th>
                   <th className="text-right px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
-                    Ações
+                    Acções
                   </th>
                 </tr>
               </thead>
@@ -1245,17 +1245,12 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
                 <div className="md:col-span-2">
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label
-                      htmlFor="f-colocacao-escola"
-                      className="block text-[13px] font-semibold text-slate-800"
-                    >
-                      Escola de destino
-                    </label>
-                    <span className="text-[11px] text-slate-500">
-                      (Pode escrever ou escolher das sugestões)
-                    </span>
-                  </div>
+                  <label
+                    htmlFor="f-colocacao-escola"
+                    className="block text-[13px] font-semibold text-slate-800 mb-1.5"
+                  >
+                    Escola de destino
+                  </label>
 
                   <div className="relative" ref={schoolDropdownRef}>
                     <div className="relative flex items-center">

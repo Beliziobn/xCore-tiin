@@ -99,12 +99,118 @@ export async function cleanupStaleServiceWorkersAndCaches(forceAll: boolean = fa
   }
 }
 
+const PROTECTED_LOCAL_STORAGE_KEYS = new Set<string>([
+  'ucore_active_user',
+  'ucore_active_role',
+  'ucore_session_settings',
+  'sigre_theme',
+  'sigre_pending_offline_queue',
+  'sigre_deleted_entities_tombstones_v1',
+  'ucore_registered_users',
+  'sigre_cookie_consent_v1',
+]);
+
+const OBSOLETE_LOCAL_STORAGE_KEYS = [
+  'ucore_chat_channels',
+  'ucore_chat_channels_v2',
+  'ucore_legacy_backup_v1',
+];
+
+const MAX_SAFE_LOCAL_STORAGE_CHARS = 350_000;
+
+/**
+ * Remove chaves obsoletas e caches gigantes (> 350 KB de texto UTF-16) no arranque
+ * antes do React montar, impedindo bloqueios de JSON.parse/JSON.stringify na thread principal.
+ */
+export function pruneOversizedLocalStorageKeys(): void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+
+  try {
+    for (const legacyKey of OBSOLETE_LOCAL_STORAGE_KEYS) {
+      if (localStorage.getItem(legacyKey) !== null) {
+        localStorage.removeItem(legacyKey);
+      }
+    }
+
+    const keysToPurge: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key || PROTECTED_LOCAL_STORAGE_KEYS.has(key)) continue;
+      const raw = localStorage.getItem(key);
+      if (raw && raw.length > MAX_SAFE_LOCAL_STORAGE_CHARS) {
+        keysToPurge.push(key);
+      }
+    }
+
+    for (const key of keysToPurge) {
+      try {
+        localStorage.removeItem(key);
+        console.info(`[SIGRE Recovery] Cache gigante removido no arranque para libertar memória: ${key}`);
+      } catch {}
+    }
+  } catch {}
+}
+
+/**
+ * Grava em localStorage de forma não-bloqueante (requestIdleCallback) e com limite de tamanho
+ * para impedir que JSON.stringify congele a interface em dispositivos móveis ou produção.
+ */
+export function scheduleIdleLocalStorageWrite(
+  key: string,
+  getValue: () => unknown,
+  onWritten?: (serialized: string) => void,
+  delayMs: number = 600
+): () => void {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return () => {};
+  }
+  let cancelled = false;
+  let idleId: number | null = null;
+  let timerId: ReturnType<typeof setTimeout> | null = null;
+
+  const commit = () => {
+    if (cancelled) return;
+    try {
+      const serialized = JSON.stringify(getValue());
+      if (serialized.length > MAX_SAFE_LOCAL_STORAGE_CHARS) {
+        return;
+      }
+      if (localStorage.getItem(key) !== serialized) {
+        localStorage.setItem(key, serialized);
+      }
+      onWritten?.(serialized);
+    } catch {
+      // Ignora quota cheia ou indisponibilidade de storage
+    }
+  };
+
+  timerId = setTimeout(() => {
+    if (cancelled) return;
+    const ric = (window as any).requestIdleCallback;
+    if (typeof ric === 'function') {
+      idleId = ric(commit, { timeout: 2500 });
+    } else {
+      commit();
+    }
+  }, delayMs);
+
+  return () => {
+    cancelled = true;
+    if (timerId !== null) clearTimeout(timerId);
+    if (idleId !== null && typeof (window as any).cancelIdleCallback === 'function') {
+      (window as any).cancelIdleCallback(idleId);
+    }
+  };
+}
+
 /**
  * Verifica e remove apenas entradas de localStorage cujo JSON esteja truncado/corrompido,
  * preservando todos os dados válidos do utilizador.
  */
 export function sanitizeCorruptedLocalStorageKeys(): void {
   if (typeof window === 'undefined' || typeof localStorage === 'undefined') return;
+
+  pruneOversizedLocalStorageKeys();
 
   const jsonKeysToVerify = [
     'ucore_active_user',
@@ -125,7 +231,7 @@ export function sanitizeCorruptedLocalStorageKeys(): void {
   for (const key of jsonKeysToVerify) {
     try {
       const raw = localStorage.getItem(key);
-      if (raw !== null && raw.trim() !== '') {
+      if (raw !== null && raw.trim() !== '' && raw.length <= MAX_SAFE_LOCAL_STORAGE_CHARS) {
         JSON.parse(raw);
       }
     } catch {

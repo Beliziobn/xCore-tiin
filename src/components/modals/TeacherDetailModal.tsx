@@ -398,11 +398,8 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
               <div className="flex items-center justify-between">
                 <div>
                   <h4 className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                    Registro de Auditoria & Rastreabilidade
+                    Registo de Auditoria
                   </h4>
-                  <p className="text-xs text-slate-500">
-                    Histórico imutável de homologações, correções cadastrais e pareceres municipais.
-                  </p>
                 </div>
               </div>
 

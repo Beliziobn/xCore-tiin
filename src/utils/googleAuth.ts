@@ -6,7 +6,6 @@ import {
   signOut,
 } from 'firebase/auth';
 import { auth } from '../firebase';
-import { getSupabaseClient, isSupabaseConfigured } from '../supabase';
 
 export { auth };
 
@@ -40,20 +39,9 @@ export interface GoogleAuthState {
   isAuthenticated: boolean;
 }
 
-function mapSupabaseUserToFirebaseLike(sbUser: any): User | null {
-  if (!sbUser || !sbUser.email) return null;
-  const meta = sbUser.user_metadata || {};
-  return {
-    uid: sbUser.id,
-    email: sbUser.email,
-    displayName: meta.full_name || meta.name || sbUser.email.split('@')[0],
-    photoURL: meta.avatar_url || meta.picture || null,
-    emailVerified: Boolean(sbUser.email_confirmed_at || meta.email_verified),
-  } as unknown as User;
-}
-
 /**
- * Retrieves an active Supabase Auth user (e.g. after returning from Google OAuth redirect).
+ * Supabase Auth OAuth is disabled in SIGRE (login is managed by SIGRE users table / Firebase popup),
+ * so never invoke client.auth.getSession() which can acquire browser Web Locks.
  */
 export async function getActiveSupabaseGoogleUser(): Promise<{
   email: string;
@@ -61,53 +49,16 @@ export async function getActiveSupabaseGoogleUser(): Promise<{
   uid: string;
   photoURL: string | null;
 } | null> {
-  const client = getSupabaseClient();
-  if (!client) return null;
-  try {
-    const { data } = await client.auth.getSession();
-    const user = data?.session?.user;
-    if (!user || !user.email) return null;
-    if (data.session?.access_token) {
-      cachedAccessToken = data.session.access_token;
-    }
-    const meta = user.user_metadata || {};
-    return {
-      email: user.email,
-      displayName: meta.full_name || meta.name || user.email.split('@')[0],
-      uid: user.id,
-      photoURL: meta.avatar_url || meta.picture || null,
-    };
-  } catch {
-    return null;
-  }
+  return null;
 }
 
 /**
- * Initialize real Auth state listener (Supabase Auth when configured, otherwise Firebase Auth).
+ * Initialize Firebase Auth state listener without acquiring Supabase GoTrue Web Locks.
  */
 export const initAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
   onAuthFailure?: () => void
 ) => {
-  const sbClient = getSupabaseClient();
-  if (isSupabaseConfigured() && sbClient) {
-    const { data: subscription } = sbClient.auth.onAuthStateChange((_event, session) => {
-      const mapped = mapSupabaseUserToFirebaseLike(session?.user);
-      if (mapped && session?.access_token) {
-        cachedAccessToken = session.provider_token || session.access_token;
-        onAuthSuccess?.(mapped, cachedAccessToken);
-      } else if (!isSigningIn) {
-        cachedAccessToken = null;
-        onAuthFailure?.();
-      }
-    });
-    return () => {
-      try {
-        subscription?.subscription?.unsubscribe();
-      } catch {}
-    };
-  }
-
   return onAuthStateChanged(auth, async (user: User | null) => {
     if (user) {
       if (cachedAccessToken) {
@@ -247,12 +198,6 @@ export const getGoogleUser = (): User | null => {
  * Signs out from both Supabase Auth and Firebase Auth and clears the in-memory access token.
  */
 export const logoutGoogle = async (): Promise<void> => {
-  const sbClient = getSupabaseClient();
-  if (sbClient) {
-    try {
-      await sbClient.auth.signOut();
-    } catch {}
-  }
   try {
     await signOut(auth);
   } catch {

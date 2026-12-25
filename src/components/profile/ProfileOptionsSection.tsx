@@ -222,9 +222,11 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
     }
     try {
       const compressed = await compressImageFileToDataUrl(file, {
-        maxWidth: 200,
-        maxHeight: 200,
-        quality: 0.7,
+        maxWidth: 250,
+        maxHeight: 250,
+        quality: 0.65,
+        mimeType: 'image/jpeg',
+        maxBytes: 28 * 1024,
       });
       setEditAvatar(compressed);
     } catch {
@@ -256,7 +258,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
     };
     persistExtraProfile(updated);
     onUpdateUser?.(updated);
-    showToast('Perfil e dados de registo atualizados com sucesso!');
+    showToast('Perfil e dados de registo actualizados.');
     closeModal();
   };
 
@@ -279,7 +281,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
     };
     persistExtraProfile(updated);
     onUpdateUser?.(updated);
-    showToast('Informações pessoais e registo salvos com sucesso!');
+    showToast('Informações pessoais guardadas.');
     closeModal();
   };
 
@@ -291,7 +293,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
     } catch {
       // ignore
     }
-    showToast('Preferência de notificação atualizada!');
+    showToast('Preferência de notificação actualizada.');
   };
 
   const calculatePasswordStrength = (pw: string) => {
@@ -312,18 +314,17 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
 
     const targetEmail = (editEmail || user.email || '').trim();
     if (!currentPassword) {
-      setPasswordError('Por favor, informe a sua palavra-passe atual.');
-      showToast('Informe a sua palavra-passe atual.');
+      setPasswordError('Informe a sua palavra-passe actual.');
+      showToast('Informe a sua palavra-passe actual.');
       return;
     }
 
-    // If user already has a registered password, verify it; if account was created via demo/Google without stored password, allow setting new password
     if (hasRegisteredPassword(targetEmail) || hasRegisteredPassword(user.email)) {
       const isCurrentValid =
         verifyPassword(targetEmail, currentPassword) || verifyPassword(user.email, currentPassword);
       if (!isCurrentValid) {
-        setPasswordError('A palavra-passe atual informada não confere com os nossos registos.');
-        showToast('A palavra-passe atual informada está incorreta.');
+        setPasswordError('A palavra-passe actual informada está incorrecta.');
+        showToast('A palavra-passe actual informada está incorrecta.');
         return;
       }
     }
@@ -348,7 +349,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
     }
 
     setPasswordSuccess(true);
-    showToast('Palavra-passe alterada com sucesso! As suas novas credenciais já estão ativas.');
+    showToast('Palavra-passe alterada com sucesso.');
     setTimeout(() => {
       setPasswordSuccess(false);
       setCurrentPassword('');
@@ -441,9 +442,8 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
 
       {/* SECTION 1: Conta */}
       <div id="secao-conta-dados" className="mb-5 scroll-mt-28">
-        <div className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 px-1 flex items-center justify-between">
-          <span>Conta & Identificação</span>
-          <span className="text-[10px] text-slate-400 font-semibold">Dados Pessoais e Registo</span>
+        <div className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 px-1">
+          Conta e Identificação
         </div>
         <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden shadow-2xs divide-y divide-slate-100">
           {/* Gerir perfil */}
@@ -461,7 +461,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
                   Gerir perfil e contactos
                 </span>
                 <span className="text-xs text-slate-500 block truncate">
-                  {editName || user.name}, {editPhone || user.phone || 'Sem telefone'}, {editRole || user.roleTitle || 'Cargo'}
+                  {editName || user.name}, {editPhone || user.phone || 'Sem telefone'}
                 </span>
               </div>
             </div>
@@ -483,7 +483,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
                   Informações pessoais e registo oficial
                 </span>
                 <span className="text-xs text-slate-500 block truncate">
-                  B.I.: {biNumber || 'Não definido'} {agentNumber ? ` Agente: ${agentNumber}` : ''}, {schoolName || 'Instituição'}
+                  B.I.: {biNumber || 'Não definido'}{agentNumber ? `, Agente: ${agentNumber}` : ''}
                 </span>
               </div>
             </div>
@@ -507,30 +507,19 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
               <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#F2F2F7] group-hover:text-[#f75142] transition-colors">
                 <Bell className="w-4 h-4 stroke-[2]" />
               </div>
-              <div>
-                <span className="text-sm font-semibold text-slate-800 group-hover:text-slate-950 block">
-                  Notificações
-                </span>
-                <span className="text-xs text-slate-500 block">
-                  Alertas em tempo real, e-mails e despachos
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#232529] bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200">
-                Ativo
+              <span className="text-sm font-semibold text-slate-800 group-hover:text-slate-950 block">
+                Notificações
               </span>
-              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 transition-colors" />
             </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 transition-colors" />
           </button>
         </div>
       </div>
 
       {/* SECTION 3: Segurança */}
       <div id="secao-seguranca-senha" className="mb-5 scroll-mt-28">
-        <div className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 px-1 flex items-center justify-between">
-          <span>Segurança & Credenciais</span>
-          <span className="text-[10px] text-[#f75142] font-semibold">Palavra-passe</span>
+        <div className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 px-1">
+          Segurança
         </div>
         <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden shadow-2xs divide-y divide-slate-100">
           {/* Alterar palavra-passe */}
@@ -543,21 +532,11 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
               <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#F2F2F7] group-hover:text-[#f75142] transition-colors">
                 <Lock className="w-4 h-4 stroke-[2]" />
               </div>
-              <div>
-                <span className="text-sm font-semibold text-slate-800 group-hover:text-slate-950 block">
-                  Alterar palavra-passe
-                </span>
-                <span className="text-xs text-slate-500 block">
-                  Actualizar credencial de acesso com segurança
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="text-[11px] font-semibold text-[#f75142] bg-rose-50 px-2.5 py-0.5 rounded-full border border-rose-100">
-                Redefinir
+              <span className="text-sm font-semibold text-slate-800 group-hover:text-slate-950 block">
+                Alterar palavra-passe
               </span>
-              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 transition-colors" />
             </div>
+            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 transition-colors" />
           </button>
         </div>
       </div>
@@ -571,7 +550,6 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
         isOpen={activeModal === 'manage-profile'}
         onClose={closeModal}
         title="Gerir Perfil e Dados de Registo"
-        subtitle="Edite o seu nome, telefone, B.I., cargo e contactos"
         icon="person"
         maxWidthClass="max-w-lg"
       >
@@ -748,20 +726,10 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
         isOpen={activeModal === 'personal-info'}
         onClose={closeModal}
         title="Informações Pessoais e Registo"
-        subtitle="Documentos oficiais e dados de identificação"
         icon="badge"
         maxWidthClass="max-w-lg"
       >
         <form onSubmit={handleSavePersonalInfo} className="space-y-4">
-          <SoftCard variant="inset" padding="sm" className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-              <SigreIcon name="verified_user" size={18} filled />
-            </div>
-            <div className="text-[12.5px] text-[#232529]">
-              <span className="font-semibold block">Documentação oficial verificada</span>
-              <span className="text-[#6E6E73]">Registos vinculados ao SIGRE Quêssua.</span>
-            </div>
-          </SoftCard>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -904,7 +872,6 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
         isOpen={activeModal === 'notifications'}
         onClose={closeModal}
         title="Notificações"
-        subtitle="Canais e frequência dos avisos do sistema"
         icon="notifications"
         maxWidthClass="max-w-lg"
         footer={
@@ -921,36 +888,12 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
       >
         <div className="divide-y divide-[#E8E8ED]">
           {[
-            {
-              key: 'push' as const,
-              title: 'Notificações no navegador',
-              desc: 'Alertas imediatos no ambiente de trabalho',
-            },
-            {
-              key: 'email' as const,
-              title: 'Boletins e actas por e-mail',
-              desc: 'Relatórios e confirmações no correio electrónico',
-            },
-            {
-              key: 'academic' as const,
-              title: 'Alertas académicos e notas',
-              desc: 'Lançamento de notas trimestrais, presenças e faltas',
-            },
-            {
-              key: 'announcements' as const,
-              title: 'Comunicados da Direcção e Ministério',
-              desc: 'Avisos institucionais e prazos do calendário lectivo',
-            },
-            {
-              key: 'security' as const,
-              title: 'Alertas de segurança',
-              desc: 'Início de sessão em novos dispositivos e alteração de palavra-passe',
-            },
-            {
-              key: 'sms' as const,
-              title: 'Alertas por SMS de emergência',
-              desc: 'Mensagens curtas em caso de suspensão de aulas',
-            },
+            { key: 'push' as const, title: 'Notificações no navegador' },
+            { key: 'email' as const, title: 'Boletins e actas por e-mail' },
+            { key: 'academic' as const, title: 'Alertas académicos e notas' },
+            { key: 'announcements' as const, title: 'Comunicados da Direcção' },
+            { key: 'security' as const, title: 'Alertas de segurança' },
+            { key: 'sms' as const, title: 'Alertas por SMS de emergência' },
           ].map((item) => {
             const active = Boolean(notifications[item.key]);
             return (
@@ -958,12 +901,9 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
                 key={item.key}
                 className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4"
               >
-                <div className="min-w-0">
-                  <span className="text-[13px] font-semibold text-[#232529] block">
-                    {item.title}
-                  </span>
-                  <span className="text-[12px] text-[#6E6E73] block mt-0.5">{item.desc}</span>
-                </div>
+                <span className="text-[13px] font-semibold text-[#232529] min-w-0">
+                  {item.title}
+                </span>
                 <button
                   type="button"
                   role="switch"
@@ -992,7 +932,6 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
         isOpen={activeModal === 'change-password'}
         onClose={closeModal}
         title="Alterar Palavra-passe"
-        subtitle="Actualize a sua palavra-passe com segurança"
         icon="lock"
         maxWidthClass="max-w-md"
       >

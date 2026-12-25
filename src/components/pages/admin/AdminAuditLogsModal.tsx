@@ -152,8 +152,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
     <ModalShell
       isOpen={isOpen}
       onClose={onClose}
-      title="Histórico de Segurança, Registos e Restauro"
-      subtitle="Auditoria de operações e restauro de registos alterados"
+      title="Histórico de Segurança e Restauro"
       icon="shield_lock"
       maxWidthClass="max-w-5xl"
       headerRight={
@@ -179,18 +178,15 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
         </div>
       }
       footer={
-        <>
-          <span className="text-[12px] text-[#6E6E73]">
-            Apenas administradores credenciados podem restaurar operações.
-          </span>
+        <div className="w-full flex justify-end">
           <button
             type="button"
             onClick={onClose}
             className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
           >
-            Fechar Painel
+            Fechar
           </button>
-        </>
+        </div>
       }
       bodyClassName="flex-1 flex flex-col overflow-hidden"
     >
@@ -215,15 +211,6 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
               },
             ]}
           />
-
-          <div className="flex flex-wrap items-center gap-2">
-            <StatusPill tone="neutral" icon="verified_user">
-              Protecção Activa
-            </StatusPill>
-            <StatusPill tone="neutral" icon="domain_verification">
-              Escolas Isoladas
-            </StatusPill>
-          </div>
         </div>
 
         <FilterToolbar
@@ -285,9 +272,6 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
               <p className="text-[15px] font-semibold text-[#232529]">
                 Nenhum registo de auditoria encontrado
               </p>
-              <p className="text-[12.5px] text-[#6E6E73] mt-1">
-                Ajuste os filtros ou execute uma acção no sistema.
-              </p>
             </div>
           ) : (
             <div className="space-y-3">
@@ -335,10 +319,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
                 <SigreIcon name="history" size={24} className="text-[#6E6E73]" />
               </div>
               <p className="text-[15px] font-semibold text-[#232529]">
-                Nenhuma operação registada para restauro
-              </p>
-              <p className="text-[12.5px] text-[#6E6E73] mt-1">
-                Operações de criação, actualização ou eliminação aparecerão aqui.
+                Nenhuma operação registada
               </p>
             </div>
           ) : (

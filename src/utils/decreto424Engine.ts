@@ -144,9 +144,30 @@ export function isTwelfthGradeExamClass(classe: string = ''): boolean {
 }
 
 /**
- * Verifica se a classe é exclusivamente qualitativa (Pré-Escolar e 1.ª–4.ª classes — Art. 16.º n.º 1 a–c).
+ * Identifica especificamente a 2.ª Classe (excluindo 12.ª Classe, 2.º Ciclo, PRAEER 2.ª Etapa, Módulo 2 e Jardim 2).
+ */
+export function isSecondGradeClass(classe: string = ''): boolean {
+  const norm = normClassText(classe);
+  if (
+    !norm ||
+    norm.includes('praeer') ||
+    norm.includes('etapa') ||
+    norm.includes('ciclo') ||
+    norm.includes('modulo') ||
+    norm.includes('jardim') ||
+    /(^|\s)12(\.?ª|\.?a|\b)/.test(norm)
+  ) {
+    return false;
+  }
+  return /(^|\s)2(\.?ª|\.?a|\b)/.test(norm);
+}
+
+/**
+ * Verifica se a classe é exclusivamente qualitativa (Pré-Escolar, 1.ª, 3.ª e 4.ª classes e PRAEER Etapas 1–2).
+ * A 2.ª Classe utiliza classificação quantitativa de 0 a 10 valores.
  */
 export function isExclusivelyQualitativeClass(classe: string = ''): boolean {
+  if (isSecondGradeClass(classe)) return false;
   const level = getDecretoCycleLevel(classe);
   return level === 'pre_escolar' || level === 'primario_ciclo_1_2';
 }

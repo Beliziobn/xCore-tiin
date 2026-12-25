@@ -53,7 +53,7 @@ export const FAQ_QUESTIONS: FAQItem[] = [
     question: '2. Como funciona o cálculo de médias trimestrais e exportação das pautas oficiais?',
     summary: 'Aplicação das regras do Decreto Executivo n.º 424/25: escalas oficiais, MAC, NPT, MT, MFD, MFED e RDEC/RDEA.',
     answer: [
-      'O motor de cálculo do Sigre opera em conformidade com o Decreto Executivo n.º 424/25, de 18 de Junho de 2025 (Regulamento da Avaliação das Aprendizagens — RAA). A avaliação na Pré-Escolar e 1.ª à 4.ª Classe segue escala qualitativa, na 5.ª e 6.ª Classe utiliza a escala de 1 a 10 valores e no Ensino Secundário (7.ª à 13.ª) a escala de 0 a 20 valores, com arredondamento oficial às unidades.',
+      'O motor de cálculo do Sigre opera em conformidade com o Decreto Executivo n.º 424/25, de 18 de Junho de 2025 (Regulamento da Avaliação das Aprendizagens — RAA). A avaliação na Pré-Escolar, 1.ª, 3.ª e 4.ª Classe segue escala qualitativa, na 2.ª, 5.ª e 6.ª Classe utiliza a escala quantitativa de 0 a 10 valores (positiva ≥ 5) e no Ensino Secundário (7.ª à 13.ª) a escala de 0 a 20 valores, com arredondamento oficial às unidades.',
       'Em cada trimestre, o professor lança a Média das Avaliações Contínuas (MAC) e a Nota da Prova Trimestral (NPT), apurando automaticamente MT = (MAC + NPT) / 2. Nas classes de Exame Nacional (6.ª, 9.ª e 12.ª), o sistema aplica MT3 = MAC e calcula a MFED segundo as ponderações oficiais.',
       'As mini-pautas, pautas finais e relatórios oficiais (RDEC, RDEA e Relatório de Avaliação) podem ser exportados em PDF e folhas de cálculo compatíveis com o SIGE.'
     ],

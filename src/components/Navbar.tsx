@@ -699,15 +699,10 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                             onSelectPage('admin-anuncios');
                             setShowPagesDropdown(false);
                           }}
-                          className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#383B42] hover:bg-[#F2F2F7] hover:text-[#232529] transition-colors cursor-pointer flex items-center justify-between"
+                          className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#383B42] hover:bg-[#F2F2F7] hover:text-[#232529] transition-colors cursor-pointer flex items-center gap-2.5"
                         >
-                          <span className="flex items-center gap-2.5">
-                            <Megaphone className="w-4 h-4 text-[#6E6E73]" strokeWidth={2} />
-                            <span>Demandas e Editais</span>
-                          </span>
-                          <span className="text-[11px] bg-[#F2F2F7] text-[#383B42] font-medium px-2 py-0.5 rounded-full">
-                            Oficial
-                          </span>
+                          <Megaphone className="w-4 h-4 text-[#6E6E73]" strokeWidth={2} />
+                          <span>Demandas e Editais</span>
                         </button>
                       )}
                       {['dmedoquessua@gmail.com', 'beliziodos20@gmail.com', 'socienciadaeduca2018@gmail.com'].includes((currentUser?.email || '').toLowerCase().trim()) && (
@@ -803,15 +798,10 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                             onSelectPage('diretor-presenca');
                             setShowPagesDropdown(false);
                           }}
-                          className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#383B42] hover:bg-[#F2F2F7] hover:text-[#232529] transition-colors cursor-pointer flex items-center justify-between"
+                          className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#383B42] hover:bg-[#F2F2F7] hover:text-[#232529] transition-colors cursor-pointer flex items-center gap-2.5"
                         >
-                          <span className="flex items-center gap-2.5">
-                            <ClipboardCheck className="w-4 h-4 text-[#6E6E73]" strokeWidth={2} />
-                            <span>Livro de Ponto</span>
-                          </span>
-                          <span className="text-[11px] bg-[#F2F2F7] text-[#6E6E73] font-medium px-2 py-0.5 rounded-full">
-                            Diário
-                          </span>
+                          <ClipboardCheck className="w-4 h-4 text-[#6E6E73]" strokeWidth={2} />
+                          <span>Livro de Ponto</span>
                         </button>
                       )}
                       {canUserAccessView(currentUser ?? null, 'diretor-alunos').allowed && (
@@ -839,15 +829,10 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                             onSelectPage('diretor-servicos-rapidos');
                             setShowPagesDropdown(false);
                           }}
-                          className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#383B42] hover:bg-[#F2F2F7] hover:text-[#232529] transition-colors cursor-pointer flex items-center justify-between"
+                          className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#383B42] hover:bg-[#F2F2F7] hover:text-[#232529] transition-colors cursor-pointer flex items-center gap-2.5"
                         >
-                          <span className="flex items-center gap-2.5">
-                            <FileText className="w-4 h-4 text-[#6E6E73]" strokeWidth={2} />
-                            <span>Expediente e Declarações</span>
-                          </span>
-                          <span className="text-[11px] bg-[#F2F2F7] text-[#6E6E73] font-medium px-2 py-0.5 rounded-full">
-                            Docs
-                          </span>
+                          <FileText className="w-4 h-4 text-[#6E6E73]" strokeWidth={2} />
+                          <span>Expediente e Declarações</span>
                         </button>
                       )}
                       {canUserAccessView(currentUser ?? null, 'diretor-salas').allowed && (
@@ -887,15 +872,10 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                             onSelectPage('diretor-pautas');
                             setShowPagesDropdown(false);
                           }}
-                          className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#232529] bg-[#FBFBFD] hover:bg-[#F2F2F7] transition-colors cursor-pointer flex items-center justify-between"
+                          className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#232529] bg-[#FBFBFD] hover:bg-[#F2F2F7] transition-colors cursor-pointer flex items-center gap-2.5"
                         >
-                          <span className="flex items-center gap-2.5">
-                            <ClipboardCheck className="w-4 h-4 text-[#f75142]" strokeWidth={2} />
-                            <span>Mini-Pautas e Pauta Final</span>
-                          </span>
-                          <span className="text-[11px] bg-[#F2F2F7] text-[#383B42] font-medium px-2 py-0.5 rounded-full">
-                            Turmas
-                          </span>
+                          <ClipboardCheck className="w-4 h-4 text-[#f75142]" strokeWidth={2} />
+                          <span>Mini-Pautas e Pauta Final</span>
                         </button>
                       )}
 
@@ -1924,7 +1904,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#383B42] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
             >
               <Settings className="w-4 h-4 text-[#6E6E73] shrink-0" />
-              <span>Configurações e Senha</span>
+              <span>Definições e Palavra-passe</span>
             </button>
           )}
           {currentUser && canUserAccessView(currentUser, 'cadastro-docente').allowed && !dockPinnedViews.has('cadastro-docente') && (

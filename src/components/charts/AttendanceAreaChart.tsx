@@ -135,10 +135,6 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
           {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
           <span>{isPlaying ? 'Pausar Animação' : 'Reproduzir Linha do Tempo'}</span>
         </button>
-
-        <span className="text-slate-400 text-[11px] font-medium hidden sm:inline-block">
-          Clique em qualquer ponto do gráfico para inspecionar
-        </span>
       </div>
 
       {/* Spline Area Chart with Hollow Point Nodes */}

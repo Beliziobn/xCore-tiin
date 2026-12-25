@@ -223,7 +223,7 @@ export async function savePeriodoToSupabase(
     updatedAt: nowIso,
     _updatedAt: nowTs,
   };
-  const res = await supabaseSetDocDetailed('periodos', id, payload, true);
+  const res = await supabaseSetDocDetailed('periodos', id, payload, false);
   if (!res.ok) {
     const errMsg = `Erro ao gravar período "${payload.nome}" no Supabase: ${res.error || 'falha desconhecida'}`;
     emitCloudWriteError('periodos', errMsg, res.code, res.details);
@@ -288,7 +288,7 @@ export async function saveTurmaToSupabase(
     updatedAt: nowIso,
     _updatedAt: nowTs,
   };
-  const res = await supabaseSetDocDetailed('turmas', id, payload, true);
+  const res = await supabaseSetDocDetailed('turmas', id, payload, false);
   if (!res.ok) {
     const errMsg = `Erro ao gravar turma "${payload.nome}" no Supabase: ${res.error || 'falha desconhecida'}`;
     emitCloudWriteError('turmas', errMsg, res.code, res.details);
@@ -368,7 +368,7 @@ export async function savePautaFinalToSupabase(
     updatedAt: nowIso,
     _updatedAt: nowTs,
   };
-  const res = await supabaseSetDocDetailed('pautas_finais', id, payload, true);
+  const res = await supabaseSetDocDetailed('pautas_finais', id, payload, false);
   if (!res.ok) {
     const errMsg = `Erro ao gravar pauta final (${payload.classe} ${payload.turma}) no Supabase: ${res.error || 'falha desconhecida'}`;
     emitCloudWriteError('pautas_finais', errMsg, res.code, res.details);
@@ -392,13 +392,11 @@ export async function deletePautaFinalFromSupabase(id: string): Promise<{ ok: bo
 // MINI-PAUTAS TRIMESTRAIS, POR DISCIPLINA E NOTAS INDIVIDUAIS
 // ============================================================================
 
-export async function syncMiniPautaBundleToSupabase(record: Record<string, any>): Promise<{
-  ok: boolean;
-  error?: string;
-}> {
-  if (!isSupabaseConfigured()) {
-    return { ok: false, error: 'Supabase não está configurado.' };
-  }
+function buildMiniPautaBundleEntries(record: Record<string, any>): {
+  discEntry: { id: string; data: Record<string, any> };
+  trimEntries: Array<{ id: string; data: Record<string, any> }>;
+  notaEntries: Array<{ id: string; data: Record<string, any> }>;
+} {
   const nowIso = new Date().toISOString();
   const nowTs = Date.now();
   const schoolName = String(record.schoolName || record.escola || 'Escola Geral').trim();
@@ -407,31 +405,35 @@ export async function syncMiniPautaBundleToSupabase(record: Record<string, any>)
   const classe = String(record.classe || record.className || 'Geral').trim();
   const turma = String(record.turma || 'Turma A').trim();
   const disciplina = String(record.disciplina || record.subject || 'Disciplina').trim();
-  const periodo = String(record.periodo || '').trim() || undefined;
+  const periodo = String(record.periodo || record.turno || '').trim() || undefined;
   const anoLectivo = String(record.anoLectivo || record.academicYear || '2025/2026').trim();
   const teacherId = record.teacherId || undefined;
   const teacherName = record.teacherName || undefined;
   const submitted = record.submittedTrimesters || {};
-  const students: any[] = Array.isArray(record.students) ? record.students : [];
+  const submittedList: string[] = Array.isArray(record.trimestresSubmetidos) ? record.trimestresSubmetidos : [];
+  const isTrimSubmitted = (key: 't1' | 't2' | 't3', roman: 'I' | 'II' | 'III') =>
+    Boolean(submitted?.[key]?.submitted || submittedList.includes(roman));
+  // Suporta tanto `record.students` como `record.rows` (formato TeacherMiniPautaRecord)
+  const students: any[] =
+    Array.isArray(record.students) && record.students.length > 0
+      ? record.students
+      : Array.isArray(record.rows)
+      ? record.rows
+      : [];
 
   const discId = ensureSafeId(
     `mpd-${schoolSlug}-${classe}-${turma}-${disciplina}-${anoLectivo}`,
     'mpd'
   );
+  const s1 = isTrimSubmitted('t1', 'I');
+  const s2 = isTrimSubmitted('t2', 'II');
+  const s3 = isTrimSubmitted('t3', 'III');
   const discStatus =
-    submitted?.t3?.submitted && submitted?.t2?.submitted && submitted?.t1?.submitted
-      ? 'concluida'
-      : submitted?.t1?.submitted || submitted?.t2?.submitted || submitted?.t3?.submitted
-      ? 'em_andamento'
-      : 'em_preenchimento';
+    s1 && s2 && s3 ? 'concluida' : s1 || s2 || s3 ? 'em_andamento' : 'em_preenchimento';
 
-  const errors: string[] = [];
-
-  // 1. Mini-pauta por disciplina & escola
-  const discRes = await supabaseSetDocDetailed(
-    'mini_pautas_disciplinas',
-    discId,
-    {
+  const discEntry = {
+    id: discId,
+    data: {
       id: discId,
       schoolId,
       schoolName,
@@ -448,28 +450,25 @@ export async function syncMiniPautaBundleToSupabase(record: Record<string, any>)
       updatedAt: nowIso,
       _updatedAt: nowTs,
     },
-    true
-  );
-  if (!discRes.ok) {
-    const errMsg = `mini_pautas_disciplinas: ${discRes.error || 'falha desconhecida'}`;
-    errors.push(errMsg);
-    emitCloudWriteError('mini_pautas_disciplinas', `Erro ao gravar mini-pauta por disciplina no Supabase: ${discRes.error || 'falha desconhecida'}`, discRes.code, discRes.details);
-  }
+  };
 
-  // 2. Mini-pautas trimestrais (I, II, III)
   const trimEntries: Array<{ id: string; data: Record<string, any> }> = [];
-  const trimDefs: Array<{ key: 't1' | 't2' | 't3'; label: string }> = [
-    { key: 't1', label: '1' },
-    { key: 't2', label: '2' },
-    { key: 't3', label: '3' },
+  const trimDefs: Array<{ key: 't1' | 't2' | 't3'; label: string; roman: 'I' | 'II' | 'III' }> = [
+    { key: 't1', label: '1', roman: 'I' },
+    { key: 't2', label: '2', roman: 'II' },
+    { key: 't3', label: '3', roman: 'III' },
   ];
   for (const t of trimDefs) {
-    const tMeta = submitted?.[t.key];
+    const tSubmitted = isTrimSubmitted(t.key, t.roman);
     const hasGrades = students.some((st) => {
       const g = st?.grades?.[t.key] || st?.[t.key];
-      return g && (g.mac !== '' || g.npp !== '' || g.npt !== '' || g.mt !== '');
+      if (!g) return false;
+      const mac = toSafeNumberOrNull(g.mac ?? g.ac ?? g.MAC);
+      const nt = toSafeNumberOrNull(g.npt ?? g.nt ?? g.npp ?? g.NPT ?? g.NPP);
+      const mt = toSafeNumberOrNull(g.mt ?? g.MT);
+      return (mac !== null && mac > 0) || (nt !== null && nt > 0) || (mt !== null && mt > 0);
     });
-    if (!tMeta?.submitted && !hasGrades) continue;
+    if (!tSubmitted && !hasGrades) continue;
     const tId = ensureSafeId(`mpt-${schoolSlug}-${classe}-${turma}-${disciplina}-t${t.label}-${anoLectivo}`, 'mpt');
     trimEntries.push({
       id: tId,
@@ -486,10 +485,10 @@ export async function syncMiniPautaBundleToSupabase(record: Record<string, any>)
         teacherId,
         teacherName,
         anoLectivo,
-        status: tMeta?.submitted ? 'submetida' : 'em_preenchimento',
+        status: tSubmitted ? 'submetida' : 'em_preenchimento',
         students: students.map((st) => ({
           id: st.id || st.studentId || '',
-          name: st.name || st.fullName || '',
+          name: st.name || st.nomeCompleto || st.fullName || '',
           grades: st?.grades?.[t.key] || st?.[t.key] || {},
         })),
         updatedAt: nowIso,
@@ -497,33 +496,22 @@ export async function syncMiniPautaBundleToSupabase(record: Record<string, any>)
       },
     });
   }
-  if (trimEntries.length > 0) {
-    const trimRes = await supabaseBatchUpsertDetailed('mini_pautas_trimestrais', trimEntries, {
-      batchSize: 100,
-      confirmCount: false,
-    });
-    if (trimRes.errors.length > 0) {
-      const firstErr = trimRes.errors[0];
-      errors.push(`mini_pautas_trimestrais: ${firstErr}`);
-      emitCloudWriteError('mini_pautas_trimestrais', `Erro ao gravar mini-pautas trimestrais no Supabase: ${firstErr}`);
-    }
-  }
 
-  // 3. Notas individuais por aluno, disciplina e trimestre
   const notaEntries: Array<{ id: string; data: Record<string, any> }> = [];
   for (const st of students) {
-    const studentId = String(st?.id || st?.studentId || '').trim();
-    const studentName = String(st?.name || st?.fullName || '').trim();
+    const studentId = String(st?.studentId || st?.id || '').trim();
+    const studentName = String(st?.nomeCompleto || st?.name || st?.fullName || '').trim();
     if (!studentId && !studentName) continue;
     const stSlug = normSlug(studentId || studentName).slice(0, 32);
 
     for (const t of trimDefs) {
       const g = st?.grades?.[t.key] || st?.[t.key] || {};
       const mac = toSafeNumberOrNull(g.mac ?? g.ac ?? g.MAC);
-      const npt = toSafeNumberOrNull(g.npt ?? g.npp ?? g.NPT ?? g.NPP);
+      const npt = toSafeNumberOrNull(g.npt ?? g.nt ?? g.npp ?? g.NPT ?? g.NPP);
       const mt = toSafeNumberOrNull(g.mt ?? g.MT ?? g[`mt${t.label}`]);
       const mfd = toSafeNumberOrNull(st?.mfd ?? st?.grades?.mfd ?? g.mfd);
       if (mac === null && npt === null && mt === null && mfd === null) continue;
+      if (mac === 0 && npt === 0 && mt === 0 && !isTrimSubmitted(t.key, t.roman)) continue;
 
       const notaId = ensureSafeId(
         `nota-${schoolSlug}-${classe}-${turma}-${disciplina}-${stSlug}-t${t.label}-${anoLectivo}`,
@@ -549,28 +537,123 @@ export async function syncMiniPautaBundleToSupabase(record: Record<string, any>)
           observacao: g.observacao || st?.observacao || undefined,
           teacherId,
           anoLectivo,
-          status: submitted?.[t.key]?.submitted ? 'homologada' : 'lancada',
+          status: isTrimSubmitted(t.key, t.roman) ? 'homologada' : 'lancada',
           updatedAt: nowIso,
           _updatedAt: nowTs,
         },
       });
     }
   }
-  if (notaEntries.length > 0) {
-    const notaRes = await supabaseBatchUpsertDetailed('notas_alunos', notaEntries, {
-      batchSize: 100,
-      confirmCount: false,
-    });
-    if (notaRes.errors.length > 0) {
-      const firstErr = notaRes.errors[0];
-      errors.push(`notas_alunos: ${firstErr}`);
-      emitCloudWriteError('notas_alunos', `Erro ao gravar notas dos alunos no Supabase: ${firstErr}`);
-    }
+
+  return { discEntry, trimEntries, notaEntries };
+}
+
+/**
+ * Grava em LOTE ÚNICO paralelo (1 pedido por tabela: mini_pautas_disciplinas,
+ * mini_pautas_trimestrais e notas_alunos) para múltiplos registos de mini-pauta.
+ */
+export async function syncMiniPautaBundlesBatchToSupabase(records: Record<string, any>[]): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  if (!isSupabaseConfigured()) {
+    return { ok: false, error: 'Supabase não está configurado.' };
+  }
+  if (!Array.isArray(records) || records.length === 0) {
+    return { ok: true };
   }
 
-  return errors.length === 0
-    ? { ok: true }
-    : { ok: false, error: errors.join(' | ') };
+  const discEntries: Array<{ id: string; data: Record<string, any> }> = [];
+  const trimEntries: Array<{ id: string; data: Record<string, any> }> = [];
+  const notaEntries: Array<{ id: string; data: Record<string, any> }> = [];
+
+  for (const rec of records) {
+    if (!rec || typeof rec !== 'object') continue;
+    const bundle = buildMiniPautaBundleEntries(rec);
+    discEntries.push(bundle.discEntry);
+    trimEntries.push(...bundle.trimEntries);
+    notaEntries.push(...bundle.notaEntries);
+  }
+
+  const errors: string[] = [];
+  const tasks: Array<Promise<void>> = [];
+
+  const isMissingOptionalTable = (errText: string) =>
+    /42P01|PGRST205|does not exist|schema cache/i.test(errText);
+
+  if (discEntries.length > 0) {
+    tasks.push(
+      supabaseBatchUpsertDetailed('mini_pautas_disciplinas', discEntries, {
+        batchSize: 100,
+        confirmCount: false,
+      }).then((res) => {
+        if (res.errors.length > 0) {
+          const firstErr = res.errors[0];
+          if (isMissingOptionalTable(firstErr)) {
+            console.warn('[PedagogicalSupabase] Tabela opcional mini_pautas_disciplinas indisponível:', firstErr);
+          } else {
+            errors.push(`mini_pautas_disciplinas: ${firstErr}`);
+            emitCloudWriteError(
+              'mini_pautas_disciplinas',
+              `Erro ao gravar mini-pautas por disciplina no Supabase: ${firstErr}`
+            );
+          }
+        }
+      })
+    );
+  }
+
+  if (trimEntries.length > 0) {
+    tasks.push(
+      supabaseBatchUpsertDetailed('mini_pautas_trimestrais', trimEntries, {
+        batchSize: 100,
+        confirmCount: false,
+      }).then((res) => {
+        if (res.errors.length > 0) {
+          const firstErr = res.errors[0];
+          if (isMissingOptionalTable(firstErr)) {
+            console.warn('[PedagogicalSupabase] Tabela opcional mini_pautas_trimestrais indisponível:', firstErr);
+          } else {
+            errors.push(`mini_pautas_trimestrais: ${firstErr}`);
+            emitCloudWriteError(
+              'mini_pautas_trimestrais',
+              `Erro ao gravar mini-pautas trimestrais no Supabase: ${firstErr}`
+            );
+          }
+        }
+      })
+    );
+  }
+
+  if (notaEntries.length > 0) {
+    tasks.push(
+      supabaseBatchUpsertDetailed('notas_alunos', notaEntries, {
+        batchSize: 100,
+        confirmCount: false,
+      }).then((res) => {
+        if (res.errors.length > 0) {
+          const firstErr = res.errors[0];
+          if (isMissingOptionalTable(firstErr)) {
+            console.warn('[PedagogicalSupabase] Tabela opcional notas_alunos indisponível:', firstErr);
+          } else {
+            errors.push(`notas_alunos: ${firstErr}`);
+            emitCloudWriteError('notas_alunos', `Erro ao gravar notas dos alunos no Supabase: ${firstErr}`);
+          }
+        }
+      })
+    );
+  }
+
+  await Promise.all(tasks);
+
+  return errors.length === 0 ? { ok: true } : { ok: false, error: errors.join(' | ') };
+}
+
+export async function syncMiniPautaBundleToSupabase(record: Record<string, any>): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  return syncMiniPautaBundlesBatchToSupabase([record]);
 }
 
 export async function deleteMiniPautaBundleFromSupabase(
@@ -626,7 +709,7 @@ export async function mirrorApplicationToHomologacoes(
       updatedAt: payload.updatedAt || new Date().toISOString(),
       _updatedAt: payload._updatedAt || Date.now(),
     },
-    true
+    false
   );
   if (!res.ok) {
     emitCloudWriteError('homologacoes', `Erro ao sincronizar homologação no Supabase: ${res.error || 'falha desconhecida'}`, res.code, res.details);

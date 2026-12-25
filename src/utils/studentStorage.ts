@@ -1417,18 +1417,12 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
                   : (sc.studentsWithDocs || 0) + (sc.studentsWithoutDocs || 0);
               const withDocs = belongsToSchool.filter((st) => st.hasDocuments).length;
               const withoutDocs = belongsToSchool.length - withDocs;
-              const updatedSc = {
+              return {
                 ...sc,
                 declaredStudentsCount: preservedDeclared,
                 studentsWithDocs: withDocs,
                 studentsWithoutDocs: withoutDocs,
               };
-              if (isTargetSchool) {
-                saveSchoolToFirestore(updatedSc).catch((err) =>
-                  console.error('[studentStorage] Erro ao atualizar contadores da escola no Supabase:', err)
-                );
-              }
-              return updatedSc;
             }
             return sc;
           });
@@ -1439,19 +1433,11 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
       console.warn('[studentStorage] Erro ao atualizar contadores em ucore_admin_schools:', err);
     }
 
-    // 6. ALWAYS persist immediately to Supabase PostgreSQL, backend network store, and notify React listeners
+    // 6. Gravação directa e enxuta no Supabase (deduplicada em memória se o chamador também aguardar saveStudentToFirestore)
     saveStudentToFirestore(ensuredData).catch((err) =>
       console.error('[studentStorage] Erro ao gravar estudante no Supabase:', err)
     );
-    fetch('/api/network/sync', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        students: nextAdminStudents.map((s) => stripHeavyMediaForMirror(s, true)),
-      }),
-    }).catch(() => {});
 
-    window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     window.dispatchEvent(new CustomEvent('ucore-students-updated'));
   }
 

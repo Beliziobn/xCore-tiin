@@ -54,12 +54,11 @@ import {
 
 describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e Pautas)', () => {
   describe('Escalas de Avaliação Oficiais por Classe/Etapa/Módulo', () => {
-    test('Iniciação, 1ª a 4ª Classe e PRAEER Etapas 1–2 usam escala qualitativa (Decreto 424/25, Anexo I)', () => {
+    test('Iniciação, 1ª, 3ª e 4ª Classe e PRAEER Etapas 1–2 usam escala qualitativa (Decreto 424/25, Anexo I)', () => {
       for (const classe of [
         'Iniciação',
         'Classe de Iniciação',
         '1ª Classe',
-        '2ª Classe',
         '3ª Classe',
         '4ª Classe',
         'PRAEER 1ª Etapa',
@@ -72,7 +71,19 @@ describe('Integridade Pedagógica MED Angola (Escalas, Disciplinas, Fórmulas e 
       }
     });
 
-    test('5ª e 6ª Classe e PRAEER 3ª Etapa usam escala mista 1 a 10 (positiva >= 5 — Decreto 424/25)', () => {
+    test('2ª Classe usa escala quantitativa de 0 a 10 valores (não qualitativa, positiva >= 5)', () => {
+      for (const classe of ['2ª Classe', '2.ª Classe', '2a Classe', '2 Classe']) {
+        const scale = getGradingScaleForClass(classe);
+        assert.equal(scale.type, 'escala_0_10', `Esperado escala_0_10 para ${classe}`);
+        assert.equal(scale.scaleType, 'escala_0_10', `Esperado scaleType escala_0_10 para ${classe}`);
+        assert.equal(scale.min, 0);
+        assert.equal(scale.max, 10);
+        assert.equal(scale.maxNumeric, 10);
+        assert.equal(scale.passingScore, 5);
+      }
+    });
+
+    test('5ª e 6ª Classe e PRAEER 3ª Etapa usam escala mista 0 a 10 (positiva >= 5 — Decreto 424/25)', () => {
       for (const classe of ['5ª Classe', '6ª Classe', 'PRAEER 3ª Etapa']) {
         const scale = getGradingScaleForClass(classe);
         assert.equal(scale.type, 'escala_0_10', `Esperado escala_0_10 para ${classe}`);

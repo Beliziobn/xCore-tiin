@@ -174,10 +174,6 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
             </button>
           ))}
         </div>
-
-        <span className="text-slate-400 text-[11px] font-medium hidden sm:inline-block">
-          Clique nas barras para detalhar os estudantes
-        </span>
       </div>
 
       {/* Capsule Bar Chart */}

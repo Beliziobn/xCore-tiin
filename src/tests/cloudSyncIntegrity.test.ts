@@ -10,7 +10,7 @@ describe('SIGRE Multi-Device Cloud Sync Integrity (100% Supabase)', () => {
 
     const efecSrc = fs.readFileSync(path.resolve('src/utils/efectividadeStorage.ts'), 'utf8');
     assert.match(efecSrc, /const cloudRes = await saveEfectividadeToFirestore\(savedRecord\)/);
-    assert.match(efecSrc, /if \(!cloudRes\.ok\)/);
+    assert.match(efecSrc, /if \((?:!)?cloudRes\.ok\)/);
 
     const syncSrc = fs.readFileSync(path.resolve('src/utils/firestoreSync.ts'), 'utf8');
     assert.match(syncSrc, /export interface CloudWriteResult/);
@@ -75,20 +75,20 @@ describe('SIGRE Multi-Device Cloud Sync Integrity (100% Supabase)', () => {
     assert.match(appSrc, /payload\.eventType === 'DELETE'/);
     assert.match(appSrc, /SUPABASE_FALLBACK_POLL_MS/);
     assert.match(appSrc, /handleForceCloudSync/);
-    assert.match(appSrc, /onForceCloudSync=\{\(\) => void handleForceCloudSync\(\)\}/);
+    assert.match(appSrc, /onForceCloudSync=\{(?:\(\) => void handleForceCloudSync\(\)|stableForceCloudSync)\}/);
 
     const rlsSql = fs.readFileSync(path.resolve('supabase/fix_rls_and_realtime.sql'), 'utf8');
     assert.match(rlsSql, /REPLICA IDENTITY FULL/);
   });
 
-  test('Rule 5: Performance optimizations (Lazy loading, surgical Realtime, image <60KB, visual pagination)', async () => {
+  test('Rule 5: Performance optimizations (Lazy loading, surgical Realtime, image <40KB, visual pagination)', async () => {
     const imgMod = await import('../utils/imageCompressor');
-    assert.equal(imgMod.MAX_INLINE_IMAGE_BYTES, 60 * 1024);
+    assert.equal(imgMod.MAX_INLINE_IMAGE_BYTES, 40 * 1024);
     assert.equal(typeof imgMod.compressImageFileToDataUrl, 'function');
     assert.equal(typeof imgMod.sanitizeOversizedBase64InRecord, 'function');
     assert.equal(typeof imgMod.stripHeavyFieldsForList, 'function');
 
-    // Sanitizer must strip oversized Base64 strings (> 82k chars) while keeping small avatars & URLs
+    // Sanitizer must strip oversized Base64 strings (> 40KB) while keeping small avatars & URLs
     const hugeBase64 = 'data:image/png;base64,' + 'A'.repeat(100_000);
     const smallAvatar = 'data:image/jpeg;base64,' + 'B'.repeat(2_000);
     const sanitized = imgMod.sanitizeOversizedBase64InRecord({

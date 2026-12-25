@@ -96,11 +96,11 @@ export class GlobalErrorBoundary extends React.Component<
             <div>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-300 bg-[#f75142]/10 px-2.5 py-0.5 rounded-full border border-[#E8E8ED]">
                 <ShieldAlert className="w-3.5 h-3.5" />
-                Proteção de Carregamento SIGRE
+                Protecção de Carregamento SIGRE
               </span>
               <h1 className="text-lg sm:text-xl font-bold text-white mt-1">
                 {isChunkError
-                  ? 'Nova Atualização do Sistema Detetada'
+                  ? 'Nova Actualização do Sistema Detectada'
                   : 'Recuperação Automática da Interface'}
               </h1>
             </div>
@@ -108,7 +108,7 @@ export class GlobalErrorBoundary extends React.Component<
 
           <p className="text-sm text-slate-300 leading-relaxed mb-5">
             {isChunkError
-              ? 'Foi publicada uma nova versão do portal SIGRE, mas o navegador ou o cache da rede tentou carregar ficheiros de uma versão anterior. Clique abaixo para limpar o cache antigo e abrir a versão atualizada.'
+              ? 'Foi publicada uma nova versão do portal SIGRE, mas o navegador ou o cache da rede tentou carregar ficheiros de uma versão anterior. Clique abaixo para limpar o cache antigo e abrir a versão actualizada.'
               : 'Ocorreu uma interrupção inesperada ao carregar este módulo no seu navegador. Os seus dados institucionais estão seguros — limpe o cache temporário para restaurar o carregamento normal.'}
           </p>
 

@@ -1,7 +1,9 @@
 import {
   saveMiniPautaToFirestore,
+  saveMiniPautasBatchToFirestore,
   isBannedSchoolOrEntity,
   isEntityTombstoned,
+  type CloudWriteResult,
 } from './firestoreSync';
 import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 import {
@@ -23,6 +25,7 @@ import {
   getDecretoCycleLevel,
   isNationalExamClass,
   isTwelfthGradeExamClass,
+  isSecondGradeClass,
   isExclusivelyQualitativeClass,
   isNoRetentionClass,
   calcMACFromEvaluations,
@@ -55,6 +58,7 @@ export {
   getDecretoCycleLevel,
   isNationalExamClass,
   isTwelfthGradeExamClass,
+  isSecondGradeClass,
   isExclusivelyQualitativeClass,
   isNoRetentionClass,
   calcMACFromEvaluations,
@@ -367,7 +371,8 @@ export function canDirectorOrSubdirectorLaunchGrades(
 
 /**
  * Regras oficiais de avaliação por classe — Art. 16.º e Anexos I–II do Decreto Executivo n.º 424/25:
- * - Pré-Escolar (Iniciação) e 1.ª–4.ª Classe (e PRAEER Etapas 1–2) -> Exclusivamente Qualitativa (Anexo I: Excelente, Bom, Suficiente, Insuficiente)
+ * - Pré-Escolar (Iniciação), 1.ª, 3.ª e 4.ª Classe (e PRAEER Etapas 1–2) -> Exclusivamente Qualitativa (Anexo I: Excelente, Bom, Suficiente, Insuficiente)
+ * - 2.ª Classe -> Quantitativa de 0 a 10 valores (Positiva ≥ 5)
  * - 5.ª e 6.ª Classe (e PRAEER Etapa 3) -> Mista Qualitativa + Quantitativa de 1 a 10 (Positiva ≥ 5)
  * - 7.ª a 13.ª Classe e Módulos 1, 2, 3 -> Quantitativa de 0 a 20 + Qualitativa Anexo II (Positiva ≥ 10)
  */
@@ -392,7 +397,25 @@ export function getGradingScaleForClass(classe: string = ''): ClassGradingScaleC
     };
   }
 
-  // 2. Iniciação (Pré-Escolar) e 1ª–4ª Classe (PRAEER Etapas 1–2) -> Exclusivamente Qualitativa (Anexo I)
+  // 2. 2ª Classe -> Quantitativa de 0 a 10 valores (Positiva ≥ 5)
+  if (isSecondGradeClass(classe)) {
+    return {
+      type: 'escala_0_10',
+      scaleType: 'escala_0_10',
+      min: 0,
+      max: 10,
+      maxNumeric: 10,
+      passingScore: 5,
+      minPassNumeric: 5,
+      honorScore: 9,
+      badgeLabel: 'Escala Quantitativa de 0 a 10 Valores (Positiva ≥ 5)',
+      badgeText: '0 a 10 valores',
+      shortScaleLabel: '0 a 10 valores',
+      description: '2ª Classe · Quantitativa de 0 a 10 (Positiva ≥ 5)',
+    };
+  }
+
+  // 3. Iniciação (Pré-Escolar), 1ª, 3ª e 4ª Classe (PRAEER Etapas 1–2) -> Exclusivamente Qualitativa (Anexo I)
   if (level === 'pre_escolar' || level === 'primario_ciclo_1_2') {
     return {
       type: 'qualitativo',
@@ -406,11 +429,11 @@ export function getGradingScaleForClass(classe: string = ''): ClassGradingScaleC
       badgeLabel: 'Avaliação Qualitativa — Anexo I (Excelente, Bom, Suficiente, Insuficiente)',
       badgeText: 'Excelente a Insuficiente',
       shortScaleLabel: 'Qualitativa (Anexo I)',
-      description: 'Iniciação e 1ª a 4ª Classe · Qualitativa (4 níveis)',
+      description: 'Iniciação, 1ª, 3ª e 4ª Classe · Qualitativa (4 níveis)',
     };
   }
 
-  // 3. 5ª e 6ª Classe e PRAEER Etapa 3 -> Mista Qualitativa + Quantitativa de 1 a 10 valores (Anexo I)
+  // 4. 5ª e 6ª Classe e PRAEER Etapa 3 -> Mista Qualitativa + Quantitativa de 1 a 10 valores (Anexo I)
   return {
     type: 'escala_0_10',
     scaleType: 'escala_0_10',
@@ -1562,18 +1585,10 @@ export function saveTeacherMiniPauta(
         // ignore secondary sync errors
       }
 
-      saveMiniPautaToFirestore(updatedRecord).catch((err) =>
-        console.error('[MiniPautaStorage] Erro ao gravar mini-pauta no Supabase:', err)
-      );
-      if (typeof fetch === 'function') {
-        fetch('/api/network/sync', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Sigre-Client-Request': 'sigre-quessua-2026',
-          },
-          body: JSON.stringify({ miniPautas: [updatedRecord] }),
-        }).catch(() => {});
+      if (!(options as any)?._skipCloudSync) {
+        saveMiniPautaToFirestore(updatedRecord).catch((err) =>
+          console.error('[MiniPautaStorage] Erro ao gravar mini-pauta no Supabase:', err)
+        );
       }
       try {
         if (typeof BroadcastChannel !== 'undefined') {
@@ -1589,12 +1604,45 @@ export function saveTeacherMiniPauta(
         // ignore BroadcastChannel errors
       }
       window.dispatchEvent(new CustomEvent('sigre-minipautas-updated'));
-      window.dispatchEvent(new CustomEvent('sigre-data-synced'));
     } catch {
       // ignore
     }
   }
   return next;
+}
+
+/**
+ * Grava uma mini-pauta aguardando confirmação real no Supabase (`public.grades`)
+ * e devolve o resultado exacto (incluindo código e mensagem PostgreSQL em caso de falha).
+ */
+export async function saveTeacherMiniPautaAsync(
+  record: TeacherMiniPautaRecord,
+  options?: SaveMiniPautaOptions
+): Promise<CloudWriteResult & { record?: TeacherMiniPautaRecord }> {
+  const next = saveTeacherMiniPauta(record, { ...options, _skipCloudSync: true } as any);
+  const saved = next[0] || record;
+  const res = await saveMiniPautaToFirestore(saved);
+  return { ...res, record: saved };
+}
+
+/**
+ * Grava múltiplas mini-pautas (ex.: várias disciplinas no Perfil do Aluno)
+ * enviando um ÚNICO pedido em lote ao Supabase em vez de dezenas de chamadas individuais.
+ */
+export async function saveTeacherMiniPautasBatchAsync(
+  records: TeacherMiniPautaRecord[],
+  options?: SaveMiniPautaOptions
+): Promise<CloudWriteResult & { records?: TeacherMiniPautaRecord[] }> {
+  if (!Array.isArray(records) || records.length === 0) {
+    return { ok: true, records: [] };
+  }
+  const mergedRecords: TeacherMiniPautaRecord[] = [];
+  for (const rec of records) {
+    const next = saveTeacherMiniPauta(rec, { ...options, _skipCloudSync: true } as any);
+    if (next[0]) mergedRecords.push(next[0]);
+  }
+  const res = await saveMiniPautasBatchToFirestore(mergedRecords);
+  return { ...res, records: mergedRecords };
 }
 
 export function consolidateTurmaPauta(

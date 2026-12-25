@@ -51,7 +51,8 @@ import {
   qualitativeLabelToNumeric,
   QualitativeRatingLabel,
   roundOfficialUnit,
-  saveTeacherMiniPauta,
+  saveTeacherMiniPautasBatchAsync,
+  type TeacherMiniPautaRecord,
 } from '../../utils/miniPautaStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
 import { resolveSchoolDirectorName } from '../../utils/authApprovalStorage';
@@ -151,6 +152,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
   const [selectedSubject, setSelectedSubject] = useState<string>(currentStudent.disciplinas[0] || 'Língua Portuguesa');
   const [selectedTrimestre, setSelectedTrimestre] = useState<'I' | 'II' | 'III'>('I');
   const [isSavedRecently, setIsSavedRecently] = useState(false);
+  const [isSavingGrades, setIsSavingGrades] = useState(false);
+  const [gradeSaveError, setGradeSaveError] = useState<string | null>(null);
   const [isMuralExpanded, setIsMuralExpanded] = useState(false);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<SchoolAnnouncement | null>(null);
 
@@ -578,53 +581,58 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     });
   };
 
-  // Guardar ficha e notas do aluno + sincronizar com Mini-Pauta oficial (Firestore + Pauta da Direcção)
-  const handleSave = () => {
-    const updatedGrades = canEditAnyGrade ? grades : currentStudent.grades;
-    const updated: StudentProfile = {
-      ...currentStudent,
-      encarregado,
-      telefone,
-      apreciacaoDescritiva: apreciacaoDescritiva.trim() || undefined,
-      observacoes: apreciacaoDescritiva.trim() || currentStudent.observacoes,
-      grades: updatedGrades,
-      foto: studentPhoto || undefined,
-    };
-    onSaveStudent(updated);
+  // Guardar ficha e notas do aluno + sincronizar em LOTE ÚNICO com o Supabase (`grades` + tabelas pedagógicas)
+  const handleSave = async () => {
+    if (isSavingGrades) return;
+    setIsSavingGrades(true);
+    setGradeSaveError(null);
+    setIsSavedRecently(false);
+    try {
+      const updatedGrades = canEditAnyGrade ? grades : currentStudent.grades;
+      const updated: StudentProfile = {
+        ...currentStudent,
+        encarregado,
+        telefone,
+        apreciacaoDescritiva: apreciacaoDescritiva.trim() || undefined,
+        observacoes: apreciacaoDescritiva.trim() || currentStudent.observacoes,
+        grades: updatedGrades,
+        foto: studentPhoto || undefined,
+      };
+      onSaveStudent(updated);
 
-    if (canEditAnyGrade && currentStudent.id !== 'student-empty') {
-      const resolvedSchool = String(
-        (currentStudent as any).escola ||
-          (currentStudent as any).schoolName ||
-          currentUser?.schoolName ||
-          ''
-      ).trim();
-      const normClasse = normalizeClasseName(currentStudent.classe || '');
-      const normTurma = normalizeTurmaName(currentStudent.turma || '');
-      const turnoVal: 'Manhã' | 'Tarde' | 'Noite' =
-        currentStudent.periodo === 'Tarde' || currentStudent.periodo === 'Noite'
-          ? currentStudent.periodo
-          : 'Manhã';
-      const teacherFullName =
-        `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() ||
-        'Professor(a) Titular';
-      const teacherId = currentUser?.id || 'prof-titular';
-      const scaleCfg = getGradingScaleForClass(normClasse);
-      const normClasseLower = normClasse.toLowerCase();
-      const regimeClasse: 'monodocente' | 'pluridocente' =
-        scaleCfg.type === 'escala_0_20' || /(^|\s)(5|6)(ª|a|\b)/.test(normClasseLower)
-          ? 'pluridocente'
-          : 'monodocente';
-      const nowTs = Date.now();
-      const nowIso = new Date(nowTs).toISOString();
+      if (canEditAnyGrade && currentStudent.id !== 'student-empty') {
+        const resolvedSchool = String(
+          (currentStudent as any).escola ||
+            (currentStudent as any).schoolName ||
+            currentUser?.schoolName ||
+            ''
+        ).trim();
+        const normClasse = normalizeClasseName(currentStudent.classe || '');
+        const normTurma = normalizeTurmaName(currentStudent.turma || '');
+        const turnoVal: 'Manhã' | 'Tarde' | 'Noite' =
+          currentStudent.periodo === 'Tarde' || currentStudent.periodo === 'Noite'
+            ? currentStudent.periodo
+            : 'Manhã';
+        const teacherFullName =
+          `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() ||
+          'Professor(a) Titular';
+        const teacherId = currentUser?.id || 'prof-titular';
+        const scaleCfg = getGradingScaleForClass(normClasse);
+        const normClasseLower = normClasse.toLowerCase();
+        const regimeClasse: 'monodocente' | 'pluridocente' =
+          scaleCfg.type === 'escala_0_20' || /(^|\s)(5|6)(ª|a|\b)/.test(normClasseLower)
+            ? 'pluridocente'
+            : 'monodocente';
+        const nowTs = Date.now();
+        const nowIso = new Date(nowTs).toISOString();
 
-      updatedGrades.forEach((g) => {
-        if (!canEditSubjectGrade(g.subject)) return;
-        const mt = calculateTrimesterAverage(g.p1, g.trabalho);
-        const zeroTrim = { mac: 0, nt: 0, npt: 0, mt: 0 };
-        const activeTrimPayload = { mac: g.p1, nt: g.trabalho, npt: g.trabalho, mt };
-        saveTeacherMiniPauta(
-          {
+        const batchRecords: TeacherMiniPautaRecord[] = [];
+        updatedGrades.forEach((g) => {
+          if (!canEditSubjectGrade(g.subject)) return;
+          const mt = calculateTrimesterAverage(g.p1, g.trabalho);
+          const zeroTrim = { mac: 0, nt: 0, npt: 0, mt: 0 };
+          const activeTrimPayload = { mac: g.p1, nt: g.trabalho, npt: g.trabalho, mt };
+          batchRecords.push({
             id: buildCanonicalMiniPautaId(resolvedSchool, normClasse, normTurma, g.subject),
             teacherId,
             teacherName: teacherFullName,
@@ -655,14 +663,28 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 observacao: mt >= scaleCfg.passingScore ? 'Positiva' : 'Negativa',
               },
             ],
-          },
-          { activeTrimestre: selectedTrimestre }
-        );
-      });
-    }
+          });
+        });
 
-    setIsSavedRecently(true);
-    setTimeout(() => setIsSavedRecently(false), 3000);
+        if (batchRecords.length > 0) {
+          const saveRes = await saveTeacherMiniPautasBatchAsync(batchRecords, {
+            activeTrimestre: selectedTrimestre,
+          });
+          if (!saveRes.ok) {
+            const codePrefix = saveRes.code ? `[${saveRes.code}] ` : '';
+            setGradeSaveError(
+              `${codePrefix}${saveRes.error || 'Falha ao gravar as notas no Supabase.'}`
+            );
+            return;
+          }
+        }
+      }
+
+      setIsSavedRecently(true);
+      setTimeout(() => setIsSavedRecently(false), 3000);
+    } finally {
+      setIsSavingGrades(false);
+    }
   };
 
   // Gerar e descarregar Boletim Individual de Notas oficial (PDF)
@@ -1086,9 +1108,9 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   Pauta de Avaliação Curricular
                 </span>
                 <span className="text-[10px] font-bold text-neutral-700 bg-white border border-neutral-300 px-2 py-0.5 rounded-md max-w-full break-words">
-                  {activeRegime === 'primario_1_6' && '5ª e 6ª Classe, Escala 1 a 10 (Positiva ≥ 5)'}
-                  {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe, Escala 0 a 20 (Positiva ≥ 10)'}
-                  {activeRegime === 'iniciacao' && 'Pré-Escolar e 1ª a 4ª Classe, Qualitativa (Anexo I)'}
+                  {activeRegime === 'primario_1_6' && '2ª, 5ª e 6ª Classe · Escala Quantitativa 0 a 10 (Positiva ≥ 5)'}
+                  {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe · Escala 0 a 20 (Positiva ≥ 10)'}
+                  {activeRegime === 'iniciacao' && 'Pré-Escolar, 1ª, 3ª e 4ª Classe · Qualitativa (Anexo I)'}
                 </span>
               </div>
 
@@ -1121,8 +1143,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                     className="flex-1 min-w-0 max-w-full text-xs font-bold text-neutral-900 bg-transparent border-none focus:outline-none cursor-pointer disabled:cursor-not-allowed disabled:opacity-70 py-0.5 pr-1 truncate"
                     title="Alterar regime avaliativo"
                   >
-                    <option value="iniciacao">Pré-Escolar e 1ª a 4ª Classe (Qualitativa Anexo I)</option>
-                    <option value="primario_1_6">5ª e 6ª Classe / PRAEER Etapa 3 (1 a 10)</option>
+                    <option value="iniciacao">Pré-Escolar, 1ª, 3ª e 4ª Classe (Qualitativa Anexo I)</option>
+                    <option value="primario_1_6">2ª, 5ª e 6ª Classe / PRAEER Etapa 3 (0 a 10)</option>
                     <option value="secundario_7_9">7ª a 13ª Classe e Módulos 1 a 3 (0 a 20)</option>
                   </select>
                 </div>
@@ -1344,7 +1366,15 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 {isSavedRecently && (
                   <div className="flex items-center gap-1.5 text-xs font-bold text-neutral-900 animate-in fade-in">
                     <CheckCircle className="w-4 h-4" />
-                    <span>Notas salvas e sincronizadas!</span>
+                    <span>Notas guardadas e sincronizadas</span>
+                  </div>
+                )}
+                {gradeSaveError && (
+                  <div
+                    role="alert"
+                    className="px-3 py-1.5 rounded-lg bg-[#f75142] text-white text-xs font-bold"
+                  >
+                    {gradeSaveError}
                   </div>
                 )}
                 <button
@@ -1358,11 +1388,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 </button>
                 {canEditAnyGrade ? (
                   <button
-                    onClick={handleSave}
-                    className="px-6 py-2 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] cursor-pointer active:scale-95"
+                    type="button"
+                    disabled={isSavingGrades}
+                    onClick={() => void handleSave()}
+                    className="px-6 py-2 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs bg-[#F2F2F7] hover:bg-[#E8E8ED] disabled:opacity-55 text-[#232529] cursor-pointer active:scale-95"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>Guardar Notas</span>
+                    <span>{isSavingGrades ? 'A gravar...' : 'Guardar Notas'}</span>
                   </button>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-neutral-200/80 text-neutral-700">
@@ -1411,7 +1443,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   </div>
                 ) : (
                   <div className="text-xs text-[#7c8fa3] italic">
-                    {currentStudent.temDocumentos ? 'Documento Regularizado' : 'Aguardando registro civil'}
+                    {currentStudent.temDocumentos ? 'Documento Regularizado' : 'Aguardando registo civil'}
                   </div>
                 )}
                 {currentStudent.anexoDocumentoNome && (
@@ -1651,13 +1683,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               <div className="flex items-center gap-2">
                 <FileCheck className="w-4 h-4 text-[#f75142]" />
                 <h3 className="text-sm font-bold uppercase tracking-wider text-[#232529]">
-                  Registro Civil e Arquivo Escolar
+                  Registo Civil e Arquivo Escolar
                 </h3>
               </div>
               <span className={`px-2.5 py-0.5 rounded-md text-xs font-semibold border ${
                 currentStudent.temDocumentos ? 'bg-[#e6faf2] text-[#087a58] border-slate-200' : 'bg-rose-50 text-rose-700 border-rose-200'
               }`}>
-                {currentStudent.temDocumentos ? 'Documentação Regularizada' : 'Registro Pendente'}
+                {currentStudent.temDocumentos ? 'Documentação Regularizada' : 'Registo Pendente'}
               </span>
             </div>
 

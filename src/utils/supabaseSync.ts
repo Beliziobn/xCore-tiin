@@ -891,7 +891,7 @@ export interface SupabaseWriteResult {
 }
 
 export const OFFLINE_OUTBOX_STORAGE_KEY = 'sigre_pending_outbox';
-const RETRY_BACKOFF_MS = [1000, 2000, 4000] as const;
+const RETRY_BACKOFF_MS = [800, 1800] as const;
 const AUXILIARY_TELEMETRY_TABLES = new Set(['stats', 'audit_logs', 'system_health', 'backups']);
 const TRIGGER_SCHEMA_MISMATCH_TABLES = new Set<string>();
 
@@ -910,19 +910,24 @@ export interface SigreOutboxEntry {
 
 let isFlushingOutbox = false;
 
-export function formatSupabaseError(error: any): {
+export function formatSupabaseError(
+  error: any,
+  table?: string
+): {
   code?: string;
   message: string;
   details?: string;
   hint?: string;
   formatted: string;
 } {
-  const code = error?.code ? String(error.code) : undefined;
+  const code = error?.code ? String(error.code).trim() : undefined;
   const message = String(error?.message || error || 'Erro desconhecido no Supabase.').trim();
   const details = error?.details ? String(error.details).trim() : undefined;
   const hint = error?.hint ? String(error.hint).trim() : undefined;
   const parts: string[] = [];
-  if (code) parts.push(`[${code}]`);
+  if (table && code) parts.push(`[${table} · ${code}]`);
+  else if (code) parts.push(`[${code}]`);
+  else if (table) parts.push(`[${table}]`);
   parts.push(message);
   if (details && details !== message) parts.push(`Detalhes: ${details}`);
   if (hint && hint !== message) parts.push(`Dica: ${hint}`);
@@ -1061,28 +1066,10 @@ async function executeRowWriteWithSchemaRecovery(
   let triedStatusFallback = false;
 
   for (let schemaAttempt = 0; schemaAttempt < 8; schemaAttempt++) {
-    let result: { data?: any; error?: any };
-    if (mode === 'update') {
-      const { data, error } = await client
-        .from(table)
-        .update(workingRow)
-        .eq('id', cleanId)
-        .select('*')
-        .maybeSingle();
-      if (!error && !data) {
-        const up = await client
-          .from(table)
-          .upsert(workingRow, { onConflict: 'id' })
-          .select('*')
-          .maybeSingle();
-        result = { data: up.data, error: up.error };
-      } else {
-        result = { data, error };
-      }
-    } else {
-      const { error } = await client.from(table).upsert(workingRow, { onConflict: 'id' });
-      result = { error };
-    }
+    // Gravação directa e enxuta (return=minimal sem .select('*') no final)
+    // tanto para upsert quanto para update (workingRow já contém o registo mesclado).
+    const { error } = await client.from(table).upsert(workingRow, { onConflict: 'id' });
+    const result: { data?: any; error?: any } = { data: workingRow, error };
 
     if (!result.error) {
       return result;
@@ -1232,7 +1219,7 @@ export async function supabaseSetDocDetailed(
   docId: string,
   payload: Record<string, any>,
   merge: boolean = true,
-  options?: { skipOutbox?: boolean }
+  options?: { skipOutbox?: boolean; mergeExisting?: boolean }
 ): Promise<SupabaseWriteResult> {
   const cleanId = sanitizeCleanDocId(docId);
   const table = resolveSupabaseTable(colName);
@@ -1263,9 +1250,8 @@ export async function supabaseSetDocDetailed(
   }
 
   let finalPayload = safePayload;
-  // Só consulta o registo existente em patches parciais muito pequenos (<= 4 campos) e se online.
-  const payloadKeyCount = Object.keys(safePayload).length;
-  if (merge && payloadKeyCount > 0 && payloadKeyCount <= 4 && !isBrowserOffline()) {
+  // Zero consultas prévias por padrão: só lê o registo existente quando explicitamente pedido (mergeExisting: true)
+  if (options?.mergeExisting === true && !isBrowserOffline()) {
     try {
       const existing = await supabaseGetDoc<Record<string, any>>(colName, cleanId);
       if (existing) {
@@ -1311,7 +1297,7 @@ export async function supabaseSetDocDetailed(
     }
   }
 
-  const fmt = formatSupabaseError(lastError);
+  const fmt = formatSupabaseError(lastError, table);
   console.error(`[Supabase] Falha ao gravar em ${table}/${cleanId}:`, {
     code: fmt.code,
     message: fmt.message,
@@ -1408,7 +1394,7 @@ export async function supabaseUpdateDoc<T = any>(
     }
   }
 
-  const fmt = formatSupabaseError(lastError);
+  const fmt = formatSupabaseError(lastError, table);
   console.error(`[Supabase] Falha ao atualizar ${table}/${cleanId}:`, {
     code: fmt.code,
     message: fmt.message,
@@ -1500,7 +1486,7 @@ export async function supabaseDeleteConfirmed(
     }
   }
 
-  const fmt = formatSupabaseError(lastError);
+  const fmt = formatSupabaseError(lastError, table);
   console.error(`[Supabase] Falha ao remover em ${table}/${cleanId}:`, {
     code: fmt.code,
     message: fmt.message,
@@ -1622,9 +1608,9 @@ export async function supabaseBatchUpsertDetailed(
     }
 
     if (batchErrorObj) {
-      const fmt = formatSupabaseError(batchErrorObj);
+      const fmt = formatSupabaseError(batchErrorObj, table);
       failedBatches += 1;
-      errors.push(`${table} lote ${batchIndex}/${totalBatches}: ${fmt.formatted}`);
+      errors.push(`${fmt.formatted} (lote ${batchIndex}/${totalBatches})`);
       console.error(`[Supabase] Erro batch upsert em ${table} (${batchIndex}/${totalBatches}):`, {
         code: fmt.code,
         message: fmt.message,
@@ -1639,7 +1625,7 @@ export async function supabaseBatchUpsertDetailed(
   }
 
   let confirmedCount: number | null = null;
-  if (options?.confirmCount !== false) {
+  if (options?.confirmCount === true) {
     try {
       const { count, error } = await client.from(table).select('id', { count: 'exact', head: true });
       if (!error && typeof count === 'number') {

@@ -672,14 +672,11 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
             {/* TAB 2: SINCRONIZAR EXISTENTE */}
             {activeTab === 'sync' && (
               <div className="space-y-5">
-                <div className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs text-slate-900 space-y-1">
+                <div className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs text-slate-900">
                   <div className="font-bold flex items-center gap-1.5">
                     <RefreshCw className="w-4 h-4 text-[#232529]" />
-                    Sincronização com Planilha Google Existente
+                    Sincronizar Planilha Existente
                   </div>
-                  <p className="text-slate-600 text-[11px] leading-relaxed">
-                    Atualize os dados de uma planilha previamente gerada no Google Drive. Uma janela de confirmação explícita será apresentada antes de atualizar as linhas.
-                  </p>
                 </div>
 
                 {syncSuccessMsg && (

@@ -614,7 +614,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     }
   };
 
-  // Photo handlers (client-side compressed to <= 200x200px JPEG, < 60KB)
+  // Photo handlers (client-side compressed to <= 250x250px JPEG quality 0.65, Base64 < 40KB)
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -628,9 +628,11 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     }
     try {
       const compressed = await compressImageFileToDataUrl(file, {
-        maxWidth: 200,
-        maxHeight: 200,
-        quality: 0.7,
+        maxWidth: 250,
+        maxHeight: 250,
+        quality: 0.65,
+        mimeType: 'image/jpeg',
+        maxBytes: 28 * 1024,
       });
       setFoto(compressed);
       setErrorMessage(null);
@@ -639,17 +641,18 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
     }
   };
 
-  // Document attachment handler (images compressed < 60KB; non-images capped at 60KB for fast JSONB sync)
+  // Document attachment handler (images compressed < 40KB Base64; non-images capped at 40KB for fast JSONB sync)
   const handleDocUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.type.startsWith('image/')) {
       try {
         const compressed = await compressImageFileToDataUrl(file, {
-          maxWidth: 640,
-          maxHeight: 640,
-          quality: 0.65,
-          maxBytes: 58 * 1024,
+          maxWidth: 480,
+          maxHeight: 480,
+          quality: 0.6,
+          mimeType: 'image/jpeg',
+          maxBytes: 28 * 1024,
         });
         setAnexoDocumentoNome(file.name);
         setAnexoDocumento(compressed);
@@ -663,7 +666,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       setAnexoDocumentoNome(file.name);
       setAnexoDocumento('');
       setErrorMessage(
-        `O anexo "${file.name}" (${(file.size / 1024).toFixed(0)} KB) excede 60 KB para gravação rápida. O nome foi registado; para anexar a imagem do documento, envie em JPG/PNG (comprimido automaticamente).`
+        `O anexo "${file.name}" (${(file.size / 1024).toFixed(0)} KB) excede 40 KB para gravação rápida. O nome foi registado; para anexar a imagem do documento, envie em JPG/PNG (comprimido automaticamente).`
       );
       return;
     }

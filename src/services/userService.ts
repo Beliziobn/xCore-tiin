@@ -1,4 +1,4 @@
-import { getSupabaseClient, isSupabaseConfigured } from '../supabase';
+import { isSupabaseConfigured } from '../supabase';
 import { supabaseGetDoc, supabaseSetDoc } from '../utils/supabaseSync';
 import type { UserAccount } from '../types';
 
@@ -6,10 +6,6 @@ export async function getUserProfile(userId: string): Promise<UserAccount | null
   if (!isSupabaseConfigured()) return null;
   const data = await supabaseGetDoc<any>('users', userId);
   if (!data) return null;
-  const sbClient = getSupabaseClient();
-  const sbSession = sbClient
-    ? (await sbClient.auth.getUser().catch(() => ({ data: { user: null } })))?.data?.user
-    : null;
   return {
     id: userId,
     firstName: data.firstName || '',
@@ -25,7 +21,7 @@ export async function getUserProfile(userId: string): Promise<UserAccount | null
     titlePrefix: data.titlePrefix,
     greeting: `Olá ${data.titlePrefix ? data.titlePrefix + ' ' : ''}${data.firstName}`,
     accountValidated: data.accountValidated ?? false,
-    emailVerified: Boolean(sbSession?.email_confirmed_at) || Boolean(data.emailVerified),
+    emailVerified: Boolean(data.emailVerified),
     status: data.status || 'ativo',
     createdAt: data.createdAt,
     updatedAt: data.updatedAt,

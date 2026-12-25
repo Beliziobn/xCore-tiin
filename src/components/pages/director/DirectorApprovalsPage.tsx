@@ -658,7 +658,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                     <th className="py-3 px-4">Turma / Sala / Turno</th>
                     <th className="py-3 px-4">Data Registo</th>
                     <th className="py-3 px-4 text-center">Situação Oficial</th>
-                    <th className="py-3 px-4 text-right">Ações Rápidas</th>
+                    <th className="py-3 px-4 text-right">Acções</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">

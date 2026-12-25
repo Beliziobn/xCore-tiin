@@ -27,7 +27,7 @@ import {
 } from '../../utils/teacherStorage';
 import { areSameCanonicalSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../utils/schoolMatcher';
 import {
-  saveTeacherMiniPauta,
+  saveTeacherMiniPautaAsync,
   consolidateTurmaPauta,
   getTurmaRosterAndTeacherInfo,
   normalizeSalaLabel,
@@ -237,6 +237,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
   const [macCalcRaw, setMacCalcRaw] = useState('');
   const [rawGradeStrings, setRawGradeStrings] = useState<Record<string, string>>({});
   const [gradeSaveNotification, setGradeSaveNotification] = useState<string | null>(null);
+  const [gradeSaveError, setGradeSaveError] = useState<string | null>(null);
+  const [isSavingGrades, setIsSavingGrades] = useState(false);
   const [studentToDelete, setStudentToDelete] = useState<{ id: string; name: string } | null>(null);
   const [miniPautasVersion, setMiniPautasVersion] = useState(0);
 
@@ -1477,7 +1479,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                   <th className="py-3 px-4 text-center bg-slate-50 w-32">Sexo</th>
                   <th className="py-3 px-4 text-center bg-slate-50 w-28">Idade</th>
                   <th className="py-3 px-4 text-center bg-slate-50 w-36">Situação</th>
-                  <th className="py-3 px-4 text-right bg-slate-50 w-28">Ação</th>
+                  <th className="py-3 px-4 text-right bg-slate-50 w-28">Acção</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-xs">
@@ -2088,8 +2090,24 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
 
           {gradeSaveNotification && (
             <div className="px-5 py-3 bg-[#F2F2F7] border-b border-[#232529]/[0.06] text-xs font-bold text-[#232529] flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-neutral-300" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-[#f75142]" />
               <span>{gradeSaveNotification}</span>
+            </div>
+          )}
+
+          {gradeSaveError && (
+            <div
+              role="alert"
+              className="px-5 py-3 bg-[#f75142] text-white border-b border-[#f75142] text-xs font-bold flex items-center justify-between gap-2"
+            >
+              <span>{gradeSaveError}</span>
+              <button
+                type="button"
+                onClick={() => setGradeSaveError(null)}
+                className="underline text-white/90 hover:text-white shrink-0 cursor-pointer"
+              >
+                Fechar
+              </button>
             </div>
           )}
 
@@ -2719,9 +2737,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                disabled={!canEditCurrentMiniPauta || activeConsolidatedPauta.students.length === 0}
-                onClick={() => {
-                  if (!canEditCurrentMiniPauta || activeConsolidatedPauta.students.length === 0) return;
+                disabled={isSavingGrades || !canEditCurrentMiniPauta || activeConsolidatedPauta.students.length === 0}
+                onClick={async () => {
+                  if (isSavingGrades || !canEditCurrentMiniPauta || activeConsolidatedPauta.students.length === 0) return;
+                  setIsSavingGrades(true);
+                  setGradeSaveError(null);
+                  setGradeSaveNotification(null);
+                  try {
                   const modalScale = getGradingScaleForClass(selectedMiniPautaClasse);
                   const examClassActive = isNationalExamClass(selectedMiniPautaClasse);
                   const resolvedSchoolName =
@@ -2859,7 +2881,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                   });
 
                   const targetPrefix = `::${selectedMiniPautaClasse}::${selectedMiniPautaTurma}::${selectedDiscipline}`;
-                  saveTeacherMiniPauta(
+                  const saveRes = await saveTeacherMiniPautaAsync(
                     {
                       id: buildCanonicalMiniPautaId(
                         resolvedSchoolName,
@@ -2901,6 +2923,14 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                     { activeTrimestre: selectedTrimestre }
                   );
 
+                  if (!saveRes.ok) {
+                    const codePrefix = saveRes.code ? `[${saveRes.code}] ` : '';
+                    setGradeSaveError(
+                      `${codePrefix}${saveRes.error || 'Falha ao confirmar gravação das notas no Supabase.'}`
+                    );
+                    return;
+                  }
+
                   setGradeInputs((prev) => {
                     const next: typeof prev = {};
                     Object.entries(prev).forEach(([k, val]) => {
@@ -2929,11 +2959,14 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                   setTimeout(() => {
                     setGradeSaveNotification(null);
                   }, 4500);
+                  } finally {
+                    setIsSavingGrades(false);
+                  }
                 }}
                 className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95"
               >
                 <Save className="w-3.5 h-3.5 text-white" />
-                <span>Guardar Notas ({selectedTrimestre}º Trimestre) & Sincronizar</span>
+                <span>{isSavingGrades ? 'A gravar no servidor...' : `Guardar Notas (${selectedTrimestre}º Trimestre) & Sincronizar`}</span>
               </button>
             </div>
           </div>

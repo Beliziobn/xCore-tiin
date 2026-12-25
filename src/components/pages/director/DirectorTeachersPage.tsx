@@ -1454,7 +1454,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                     <th className="py-3 px-4">Sala & Local</th>
                     <th className="py-3 px-4">Turno</th>
                     <th className="py-3 px-4">Assiduidade</th>
-                    <th className="py-3 px-4 text-right">Ações</th>
+                    <th className="py-3 px-4 text-right">Acções</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">

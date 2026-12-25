@@ -551,15 +551,9 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
         {/* Profile Options and Settings (Account, Preferences, Security) */}
         <div id="zona-dados-senha" className="my-6 scroll-mt-24">
           <div className="mb-4 max-w-xl mx-auto">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#f75142] block">
-              Configurações da Conta & Segurança
-            </span>
-            <h3 className="text-xl font-bold text-slate-900 tracking-tight mt-0.5">
-              Zona de Alteração de Dados & Palavra-passe
+            <h3 className="text-xl font-bold text-slate-900 tracking-tight">
+              Dados e Palavra-passe
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Atualize as informações cadastrais do diretor, número, B.I., escola e credenciais de acesso seguro.
-            </p>
           </div>
           <ProfileOptionsSection
             user={{

@@ -99,24 +99,12 @@ export const Hero: React.FC<HeroProps> = React.memo(({
       className="relative w-full bg-[#F2F2F7] px-4 sm:px-6 lg:px-8 pt-7 sm:pt-9 pb-3 sm:pb-4"
     >
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="text-left space-y-2.5 min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] text-xs font-medium text-[#232529]">
-              <SigreIcon name="location_on" size={14} filled className="text-[#f75142]" />
-              <span>Quêssua</span>
-            </span>
-            {isLoggedIn && cargoBadge && (
-              <span className="inline-flex items-center px-3 py-1 rounded-full bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] text-xs font-medium text-[#383B42]">
-                {cargoBadge}
-              </span>
-            )}
-            {isLoggedIn && cargoUnit && cargoUnit.trim() !== cargoBadge?.trim() && (
-              <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#E8E8ED]/70 text-xs font-medium text-[#6E6E73] break-words max-w-full">
-                {cargoUnit}
-              </span>
-            )}
-          </div>
-
+        <div className="text-left space-y-1 min-w-0">
+          {isLoggedIn && cargoBadge && (
+            <p className="text-xs font-medium text-[#6E6E73] m-0">
+              {cargoBadge}
+            </p>
+          )}
           <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] leading-[1.15] text-[#232529] text-balance break-words m-0">
             {greeting || 'SIGRE'}
           </h1>

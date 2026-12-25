@@ -528,7 +528,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                         {isLocked && (
                           <div
                             className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center shadow-xs"
-                            title="Registro trancado permanentemente"
+                            title="Registo trancado permanentemente"
                           >
                             <Lock className="w-2.5 h-2.5 text-slate-300" />
                           </div>
@@ -545,8 +545,9 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                           >
                             {student.name}
                           </button>
-                          <span className="text-xs text-slate-500">, {student.genero === 'F' ? 'Feminino' : 'Masculino'}, 
-                            <span className={student.temDocumentos ? 'text-[#232529] font-medium' : 'text-[#232529] font-medium'}>
+                          <span className="text-xs text-slate-500">
+                            {student.genero === 'F' ? 'Feminino' : 'Masculino'} ·{' '}
+                            <span className="text-[#232529] font-medium">
                               {student.temDocumentos ? 'Doc OK' : 'Sem Doc'}
                             </span>
                           </span>
@@ -593,8 +594,8 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
 
                           <span className="text-[10px] text-slate-400 font-mono">
                             {recordedAt
-                              ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}, ${recordedBy || 'Docente'}`
-                              : 'Registro definitivo'}
+                              ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })} · ${recordedBy || 'Docente'}`
+                              : 'Registo definitivo'}
                           </span>
                         </div>
                       ) : (

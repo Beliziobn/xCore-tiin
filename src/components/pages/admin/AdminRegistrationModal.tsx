@@ -821,7 +821,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                       onChange={(e) => setSHasDocs(e.target.checked)}
                       className="w-4 h-4 text-[#f75142] rounded"
                     />
-                    Possui Documentação / Registro Civil
+                    Possui Documentação / Registo Civil
                   </label>
                 </div>
                 <div>
@@ -831,7 +831,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                   <input
                     type="text"
                     disabled={!sHasDocs}
-                    value={sHasDocs ? sDocType : 'Sem Registro'}
+                    value={sHasDocs ? sDocType : 'Sem Registo'}
                     onChange={(e) => setSDocType(e.target.value)}
                     className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg disabled:opacity-50"
                   />

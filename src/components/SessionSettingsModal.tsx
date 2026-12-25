@@ -180,22 +180,19 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Definições da Sessão"
-      subtitle="Preferências operacionais, palavra-passe e segurança da conta"
       icon="tune"
       maxWidthClass="max-w-2xl"
       headerRight={<StatusPill tone="neutral">{roleLabel}</StatusPill>}
       footer={
         <>
-          <span className="text-[12px] text-[#6E6E73] font-medium">
-            {savedFeedback ? (
-              <span className="text-[#232529] font-semibold inline-flex items-center gap-1.5">
+          <div className="min-w-0">
+            {savedFeedback && (
+              <span className="text-[12px] text-[#232529] font-semibold inline-flex items-center gap-1.5">
                 <SigreIcon name="check_circle" size={16} filled className="text-[#f75142]" />
                 {savedFeedback}
               </span>
-            ) : (
-              'As alterações são guardadas na sua sessão.'
             )}
-          </span>
+          </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -268,36 +265,30 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
                 {
                   key: 'autoSync' as const,
                   icon: 'sync',
-                  title: 'Sincronização automática em tempo real',
-                  desc: 'Actualiza os indicadores sem recarregar a página.',
+                  title: 'Sincronização automática',
                 },
                 {
                   key: 'emailAlerts' as const,
                   icon: 'notifications',
                   title: 'Alertas críticos por e-mail',
-                  desc: 'Receber avisos de faltas críticas ou queda de rendimento.',
                 },
                 {
                   key: 'showPercentages' as const,
                   icon: 'percent',
-                  title: 'Mostrar indicadores em percentagem',
-                  desc: 'Apresentar métricas em percentuais (%) nos painéis e pautas.',
+                  title: 'Indicadores em percentagem',
                 },
               ].map((item) => (
                 <div
                   key={item.key}
-                  className="flex items-center justify-between gap-4 p-4 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04]"
+                  className="flex items-center justify-between gap-4 px-4 py-3.5 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04]"
                 >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0 mt-0.5">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
                       <SigreIcon name={item.icon} size={17} />
                     </div>
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[#232529] text-[13px] leading-snug">
-                        {item.title}
-                      </p>
-                      <p className="text-[12px] text-[#6E6E73] mt-0.5">{item.desc}</p>
-                    </div>
+                    <p className="font-semibold text-[#232529] text-[13px] leading-snug">
+                      {item.title}
+                    </p>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer shrink-0">
                     <input

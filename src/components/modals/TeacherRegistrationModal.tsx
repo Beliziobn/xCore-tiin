@@ -719,10 +719,11 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
     if (file.type.startsWith('image/')) {
       try {
         const compressed = await compressImageFileToDataUrl(file, {
-          maxWidth: 640,
-          maxHeight: 640,
-          quality: 0.65,
-          maxBytes: 58 * 1024,
+          maxWidth: 480,
+          maxHeight: 480,
+          quality: 0.6,
+          mimeType: 'image/jpeg',
+          maxBytes: 28 * 1024,
         });
         const approxKb = Math.max(1, Math.round((compressed.length * 0.75) / 1024));
         const newDoc: TeacherAttachedDoc = {
@@ -756,7 +757,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         setDocumentoValidacaoNome(file.name);
       }
       setErrorMessage(
-        `O ficheiro "${file.name}" (${(file.size / 1024).toFixed(0)} KB) excede 60 KB para armazenamento inline. O registo documental foi guardado sem bloquear a sincronização; para pré-visualização rápida, anexe em imagem JPG/PNG.`
+        `O ficheiro "${file.name}" (${(file.size / 1024).toFixed(0)} KB) excede 40 KB para armazenamento inline. O registo documental foi guardado sem bloquear a sincronização; para pré-visualização rápida, anexe em imagem JPG/PNG.`
       );
       return;
     }

@@ -117,10 +117,10 @@ export const DirectorApplicationModal: React.FC<DirectorApplicationModalProps> =
                 <Sparkles className="w-5 h-5 text-[#232529] shrink-0 mt-0.5" />
                 <div className="text-xs">
                   <p className="font-bold text-slate-900">
-                    Registro Pré-Existente Identificado pelo Sistema Sigre
+                    Registo Pré-Existente Identificado
                   </p>
                   <p className="text-slate-600 mt-0.5">
-                    {application.preRegisteredDetails || 'O candidato já possui designação no Censo Escolar Municipal. A validação vinculará imediatamente a sua conta aos dados da escola.'}
+                    {application.preRegisteredDetails || 'O candidato já possui designação no Censo Escolar Municipal.'}
                   </p>
                 </div>
               </div>
@@ -132,7 +132,7 @@ export const DirectorApplicationModal: React.FC<DirectorApplicationModalProps> =
                     Nova Inscrição Institucional
                   </p>
                   <p className="text-slate-600 mt-0.5">
-                    Candidato realizou cadastro externo para a Direção da escola indicada. Verifique o Bilhete de Identidade antes de homologar.
+                    Verifique o Bilhete de Identidade antes de homologar a Direcção da escola indicada.
                   </p>
                 </div>
               </div>

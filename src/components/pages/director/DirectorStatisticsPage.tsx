@@ -415,8 +415,8 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
               value: String(totalTeachersCount),
               icon: 'user',
               isClickable: true,
-              actionText: 'Ver mais',
-              subtitle: 'Quadro Docente Ativo',
+              actionText: 'Abrir',
+              subtitle: 'Quadro Docente Activo',
             }}
             onSelect={onNavigateToTeachers}
           />

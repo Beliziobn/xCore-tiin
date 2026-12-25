@@ -204,56 +204,18 @@ const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   'modal-rag': loadRagIntelligenceModal,
 };
 
-const prefetchedKeys = new Set<string>();
+const EMPTY_PREFETCH_HANDLERS: Record<string, never> = {};
 
 /**
- * Triggers a single deduplicated dynamic import for the target view or sub-tab.
- * Safe to invoke rapidly from `onMouseEnter`, `onTouchStart`, or `onFocus`.
+ * Prefetching em massa desativado para eliminar contenção de CPU/rede durante a navegação em produção.
  */
-export function prefetchRoute(viewId: string | undefined | null): void {
-  if (!viewId || typeof window === 'undefined') return;
-  const key = String(viewId).trim().toLowerCase();
-  if (!key || prefetchedKeys.has(key)) return;
-
-  const loader = ROUTE_LOADER_MAP[key];
-  if (!loader) return;
-
-  prefetchedKeys.add(key);
-  try {
-    void loader().catch(() => {
-      // Allow retry later if offline/transient failure occurred
-      prefetchedKeys.delete(key);
-    });
-  } catch {
-    prefetchedKeys.delete(key);
-  }
-
-  // Secondary sub-tab warm-up for RH document shortcuts
-  if (key === 'ficha-avaliacao') {
-    prefetchRoute('tab-ficha-avaliacao');
-  } else if (key === 'cadastro-docente') {
-    prefetchRoute('tab-cadastro-docente');
-  } else if (key === 'declaracao-servico') {
-    prefetchRoute('tab-declaracao-servico');
-  } else if (key === 'guia-ferias') {
-    prefetchRoute('tab-guia-ferias');
-  } else if (key === 'guia-colocacao') {
-    prefetchRoute('tab-guia-colocacao');
-  }
+export function prefetchRoute(_viewId: string | undefined | null): void {
+  // Intencionalmente sem operação (rotas principais carregadas estaticamente)
 }
 
 /**
- * Convenience helper returning event handlers to spread on any button/link.
+ * Retorna um objecto imutável vazio para evitar alocações de handlers em menus e barras de navegação.
  */
-export function getPrefetchHandlers(viewId: string | undefined | null): {
-  onMouseEnter: () => void;
-  onTouchStart: () => void;
-  onFocus: () => void;
-} {
-  const trigger = () => prefetchRoute(viewId);
-  return {
-    onMouseEnter: trigger,
-    onTouchStart: trigger,
-    onFocus: trigger,
-  };
+export function getPrefetchHandlers(_viewId: string | undefined | null): Record<string, never> {
+  return EMPTY_PREFETCH_HANDLERS;
 }

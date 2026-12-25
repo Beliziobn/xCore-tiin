@@ -47,9 +47,11 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
 
     try {
       const compressed = await compressImageFileToDataUrl(file, {
-        maxWidth: 200,
-        maxHeight: 200,
-        quality: 0.7,
+        maxWidth: 250,
+        maxHeight: 250,
+        quality: 0.65,
+        mimeType: 'image/jpeg',
+        maxBytes: 28 * 1024,
       });
       onPhotoChange(compressed);
       setErrorMsg(null);

@@ -788,7 +788,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                     Final Qual.
                   </th>
                   <th className="text-right px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
-                    Ações
+                    Acções
                   </th>
                 </tr>
               </thead>
@@ -796,7 +796,7 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
                 {filteredRecords.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-8 text-center text-slate-500">
-                      Nenhuma ficha de avaliação encontrada. Preencha o formulário e clique em Guardar.
+                      Nenhuma ficha de avaliação registada.
                     </td>
                   </tr>
                 ) : (

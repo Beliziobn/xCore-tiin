@@ -1087,7 +1087,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         ['firstName', firstName, 'Informe o seu primeiro nome.'],
         ['lastName', lastName, 'Informe o seu sobrenome.'],
         ['email', email, 'Informe o seu e-mail institucional.'],
-        ['password', password, 'Defina uma senha.'],
+        ['password', password, 'Defina uma palavra-passe.'],
       ];
 
       for (const [key, val, msg] of requiredChecks) {
@@ -1108,23 +1108,23 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       }
 
       if (password.length < 6) {
-        newFieldErrors.password = 'A senha deve ter pelo menos 6 caracteres.';
+        newFieldErrors.password = 'A palavra-passe deve ter pelo menos 6 caracteres.';
         setFieldErrors(newFieldErrors);
-        setStepErrors((prev) => ({ ...prev, 3: 'A senha deve ter pelo menos 6 caracteres.' }));
+        setStepErrors((prev) => ({ ...prev, 3: 'A palavra-passe deve ter pelo menos 6 caracteres.' }));
         return false;
       }
 
       if (!confirmPassword.trim()) {
-        newFieldErrors.passwordConfirm = 'Confirme a sua senha.';
+        newFieldErrors.passwordConfirm = 'Confirme a sua palavra-passe.';
         setFieldErrors(newFieldErrors);
-        setStepErrors((prev) => ({ ...prev, 3: 'Confirme a sua senha.' }));
+        setStepErrors((prev) => ({ ...prev, 3: 'Confirme a sua palavra-passe.' }));
         return false;
       }
 
       if (password !== confirmPassword) {
-        newFieldErrors.passwordConfirm = 'As senhas não coincidem.';
+        newFieldErrors.passwordConfirm = 'As palavras-passe não coincidem.';
         setFieldErrors(newFieldErrors);
-        setStepErrors((prev) => ({ ...prev, 3: 'As senhas informadas não coincidem.' }));
+        setStepErrors((prev) => ({ ...prev, 3: 'As palavras-passe informadas não coincidem.' }));
         return false;
       }
 
@@ -1296,7 +1296,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           setForgotSuccess(false);
           setForgotPasswordOpen(true);
           setErrorMsg(
-            'A sua conta foi localizada na nuvem, mas ainda não tem palavra-passe definida neste domínio. Confirme o seu número de BI na janela aberta para ativar a senha ou inicie sessão com Google.'
+            'A sua conta foi localizada na nuvem, mas ainda não tem palavra-passe definida neste domínio. Confirme o seu número de BI na janela aberta para activar a palavra-passe.'
           );
           return;
         }
@@ -1305,7 +1305,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           setLoading(false);
           onAuthLoadingChange?.(false);
           setErrorMsg(
-            'A palavra-passe introduzida está incorreta para esta conta. Por segurança, o acesso foi bloqueado — verifique todos os caracteres e dígitos ou utilize "Esqueceu a senha?".'
+            'A palavra-passe introduzida está incorrecta para esta conta. Verifique todos os caracteres ou utilize "Esqueceu a palavra-passe?".'
           );
           return;
         }
@@ -3544,7 +3544,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
                         <div className={`field ${fieldErrors.password ? 'has-error' : ''}`}>
                           <label className="field-label" htmlFor="password">
-                            Senha
+                            Palavra-passe
                           </label>
 
                           <div className="control password-control">
@@ -3567,8 +3567,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             <button
                               className="password-toggle"
                               type="button"
-                              aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                              title={showPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                              aria-label={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                              title={showPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
                               onClick={() => setShowPassword((prev) => !prev)}
                             >
                               {showPassword ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
@@ -3580,7 +3580,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
                         <div className={`field ${fieldErrors.passwordConfirm ? 'has-error' : ''}`}>
                           <label className="field-label" htmlFor="passwordConfirm">
-                            Confirmar senha
+                            Confirmar palavra-passe
                           </label>
 
                           <div className="control password-control">
@@ -3591,7 +3591,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                               type={showConfirmPassword ? 'text' : 'password'}
                               minLength={6}
                               autoComplete="new-password"
-                              placeholder="Repita a senha"
+                              placeholder="Repita a palavra-passe"
                               className={fieldErrors.passwordConfirm ? 'is-invalid' : ''}
                               value={confirmPassword}
                               onChange={(e) => {
@@ -3603,8 +3603,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             <button
                               className="password-toggle"
                               type="button"
-                              aria-label={showConfirmPassword ? 'Ocultar senha' : 'Mostrar senha'}
-                              title={showConfirmPassword ? 'Ocultar senha' : 'Mostrar senha'}
+                              aria-label={showConfirmPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
+                              title={showConfirmPassword ? 'Ocultar palavra-passe' : 'Mostrar palavra-passe'}
                               onClick={() => setShowConfirmPassword((prev) => !prev)}
                             >
                               {showConfirmPassword ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
@@ -3789,7 +3789,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-[#232529] flex items-center gap-3">
                       <CheckCircle2 className="w-5 h-5 text-[#232529] shrink-0" />
                       <p className="text-xs font-semibold">
-                        Palavra-passe atualizada com sucesso para <span className="font-bold">{forgotEmail}</span>! A redirecionar para o login...
+                        Palavra-passe actualizada com sucesso para <span className="font-bold">{forgotEmail}</span>. A redirecionar...
                       </p>
                     </div>
                   ) : (
@@ -3844,7 +3844,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                            Confirmar senha
+                            Confirmar palavra-passe
                           </label>
                           <input
                             type="password"
@@ -3852,7 +3852,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                             minLength={6}
                             value={forgotConfirmPassword}
                             onChange={(e) => setForgotConfirmPassword(e.target.value)}
-                            placeholder="Repita a senha"
+                            placeholder="Repita a palavra-passe"
                             className="w-full h-[46px] px-3.5 rounded-xl border border-slate-200 focus:border-[#f75142] focus:ring-4 focus:ring-[#f75142]/10 text-sm outline-none transition-all shadow-xs"
                           />
                         </div>
@@ -3863,7 +3863,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                         disabled={forgotLoading}
                         className="w-full h-[48px] rounded-xl bg-[#f75142] hover:bg-[#f75142] disabled:opacity-60 text-white font-bold text-sm tracking-wide shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
                       >
-                        <span>{forgotLoading ? 'A validar conta na nuvem...' : 'Validar BI e Redefinir Senha'}</span>
+                        <span>{forgotLoading ? 'A validar...' : 'Redefinir palavra-passe'}</span>
                         {!forgotLoading && <ChevronRight className="w-4 h-4" />}
                       </button>
 
@@ -3935,14 +3935,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                     <div>
                       <div className="flex items-center justify-between mb-1.5">
                         <label className="block text-xs font-semibold text-slate-700">
-                          Senha de Acesso
+                          Palavra-passe
                         </label>
                         <button
                           type="button"
                           onClick={() => setForgotPasswordOpen(true)}
                           className="text-xs font-semibold text-[#f75142] hover:underline cursor-pointer"
                         >
-                          Esqueceu a senha?
+                          Esqueceu a palavra-passe?
                         </button>
                       </div>
                       <div className="relative">

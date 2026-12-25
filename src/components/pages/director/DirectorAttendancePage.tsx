@@ -737,8 +737,8 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
 
                         <span className="text-[10px] text-slate-400 font-mono">
                           {recordedAt
-                            ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}, ${recordedBy || 'Direção'}`
-                            : 'Registro definitivo'}
+                            ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' })} · ${recordedBy || 'Direcção'}`
+                            : 'Registo definitivo'}
                         </span>
                       </div>
                     ) : (

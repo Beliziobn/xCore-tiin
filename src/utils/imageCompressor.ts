@@ -3,19 +3,20 @@
  * na coluna JSONB `data` do Supabase.
  *
  * Regras de performance:
- * - Avatares e fotos de perfil: máximo 200x200px, JPEG/WebP qualidade 0.7, estritamente < 60 KB.
- * - Proteção de payload JSONB: qualquer `data:` URI > 60 KB (~82.000 chars base64) é bloqueada/removida
- *   antes de ser enviada ao PostgREST para eliminar travamentos ao salvar e listar tabelas.
+ * - Fotos de alunos, professores e utilizadores: máximo 250x250px, JPEG qualidade 0.65, Base64 final < 40 KB.
+ * - Proteção de payload JSONB: qualquer `data:` URI > 40 KB (40.960 chars Base64) é bloqueada/removida
+ *   antes de ser enviada ao PostgREST para eliminar timeouts e travamentos ao salvar e listar tabelas.
  */
 
-export const MAX_INLINE_IMAGE_BYTES = 60 * 1024; // 60 KB
-export const MAX_INLINE_DATA_URL_CHARS = 82_000; // ~60 KB em Base64
+export const MAX_INLINE_IMAGE_BYTES = 40 * 1024; // 40 KB
+export const MAX_INLINE_DATA_URL_CHARS = 40 * 1024; // 40.960 chars (< 40 KB de Base64 final)
 
 export interface CompressImageOptions {
   maxWidth?: number;
   maxHeight?: number;
   quality?: number;
   maxBytes?: number;
+  maxBase64Chars?: number;
   mimeType?: 'image/jpeg' | 'image/webp';
 }
 
@@ -50,17 +51,18 @@ function readFileAsRawDataUrl(file: File): Promise<string> {
 }
 
 /**
- * Comprime um ficheiro de imagem no cliente via Canvas para <= maxWidth x maxHeight
- * (padrão 200x200px, JPEG/WebP qualidade 0.7, garantidamente abaixo de 60 KB).
+ * Comprime um ficheiro de imagem no cliente via <canvas> para <= maxWidth x maxHeight
+ * (padrão 250x250px, image/jpeg qualidade 0.65, garantindo Base64 final < 40 KB).
  */
 export async function compressImageFileToDataUrl(
   file: File,
   options?: CompressImageOptions
 ): Promise<string> {
-  const maxWidth = options?.maxWidth ?? 200;
-  const maxHeight = options?.maxHeight ?? 200;
-  const initialQuality = options?.quality ?? 0.7;
-  const maxBytes = options?.maxBytes ?? MAX_INLINE_IMAGE_BYTES;
+  const maxWidth = options?.maxWidth ?? 250;
+  const maxHeight = options?.maxHeight ?? 250;
+  const initialQuality = options?.quality ?? 0.65;
+  const maxBytes = options?.maxBytes ?? 28 * 1024; // ~38 KB em Base64 (< 40 KB)
+  const maxBase64Chars = options?.maxBase64Chars ?? MAX_INLINE_DATA_URL_CHARS - 512;
   const preferredMime = options?.mimeType ?? 'image/jpeg';
 
   // Fallback para ambientes sem DOM (ex.: testes Node)
@@ -87,7 +89,7 @@ export async function compressImageFileToDataUrl(
     let quality = initialQuality;
     let output = '';
 
-    for (let attempt = 0; attempt < 5; attempt++) {
+    for (let attempt = 0; attempt < 7; attempt++) {
       canvas.width = targetW;
       canvas.height = targetH;
       ctx.clearRect(0, 0, targetW, targetH);
@@ -99,12 +101,12 @@ export async function compressImageFileToDataUrl(
       ctx.drawImage(img, 0, 0, targetW, targetH);
 
       output = canvas.toDataURL(preferredMime, quality);
-      if (estimateDataUrlBytes(output) <= maxBytes) {
+      if (output.length <= maxBase64Chars && estimateDataUrlBytes(output) <= maxBytes) {
         return output;
       }
-      quality = Math.max(0.35, quality - 0.12);
-      targetW = Math.max(96, Math.round(targetW * 0.85));
-      targetH = Math.max(96, Math.round(targetH * 0.85));
+      quality = Math.max(0.3, quality - 0.1);
+      targetW = Math.max(80, Math.round(targetW * 0.82));
+      targetH = Math.max(80, Math.round(targetH * 0.82));
     }
 
     return output;
@@ -114,8 +116,8 @@ export async function compressImageFileToDataUrl(
 }
 
 /**
- * Remove strings Base64 gigantes (> 60 KB / ~82k chars) antes de enviar ao Supabase JSONB `data`.
- * Mantém 100% intactas URLs curtas (Supabase Storage / HTTP) e avatares comprimidos <= 60 KB.
+ * Remove strings Base64 gigantes (> 40 KB) antes de enviar ao Supabase JSONB `data`.
+ * Mantém 100% intactas URLs curtas (Supabase Storage / HTTP) e avatares comprimidos < 40 KB.
  */
 export function sanitizeOversizedBase64InRecord<T>(
   value: T,

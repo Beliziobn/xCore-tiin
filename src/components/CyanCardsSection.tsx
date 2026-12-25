@@ -1,7 +1,6 @@
 import React from 'react';
 import type { EducationalModule } from '../types';
 import { SigreIcon } from './ui/SigreIcon';
-import { prefetchRoute } from '../utils/routePrefetch';
 
 interface CyanCardsSectionProps {
   onSelectModule: (module: EducationalModule) => void;
@@ -105,18 +104,6 @@ export const CyanCardsSection: React.FC<CyanCardsSectionProps> = ({
 
   const [featured, docente, frequencia, familia, bi] = modulesData;
 
-  const prefetchModuleTarget = (moduleId: string) => {
-    if (!isLoggedIn) {
-      prefetchRoute('login');
-      return;
-    }
-    if (moduleId === 'gestao-academica') prefetchRoute('admin-escolas');
-    else if (moduleId === 'corpo-docente') prefetchRoute('admin-professores');
-    else if (moduleId === 'frequencia-notas') prefetchRoute('diretor-pautas');
-    else if (moduleId === 'portal-aluno') prefetchRoute('admin-alunos');
-    else if (moduleId === 'indicadores-bi') prefetchRoute('admin-estatisticas');
-  };
-
   const renderModuleCard = (module: EducationalModule, isPrimary = false) => {
     const iconName = MODULE_ICON_MAP[module.id] || 'widgets';
     return (
@@ -125,8 +112,6 @@ export const CyanCardsSection: React.FC<CyanCardsSectionProps> = ({
         id={`cyan-card-${module.id}`}
         role="button"
         tabIndex={0}
-        onMouseEnter={() => prefetchModuleTarget(module.id)}
-        onTouchStart={() => prefetchModuleTarget(module.id)}
         onClick={() => handleModuleClick(module)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -152,16 +137,12 @@ export const CyanCardsSection: React.FC<CyanCardsSectionProps> = ({
               <SigreIcon name={iconName} size={isPrimary ? 22 : 19} hoverEffect="pop" />
             </div>
 
-            {!isLoggedIn ? (
+            {!isLoggedIn && (
               <span
                 className="w-8 h-8 rounded-full bg-[#F2F2F7] flex items-center justify-center text-[#6E6E73]"
                 title="Requer início de sessão"
               >
                 <SigreIcon name="lock" size={15} />
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[#383B42]">
-                {module.status === 'Ativo' ? 'Activo' : module.status}
               </span>
             )}
           </div>
@@ -173,12 +154,6 @@ export const CyanCardsSection: React.FC<CyanCardsSectionProps> = ({
           >
             {module.title}
           </h3>
-
-          {isPrimary && (
-            <p className="mt-2 text-sm text-[#6E6E73] leading-relaxed max-w-md">
-              {module.description}
-            </p>
-          )}
 
           {isPrimary && (
             <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -210,13 +185,10 @@ export const CyanCardsSection: React.FC<CyanCardsSectionProps> = ({
       id="cyan-modules-section"
       className="reveal-up w-full pt-6 sm:pt-10 pb-10 sm:pb-14 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto"
     >
-      <div className="mb-5 text-left flex items-end justify-between gap-4">
+      <div className="mb-5 text-left">
         <h2 className="text-xl sm:text-2xl font-semibold tracking-[-0.02em] text-[#232529] m-0">
           Módulos da Rede
         </h2>
-        <span className="text-xs font-medium text-[#6E6E73] tabular-nums">
-          {modulesData.length} módulos
-        </span>
       </div>
 
       {/* Asymmetric Row 3 Bento: 5 / 4 / 3 */}

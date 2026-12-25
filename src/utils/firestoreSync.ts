@@ -63,8 +63,10 @@ import {
   invalidateSwrTable,
   clearAllSwrCache,
 } from './swrCache';
+import { MAX_INLINE_DATA_URL_CHARS, sanitizeOversizedBase64InRecord } from './imageCompressor';
 import {
   syncMiniPautaBundleToSupabase,
+  syncMiniPautaBundlesBatchToSupabase,
   mirrorApplicationToHomologacoes,
   deleteHomologacaoFromSupabase,
   saveTurmaToSupabase,
@@ -113,7 +115,11 @@ export interface CloudWriteResult {
   offline?: boolean;
 }
 
-export function notifyCloudWriteError(collectionName: string, message: string): void {
+export function notifyCloudWriteError(
+  collectionName: string,
+  message: string,
+  meta?: { code?: string; details?: string; hint?: string }
+): void {
   if (typeof window === 'undefined') return;
   try {
     window.dispatchEvent(
@@ -121,6 +127,9 @@ export function notifyCloudWriteError(collectionName: string, message: string): 
         detail: {
           collection: collectionName,
           message: message || 'Não foi possível gravar na base de dados na nuvem. Verifique a ligação e tente novamente.',
+          code: meta?.code,
+          details: meta?.details,
+          hint: meta?.hint,
           timestamp: Date.now(),
         },
       })
@@ -136,14 +145,17 @@ function formatCloudWriteError(err: unknown, fallback: string): string {
   const lowerCode = code.toLowerCase();
   const lowerMsg = msg.toLowerCase();
   const techParts: string[] = [];
-  if (code) techParts.push(`[${code}]`);
+  if (code && !msg.includes(code)) techParts.push(`[${code}]`);
   if (msg) techParts.push(msg);
-  if (details && details !== msg) techParts.push(`Detalhes: ${details}`);
-  if (hint && hint !== msg) techParts.push(`Dica: ${hint}`);
+  if (details && details !== msg && !msg.includes(details)) techParts.push(`Detalhes: ${details}`);
+  if (hint && hint !== msg && !msg.includes(hint)) techParts.push(`Dica: ${hint}`);
   const techSummary = techParts.join(' — ');
 
   if (lowerCode.includes('permission-denied') || lowerCode === '42501' || lowerMsg.includes('permission') || lowerMsg.includes('row-level security')) {
-    return `Permissão negada pelo Supabase ao gravar os dados (${techSummary || 'RLS'}). Verifique a sessão ou as políticas RLS.`;
+    return `Permissão negada pelo PostgreSQL/Supabase (${techSummary || 'RLS 42501'}). Verifique as políticas RLS da tabela.`;
+  }
+  if (lowerCode === '42p01' || lowerCode === 'pgrst205' || lowerCode === '42703' || lowerCode === 'pgrst204') {
+    return `Erro de esquema PostgreSQL/Supabase (${techSummary}).`;
   }
   if (lowerMsg.includes('timeout') || lowerMsg.includes('tempo limite') || lowerCode.includes('unavailable')) {
     return `Tempo limite excedido ao aguardar confirmação do Supabase (${techSummary || 'timeout'}). Verifique a ligação à internet e tente novamente.`;
@@ -163,7 +175,7 @@ async function strictSupabaseSetDoc(
   colName: string,
   docId: string,
   payload: Record<string, any>,
-  merge: boolean = true
+  merge: boolean = false
 ): Promise<void> {
   const res = await supabaseSetDocDetailed(colName, docId, payload, merge);
   if (!res.ok) {
@@ -182,14 +194,25 @@ async function strictSupabaseDeleteDoc(
   }
 }
 
-async function awaitCloudWrite<T>(op: Promise<T>, timeoutMs: number = 25000): Promise<T> {
-  return Promise.race([
-    op,
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Tempo limite excedido ao confirmar gravação no servidor na nuvem.')), timeoutMs)
-    ),
-  ]);
+const DEFAULT_CLOUD_WRITE_TIMEOUT_MS = 45000;
+
+async function awaitCloudWrite<T>(op: Promise<T>, timeoutMs: number = DEFAULT_CLOUD_WRITE_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    return await Promise.race([
+      op,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error('Tempo limite excedido ao confirmar gravação no servidor na nuvem.')),
+          timeoutMs
+        );
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
+const INFLIGHT_STUDENT_WRITES = new Map<string, Promise<CloudWriteResult>>();
 const ACTIVE_QUICK_REQUEST_STATUSES = [
   'PENDENTE',
   'EM_ANALISE',
@@ -1049,38 +1072,10 @@ export async function saveApplicationToFirestore(app: PendingApplication): Promi
     });
 
     if (isSupabaseConfigured()) {
-      let prevStatus: string | null = null;
-      const existing = await supabaseGetDoc<Record<string, any>>(APPLICATIONS_COL, docId);
-      if (existing) prevStatus = String(existing.status || 'pendente').toLowerCase();
       const cleaned = cleanObject(rawPayload);
-      await awaitCloudWrite(strictSupabaseSetDoc(APPLICATIONS_COL, docId, cleaned, true));
-      await mirrorApplicationToHomologacoes(docId, cleaned);
-      const isApprovedLike = (s: string) => s === 'aprovado' || s === 'homologado';
-      if (prevStatus === null) {
-        incrementDashboardStats({
-          totalApplications: 1,
-          ...(safeStatus === 'pendente' || safeStatus === 'indefinido'
-            ? { pendingApplications: 1 }
-            : isApprovedLike(safeStatus)
-            ? { approvedApplications: 1 }
-            : { rejectedApplications: 1 }),
-        }).catch(() => {});
-      } else if (prevStatus !== safeStatus) {
-        incrementDashboardStats({
-          ...(prevStatus === 'pendente' || prevStatus === 'indefinido'
-            ? { pendingApplications: -1 }
-            : isApprovedLike(prevStatus)
-            ? { approvedApplications: -1 }
-            : prevStatus === 'rejeitado' || prevStatus === 'indeferido'
-            ? { rejectedApplications: -1 }
-            : {}),
-          ...(safeStatus === 'pendente' || safeStatus === 'indefinido'
-            ? { pendingApplications: 1 }
-            : isApprovedLike(safeStatus)
-            ? { approvedApplications: 1 }
-            : { rejectedApplications: 1 }),
-        }).catch(() => {});
-      }
+      // Gravação directa e enxuta: sem GET prévio nem consultas bloqueantes
+      await awaitCloudWrite(strictSupabaseSetDoc(APPLICATIONS_COL, docId, cleaned, false));
+      void mirrorApplicationToHomologacoes(docId, cleaned).catch(() => {});
       return true;
     }
 
@@ -1310,32 +1305,14 @@ export async function saveQuickRequestToFirestore(request: QuickServiceRequest):
     removeEntityTombstone(QUICK_REQUESTS_COL, docId);
     const { nowTs, nowIso } = resolveNowTimestamp();
     if (isSupabaseConfigured()) {
-      const existing = await supabaseGetDoc<Record<string, any>>(QUICK_REQUESTS_COL, docId);
-      const prevStatus: string | null = existing ? String(existing.status || '') : null;
       await awaitCloudWrite(
         strictSupabaseSetDoc(
           QUICK_REQUESTS_COL,
           docId,
           cleanObject({ ...request, updatedAt: nowIso, _updatedAt: nowTs }),
-          true
+          false
         )
       );
-      const isNowActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(request.status as any);
-      const isNowCompleted = request.status === 'CONCLUIDO';
-      if (prevStatus === null) {
-        incrementDashboardStats({
-          totalQuickRequests: 1,
-          ...(isNowActive ? { pendingQuickRequests: 1 } : {}),
-          ...(isNowCompleted ? { completedQuickRequests: 1 } : {}),
-        }).catch(() => {});
-      } else if (prevStatus !== request.status) {
-        const wasActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(prevStatus as any);
-        const wasCompleted = prevStatus === 'CONCLUIDO';
-        const deltas: Partial<Record<Exclude<keyof DashboardStats, 'updatedAt'>, number>> = {};
-        if (wasActive !== isNowActive) deltas.pendingQuickRequests = isNowActive ? 1 : -1;
-        if (wasCompleted !== isNowCompleted) deltas.completedQuickRequests = isNowCompleted ? 1 : -1;
-        if (Object.keys(deltas).length > 0) incrementDashboardStats(deltas).catch(() => {});
-      }
       return;
     }
     return;
@@ -1414,28 +1391,15 @@ export async function updateQuickRequestInFirestore(
     if (!docId) return;
     const { nowTs, nowIso } = resolveNowTimestamp();
     if (isSupabaseConfigured()) {
-      let prevStatus: string | null = null;
-      if (updates.status) {
-        const existing = await supabaseGetDoc<Record<string, any>>(QUICK_REQUESTS_COL, docId);
-        if (existing) prevStatus = String(existing.status || '');
-      }
-      await awaitCloudWrite(
-        strictSupabaseSetDoc(
+      const res = await awaitCloudWrite(
+        supabaseUpdateDoc(
           QUICK_REQUESTS_COL,
           docId,
-          cleanObject({ ...updates, updatedAt: nowIso, _updatedAt: nowTs }),
-          true
+          cleanObject({ ...updates, updatedAt: nowIso, _updatedAt: nowTs })
         )
       );
-      if (updates.status && prevStatus !== null && prevStatus !== updates.status) {
-        const wasActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(prevStatus as any);
-        const isNowActive = ACTIVE_QUICK_REQUEST_STATUSES.includes(updates.status as any);
-        const wasCompleted = prevStatus === 'CONCLUIDO';
-        const isNowCompleted = updates.status === 'CONCLUIDO';
-        const deltas: Partial<Record<Exclude<keyof DashboardStats, 'updatedAt'>, number>> = {};
-        if (wasActive !== isNowActive) deltas.pendingQuickRequests = isNowActive ? 1 : -1;
-        if (wasCompleted !== isNowCompleted) deltas.completedQuickRequests = isNowCompleted ? 1 : -1;
-        if (Object.keys(deltas).length > 0) incrementDashboardStats(deltas).catch(() => {});
+      if (!res.ok) {
+        throw buildTypedCloudError(res, 'Falha ao atualizar pedido rápido no Supabase.');
       }
       return;
     }
@@ -1563,10 +1527,7 @@ export async function saveUserToFirestore(user: UserAccount): Promise<void> {
       }
     });
     if (isSupabaseConfigured()) {
-      const existing = await supabaseGetDoc<UserAccount>(USERS_COL, docId);
-      const isNew = !existing;
-      await awaitCloudWrite(strictSupabaseSetDoc(USERS_COL, docId, cleanObject(rawUser), true));
-      if (isNew) incrementDashboardStats({ totalUsers: 1 }).catch(() => {});
+      await awaitCloudWrite(strictSupabaseSetDoc(USERS_COL, docId, cleanObject(rawUser), false));
       return;
     }
     return;
@@ -1814,9 +1775,7 @@ export async function saveSchoolToFirestore(school: AdminSchool): Promise<CloudW
       updatedAt: nowIso,
     });
     if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(SCHOOLS_COL, docId);
-      await awaitCloudWrite(strictSupabaseSetDoc(SCHOOLS_COL, docId, schoolPayload, true));
-      if (!existed) incrementDashboardStats({ totalSchools: 1 }).catch(() => {});
+      await awaitCloudWrite(strictSupabaseSetDoc(SCHOOLS_COL, docId, schoolPayload, false));
       return { ok: true, id: docId };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -1969,7 +1928,7 @@ export async function saveTeacherToFirestore(
       ...flatReg,
       ...teacherRoot,
     };
-    if (typeof mergedPayload.foto === 'string' && mergedPayload.foto.length > 220000) {
+    if (typeof mergedPayload.foto === 'string' && mergedPayload.foto.length > MAX_INLINE_DATA_URL_CHARS) {
       delete mergedPayload.foto;
     }
 
@@ -1988,7 +1947,7 @@ export async function saveTeacherToFirestore(
       updatedAt: nowIso,
     });
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(strictSupabaseSetDoc(TEACHERS_COL, id, teacherPayload, true));
+      await awaitCloudWrite(strictSupabaseSetDoc(TEACHERS_COL, id, teacherPayload, false));
       return { ok: true, id };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -2109,96 +2068,112 @@ export function subscribeToTeachers(
 export async function saveStudentToFirestore(
   student: StudentRegistrationData | AdminStudent | DirectorStudent | Record<string, any>
 ): Promise<CloudWriteResult> {
-  try {
-    const nomeCompleto =
-      (student as any).nomeCompleto ||
-      (student as any).name ||
-      (student as any).registrationData?.nomeCompleto ||
-      'Estudante';
-    const id = sanitizeDocId(student.id || nomeCompleto);
-    if (!id) return { ok: false, error: 'Identificador do estudante inválido.' };
-    removeEntityTombstone(STUDENTS_COL, id);
-    if (student.id) removeEntityTombstone(STUDENTS_COL, String(student.id));
-    if (nomeCompleto) removeEntityTombstone(STUDENTS_COL, String(nomeCompleto));
-    const numDoc = (student as any).numeroDocumento || (student as any).registrationData?.numeroDocumento;
-    if (numDoc) removeEntityTombstone(STUDENTS_COL, String(numDoc));
+  const nomeCompleto =
+    (student as any).nomeCompleto ||
+    (student as any).name ||
+    (student as any).registrationData?.nomeCompleto ||
+    'Estudante';
+  const id = sanitizeDocId(student.id || nomeCompleto);
+  if (!id) return { ok: false, error: 'Identificador do estudante inválido.' };
 
-    const rawSchoolName = String(
-      (student as any).escola ||
-        (student as any).schoolName ||
-        (student as any).nomeEscola ||
-        (student as any).registrationData?.escola ||
-        (student as any).registrationData?.nomeEscola ||
-        ''
-    ).trim();
-    const rawSchoolId = String(
-      (student as any).schoolId || (student as any).registrationData?.schoolId || ''
-    ).trim();
-    const knownSchools = safeReadJsonArray<AdminSchool>('ucore_admin_schools');
-    const canonicalSchool = resolveCanonicalSchool(knownSchools, {
-      schoolId: rawSchoolId,
-      schoolName: rawSchoolName,
-    });
-    const resolvedSchoolName =
-      canonicalSchool?.name ||
-      (!isPlaceholderSchoolName(rawSchoolName) ? rawSchoolName : '') ||
-      rawSchoolName ||
-      'Escola Oficial';
-    const schoolId =
-      canonicalSchool?.id ||
-      rawSchoolId ||
-      resolvedSchoolName ||
-      'escola_municipal';
-    const turma = (student as any).turma || (student as any).registrationData?.turma || 'Turma A';
-    const classe =
-      (student as any).classe ||
-      (student as any).gradeClass ||
-      (student as any).classeEtapaModulo ||
-      (student as any).registrationData?.classe ||
-      '1ª Classe';
-
-    const cleanStudent = stripNestedRegistrationData(student as any);
-    const flatReg = extractFlatRegistrationData(cleanStudent) || {};
-    const { registrationData: _omitStReg, ...studentRoot } = cleanStudent;
-    const mergedPayload: Record<string, any> = {
-      ...flatReg,
-      ...studentRoot,
-    };
-    if (typeof mergedPayload.anexoDocumento === 'string' && mergedPayload.anexoDocumento.length > 220000) {
-      delete mergedPayload.anexoDocumento;
-    }
-    if (typeof mergedPayload.foto === 'string' && mergedPayload.foto.length > 220000) {
-      delete mergedPayload.foto;
-    }
-    const { nowTs, nowIso } = resolveNowTimestamp();
-    const studentPayload = cleanObject({
-      ...mergedPayload,
-      id,
-      nomeCompleto,
-      name: nomeCompleto,
-      escola: resolvedSchoolName,
-      schoolName: resolvedSchoolName,
-      schoolId,
-      turma,
-      classe,
-      _updatedAt: nowTs,
-      updatedAt: nowIso,
-    });
-    if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(STUDENTS_COL, id);
-      await awaitCloudWrite(strictSupabaseSetDoc(STUDENTS_COL, id, studentPayload, true));
-      if (!existed) incrementDashboardStats({ totalStudents: 1 }).catch(() => {});
-      return { ok: true, id };
-    }
-    const cfgErr = 'Supabase não configurado.';
-    notifyCloudWriteError(STUDENTS_COL, cfgErr);
-    return { ok: false, error: cfgErr };
-  } catch (error) {
-    logFirestorePermissionOrQuotaError(error, OperationType.WRITE, STUDENTS_COL);
-    const errMsg = formatCloudWriteError(error, 'Erro ao gravar aluno no Supabase.');
-    notifyCloudWriteError(STUDENTS_COL, errMsg);
-    return { ok: false, error: errMsg };
+  // Deduplica gravações concorrentes para o mesmo aluno (evita duplo upsert simultâneo e contenção de lock)
+  const inflight = INFLIGHT_STUDENT_WRITES.get(id);
+  if (inflight) {
+    return inflight;
   }
+
+  const writePromise = (async (): Promise<CloudWriteResult> => {
+    try {
+      removeEntityTombstone(STUDENTS_COL, id);
+      if (student.id) removeEntityTombstone(STUDENTS_COL, String(student.id));
+      if (nomeCompleto) removeEntityTombstone(STUDENTS_COL, String(nomeCompleto));
+      const numDoc = (student as any).numeroDocumento || (student as any).registrationData?.numeroDocumento;
+      if (numDoc) removeEntityTombstone(STUDENTS_COL, String(numDoc));
+
+      const rawSchoolName = String(
+        (student as any).escola ||
+          (student as any).schoolName ||
+          (student as any).nomeEscola ||
+          (student as any).registrationData?.escola ||
+          (student as any).registrationData?.nomeEscola ||
+          ''
+      ).trim();
+      const rawSchoolId = String(
+        (student as any).schoolId || (student as any).registrationData?.schoolId || ''
+      ).trim();
+      const knownSchools = safeReadJsonArray<AdminSchool>('ucore_admin_schools');
+      const canonicalSchool = resolveCanonicalSchool(knownSchools, {
+        schoolId: rawSchoolId,
+        schoolName: rawSchoolName,
+      });
+      const resolvedSchoolName =
+        canonicalSchool?.name ||
+        (!isPlaceholderSchoolName(rawSchoolName) ? rawSchoolName : '') ||
+        rawSchoolName ||
+        'Escola Oficial';
+      const schoolId =
+        canonicalSchool?.id ||
+        rawSchoolId ||
+        resolvedSchoolName ||
+        'escola_municipal';
+      const turma = (student as any).turma || (student as any).registrationData?.turma || 'Turma A';
+      const classe =
+        (student as any).classe ||
+        (student as any).gradeClass ||
+        (student as any).classeEtapaModulo ||
+        (student as any).registrationData?.classe ||
+        '1ª Classe';
+
+      const cleanStudent = stripNestedRegistrationData(student as any);
+      const flatReg = extractFlatRegistrationData(cleanStudent) || {};
+      const { registrationData: _omitStReg, ...studentRoot } = cleanStudent;
+      const mergedPayload: Record<string, any> = sanitizeOversizedBase64InRecord(
+        {
+          ...flatReg,
+          ...studentRoot,
+        },
+        MAX_INLINE_DATA_URL_CHARS
+      );
+      if (typeof mergedPayload.anexoDocumento === 'string' && mergedPayload.anexoDocumento.length > MAX_INLINE_DATA_URL_CHARS) {
+        delete mergedPayload.anexoDocumento;
+      }
+      if (typeof mergedPayload.foto === 'string' && mergedPayload.foto.length > MAX_INLINE_DATA_URL_CHARS) {
+        delete mergedPayload.foto;
+      }
+      const { nowTs, nowIso } = resolveNowTimestamp();
+      const studentPayload = cleanObject({
+        ...mergedPayload,
+        id,
+        nomeCompleto,
+        name: nomeCompleto,
+        escola: resolvedSchoolName,
+        schoolName: resolvedSchoolName,
+        schoolId,
+        turma,
+        classe,
+        _updatedAt: nowTs,
+        updatedAt: nowIso,
+      });
+      if (isSupabaseConfigured()) {
+        // Gravação directa e enxuta: sem consultas prévias (HEAD/GET), sem .select('*') e timeout 45s
+        await awaitCloudWrite(strictSupabaseSetDoc(STUDENTS_COL, id, studentPayload, false));
+        return { ok: true, id };
+      }
+      const cfgErr = 'Supabase não configurado.';
+      notifyCloudWriteError(STUDENTS_COL, cfgErr);
+      return { ok: false, error: cfgErr };
+    } catch (error) {
+      logFirestorePermissionOrQuotaError(error, OperationType.WRITE, STUDENTS_COL);
+      const errMsg = formatCloudWriteError(error, 'Erro ao gravar aluno no Supabase.');
+      notifyCloudWriteError(STUDENTS_COL, errMsg);
+      return { ok: false, error: errMsg };
+    } finally {
+      INFLIGHT_STUDENT_WRITES.delete(id);
+    }
+  })();
+
+  INFLIGHT_STUDENT_WRITES.set(id, writePromise);
+  return writePromise;
 }
 
 export async function deleteStudentFromFirestore(studentId: string): Promise<void> {
@@ -2339,9 +2314,7 @@ export async function saveDirectorToFirestore(
       updatedAt: nowIso,
     });
     if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(DIRECTORS_COL, id);
-      await awaitCloudWrite(strictSupabaseSetDoc(DIRECTORS_COL, id, directorPayload, true));
-      if (!existed) incrementDashboardStats({ totalDirectors: 1 }).catch(() => {});
+      await awaitCloudWrite(strictSupabaseSetDoc(DIRECTORS_COL, id, directorPayload, false));
       return { ok: true, id };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -2404,7 +2377,7 @@ export async function saveDmeStaffToFirestore(staff: Record<string, any>): Promi
     const { nowTs, nowIso } = resolveNowTimestamp();
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(
-        strictSupabaseSetDoc(DME_STAFF_COL, id, cleanObject({ ...staff, id, _updatedAt: nowTs, updatedAt: nowIso }), true)
+        strictSupabaseSetDoc(DME_STAFF_COL, id, cleanObject({ ...staff, id, _updatedAt: nowTs, updatedAt: nowIso }), false)
       );
       return;
     }
@@ -2480,9 +2453,7 @@ export async function saveStaffToFirestore(staffMember: Record<string, any>): Pr
       updatedAt: nowIso,
     });
     if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(STAFF_COL, id);
-      await awaitCloudWrite(strictSupabaseSetDoc(STAFF_COL, id, staffPayload, true));
-      if (!existed) incrementDashboardStats({ totalStaff: 1 }).catch(() => {});
+      await awaitCloudWrite(strictSupabaseSetDoc(STAFF_COL, id, staffPayload, false));
       return;
     }
     return;
@@ -2678,9 +2649,7 @@ export async function saveEfectividadeToFirestore(record: Record<string, any>): 
     const { nowTs, nowIso } = resolveNowTimestamp();
     const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(EFECTIVIDADE_COL, docId);
-      await awaitCloudWrite(strictSupabaseSetDoc(EFECTIVIDADE_COL, docId, payload, true));
-      if (!existed) incrementDashboardStats({ totalEfectividade: 1 }).catch(() => {});
+      await awaitCloudWrite(strictSupabaseSetDoc(EFECTIVIDADE_COL, docId, payload, false));
       invalidateFirestoreReadCache(EFECTIVIDADE_COL);
       return { ok: true, id: docId };
     }
@@ -2762,9 +2731,7 @@ export async function saveDeclaracaoServicoToFirestore(record: Record<string, an
     const { nowTs, nowIso } = resolveNowTimestamp();
     const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      const existed = await supabaseDocExists(DECLARACAO_SERVICO_COL, docId);
-      await awaitCloudWrite(strictSupabaseSetDoc(DECLARACAO_SERVICO_COL, docId, payload, true));
-      if (!existed) incrementDashboardStats({ totalDeclaracaoServico: 1 }).catch(() => {});
+      await awaitCloudWrite(strictSupabaseSetDoc(DECLARACAO_SERVICO_COL, docId, payload, false));
       invalidateFirestoreReadCache(DECLARACAO_SERVICO_COL);
       return { ok: true, id: docId };
     }
@@ -2842,56 +2809,127 @@ export function subscribeToDeclaracaoServico(
 // 9. MINI-PAUTAS & GRADES - SUPABASE CLOUD STORE
 // ============================================================================
 
+function prepareMiniPautaDoc(record: Record<string, any>): { docId: string; payload: Record<string, any> } | null {
+  const normToken = (v?: string) =>
+    String(v || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\bn\s*\.?\s*[ºªo°]\b/gi, 'n')
+      .replace(/[ºª°]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+  const rawSchool = String(record.schoolName || '').trim();
+  const schoolSlug =
+    rawSchool && !isPlaceholderSchoolName(rawSchool)
+      ? normToken(rawSchool)
+      : 'escola-geral';
+  const classeToken = normToken(record.classe || record.className || '4a-classe');
+  const turmaRaw = normToken(record.turma || 'turma-a');
+  const turmaToken = turmaRaw.startsWith('turma-') ? turmaRaw : `turma-${turmaRaw}`;
+  const discToken = normToken(record.disciplina || record.subject || 'disciplina');
+  const key = `mp-${schoolSlug}-${classeToken}-${turmaToken}-${discToken}`;
+  const docId = sanitizeDocId(record.id || key);
+  if (!docId) return null;
+  const { nowTs, nowIso } = resolveNowTimestamp();
+  const validUpdatedAt =
+    typeof record.updatedAt === 'string' && !Number.isNaN(Date.parse(record.updatedAt))
+      ? record.updatedAt
+      : nowIso;
+  const payload = cleanObject({
+    ...record,
+    id: record.id || docId,
+    _updatedAt: Number(record._updatedAt) || nowTs,
+    updatedAt: validUpdatedAt,
+  });
+  return { docId, payload };
+}
+
 export async function saveMiniPautaToFirestore(record: Record<string, any>): Promise<CloudWriteResult> {
   try {
-    const normToken = (v?: string) =>
-      String(v || '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/\bn\s*\.?\s*[ºªo°]\b/gi, 'n')
-        .replace(/[ºª°]/g, '')
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '');
-    const rawSchool = String(record.schoolName || '').trim();
-    const schoolSlug =
-      rawSchool && !isPlaceholderSchoolName(rawSchool)
-        ? normToken(rawSchool)
-        : 'escola-geral';
-    const classeToken = normToken(record.classe || record.className || '4a-classe');
-    const turmaRaw = normToken(record.turma || 'turma-a');
-    const turmaToken = turmaRaw.startsWith('turma-') ? turmaRaw : `turma-${turmaRaw}`;
-    const discToken = normToken(record.disciplina || record.subject || 'disciplina');
-    const key = `mp-${schoolSlug}-${classeToken}-${turmaToken}-${discToken}`;
-    const docId = sanitizeDocId(record.id || key);
-    if (!docId) return { ok: false, error: 'Identificador da mini-pauta inválido.' };
-    const { nowTs, nowIso } = resolveNowTimestamp();
-    const validUpdatedAt =
-      typeof record.updatedAt === 'string' && !Number.isNaN(Date.parse(record.updatedAt))
-        ? record.updatedAt
-        : nowIso;
-    const payload = cleanObject({
-      ...record,
-      id: record.id || docId,
-      _updatedAt: Number(record._updatedAt) || nowTs,
-      updatedAt: validUpdatedAt,
-    });
+    const prepared = prepareMiniPautaDoc(record);
+    if (!prepared) return { ok: false, error: 'Identificador da mini-pauta inválido.' };
+    const { docId, payload } = prepared;
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(strictSupabaseSetDoc(GRADES_COL, docId, payload, true));
-      const bundleRes = await syncMiniPautaBundleToSupabase(payload);
-      if (!bundleRes.ok && bundleRes.error) {
-        return { ok: false, id: docId, error: bundleRes.error };
-      }
+      // Gravação directa e enxuta na tabela principal `grades` (sem GET prévio, sem .select('*'), timeout 45s)
+      await awaitCloudWrite(strictSupabaseSetDoc(GRADES_COL, docId, payload, false));
+      // Espelho assíncrono em lote nas tabelas relacionais secundárias (mini_pautas_disciplinas, mini_pautas_trimestrais, notas_alunos)
+      void syncMiniPautaBundleToSupabase(payload).catch((err) =>
+        console.warn('[Grades] Falha no espelho pedagógico secundário:', err)
+      );
       return { ok: true, id: docId };
     }
     const cfgErr = 'Supabase não configurado.';
     notifyCloudWriteError(GRADES_COL, cfgErr);
     return { ok: false, error: cfgErr };
-  } catch (error) {
+  } catch (error: any) {
     logFirestorePermissionOrQuotaError(error, OperationType.WRITE, GRADES_COL);
-    const errMsg = formatCloudWriteError(error, 'Erro ao gravar mini-pauta no Supabase.');
-    notifyCloudWriteError(GRADES_COL, errMsg);
-    return { ok: false, error: errMsg };
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar notas na tabela "grades" do Supabase.');
+    notifyCloudWriteError(GRADES_COL, errMsg, {
+      code: error?.code,
+      details: error?.details,
+      hint: error?.hint,
+    });
+    return {
+      ok: false,
+      error: errMsg,
+      code: error?.code,
+      details: error?.details,
+      hint: error?.hint,
+    };
+  }
+}
+
+/**
+ * Grava várias mini-pautas em LOTE ÚNICO na tabela `grades` (1 único upsert)
+ * e sincroniza em paralelo o espelho em lote em `mini_pautas_disciplinas`, `mini_pautas_trimestrais` e `notas_alunos`.
+ */
+export async function saveMiniPautasBatchToFirestore(records: Record<string, any>[]): Promise<CloudWriteResult> {
+  try {
+    if (!Array.isArray(records) || records.length === 0) return { ok: true };
+    if (!isSupabaseConfigured()) {
+      const cfgErr = 'Supabase não configurado.';
+      notifyCloudWriteError(GRADES_COL, cfgErr);
+      return { ok: false, error: cfgErr };
+    }
+    const prepared = records
+      .map((r) => prepareMiniPautaDoc(r))
+      .filter((p): p is { docId: string; payload: Record<string, any> } => Boolean(p));
+    if (prepared.length === 0) return { ok: true };
+
+    const gradeEntries = prepared.map((p) => ({ id: p.docId, data: p.payload }));
+    const payloads = prepared.map((p) => p.payload);
+
+    const gradesRes = await awaitCloudWrite(
+      supabaseBatchUpsertDetailed(GRADES_COL, gradeEntries, { batchSize: 100, confirmCount: false })
+    );
+
+    if (gradesRes.errors.length > 0) {
+      const errMsg = `Erro ao gravar notas em lote na tabela "grades" do Supabase (${gradesRes.errors[0]})`;
+      notifyCloudWriteError(GRADES_COL, errMsg);
+      return { ok: false, error: errMsg };
+    }
+
+    // Espelho em lote nas tabelas secundárias (1 pedido por tabela em paralelo, sem bloquear a confirmação principal)
+    void syncMiniPautaBundlesBatchToSupabase(payloads).catch((err) =>
+      console.warn('[Grades] Falha no espelho pedagógico em lote:', err)
+    );
+    return { ok: true };
+  } catch (error: any) {
+    logFirestorePermissionOrQuotaError(error, OperationType.WRITE, GRADES_COL);
+    const errMsg = formatCloudWriteError(error, 'Erro ao gravar lote de notas na tabela "grades" do Supabase.');
+    notifyCloudWriteError(GRADES_COL, errMsg, {
+      code: error?.code,
+      details: error?.details,
+      hint: error?.hint,
+    });
+    return {
+      ok: false,
+      error: errMsg,
+      code: error?.code,
+      details: error?.details,
+      hint: error?.hint,
+    };
   }
 }
 
@@ -2933,7 +2971,7 @@ export async function saveAttendanceToFirestore(
     const { nowTs, nowIso } = resolveNowTimestamp();
     const payload = cleanObject({ ...record, attendanceKind: kind, docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(strictSupabaseSetDoc(ATTENDANCE_COL, docId, payload, true));
+      await awaitCloudWrite(strictSupabaseSetDoc(ATTENDANCE_COL, docId, payload, false));
       return;
     }
     return;
@@ -3012,7 +3050,7 @@ export async function saveAnnouncementToFirestore(announcement: SchoolAnnounceme
     const { nowTs, nowIso } = resolveNowTimestamp();
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(
-        strictSupabaseSetDoc(ANNOUNCEMENTS_COL, docId, cleanObject({ ...announcement, _updatedAt: nowTs, updatedAt: nowIso }), true)
+        strictSupabaseSetDoc(ANNOUNCEMENTS_COL, docId, cleanObject({ ...announcement, _updatedAt: nowTs, updatedAt: nowIso }), false)
       );
       return;
     }
@@ -3071,7 +3109,7 @@ export async function saveRoomToFirestore(room: DirectorRoom): Promise<void> {
     const { nowTs, nowIso } = resolveNowTimestamp();
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(
-        strictSupabaseSetDoc(ROOMS_COL, docId, cleanObject({ ...room, _updatedAt: nowTs, updatedAt: nowIso }), true)
+        strictSupabaseSetDoc(ROOMS_COL, docId, cleanObject({ ...room, _updatedAt: nowTs, updatedAt: nowIso }), false)
       );
       return;
     }
@@ -3128,21 +3166,25 @@ export async function saveClassToFirestore(cls: DirectorClass): Promise<void> {
     const { nowTs, nowIso } = resolveNowTimestamp();
     if (isSupabaseConfigured()) {
       const payload = cleanObject({ ...cls, _updatedAt: nowTs, updatedAt: nowIso });
-      await awaitCloudWrite(strictSupabaseSetDoc(CLASSES_COL, docId, payload, true));
-      await saveTurmaToSupabase({
-        id: docId,
-        schoolId: (cls as any).schoolId,
-        schoolName: (cls as any).schoolName,
-        classe: (cls as any).gradeLevel || (cls as any).classe || cls.name,
-        periodo: (cls as any).shift || (cls as any).period || (cls as any).periodo || 'Manhã',
-        nome: cls.name,
-        sala: (cls as any).roomName || (cls as any).roomNumber || (cls as any).sala,
-        teacherId: (cls as any).teacherId || (cls as any).directorId,
-        teacherName: (cls as any).teacherName || (cls as any).classDirector,
-        capacidade: typeof (cls as any).maxStudents === 'number' ? (cls as any).maxStudents : undefined,
-        anoLectivo: (cls as any).academicYear || '2025/2026',
-        status: (cls as any).status || 'Ativa',
-      });
+      await awaitCloudWrite(
+        Promise.all([
+          strictSupabaseSetDoc(CLASSES_COL, docId, payload, false),
+          saveTurmaToSupabase({
+            id: docId,
+            schoolId: (cls as any).schoolId,
+            schoolName: (cls as any).schoolName,
+            classe: (cls as any).gradeLevel || (cls as any).classe || cls.name,
+            periodo: (cls as any).shift || (cls as any).period || (cls as any).periodo || 'Manhã',
+            nome: cls.name,
+            sala: (cls as any).roomName || (cls as any).roomNumber || (cls as any).sala,
+            teacherId: (cls as any).teacherId || (cls as any).directorId,
+            teacherName: (cls as any).teacherName || (cls as any).classDirector,
+            capacidade: typeof (cls as any).maxStudents === 'number' ? (cls as any).maxStudents : undefined,
+            anoLectivo: (cls as any).academicYear || '2025/2026',
+            status: (cls as any).status || 'Ativa',
+          }),
+        ])
+      );
       return;
     }
     return;
@@ -3198,7 +3240,7 @@ export async function saveChatMessageToFirestore(message: ChatMessage): Promise<
     const { nowTs, nowIso } = resolveNowTimestamp();
     if (isSupabaseConfigured()) {
       await awaitCloudWrite(
-        strictSupabaseSetDoc(CHAT_MESSAGES_COL, docId, cleanObject({ ...message, _updatedAt: nowTs, updatedAt: nowIso }), true)
+        strictSupabaseSetDoc(CHAT_MESSAGES_COL, docId, cleanObject({ ...message, _updatedAt: nowTs, updatedAt: nowIso }), false)
       );
       return;
     }
@@ -3236,7 +3278,7 @@ export async function saveGuiaFeriasToFirestore(record: Record<string, any>): Pr
     const { nowTs, nowIso } = resolveNowTimestamp();
     const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(strictSupabaseSetDoc(GUIAS_FERIAS_COL, docId, payload, true));
+      await awaitCloudWrite(strictSupabaseSetDoc(GUIAS_FERIAS_COL, docId, payload, false));
       return { ok: true, id: docId };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -3300,7 +3342,7 @@ export async function saveGuiaColocacaoToFirestore(record: Record<string, any>):
     const { nowTs, nowIso } = resolveNowTimestamp();
     const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(strictSupabaseSetDoc(GUIAS_COLOCACAO_COL, docId, payload, true));
+      await awaitCloudWrite(strictSupabaseSetDoc(GUIAS_COLOCACAO_COL, docId, payload, false));
       return { ok: true, id: docId };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -3364,7 +3406,7 @@ export async function saveFichaAvaliacaoToFirestore(record: Record<string, any>)
     const { nowTs, nowIso } = resolveNowTimestamp();
     const payload = cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso });
     if (isSupabaseConfigured()) {
-      await awaitCloudWrite(strictSupabaseSetDoc(FICHAS_AVALIACAO_COL, docId, payload, true));
+      await awaitCloudWrite(strictSupabaseSetDoc(FICHAS_AVALIACAO_COL, docId, payload, false));
       return { ok: true, id: docId };
     }
     const cfgErr = 'Supabase não configurado.';
@@ -3432,7 +3474,7 @@ export async function saveCadastroDocenteToFirestore(record: Record<string, any>
           CADASTRO_DOCENTE_COL,
           docId,
           cleanObject({ ...record, id: record.id || docId, _updatedAt: nowTs, updatedAt: nowIso }),
-          true
+          false
         )
       );
       return;

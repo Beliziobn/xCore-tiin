@@ -167,10 +167,6 @@ export const StatCards: React.FC<StatCardsProps> = ({
             <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#232529] m-0">
               Saúde da Rede
             </h2>
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[11px] font-medium text-[#383B42]">
-              <SigreIcon name="monitoring" size={14} className="text-[#f75142]" />
-              <span>Quêssua</span>
-            </span>
           </div>
           <div className="flex-1 flex items-center justify-center py-2">
             <ConcentricRingsChart rings={rings} size={184} centerLabel="Rede" />

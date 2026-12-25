@@ -881,7 +881,10 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
         }
         lockSchool={false}
         onSuccess={(studentData) => {
-          setDetailedStudents(getStoredStudents());
+          setDetailedStudents((prev) => [
+            studentData,
+            ...prev.filter((s) => s.id !== studentData.id),
+          ]);
           const matchedSchool = resolveCanonicalSchool(schools, {
             schoolId: studentData.schoolId,
             schoolName: studentData.escola,

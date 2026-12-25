@@ -28,7 +28,7 @@ import {
   isPassingGradeForClass,
   isTwelfthGradeExamClass,
   QUALITATIVE_SCALE_OPTIONS,
-  saveTeacherMiniPauta,
+  saveTeacherMiniPautaAsync,
   type StudentMiniPautaRow,
 } from '../../utils/miniPautaStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../utils/turmaStudentsService';
@@ -85,6 +85,8 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
   const [drafts, setDrafts] = useState<Record<string, TrimInputDraft>>({});
   const [rawStrings, setRawStrings] = useState<Record<string, string>>({});
   const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const canLaunch = canDirectorOrSubdirectorLaunchGrades(currentUser);
   const gradingScale = useMemo(() => getGradingScaleForClass(normClasse), [normClasse]);
@@ -239,8 +241,12 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
     }).length;
   }, [students, drafts, selectedDiscipline, selectedTrimestre, isExamThirdTrim]);
 
-  const handleSaveGrades = () => {
-    if (!canLaunch || !selectedDiscipline || students.length === 0) return;
+  const handleSaveGrades = async () => {
+    if (isSaving || !canLaunch || !selectedDiscipline || students.length === 0) return;
+    setIsSaving(true);
+    setSaveError(null);
+    setSaveNotice(null);
+    try {
 
     const leadershipName =
       `${currentUser?.firstName || ''} ${currentUser?.lastName || ''}`.trim() ||
@@ -348,7 +354,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       'Módulo 3',
     ].includes(normClasse);
 
-    saveTeacherMiniPauta(
+    const saveRes = await saveTeacherMiniPautaAsync(
       {
         id: buildCanonicalMiniPautaId(schoolName, normClasse, normTurma, selectedDiscipline),
         teacherId: resolvedTeacherId,
@@ -372,6 +378,12 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
       },
       { activeTrimestre: selectedTrimestre }
     );
+
+    if (!saveRes.ok) {
+      const codePrefix = saveRes.code ? `[${saveRes.code}] ` : '';
+      setSaveError(`${codePrefix}${saveRes.error || 'Falha ao confirmar gravação das notas no Supabase.'}`);
+      return;
+    }
 
     try {
       AuditLogger.log({
@@ -402,6 +414,9 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
     setSaveNotice(msg);
     onSaved?.(msg);
     setTimeout(() => setSaveNotice(null), 4000);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   if (!isOpen) return null;
@@ -541,6 +556,22 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
               <div className="px-4 sm:px-6 py-2.5 bg-[#F2F2F7] border-b border-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-2 shrink-0">
                 <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
                 <span>{saveNotice}</span>
+              </div>
+            )}
+
+            {saveError && (
+              <div
+                role="alert"
+                className="px-4 sm:px-6 py-2.5 bg-[#f75142] text-white border-b border-[#f75142] text-xs font-bold flex items-center justify-between gap-2 shrink-0"
+              >
+                <span>{saveError}</span>
+                <button
+                  type="button"
+                  onClick={() => setSaveError(null)}
+                  className="underline text-white/90 hover:text-white shrink-0 cursor-pointer"
+                >
+                  Fechar
+                </button>
               </div>
             )}
 
@@ -887,12 +918,12 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                 </button>
                 <button
                   type="button"
-                  onClick={handleSaveGrades}
-                  disabled={students.length === 0 || !selectedDiscipline}
+                  onClick={() => void handleSaveGrades()}
+                  disabled={isSaving || students.length === 0 || !selectedDiscipline}
                   className="h-10 px-4 rounded-xl bg-[#f75142] hover:bg-[#f75142] disabled:opacity-45 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  <span>Guardar Notas ({selectedTrimestre}º Trim.)</span>
+                  <span>{isSaving ? 'A gravar...' : `Guardar Notas (${selectedTrimestre}º Trim.)`}</span>
                 </button>
               </div>
             </div>
