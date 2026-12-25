@@ -1,7 +1,7 @@
 import React from 'react';
-import { ShieldAlert, ArrowLeft, User, Lock, LogOut, CheckCircle2, LogIn } from 'lucide-react';
+import { ShieldAlert, ArrowLeft, User, Lock, LogOut, LogIn } from 'lucide-react';
 import type { UserAccount } from '../../types';
-import { getOwnProfileViewForUser, getViewTitle } from '../../utils/authGuard';
+import { getViewTitle } from '../../utils/authGuard';
 
 interface AccessDeniedGuardProps {
   currentUser: UserAccount | null;

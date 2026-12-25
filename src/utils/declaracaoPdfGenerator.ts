@@ -29,14 +29,7 @@ import {
   resolveGuiaColocacaoTratamento,
 } from './guiaColocacaoStorage';
 import type { FichaAvaliacaoRecord } from './fichaAvaliacaoStorage';
-import {
-  INDICADORES_AVALIACAO,
-  ANUAL_INDICADORES_ORDER,
-  computeFichaAvaliacaoMetrics,
-  formatAvaliacaoDateShort,
-  splitAvaliacaoDateParts,
-  formatAvaliacaoNumber,
-} from './fichaAvaliacaoStorage';
+import { INDICADORES_AVALIACAO, ANUAL_INDICADORES_ORDER, computeFichaAvaliacaoMetrics, splitAvaliacaoDateParts, formatAvaliacaoNumber } from './fichaAvaliacaoStorage';
 import type { QuickServiceRequest } from '../types';
 import { formatAngolanDateExtenso, getStoredEfectividadeRecords } from './efectividadeStorage';
 import {
@@ -1303,17 +1296,17 @@ async function _downloadQuickServiceDocumentPdfImpl(
       id: sigre.id || matched?.id || request.id,
       nome: rawName || matched?.nome || 'Nome do Funcionário',
       tratamento: isFem ? 'Senhora' : 'Senhor',
-      nascimento: sigre.nascimento || details.nascimento || matched?.nascimento || '1990-05-15',
-      pai: sigre.pai || details.pai || matched?.pai || 'Conforme Bilhete de Identidade',
-      mae: sigre.mae || details.mae || matched?.mae || 'Conforme Bilhete de Identidade',
+      nascimento: sigre.nascimento || details.nascimento || matched?.nascimento || '',
+      pai: sigre.pai || details.pai || matched?.pai || '',
+      mae: sigre.mae || details.mae || matched?.mae || '',
       naturalidade: sigre.naturalidade || details.naturalidade || matched?.naturalidade || 'Malanje',
       provNat: sigre.provNat || details.provNat || matched?.provNat || 'Malanje',
-      bi: rawBi || matched?.bi || '000000000ME000',
-      biEmissao: sigre.biEmissao || details.biEmissao || matched?.biEmissao || '2022-06-10',
+      bi: rawBi || matched?.bi || '',
+      biEmissao: sigre.biEmissao || details.biEmissao || matched?.biEmissao || '',
       sector: sigre.sector || details.sector || matched?.sector || 'Educação',
       funcao: sigre.funcao || details.funcao || matched?.funcao || 'Docente',
       municipio: sigre.municipio || details.municipio || matched?.municipio || 'Quêssua',
-      agente: rawAgente || matched?.agente || 'REG-DME-2026',
+      agente: rawAgente || matched?.agente || '',
       escola:
         sigre.escola ||
         details.employeeSchoolOrDepartment ||

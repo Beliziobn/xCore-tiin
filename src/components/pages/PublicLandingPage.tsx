@@ -3,10 +3,6 @@ import { ArrowRight, Zap } from 'lucide-react';
 
 interface PublicLandingPageProps {
   onAcessarPlataforma: () => void;
-  onOpenDemoModal: () => void;
-  onDirectLogin: (role: 'admin' | 'diretor' | 'professor') => void;
-  onOpenAbout?: () => void;
-  onOpenSupport?: () => void;
   onOpenQuickServices?: () => void;
 }
 
@@ -15,15 +11,15 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
   onOpenQuickServices,
 }) => {
   return (
-    <div className="w-full min-h-[calc(100vh-70px)] flex flex-col items-center justify-center bg-[#fafbfc] text-[#232529] selection:bg-[#f75142] selection:text-white">
+    <div className="w-full min-h-[calc(100dvh-56px)] sm:min-h-[calc(100dvh-72px)] flex flex-col items-center justify-center bg-[#fafbfc] text-[#232529] selection:bg-[#f75142] selection:text-white">
       <section
         id="hero-public-landing"
-        className="w-full flex flex-col items-center justify-center px-4 sm:px-6 pt-16 sm:pt-24 pb-20 sm:pb-24"
+        className="w-full flex flex-col items-center justify-center px-4 sm:px-6 pt-12 sm:pt-20 pb-24 sm:pb-20"
       >
         <div className="max-w-4xl w-full mx-auto flex flex-col items-center text-center gap-8">
           {/* Título e Subtítulo Centrados */}
           <div className="space-y-4 w-full flex flex-col items-center">
-            <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-[#232529] tracking-[-0.03em] leading-[1.1] max-w-3xl break-words m-0 pb-[31px]">
+            <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-[#232529] tracking-[-0.03em] leading-[1.1] max-w-3xl break-words m-0 pb-2">
               Gestão escolar integrada no{' '}
               <span className="text-[#f75142]">Quêssua</span>
             </h1>

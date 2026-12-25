@@ -1,37 +1,7 @@
 import React, { useState } from 'react';
-import {
-  X,
-  School,
-  Building2,
-  MapPin,
-  Phone,
-  Mail,
-  User,
-  ShieldCheck,
-  GraduationCap,
-  Layers,
-  Users,
-  BookOpen,
-  Coffee,
-  Droplets,
-  Zap,
-  Accessibility,
-  FileText,
-  Calendar,
-  History,
-  CheckCircle2,
-  AlertCircle,
-  Edit3,
-  Printer,
-  Copy,
-  Check,
-  Clock,
-  Sparkles,
-  ExternalLink,
-} from 'lucide-react';
+import { X, School, Building2, MapPin, ShieldCheck, GraduationCap, Users, BookOpen, Coffee, Droplets, Zap, Accessibility, FileText, History, Edit3, Copy, Check } from 'lucide-react';
 import type { AdminSchool, SchoolRegistrationData } from '../../types';
 import { getSchoolTeacherQuotaStatus } from '../../utils/teacherStorage';
-import { sanitizeSvgMarkup } from '../../utils/svgSanitizer';
 import {
   getSchoolRegistrationData,
   getOfferedLevelsBadges,

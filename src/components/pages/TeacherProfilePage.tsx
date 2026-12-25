@@ -1,22 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  Users,
-  Phone,
-  ArrowLeft,
-  ArrowRight,
-  BookOpen,
-  Clock,
-  Mail,
-  School,
-  Calendar,
-  User,
-  Bell,
-  Lock,
-  IdCard,
-  ChevronRight,
-  Settings,
-  Sparkles,
-} from 'lucide-react';
+import { Phone, ArrowLeft, ArrowRight, Clock, Mail, School, User, Bell, Lock, IdCard, ChevronRight, Settings } from 'lucide-react';
 import { initialTeacherData, TeacherData, StudentProfile } from '../../data/teacherData';
 import { ProfilePhotoUploader } from '../ProfilePhotoUploader';
 import { ProfileOptionsSection, UserProfileData, ProfileModalType } from '../profile/ProfileOptionsSection';
@@ -298,7 +281,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
             <button
               type="button"
               onClick={onNavigateToClass}
-              className="button button-primary flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#f75142] hover:bg-[#f75142] px-4 py-2.5 min-h-[42px] rounded-xl transition-all shadow-xs cursor-pointer active:scale-98"
+              className="button button-primary flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 text-xs font-bold text-white bg-[#f75142] hover:brightness-95 px-4 py-2.5 min-h-[42px] rounded-xl transition-all shadow-xs cursor-pointer active:scale-98"
             >
               <span>Aceder à minha turma</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -353,7 +336,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
             {/* Teacher Meta: 5 Columns */}
             <section className="teacher-meta grid grid-cols-2 sm:grid-cols-5 gap-px bg-slate-200 border border-slate-200 rounded-xl overflow-hidden my-5">
               <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 min-w-0">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-1 truncate">
+                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">
                   Turma
                 </span>
                 <strong className="text-lg sm:text-xl font-bold text-[#232529] block tracking-tight truncate">
@@ -363,7 +346,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
               </div>
 
               <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 min-w-0">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-1 truncate">
+                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">
                   Período
                 </span>
                 <strong className="text-lg sm:text-xl font-bold text-[#232529] block tracking-tight truncate">
@@ -373,7 +356,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
               </div>
 
               <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 min-w-0">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-1 truncate">
+                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">
                   Classe
                 </span>
                 <strong className="text-lg sm:text-xl font-bold text-[#232529] block tracking-tight truncate">
@@ -383,7 +366,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
               </div>
 
               <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 min-w-0">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-1 truncate">
+                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">
                   Sala
                 </span>
                 <strong className="text-lg sm:text-xl font-bold text-[#232529] block tracking-tight truncate">
@@ -393,7 +376,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
               </div>
 
               <div className="meta-item bg-white px-3.5 py-3 sm:px-4 sm:py-4 col-span-2 sm:col-span-1 min-w-0">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 block mb-1 truncate">
+                <span className="text-xs font-medium text-[#6E6E73] block mb-1 truncate">
                   Telefone
                 </span>
                 <strong className="text-sm sm:text-base font-bold text-[#232529] block tracking-tight font-mono truncate">
@@ -410,7 +393,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                 {/* Metrics Grid */}
                 <section className="metrics-grid grid grid-cols-1 sm:grid-cols-3 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] divide-y sm:divide-y-0 sm:divide-x divide-slate-100 overflow-hidden">
                   <article className="p-4 sm:p-5 flex flex-col justify-between gap-1">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <span className="text-xs font-medium text-[#6E6E73]">
                       Alunos
                     </span>
                     <strong className="text-2xl sm:text-3xl font-bold text-[#232529] tabular-nums tracking-tight">
@@ -423,7 +406,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                   </article>
 
                   <article className="p-4 sm:p-5 flex flex-col justify-between gap-1">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <span className="text-xs font-medium text-[#6E6E73]">
                       Assiduidade
                     </span>
                     <strong className="text-2xl sm:text-3xl font-bold text-[#232529] tabular-nums tracking-tight">
@@ -433,7 +416,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
                   </article>
 
                   <article className="p-4 sm:p-5 flex flex-col justify-between gap-1">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    <span className="text-xs font-medium text-[#6E6E73]">
                       Disciplinas
                     </span>
                     <strong className="text-2xl sm:text-3xl font-bold text-[#f75142] tabular-nums tracking-tight">

@@ -1,29 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import {
-  ArrowLeft,
-  FileText,
-  GraduationCap,
-  ArrowRightLeft,
-  Building2,
-  Landmark,
-  CheckCircle2,
-  Clock,
-  Search,
-  Send,
-  Printer,
-  Copy,
-  Check,
-  AlertCircle,
-  Loader2,
-  FileCheck,
-  MessageCircle,
-  X,
-  Edit3,
-  Trash2,
-  CalendarRange,
-  MapPin,
-  FileDown,
-} from 'lucide-react';
+import { ArrowLeft, GraduationCap, ArrowRightLeft, Building2, Landmark, CheckCircle2, Search, Send, Printer, Copy, Check, AlertCircle, Loader2, FileCheck, MessageCircle, X, Edit3, Trash2, CalendarRange, MapPin, FileDown } from 'lucide-react';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import type { QuickServiceType, QuickServiceRequest } from '../../types';
 import {
@@ -1871,7 +1847,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                         <button
                           type="button"
                           onClick={() => openServiceModal(service)}
-                          className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0"
+                          className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#f75142] hover:brightness-95 text-white font-bold text-xs sm:text-sm inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer shrink-0"
                         >
                           <span>Solicitar</span>
                           <span aria-hidden="true">→</span>
@@ -3998,7 +3974,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
         <div
           role="status"
           aria-live="polite"
-          className="fixed left-3 right-3 sm:left-auto sm:right-5 bottom-[76px] sm:bottom-5 z-[160] sm:max-w-[360px] px-4 py-3 rounded-xl bg-[#f75142] text-white text-sm font-bold shadow-[0_14px_34px_rgba(0,33,51,0.28)] animate-in fade-in slide-in-from-bottom-2 duration-150"
+          className="fixed left-3 right-3 sm:left-auto sm:right-5 bottom-[88px] sm:bottom-5 z-[160] sm:max-w-[360px] px-4 py-3 rounded-xl bg-[#f75142] text-white text-sm font-bold shadow-[0_14px_34px_rgba(0,33,51,0.28)] animate-in fade-in slide-in-from-bottom-2 duration-150"
         >
           {toastMessage}
         </div>

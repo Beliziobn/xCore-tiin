@@ -1,61 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { QuickRequestsListSkeleton } from '../common/ViewSkeletons';
-import {
-  FileText,
-  CheckCircle2,
-  Clock,
-  AlertCircle,
-  Search,
-  Filter,
-  RefreshCw,
-  Phone,
-  Mail,
-  User,
-  School,
-  GraduationCap,
-  Building2,
-  Calendar,
-  MessageSquare,
-  Send,
-  ExternalLink,
-  Check,
-  X,
-  FileCheck,
-  ChevronDown,
-  Loader2,
-  Printer,
-  Sparkles,
-  ShieldCheck,
-  Share2,
-  Copy,
-  Layers,
-  ArrowRight,
-  Trash2,
-  AlertTriangle,
-  Ban,
-  ArrowRightLeft,
-  Users,
-  BookOpen,
-  Eye,
-  Edit3,
-} from 'lucide-react';
+import { CheckCircle2, AlertCircle, Search, Filter, RefreshCw, Phone, Mail, School, Building2, MessageSquare, Send, Check, X, FileCheck, Loader2, Printer, Copy, Trash2, AlertTriangle, Ban, ArrowRightLeft, Users, BookOpen, Eye, Edit3 } from 'lucide-react';
 import type { QuickServiceRequest, QuickServiceStatus, QuickServiceType, UserAccount } from '../../types';
 import type { CloudPageCursor } from '../../utils/firestoreSync';
-import {
-  fetchQuickRequests,
-  getCachedQuickRequests,
-  fetchArchivedQuickRequestsPage,
-  getQuickRequestsServerCounts,
-  submitQuickServiceRequest,
-  updateQuickRequestStatus,
-  deleteQuickRequest,
-  clearAllQuickRequests,
-  verifyStudentEnrollmentInSchool,
-  extractStudentGradesFromPautas,
-  getDestinationSchoolTurmaVacancies,
-  schoolsMatch,
-  type DestinationTurmaVacancyInfo,
-} from '../../utils/quickServicesStorage';
+import { fetchQuickRequests, getCachedQuickRequests, fetchArchivedQuickRequestsPage, getQuickRequestsServerCounts, submitQuickServiceRequest, updateQuickRequestStatus, clearAllQuickRequests, verifyStudentEnrollmentInSchool, extractStudentGradesFromPautas, getDestinationSchoolTurmaVacancies, schoolsMatch, type DestinationTurmaVacancyInfo } from '../../utils/quickServicesStorage';
 import { PAGINATION_PAGE_SIZE } from '../../utils/firestoreSync';
 import { getRegisteredSchoolsFromStorage, getStoredStudents } from '../../utils/studentStorage';
 import { OfficialDocumentModal } from './OfficialDocumentModal';
@@ -1115,7 +1063,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           <button
             type="button"
             onClick={() => handleOpenDirectEmit('BOLETIM_NOTAS')}
-            className="px-4 py-2 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+            className="px-4 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Emitir Boletim de Notas</span>
@@ -1611,7 +1559,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                       <button
                         type="button"
                         onClick={() => handleOpenOfficialDocumentWithVerification(req, enrollmentCheck)}
-                        className="px-3 py-1.5 bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs rounded-lg flex items-center gap-1.5 shrink-0 cursor-pointer"
+                        className="px-3 py-1.5 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-lg flex items-center gap-1.5 shrink-0 cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         <span>Ver / Imprimir Boletim Real</span>
@@ -1659,7 +1607,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         <button
                           type="button"
                           onClick={() => handleOpenNotifyModal(req, 'TRANSFERENCIA_ACEITE')}
-                          className="px-3 py-1.5 bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-xs rounded-lg cursor-pointer"
+                          className="px-3 py-1.5 bg-[#f75142] hover:brightness-95 text-white font-bold text-xs rounded-lg cursor-pointer"
                         >
                           Enviar Aceitação ao Encarregado
                         </button>
@@ -1834,7 +1782,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                           <button
                             type="button"
                             onClick={() => handleOpenIncomingFormalDocument(req)}
-                            className="px-3 py-2 bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                            className="px-3 py-2 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>Documento Formal</span>
@@ -1859,7 +1807,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                               <button
                                 type="button"
                                 onClick={() => handleRequestVacancyFromDestination(req, enrollmentCheck)}
-                                className="px-3 py-2 bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-3 py-2 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 <ArrowRightLeft className="w-3.5 h-3.5" />
                                 <span>Solicitar Vaga</span>
@@ -1873,7 +1821,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                               <button
                                 type="button"
                                 onClick={() => handleOpenVacancyValidationModal(req)}
-                                className="px-3 py-2 bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-3 py-2 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 <Users className="w-3.5 h-3.5" />
                                 <span>Validar Vagas</span>
@@ -2116,7 +2064,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     isSubmittingVacancyResponse ||
                     !destinationTurmaVacancies.some((t) => !t.isFull)
                   }
-                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                  className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isSubmittingVacancyResponse ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -2306,7 +2254,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     type="button"
                     onClick={() => handleSaveDispatchAndNotify(true)}
                     disabled={isDispatching || !notificationMessage.trim()}
-                    className="px-4 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+                    className="px-4 py-2.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Gravar & Abrir WhatsApp</span>
@@ -2317,7 +2265,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   type="button"
                   onClick={() => handleSaveDispatchAndNotify(false)}
                   disabled={isDispatching || !notificationMessage.trim()}
-                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                  className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isDispatching ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -2643,7 +2591,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     isSubmittingDirect ||
                     Boolean(directEnrollmentCheck && !directEnrollmentCheck.isEnrolled)
                   }
-                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                  className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isSubmittingDirect ? (
                     <Loader2 className="w-4 h-4 animate-spin" />

@@ -14,7 +14,7 @@ export const RoomRegistrationModal: React.FC<RoomRegistrationModalProps> = ({
   onClose,
   onSuccess,
   schoolName = '',
-  directorName = 'Fert Horlan',
+  directorName = '',
 }) => {
   const [roomName, setRoomName] = useState('');
   const [gradeClass, setGradeClass] = useState('1ª Classe');

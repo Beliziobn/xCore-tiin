@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Bell, ChevronDown, User, CheckCircle2, Menu, X, BookOpen, Users, Calendar, LogOut, Home, MessageSquare, Box, Megaphone, GraduationCap, Loader2, Settings, ShieldCheck, LayoutDashboard, BarChart3, School, UserCheck, ClipboardCheck, DoorOpen, FileText, Archive, Zap, RefreshCw, Database } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { Bell, ChevronDown, User, Menu, X, BookOpen, Users, LogOut, MessageSquare, Megaphone, GraduationCap, Loader2, Settings, ShieldCheck, LayoutDashboard, BarChart3, School, UserCheck, ClipboardCheck, DoorOpen, FileText, Zap, RefreshCw, MapPin, HelpCircle } from 'lucide-react';
 import type { NotificationItem, UserAccount } from '../types';
-import { getPendingApplications, deduplicateApplicationsList, isSchoolDirectorApproval, schoolsMatch, OFFICIAL_DME_ADMIN_EMAIL } from '../utils/authApprovalStorage';
+import { getPendingApplications, deduplicateApplicationsList, schoolsMatch, OFFICIAL_DME_ADMIN_EMAIL } from '../utils/authApprovalStorage';
 import { canUserAccessView } from '../utils/authGuard';
 import { getMobileDockPinnedViews } from './MobileFloatingNav';
 import { getCachedQuickRequests } from '../utils/quickServicesStorage';
@@ -23,6 +24,7 @@ import {
   setActiveNotificationUserId,
 } from '../utils/notificationsCenter';
 import { getPrefetchHandlers } from '../utils/routePrefetch';
+import { NotificationsModal } from './NotificationsModal';
 
 let lastNavbarCloudSyncAt = 0;
 
@@ -91,6 +93,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
   const [notifFilter, setNotifFilter] = useState<'all' | 'unread'>('all');
   const [isScrolled, setIsScrolled] = useState(false);
   const scrollProgressRef = useRef<HTMLDivElement>(null);
+  const notifBellRef = useRef<HTMLButtonElement>(null);
   const [navLoadingAction, setNavLoadingAction] = useState<'login' | 'register' | null>(null);
   const [pendingAppsCount, setPendingAppsCount] = useState({ director: 0, admin: 0 });
   const [pendingQuickRequestsCount, setPendingQuickRequestsCount] = useState(0);
@@ -473,7 +476,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Prompt Mestre v4 Seção 18.4 & 18.5: Fecho previsível de menus e popovers com tecla Escape
+  // Prompt Mestre v4 Seção 18.4 & 18.5: Fecho previsível de menus e popovers com tecla Escape e coordenação com MobileFloatingNav
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -483,20 +486,52 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
       }
     };
     const handleToggleMobileMenu = () => {
+      setShowNotifications(false);
       setMobileMenuOpen((prev) => !prev);
+    };
+    const handleCloseMobileMenu = () => {
+      setMobileMenuOpen(false);
+      setShowNotifications(false);
     };
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('sigre-toggle-mobile-menu', handleToggleMobileMenu);
+    window.addEventListener('sigre-close-mobile-menu', handleCloseMobileMenu);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('sigre-toggle-mobile-menu', handleToggleMobileMenu);
+      window.removeEventListener('sigre-close-mobile-menu', handleCloseMobileMenu);
     };
   }, [showPagesDropdown, showNotifications, mobileMenuOpen]);
 
+  useEffect(() => {
+    if (!mobileMenuOpen || typeof document === 'undefined') return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    setMobileMenuOpen(false);
+    setShowNotifications(false);
+    setShowPagesDropdown(false);
+  }, [currentView, currentPage]);
+
   const notifUserId = currentUser?.id || currentUser?.email || 'anon';
   const unreadCount = notifications.filter((n) => !n.read).length;
-  const visibleNotifications =
-    notifFilter === 'unread' ? notifications.filter((n) => !n.read) : notifications;
+
+  const markSingleAsRead = (id: string) => {
+    markNotificationRead(notifUserId, id);
+    setNotifications((prev) =>
+      prev.map((n) => (n.id === id ? { ...n, read: true } : n))
+    );
+  };
+
+  const dismissSingleNotification = (id: string) => {
+    dismissNotifications(notifUserId, [id]);
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+  };
 
   const markAllAsRead = () => {
     markManyNotificationsRead(
@@ -526,6 +561,28 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
     }
   };
 
+  const isMobileNavActive = (...views: string[]) =>
+    currentPage === 'home' && views.includes(currentView);
+
+  const mobileNavBtnClass = (...views: string[]) =>
+    `sigre-icon-btn text-left min-h-[44px] py-2.5 px-3 rounded-[12px] text-[13px] cursor-pointer flex items-center gap-2.5 transition-colors ${
+      isMobileNavActive(...views)
+        ? 'bg-[#f75142]/10 text-[#f75142] font-semibold'
+        : 'text-[#232529] hover:bg-[#F2F2F7] font-medium'
+    }`;
+
+  const mobileNavBadgeBtnClass = (...views: string[]) =>
+    `sigre-icon-btn text-left min-h-[44px] py-2.5 px-3 rounded-[12px] text-[13px] cursor-pointer flex items-center justify-between gap-2 transition-colors ${
+      isMobileNavActive(...views)
+        ? 'bg-[#f75142]/10 text-[#f75142] font-semibold'
+        : 'text-[#232529] hover:bg-[#F2F2F7] font-medium'
+    }`;
+
+  const navigateAndCloseMobile = (page: string) => {
+    setMobileMenuOpen(false);
+    onSelectPage(page);
+  };
+
   return (
     <>
       <a href="#main-content" className="skip-to-content-link">
@@ -545,32 +602,6 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
           aria-label="Navegação principal"
           className="w-full max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-[72px] flex items-center justify-between gap-4"
         >
-        {/* Zona Esquerda: Identidade Limpa */}
-        <button
-          id="logo-button"
-          type="button"
-          aria-label="SIGRE Quêssua, ir para a página inicial"
-          onClick={() => {
-            if (onNavigateToHome) {
-              onNavigateToHome();
-            }
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          className="flex items-center gap-2.5 cursor-pointer rounded-full focus:outline-none min-w-0 shrink-0 py-1 pr-2 group"
-        >
-          <span className="w-8 h-8 rounded-full bg-white/20 text-white flex items-center justify-center shrink-0">
-            <GraduationCap className="w-4 h-4" strokeWidth={2.2} />
-          </span>
-          <span className="flex items-baseline gap-2.5 min-w-0">
-            <span className="text-[15px] font-semibold tracking-[-0.02em] text-white whitespace-nowrap">
-              SIGRE
-            </span>
-            <span className="text-xs font-medium text-white/95 whitespace-nowrap hidden xs:inline sm:inline">
-              Quêssua
-            </span>
-          </span>
-        </button>
-
         {/* Dynamic Scroll Progress Bar (GPU scaleX via ref — zero React re-renders) */}
         <div
           id="navbar-scroll-progress"
@@ -705,20 +736,6 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                           <span>Demandas e Editais</span>
                         </button>
                       )}
-                      {['dmedoquessua@gmail.com', 'beliziodos20@gmail.com', 'socienciadaeduca2018@gmail.com'].includes((currentUser?.email || '').toLowerCase().trim()) && (
-                        <button
-                          {...getPrefetchHandlers('admin-supabase')}
-                          onClick={() => {
-                            onSelectPage('admin-supabase');
-                            setShowPagesDropdown(false);
-                          }}
-                          className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#383B42] hover:bg-[#F2F2F7] hover:text-[#232529] transition-colors cursor-pointer flex items-center gap-2.5"
-                        >
-                          <Database className="w-4 h-4 text-[#f75142]" strokeWidth={2} />
-                          <span>Supabase</span>
-                        </button>
-                      )}
-
                       <div className="my-1 border-t border-[#E8E8ED]" />
                       <button
                         {...getPrefetchHandlers('admin-perfil')}
@@ -959,51 +976,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                         <span>Perfil do Docente</span>
                       </button>
                     </>
-                  ) : (
-                    <>
-                      <button
-                        onClick={() => {
-                          onSelectPage('escolas');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#383B42] hover:bg-[#F2F2F7] hover:text-[#232529] transition-colors cursor-pointer flex items-center gap-2.5"
-                      >
-                        <School className="w-4 h-4 text-[#6E6E73]" strokeWidth={2} />
-                        <span>Rede de Escolas</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('professores');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#383B42] hover:bg-[#F2F2F7] hover:text-[#232529] transition-colors cursor-pointer flex items-center gap-2.5"
-                      >
-                        <GraduationCap className="w-4 h-4 text-[#6E6E73]" strokeWidth={2} />
-                        <span>Portal dos Professores</span>
-                      </button>
-                      <button
-                        onClick={() => {
-                          onSelectPage('alunos');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#383B42] hover:bg-[#F2F2F7] hover:text-[#232529] transition-colors cursor-pointer flex items-center gap-2.5"
-                      >
-                        <Users className="w-4 h-4 text-[#6E6E73]" strokeWidth={2} />
-                        <span>Ambiente do Aluno</span>
-                      </button>
-                      <div className="my-1 border-t border-[#E8E8ED]" />
-                      <button
-                        onClick={() => {
-                          onSelectPage('calendario');
-                          setShowPagesDropdown(false);
-                        }}
-                        className="w-full text-left px-3 py-2 rounded-[12px] text-[13px] font-medium text-[#383B42] hover:bg-[#F2F2F7] hover:text-[#232529] transition-colors cursor-pointer flex items-center gap-2.5"
-                      >
-                        <Calendar className="w-4 h-4 text-[#6E6E73]" strokeWidth={2} />
-                        <span>Calendário Lectivo 2026</span>
-                      </button>
-                    </>
-                  )}
+                  ) : null}
 
                   {/* Fluxo de Solicitação e Aprovação de Vagas (Professor / Director Geral / Direcção Municipal) */}
                   {currentUser && canUserAccessView(currentUser, 'cadastro-docente').allowed && (
@@ -1141,7 +1114,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
         )}
 
         {/* Zona Direita: Utilitários e Perfil */}
-        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
           {currentUser && (
             <>
               {/* Quick Approvals Button for Director */}
@@ -1241,12 +1214,17 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
               {/* Notification Bell */}
               <div className="relative">
                 <button
+                  ref={notifBellRef}
                   id="notification-bell-btn"
                   type="button"
-                  onClick={() => setShowNotifications((prev) => !prev)}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    window.dispatchEvent(new CustomEvent('sigre-close-overlays'));
+                    setShowNotifications((prev) => !prev);
+                  }}
                   aria-expanded={showNotifications}
                   aria-haspopup="dialog"
-                  className="relative p-2 rounded-full text-white hover:bg-white/15 transition-colors cursor-pointer focus:outline-none"
+                  className="relative p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-full text-white hover:bg-white/15 transition-colors cursor-pointer focus:outline-none"
                   title="Notificações"
                   aria-label={unreadCount > 0 ? `Notificações (${unreadCount} não lidas)` : 'Notificações'}
                 >
@@ -1258,142 +1236,19 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                   )}
                 </button>
 
-                {/* Notifications Popover */}
-                {showNotifications && (
-                  <>
-                    <div
-                      data-no-sheet="true"
-                      className="fixed inset-0 z-40 bg-black/20 sm:bg-transparent"
-                      onClick={() => setShowNotifications(false)}
-                    />
-                    <div
-                      role="dialog"
-                      aria-label="Painel de notificações"
-                      className="fixed left-3 right-3 top-[64px] sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2.5 sm:w-[360px] max-h-[calc(100dvh-90px)] sm:max-h-[460px] flex flex-col bg-white rounded-[20px] shadow-[0_12px_32px_rgba(35,37,41,0.12)] border border-[#E8E8ED] z-50 text-[#232529] overflow-hidden"
-                    >
-                      <div className="px-4 py-3 border-b border-[#E8E8ED] flex items-center justify-between gap-2 shrink-0">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-semibold text-sm text-[#232529]">
-                            Notificações
-                          </span>
-                          {unreadCount > 0 && (
-                            <span className="text-[11px] bg-[#f75142] text-white px-2 py-0.5 rounded-full font-semibold tabular-nums">
-                              {unreadCount}
-                            </span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setShowNotifications(false)}
-                          aria-label="Fechar notificações"
-                          className="p-1.5 rounded-full text-[#6E6E73] hover:bg-[#F2F2F7] hover:text-[#232529] cursor-pointer"
-                        >
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-
-                      <div className="px-4 py-2 border-b border-[#E8E8ED] flex items-center justify-between gap-2 shrink-0 bg-[#FBFBFD]">
-                        <div className="inline-flex items-center gap-1 bg-[#F2F2F7] rounded-full p-0.5">
-                          <button
-                            type="button"
-                            onClick={() => setNotifFilter('all')}
-                            className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors ${
-                              notifFilter === 'all'
-                                ? 'bg-white text-[#232529] shadow-2xs'
-                                : 'text-[#6E6E73] hover:text-[#232529]'
-                            }`}
-                          >
-                            Todas ({notifications.length})
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setNotifFilter('unread')}
-                            className={`px-3 py-1 rounded-full text-xs font-medium cursor-pointer transition-colors ${
-                              notifFilter === 'unread'
-                                ? 'bg-white text-[#232529] shadow-2xs'
-                                : 'text-[#6E6E73] hover:text-[#232529]'
-                            }`}
-                          >
-                            Não lidas ({unreadCount})
-                          </button>
-                        </div>
-
-                        <div className="flex items-center gap-2.5 shrink-0">
-                          {unreadCount > 0 && (
-                            <button
-                              type="button"
-                              onClick={markAllAsRead}
-                              className="text-xs text-[#383B42] hover:text-[#f75142] font-medium cursor-pointer"
-                            >
-                              Ler todas
-                            </button>
-                          )}
-                          {notifications.some((n) => n.read) && (
-                            <button
-                              type="button"
-                              onClick={handleClearRead}
-                              className="text-xs text-[#6E6E73] hover:text-[#f75142] font-medium cursor-pointer"
-                            >
-                              Limpar
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="divide-y divide-[#E8E8ED] overflow-y-auto flex-1 overscroll-contain">
-                        {visibleNotifications.length === 0 ? (
-                          <div className="py-8 px-4 text-center space-y-1">
-                            <p className="text-sm font-semibold text-[#232529]">
-                              {notifFilter === 'unread' ? 'Sem notificações por ler' : 'Sem notificações'}
-                            </p>
-                            <p className="text-xs text-[#6E6E73]">
-                              Novos pedidos, homologações e avisos aparecem aqui.
-                            </p>
-                          </div>
-                        ) : (
-                          visibleNotifications.map((item) => (
-                            <button
-                              key={item.id}
-                              type="button"
-                              onClick={() => handleOpenNotification(item)}
-                              className={`w-full text-left px-4 py-3 transition-colors cursor-pointer flex items-start gap-3 ${
-                                item.read ? 'bg-white opacity-75 hover:bg-[#FBFBFD]' : 'bg-[#f75142]/[0.04] hover:bg-[#f75142]/[0.08]'
-                              }`}
-                            >
-                              <span
-                                className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                                  item.read
-                                    ? 'bg-[#E8E8ED]'
-                                    : item.type === 'alert'
-                                    ? 'bg-[#f75142]'
-                                    : 'bg-[#232529]'
-                                }`}
-                              />
-                              <div className="min-w-0 flex-1 space-y-1">
-                                <div className="flex items-start justify-between gap-2">
-                                  <h4 className="text-xs font-semibold text-[#232529] leading-snug break-words">
-                                    {item.title}
-                                  </h4>
-                                  <span className="text-[11px] text-[#6E6E73] tabular-nums shrink-0">
-                                    {item.time}
-                                  </span>
-                                </div>
-                                <p className="text-xs text-[#6E6E73] leading-relaxed break-words">
-                                  {item.message}
-                                </p>
-                                {(item.actionLabel || item.targetPage || item.actionType === 'chat') && (
-                                  <span className="inline-block text-[11px] font-semibold text-[#f75142] pt-0.5">
-                                    {item.actionLabel || 'Abrir'} →
-                                  </span>
-                                )}
-                              </div>
-                            </button>
-                          ))
-                        )}
-                      </div>
-                    </div>
-                  </>
-                )}
+                <NotificationsModal
+                  isOpen={showNotifications}
+                  onClose={() => setShowNotifications(false)}
+                  anchorRef={notifBellRef}
+                  notifications={notifications}
+                  filter={notifFilter}
+                  onFilterChange={setNotifFilter}
+                  onOpenItem={handleOpenNotification}
+                  onMarkItemRead={markSingleAsRead}
+                  onDismissItem={dismissSingleNotification}
+                  onMarkAllRead={markAllAsRead}
+                  onClearRead={handleClearRead}
+                />
               </div>
 
               {/* Direct Settings Trigger Icon */}
@@ -1500,600 +1355,595 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
             type="button"
             aria-expanded={mobileMenuOpen}
             aria-label={mobileMenuOpen ? 'Fechar menu de navegação' : 'Abrir menu de navegação'}
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="md:hidden p-2 min-w-[40px] min-h-[40px] inline-flex items-center justify-center text-white hover:bg-white/15 rounded-full focus:outline-none cursor-pointer shrink-0"
+            onClick={() => {
+              setShowNotifications(false);
+              window.dispatchEvent(new CustomEvent('sigre-close-overlays'));
+              setMobileMenuOpen((prev) => !prev);
+            }}
+            className="md:hidden p-2 min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-white hover:bg-white/15 rounded-full focus:outline-none cursor-pointer shrink-0"
           >
             {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
         </div>
       </nav>
+    </header>
 
-      {/* Mobile Drawer Menu with Backdrop & Independent Scroll */}
-      {mobileMenuOpen && (
-        <>
+    {/* Mobile Drawer Menu rendered via Portal outside <header> z-30 stacking context */}
+    {mobileMenuOpen &&
+      typeof document !== 'undefined' &&
+      createPortal(
+        <div data-no-sheet="true" className="md:hidden fixed inset-0 z-[115] no-print print:hidden">
           <div
-            className="md:hidden fixed inset-0 top-14 bg-black/25 backdrop-blur-[2px] z-40"
+            data-no-sheet="true"
+            className="fixed inset-0 bg-[#232529]/35 backdrop-blur-[2px] animate-in fade-in duration-150"
             onClick={() => setMobileMenuOpen(false)}
             aria-hidden="true"
           />
-          <div className="md:hidden fixed top-[62px] left-3 right-3 max-h-[calc(100dvh-9.5rem)] overflow-y-auto overscroll-contain bg-white rounded-[20px] shadow-[0_16px_40px_rgba(35,37,41,0.14)] border border-[#E8E8ED] p-4 z-50 flex flex-col gap-1 animate-in fade-in slide-in-from-top-4 text-[#232529]">
-            <div className="flex items-center justify-between pb-2.5 mb-1 border-b border-[#E8E8ED] sticky top-0 bg-white z-10">
-              <span className="text-xs font-semibold text-[#6E6E73]">Menu</span>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu de navegação móvel"
+            className="fixed top-[62px] left-3 right-3 max-h-[calc(100dvh-5.5rem-env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain bg-white rounded-[24px] shadow-[0_18px_44px_rgba(35,37,41,0.18)] border border-[#E8E8ED] px-4 pb-4 pt-2 flex flex-col gap-1 animate-in fade-in slide-in-from-top-3 duration-200 text-[#232529]"
+          >
+            <div className="flex items-center justify-between py-2.5 mb-1 border-b border-[#E8E8ED] sticky top-0 bg-white z-10">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-semibold text-[#6E6E73] uppercase tracking-wider">
+                  Navegação
+                </span>
+                {currentUser && (
+                  <span className="text-xs font-medium text-[#232529] truncate">
+                    · {currentUser.firstName}
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Fechar menu"
-                className="sigre-icon-btn text-[#6E6E73] hover:text-[#232529] p-2 min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-full hover:bg-[#F2F2F7] cursor-pointer"
+                className="sigre-icon-btn text-[#383B42] hover:text-[#232529] min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-          {/* Role Page Links in Mobile Menu — STRICTLY excluding views already pinned in the floating dock */}
-          {currentUser && (
-            activeRole === 'admin' ? (
-              <>
-                {!dockPinnedViews.has('admin-dashboard') && (
-                  <button
-                    onClick={() => {
-                      onSelectPage('admin-dashboard');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <LayoutDashboard className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Painel Central</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('admin-estatisticas') && canUserAccessView(currentUser ?? null, 'admin-estatisticas').allowed && (
-                  <button
-                    {...getPrefetchHandlers('admin-estatisticas')}
-                    onClick={() => {
-                      onSelectPage('admin-estatisticas');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <BarChart3 className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Estatísticas da Rede</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('admin-escolas') && canUserAccessView(currentUser ?? null, 'admin-escolas').allowed && (
-                  <button
-                    {...getPrefetchHandlers('admin-escolas')}
-                    onClick={() => {
-                      onSelectPage('admin-escolas');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <School className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Escolas</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('admin-directores') && canUserAccessView(currentUser ?? null, 'admin-directores').allowed && (
-                  <button
-                    {...getPrefetchHandlers('admin-directores')}
-                    onClick={() => {
-                      onSelectPage('admin-directores');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <UserCheck className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Directores</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('admin-professores') && canUserAccessView(currentUser ?? null, 'admin-professores').allowed && (
-                  <button
-                    {...getPrefetchHandlers('admin-professores')}
-                    onClick={() => {
-                      onSelectPage('admin-professores');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <GraduationCap className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Professores</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('admin-alunos') && canUserAccessView(currentUser ?? null, 'admin-alunos').allowed && (
-                  <button
-                    {...getPrefetchHandlers('admin-alunos')}
-                    onClick={() => {
-                      onSelectPage('admin-alunos');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <Users className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Alunos</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('admin-anuncios') && canUserAccessView(currentUser ?? null, 'admin-anuncios').allowed && (
-                  <button
-                    {...getPrefetchHandlers('admin-anuncios')}
-                    onClick={() => {
-                      onSelectPage('admin-anuncios');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <Megaphone className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Demandas e Editais</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('admin-aprovacoes') && canUserAccessView(currentUser ?? null, 'admin-aprovacoes').allowed && (
-                  <button
-                    {...getPrefetchHandlers('admin-aprovacoes')}
-                    onClick={() => {
-                      onSelectPage('admin-aprovacoes');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center justify-between gap-2"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <ShieldCheck className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                      <span>Homologações</span>
-                    </span>
-                    {pendingAppsCount.admin > 0 && (
-                      <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
-                        {pendingAppsCount.admin}
+            {/* Role Page Links in Mobile Menu — STRICTLY excluding views already pinned in the floating dock */}
+            {currentUser && (
+              activeRole === 'admin' ? (
+                <>
+                  {!dockPinnedViews.has('admin-dashboard') && (
+                    <button
+                      type="button"
+                      onClick={() => navigateAndCloseMobile('admin-dashboard')}
+                      className={mobileNavBtnClass('home', 'admin-dashboard')}
+                    >
+                      <LayoutDashboard className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Painel Central</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('admin-estatisticas') && canUserAccessView(currentUser ?? null, 'admin-estatisticas').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('admin-estatisticas')}
+                      onClick={() => navigateAndCloseMobile('admin-estatisticas')}
+                      className={mobileNavBtnClass('admin-estatisticas')}
+                    >
+                      <BarChart3 className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Estatísticas da Rede</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('admin-escolas') && canUserAccessView(currentUser ?? null, 'admin-escolas').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('admin-escolas')}
+                      onClick={() => navigateAndCloseMobile('admin-escolas')}
+                      className={mobileNavBtnClass('admin-escolas')}
+                    >
+                      <School className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Escolas</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('admin-directores') && canUserAccessView(currentUser ?? null, 'admin-directores').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('admin-directores')}
+                      onClick={() => navigateAndCloseMobile('admin-directores')}
+                      className={mobileNavBtnClass('admin-directores')}
+                    >
+                      <UserCheck className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Directores</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('admin-professores') && canUserAccessView(currentUser ?? null, 'admin-professores').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('admin-professores')}
+                      onClick={() => navigateAndCloseMobile('admin-professores')}
+                      className={mobileNavBtnClass('admin-professores')}
+                    >
+                      <GraduationCap className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Professores</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('admin-alunos') && canUserAccessView(currentUser ?? null, 'admin-alunos').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('admin-alunos')}
+                      onClick={() => navigateAndCloseMobile('admin-alunos')}
+                      className={mobileNavBtnClass('admin-alunos')}
+                    >
+                      <Users className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Alunos</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('admin-anuncios') && canUserAccessView(currentUser ?? null, 'admin-anuncios').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('admin-anuncios')}
+                      onClick={() => navigateAndCloseMobile('admin-anuncios')}
+                      className={mobileNavBtnClass('admin-anuncios')}
+                    >
+                      <Megaphone className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Demandas e Editais</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('admin-aprovacoes') && canUserAccessView(currentUser ?? null, 'admin-aprovacoes').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('admin-aprovacoes')}
+                      onClick={() => navigateAndCloseMobile('admin-aprovacoes')}
+                      className={mobileNavBadgeBtnClass('admin-aprovacoes', 'admin-inscricoes')}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <ShieldCheck className="w-4 h-4 shrink-0 opacity-80" />
+                        <span>Homologações</span>
                       </span>
+                      {pendingAppsCount.admin > 0 && (
+                        <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
+                          {pendingAppsCount.admin}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    {...getPrefetchHandlers('admin-perfil')}
+                    onClick={() => navigateAndCloseMobile('admin-perfil')}
+                    className={mobileNavBtnClass('admin-perfil')}
+                  >
+                    <User className="w-4 h-4 shrink-0 opacity-80" />
+                    <span>Meu Perfil</span>
+                  </button>
+                </>
+              ) : activeRole === 'diretor' ? (
+                <>
+                  {!dockPinnedViews.has('diretor-dashboard') && (
+                    <button
+                      type="button"
+                      onClick={() => navigateAndCloseMobile('diretor-dashboard')}
+                      className={mobileNavBtnClass('home', 'diretor-dashboard')}
+                    >
+                      <LayoutDashboard className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Painel da Escola</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('diretor-aprovacoes') && canUserAccessView(currentUser ?? null, 'diretor-aprovacoes').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('diretor-aprovacoes')}
+                      onClick={() => navigateAndCloseMobile('diretor-aprovacoes')}
+                      className={mobileNavBadgeBtnClass('diretor-aprovacoes', 'diretor-inscricoes')}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <ShieldCheck className="w-4 h-4 shrink-0 opacity-80" />
+                        <span>Inscrições</span>
+                      </span>
+                      {pendingAppsCount.director > 0 && (
+                        <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
+                          {pendingAppsCount.director}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('diretor-estatisticas') && canUserAccessView(currentUser ?? null, 'diretor-estatisticas').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('diretor-estatisticas')}
+                      onClick={() => navigateAndCloseMobile('diretor-estatisticas')}
+                      className={mobileNavBtnClass('diretor-estatisticas')}
+                    >
+                      <BarChart3 className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Estatísticas</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('diretor-professores') && canUserAccessView(currentUser ?? null, 'diretor-professores').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('diretor-professores')}
+                      onClick={() => navigateAndCloseMobile('diretor-professores')}
+                      className={mobileNavBtnClass('diretor-professores')}
+                    >
+                      <GraduationCap className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>{currentUser?.schoolRole === 'subdiretor_administrativo' ? 'Quadro Docente' : 'Professores'}</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('diretor-presenca') && canUserAccessView(currentUser ?? null, 'diretor-presenca').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('diretor-presenca')}
+                      onClick={() => navigateAndCloseMobile('diretor-presenca')}
+                      className={mobileNavBtnClass('diretor-presenca')}
+                    >
+                      <ClipboardCheck className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Livro de Ponto</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('diretor-alunos') && canUserAccessView(currentUser ?? null, 'diretor-alunos').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('diretor-alunos')}
+                      onClick={() => navigateAndCloseMobile('diretor-alunos')}
+                      className={mobileNavBtnClass('diretor-alunos')}
+                    >
+                      <Users className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Alunos</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('diretor-salas') && canUserAccessView(currentUser ?? null, 'diretor-salas').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('diretor-salas')}
+                      onClick={() => navigateAndCloseMobile('diretor-salas')}
+                      className={mobileNavBtnClass('diretor-salas')}
+                    >
+                      <DoorOpen className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Salas</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('diretor-classes') && canUserAccessView(currentUser ?? null, 'diretor-classes').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('diretor-classes')}
+                      onClick={() => navigateAndCloseMobile('diretor-classes')}
+                      className={mobileNavBtnClass('diretor-classes')}
+                    >
+                      <BookOpen className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Classes e Turmas</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('diretor-pautas') && canUserAccessView(currentUser ?? null, 'diretor-pautas').allowed && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('diretor-pautas')}
+                      onClick={() => {
+                        setShowPagesDropdown(false);
+                        navigateAndCloseMobile('diretor-pautas');
+                      }}
+                      className={mobileNavBtnClass('diretor-pautas')}
+                    >
+                      <FileText className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Mini-Pautas e Pauta Final</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    {...getPrefetchHandlers('diretor-perfil')}
+                    onClick={() => navigateAndCloseMobile('diretor-perfil')}
+                    className={mobileNavBtnClass('diretor-perfil')}
+                  >
+                    <User className="w-4 h-4 shrink-0 opacity-80" />
+                    <span>Meu Perfil</span>
+                  </button>
+                </>
+              ) : activeRole === 'professor' ? (
+                <>
+                  {!dockPinnedViews.has('estatisticas') && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('estatisticas')}
+                      onClick={() => navigateAndCloseMobile('estatisticas')}
+                      className={mobileNavBtnClass('professor-estatisticas', 'estatisticas')}
+                    >
+                      <BarChart3 className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Estatísticas</span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('professor-turma') && !dockPinnedViews.has('minha-turma') && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('minha-turma')}
+                      onClick={() => navigateAndCloseMobile('minha-turma')}
+                      className={mobileNavBtnClass('professor-turma', 'minha-turma')}
+                    >
+                      <Users className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>
+                        {currentUser?.assignedClasse
+                          ? `Turma (${currentUser.assignedClasse})`
+                          : 'Turmas e Mini-Pautas'}
+                      </span>
+                    </button>
+                  )}
+                  {!dockPinnedViews.has('professor-presenca') && (
+                    <button
+                      type="button"
+                      {...getPrefetchHandlers('professor-presenca')}
+                      onClick={() => navigateAndCloseMobile('professor-presenca')}
+                      className={mobileNavBtnClass('professor-presenca')}
+                    >
+                      <ClipboardCheck className="w-4 h-4 shrink-0 opacity-80" />
+                      <span>Chamada Diária</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    {...getPrefetchHandlers('perfil-professor')}
+                    onClick={() => navigateAndCloseMobile('perfil-professor')}
+                    className={mobileNavBtnClass('professor-perfil', 'perfil-professor')}
+                  >
+                    <User className="w-4 h-4 shrink-0 opacity-80" />
+                    <span>Meu Perfil</span>
+                  </button>
+                </>
+              ) : null
+            )}
+
+            {!currentUser && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => navigateAndCloseMobile('mapas')}
+                  className={mobileNavBtnClass('mapas', 'rotas', 'mapa')}
+                >
+                  <MapPin className="w-4 h-4 shrink-0 opacity-80" />
+                  <span>Mapa de Escolas e Rotas</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigateAndCloseMobile('faq')}
+                  className={mobileNavBtnClass('faq', 'perguntas')}
+                >
+                  <HelpCircle className="w-4 h-4 shrink-0 opacity-80" />
+                  <span>Perguntas Frequentes</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenAbout();
+                  }}
+                  className="sigre-icon-btn text-left min-h-[44px] py-2.5 px-3 text-[#383B42] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
+                >
+                  <BookOpen className="w-4 h-4 text-[#6E6E73] shrink-0" />
+                  <span>Sobre o SIGRE</span>
+                </button>
+              </>
+            )}
+
+            {currentUser && currentPage === 'home' && currentView === 'home' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  document.getElementById('equipa')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="sigre-icon-btn text-left min-h-[44px] py-2.5 px-3 text-[#383B42] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
+              >
+                <GraduationCap className="w-4 h-4 text-[#6E6E73] shrink-0" />
+                <span>Equipa Escolar</span>
+              </button>
+            )}
+            {currentUser && onOpenSettings && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenSettings();
+                  setMobileMenuOpen(false);
+                }}
+                className="sigre-icon-btn text-left min-h-[44px] py-2.5 px-3 text-[#383B42] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
+              >
+                <Settings className="w-4 h-4 text-[#6E6E73] shrink-0" />
+                <span>Definições e Palavra-passe</span>
+              </button>
+            )}
+            {currentUser && canUserAccessView(currentUser, 'cadastro-docente').allowed && !dockPinnedViews.has('cadastro-docente') && (
+              <button
+                id="mobile-menu-pedido-vaga-btn"
+                type="button"
+                {...getPrefetchHandlers('cadastro-docente')}
+                onClick={() => navigateAndCloseMobile('cadastro-docente')}
+                className={mobileNavBadgeBtnClass('cadastro-docente')}
+              >
+                <span className="flex items-center gap-2.5">
+                  <UserCheck className="w-4 h-4 shrink-0 opacity-80" />
+                  <span>
+                    {activeRole === 'professor'
+                      ? 'Pedido de Vaga'
+                      : activeRole === 'diretor'
+                      ? 'Triagem de Vagas'
+                      : 'Parecer de Vagas'}
+                  </span>
+                </span>
+                {vagasBadgeCount > 0 && (
+                  <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
+                    {vagasBadgeCount}
+                  </span>
+                )}
+              </button>
+            )}
+            {currentUser &&
+              currentUser.role === 'admin' &&
+              activeRole === 'admin' &&
+              canUserAccessView(currentUser, 'declaracao-efectividade').allowed && (
+                <button
+                  id="mobile-menu-servicos-sigre-btn"
+                  type="button"
+                  {...getPrefetchHandlers('declaracao-efectividade')}
+                  onClick={() => navigateAndCloseMobile('declaracao-efectividade')}
+                  className={mobileNavBadgeBtnClass('declaracao-efectividade', 'servicos-sigre', 'declaracao-servico', 'guia-ferias', 'guia-colocacao')}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <FileText className="w-4 h-4 shrink-0 opacity-80" />
+                    <span>Serviços SIGRE</span>
+                  </span>
+                  {pendingQuickRequestsCount > 0 && (
+                    <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
+                      {pendingQuickRequestsCount}
+                    </span>
+                  )}
+                </button>
+              )}
+            {currentUser &&
+              (activeRole === 'diretor' ||
+                (activeRole === 'admin' &&
+                  !canUserAccessView(currentUser, 'declaracao-efectividade').allowed)) &&
+              canUserAccessView(currentUser, 'ficha-avaliacao').allowed && (
+                <button
+                  id="mobile-menu-sigre-ficha-avaliacao-btn"
+                  type="button"
+                  {...getPrefetchHandlers('ficha-avaliacao')}
+                  onClick={() => navigateAndCloseMobile('ficha-avaliacao')}
+                  className={mobileNavBtnClass('ficha-avaliacao')}
+                >
+                  <ClipboardCheck className="w-4 h-4 shrink-0 opacity-80" />
+                  <span>Ficha de Avaliação</span>
+                </button>
+              )}
+
+            {currentUser &&
+              (activeRole !== 'admin' || currentUser.role !== 'admin') &&
+              !dockPinnedViews.has(activeRole === 'diretor' ? 'diretor-servicos-rapidos' : 'servicos-rapidos') && (
+                <button
+                  id="mobile-menu-servicos-rapidos-btn"
+                  type="button"
+                  {...getPrefetchHandlers(activeRole === 'diretor' ? 'diretor-servicos-rapidos' : 'servicos-rapidos')}
+                  onClick={() =>
+                    navigateAndCloseMobile(
+                      activeRole === 'diretor' ? 'diretor-servicos-rapidos' : 'servicos-rapidos'
+                    )
+                  }
+                  className={mobileNavBadgeBtnClass('diretor-servicos-rapidos', 'servicos-rapidos')}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Zap className="w-4 h-4 shrink-0 opacity-80" />
+                    <span>Serviços Rápidos</span>
+                  </span>
+                  {activeRole === 'diretor' && pendingQuickRequestsCount > 0 && (
+                    <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
+                      {pendingQuickRequestsCount}
+                    </span>
+                  )}
+                </button>
+              )}
+            {currentUser && onForceCloudSync && (
+              <button
+                type="button"
+                onClick={() => {
+                  onForceCloudSync();
+                  setMobileMenuOpen(false);
+                }}
+                disabled={isForceSyncing}
+                className="sigre-icon-btn text-left min-h-[44px] py-2.5 px-3 text-[#383B42] hover:bg-[#F2F2F7] disabled:opacity-60 rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
+              >
+                <RefreshCw className={`w-4 h-4 text-[#6E6E73] shrink-0 ${isForceSyncing ? 'animate-spin' : ''}`} />
+                <span>{isForceSyncing ? 'A sincronizar dados...' : 'Sincronizar dados na nuvem'}</span>
+              </button>
+            )}
+            {onOpenChat && (
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenChat();
+                  setMobileMenuOpen(false);
+                }}
+                className="sigre-icon-btn text-left min-h-[44px] py-2.5 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center justify-between"
+              >
+                <span className="flex items-center gap-2.5">
+                  <MessageSquare className="w-4 h-4 text-[#f75142] shrink-0" />
+                  <span>Chat de Suporte</span>
+                </span>
+                {unreadChatCount > 0 && (
+                  <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
+                    {unreadChatCount}
+                  </span>
+                )}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                onOpenSupport();
+                setMobileMenuOpen(false);
+              }}
+              className="sigre-icon-btn text-left min-h-[44px] py-2.5 px-3 text-[#383B42] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
+            >
+              <Bell className="w-4 h-4 text-[#6E6E73] shrink-0" />
+              <span>Suporte e Contacto</span>
+            </button>
+            <div className="pt-2.5 mt-1 border-t border-[#E8E8ED]">
+              {currentUser ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onLogout?.();
+                    setMobileMenuOpen(false);
+                  }}
+                  className="w-full min-h-[44px] bg-[#f75142]/10 hover:bg-[#f75142]/15 text-[#f75142] font-semibold text-xs py-3 rounded-full text-center transition-colors cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Sair da Conta ({currentUser.firstName})</span>
+                </button>
+              ) : (
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    id="mobile-entrar-btn"
+                    type="button"
+                    onClick={() => {
+                      handleLoginClick();
+                      setMobileMenuOpen(false);
+                    }}
+                    disabled={isLoginLoading || isRegisterLoading}
+                    aria-busy={isLoginLoading}
+                    className={`w-full min-h-[44px] bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs py-3 rounded-full text-center transition-colors cursor-pointer border border-[#E8E8ED] flex items-center justify-center gap-2 ${
+                      isLoginLoading || isRegisterLoading ? 'opacity-75 cursor-wait' : ''
+                    }`}
+                  >
+                    {isLoginLoading ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-[#232529] shrink-0" />
+                        <span>A entrar...</span>
+                      </>
+                    ) : (
+                      <span>Entrar</span>
                     )}
                   </button>
-                )}
-                {['dmedoquessua@gmail.com', 'beliziodos20@gmail.com', 'socienciadaeduca2018@gmail.com'].includes((currentUser?.email || '').toLowerCase().trim()) && (
                   <button
-                    {...getPrefetchHandlers('admin-supabase')}
+                    id="mobile-comecar-btn"
+                    type="button"
                     onClick={() => {
-                      onSelectPage('admin-supabase');
+                      handleRegisterClick();
                       setMobileMenuOpen(false);
                     }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
+                    disabled={isLoginLoading || isRegisterLoading}
+                    aria-busy={isRegisterLoading}
+                    className={`w-full min-h-[44px] bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs py-3 rounded-full text-center transition-colors cursor-pointer flex items-center justify-center gap-2 ${
+                      isLoginLoading || isRegisterLoading ? 'opacity-75 cursor-wait' : ''
+                    }`}
                   >
-                    <Database className="w-4 h-4 text-[#f75142] shrink-0" />
-                    <span>Supabase</span>
+                    {isRegisterLoading ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
+                        <span>A carregar...</span>
+                      </>
+                    ) : (
+                      <span>Inscrever-se</span>
+                    )}
                   </button>
-                )}
-                <button
-                  {...getPrefetchHandlers('admin-perfil')}
-                  onClick={() => {
-                    onSelectPage('admin-perfil');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                >
-                  <User className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                  <span>Meu Perfil</span>
-                </button>
-              </>
-            ) : activeRole === 'diretor' ? (
-              <>
-                {!dockPinnedViews.has('diretor-dashboard') && (
-                  <button
-                    onClick={() => {
-                      onSelectPage('diretor-dashboard');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <LayoutDashboard className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Painel da Escola</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('diretor-estatisticas') && canUserAccessView(currentUser ?? null, 'diretor-estatisticas').allowed && (
-                  <button
-                    {...getPrefetchHandlers('diretor-estatisticas')}
-                    onClick={() => {
-                      onSelectPage('diretor-estatisticas');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <BarChart3 className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Estatísticas</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('diretor-professores') && canUserAccessView(currentUser ?? null, 'diretor-professores').allowed && (
-                  <button
-                    {...getPrefetchHandlers('diretor-professores')}
-                    onClick={() => {
-                      onSelectPage('diretor-professores');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <GraduationCap className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>{currentUser?.schoolRole === 'subdiretor_administrativo' ? 'Quadro Docente' : 'Professores'}</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('diretor-presenca') && canUserAccessView(currentUser ?? null, 'diretor-presenca').allowed && (
-                  <button
-                    {...getPrefetchHandlers('diretor-presenca')}
-                    onClick={() => {
-                      onSelectPage('diretor-presenca');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <ClipboardCheck className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Livro de Ponto</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('diretor-alunos') && canUserAccessView(currentUser ?? null, 'diretor-alunos').allowed && (
-                  <button
-                    {...getPrefetchHandlers('diretor-alunos')}
-                    onClick={() => {
-                      onSelectPage('diretor-alunos');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <Users className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Alunos</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('diretor-salas') && canUserAccessView(currentUser ?? null, 'diretor-salas').allowed && (
-                  <button
-                    {...getPrefetchHandlers('diretor-salas')}
-                    onClick={() => {
-                      onSelectPage('diretor-salas');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <DoorOpen className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Salas</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('diretor-classes') && canUserAccessView(currentUser ?? null, 'diretor-classes').allowed && (
-                  <button
-                    {...getPrefetchHandlers('diretor-classes')}
-                    onClick={() => {
-                      onSelectPage('diretor-classes');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <BookOpen className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Classes e Turmas</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('diretor-pautas') && canUserAccessView(currentUser ?? null, 'diretor-pautas').allowed && (
-                  <button
-                    {...getPrefetchHandlers('diretor-pautas')}
-                    onClick={() => {
-                      onSelectPage('diretor-pautas');
-                      setShowPagesDropdown(false);
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <FileText className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Mini-Pautas e Pauta Final</span>
-                  </button>
-                )}
-                <button
-                  {...getPrefetchHandlers('diretor-perfil')}
-                  onClick={() => {
-                    onSelectPage('diretor-perfil');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                >
-                  <User className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                  <span>Meu Perfil</span>
-                </button>
-              </>
-            ) : activeRole === 'professor' ? (
-              <>
-                {!dockPinnedViews.has('estatisticas') && (
-                  <button
-                    {...getPrefetchHandlers('estatisticas')}
-                    onClick={() => {
-                      onSelectPage('estatisticas');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <BarChart3 className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Estatísticas</span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('professor-turma') && !dockPinnedViews.has('minha-turma') && (
-                  <button
-                    {...getPrefetchHandlers('minha-turma')}
-                    onClick={() => {
-                      onSelectPage('minha-turma');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <Users className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>
-                      {currentUser?.assignedClasse
-                        ? `Turma (${currentUser.assignedClasse})`
-                        : 'Turmas e Mini-Pautas'}
-                    </span>
-                  </button>
-                )}
-                {!dockPinnedViews.has('professor-presenca') && (
-                  <button
-                    {...getPrefetchHandlers('professor-presenca')}
-                    onClick={() => {
-                      onSelectPage('professor-presenca');
-                      setMobileMenuOpen(false);
-                    }}
-                    className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                  >
-                    <ClipboardCheck className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                    <span>Chamada Diária</span>
-                  </button>
-                )}
-                <button
-                  {...getPrefetchHandlers('perfil-professor')}
-                  onClick={() => {
-                    onSelectPage('perfil-professor');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                >
-                  <User className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                  <span>Meu Perfil</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  {...getPrefetchHandlers('escolas')}
-                  onClick={() => {
-                    onSelectPage('escolas');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                >
-                  <School className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                  <span>Escolas</span>
-                </button>
-                <button
-                  {...getPrefetchHandlers('professores')}
-                  onClick={() => {
-                    onSelectPage('professores');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                >
-                  <GraduationCap className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                  <span>Professores</span>
-                </button>
-                <button
-                  {...getPrefetchHandlers('alunos')}
-                  onClick={() => {
-                    onSelectPage('alunos');
-                    setMobileMenuOpen(false);
-                  }}
-                  className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-                >
-                  <Users className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                  <span>Alunos</span>
-                </button>
-              </>
-            )
-          )}
-
-          <button
-            onClick={() => {
-              setMobileMenuOpen(false);
-              const el = document.getElementById('equipa');
-              if (el) {
-                el.scrollIntoView({ behavior: 'smooth' });
-              }
-            }}
-            className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#383B42] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-          >
-            <GraduationCap className="w-4 h-4 text-[#6E6E73] shrink-0" />
-            <span>Equipa Escolar</span>
-          </button>
-          {currentUser && onOpenSettings && (
-            <button
-              onClick={() => {
-                onOpenSettings();
-                setMobileMenuOpen(false);
-              }}
-              className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#383B42] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-            >
-              <Settings className="w-4 h-4 text-[#6E6E73] shrink-0" />
-              <span>Definições e Palavra-passe</span>
-            </button>
-          )}
-          {currentUser && canUserAccessView(currentUser, 'cadastro-docente').allowed && !dockPinnedViews.has('cadastro-docente') && (
-            <button
-              id="mobile-menu-pedido-vaga-btn"
-              {...getPrefetchHandlers('cadastro-docente')}
-              onClick={() => {
-                onSelectPage('cadastro-docente');
-                setMobileMenuOpen(false);
-              }}
-              className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center justify-between"
-            >
-              <span className="flex items-center gap-2.5">
-                <UserCheck className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                <span>
-                  {activeRole === 'professor'
-                    ? 'Pedido de Vaga'
-                    : activeRole === 'diretor'
-                    ? 'Triagem de Vagas'
-                    : 'Parecer de Vagas'}
-                </span>
-              </span>
-              {vagasBadgeCount > 0 && (
-                <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
-                  {vagasBadgeCount}
-                </span>
+                </div>
               )}
-            </button>
-          )}
-          {currentUser &&
-            currentUser.role === 'admin' &&
-            activeRole === 'admin' &&
-            canUserAccessView(currentUser, 'declaracao-efectividade').allowed && (
-              <button
-                id="mobile-menu-servicos-sigre-btn"
-                {...getPrefetchHandlers('declaracao-efectividade')}
-                onClick={() => {
-                  onSelectPage('declaracao-efectividade');
-                  setMobileMenuOpen(false);
-                }}
-                className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center justify-between"
-              >
-                <span className="flex items-center gap-2.5">
-                  <FileText className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                  <span>Serviços SIGRE</span>
-                </span>
-                {pendingQuickRequestsCount > 0 && (
-                  <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
-                    {pendingQuickRequestsCount}
-                  </span>
-                )}
-              </button>
-            )}
-          {currentUser &&
-            (activeRole === 'diretor' ||
-              (activeRole === 'admin' &&
-                !canUserAccessView(currentUser, 'declaracao-efectividade').allowed)) &&
-            canUserAccessView(currentUser, 'ficha-avaliacao').allowed && (
-              <button
-                id="mobile-menu-sigre-ficha-avaliacao-btn"
-                {...getPrefetchHandlers('ficha-avaliacao')}
-                onClick={() => {
-                  onSelectPage('ficha-avaliacao');
-                  setMobileMenuOpen(false);
-                }}
-                className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-              >
-                <ClipboardCheck className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                <span>Ficha de Avaliação</span>
-              </button>
-            )}
-
-          {currentUser &&
-            (activeRole !== 'admin' || currentUser.role !== 'admin') &&
-            !dockPinnedViews.has(activeRole === 'diretor' ? 'diretor-servicos-rapidos' : 'servicos-rapidos') && (
-              <button
-                id="mobile-menu-servicos-rapidos-btn"
-                {...getPrefetchHandlers(activeRole === 'diretor' ? 'diretor-servicos-rapidos' : 'servicos-rapidos')}
-                onClick={() => {
-                  onSelectPage(activeRole === 'diretor' ? 'diretor-servicos-rapidos' : 'servicos-rapidos');
-                  setMobileMenuOpen(false);
-                }}
-                className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center justify-between"
-              >
-                <span className="flex items-center gap-2.5">
-                  <Zap className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                  <span>Serviços Rápidos</span>
-                </span>
-                {activeRole === 'diretor' && pendingQuickRequestsCount > 0 && (
-                  <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
-                    {pendingQuickRequestsCount}
-                  </span>
-                )}
-              </button>
-            )}
-          {onOpenChat && (
-            <button
-              onClick={() => {
-                onOpenChat();
-                setMobileMenuOpen(false);
-              }}
-              className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#232529] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center justify-between"
-            >
-              <span className="flex items-center gap-2.5">
-                <MessageSquare className="w-4 h-4 text-[#f75142] shrink-0" />
-                <span>Chat de Suporte</span>
-              </span>
-              {unreadChatCount > 0 && (
-                <span className="text-[11px] bg-[#f75142] text-white font-semibold px-1.5 py-0.5 rounded-full tabular-nums">
-                  {unreadChatCount}
-                </span>
-              )}
-            </button>
-          )}
-          <button
-            onClick={() => {
-              onOpenSupport();
-              setMobileMenuOpen(false);
-            }}
-            className="sigre-icon-btn text-left min-h-[42px] py-2 px-3 text-[#383B42] hover:bg-[#F2F2F7] rounded-[12px] text-[13px] font-medium cursor-pointer flex items-center gap-2.5"
-          >
-            <Bell className="w-4 h-4 text-[#6E6E73] shrink-0" />
-            <span>Suporte e Contacto</span>
-          </button>
-          <div className="pt-2.5 mt-1 border-t border-[#E8E8ED]">
-            {currentUser ? (
-              <button
-                onClick={() => {
-                  onLogout?.();
-                  setMobileMenuOpen(false);
-                }}
-                className="w-full bg-[#f75142]/10 hover:bg-[#f75142]/15 text-[#f75142] font-semibold text-xs py-3 rounded-full text-center transition-colors cursor-pointer flex items-center justify-center gap-2"
-              >
-                <LogOut className="w-4 h-4" />
-                Sair da Conta ({currentUser.firstName})
-              </button>
-            ) : (
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  id="mobile-entrar-btn"
-                  type="button"
-                  onClick={() => {
-                    handleLoginClick();
-                    setMobileMenuOpen(false);
-                  }}
-                  disabled={isLoginLoading || isRegisterLoading}
-                  aria-busy={isLoginLoading}
-                  className={`w-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs py-3 rounded-full text-center transition-colors cursor-pointer border border-[#E8E8ED] flex items-center justify-center gap-2 ${
-                    isLoginLoading || isRegisterLoading ? 'opacity-75 cursor-wait' : ''
-                  }`}
-                >
-                  {isLoginLoading ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#232529] shrink-0" />
-                      <span>A entrar...</span>
-                    </>
-                  ) : (
-                    <span>Entrar</span>
-                  )}
-                </button>
-                <button
-                  id="mobile-comecar-btn"
-                  type="button"
-                  onClick={() => {
-                    handleRegisterClick();
-                    setMobileMenuOpen(false);
-                  }}
-                  disabled={isLoginLoading || isRegisterLoading}
-                  aria-busy={isRegisterLoading}
-                  className={`w-full bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs py-3 rounded-full text-center transition-colors cursor-pointer flex items-center justify-center gap-2 ${
-                    isLoginLoading || isRegisterLoading ? 'opacity-75 cursor-wait' : ''
-                  }`}
-                >
-                  {isRegisterLoading ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-white shrink-0" />
-                      <span>A carregar...</span>
-                    </>
-                  ) : (
-                    <span>Inscrever-se</span>
-                  )}
-                </button>
-              </div>
-            )}
+            </div>
           </div>
-          </div>
-        </>
+        </div>,
+        document.body
       )}
-    </header>
     </>
   );
 });

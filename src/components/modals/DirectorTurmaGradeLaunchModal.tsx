@@ -920,7 +920,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                   type="button"
                   onClick={() => void handleSaveGrades()}
                   disabled={isSaving || students.length === 0 || !selectedDiscipline}
-                  className="h-10 px-4 rounded-xl bg-[#f75142] hover:bg-[#f75142] disabled:opacity-45 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-10 px-4 rounded-xl bg-[#f75142] hover:brightness-95 disabled:opacity-45 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>{isSaving ? 'A gravar...' : `Guardar Notas (${selectedTrimestre}º Trim.)`}</span>

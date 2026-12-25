@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -10,7 +10,7 @@ import {
 } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChartHeader } from './ChartHeader';
-import { Calendar, TrendingUp, Play, Pause, CheckCircle2, AlertCircle, ArrowRight } from 'lucide-react';
+import { TrendingUp, Play, Pause, ArrowRight } from 'lucide-react';
 
 export interface AttendanceTrendItem {
   year: string;

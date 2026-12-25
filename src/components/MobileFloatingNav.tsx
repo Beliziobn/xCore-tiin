@@ -28,7 +28,7 @@ interface MobileFloatingNavProps {
   onNavigate: (view: string) => void;
   onOpenAuth: (mode: 'login' | 'register') => void;
   onOpenQuickServices: () => void;
-  onOpenAdminModal?: (type: 'escola' | 'professor' | 'aluno' | 'diretor') => void;
+  onOpenAdminModal?: (type: 'school' | 'teacher' | 'student' | 'director') => void;
   onOpenStudentModal?: () => void;
 }
 
@@ -116,6 +116,16 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
     setFabOpen(false);
   }, [currentView, currentPage]);
 
+  useEffect(() => {
+    const closeFab = () => setFabOpen(false);
+    window.addEventListener('sigre-close-overlays', closeFab);
+    window.addEventListener('sigre-toggle-mobile-menu', closeFab);
+    return () => {
+      window.removeEventListener('sigre-close-overlays', closeFab);
+      window.removeEventListener('sigre-toggle-mobile-menu', closeFab);
+    };
+  }, []);
+
   if (
     currentPage === 'login' ||
     currentPage === 'register' ||
@@ -131,6 +141,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
 
   const navigateClean = (view: string) => {
     setFabOpen(false);
+    window.dispatchEvent(new CustomEvent('sigre-close-mobile-menu'));
     onNavigate(view);
   };
 
@@ -238,7 +249,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
         icon: UserPlus,
         onClick: () => {
           setFabOpen(false);
-          onOpenAdminModal('aluno');
+          onOpenAdminModal('student');
         },
       });
     }
@@ -249,7 +260,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
         icon: GraduationCap,
         onClick: () => {
           setFabOpen(false);
-          onOpenAdminModal('professor');
+          onOpenAdminModal('teacher');
         },
       });
     }
@@ -260,7 +271,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
         icon: School,
         onClick: () => {
           setFabOpen(false);
-          onOpenAdminModal('escola');
+          onOpenAdminModal('school');
         },
       });
     }
@@ -350,7 +361,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
         <div
           role="menu"
           aria-label="Acções rápidas"
-          className="fixed bottom-[84px] right-3 z-50 flex flex-col items-end gap-2 animate-in fade-in slide-in-from-bottom-3 duration-150"
+          className="fixed bottom-[calc(82px+env(safe-area-inset-bottom,0px))] right-3 z-50 flex flex-col items-end gap-2 animate-in fade-in slide-in-from-bottom-3 duration-150"
         >
           {quickActions.map((act) => {
             const ActIcon = act.icon;
@@ -375,7 +386,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
       )}
 
       {/* Dual Detached Light Glass Capsules */}
-      <div className="fixed bottom-3 left-3 right-3 z-40 flex items-center justify-between gap-2.5 pointer-events-none">
+      <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] left-3 right-3 z-40 flex items-center justify-between gap-2.5 pointer-events-none">
         {/* Left Navigation Capsule (3 concise tabs) */}
         <nav
           id="mobile-floating-bottom-bar"
@@ -425,10 +436,16 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
                 if (quickActions.length === 1) {
                   quickActions[0].onClick();
                 } else {
-                  setFabOpen((prev) => !prev);
+                  setFabOpen((prev) => {
+                    const next = !prev;
+                    if (next) {
+                      window.dispatchEvent(new CustomEvent('sigre-close-mobile-menu'));
+                    }
+                    return next;
+                  });
                 }
               }}
-              className={`sigre-icon-btn w-[42px] h-[42px] rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
+              className={`sigre-icon-btn w-[44px] h-[44px] rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
                 fabOpen
                   ? 'bg-[#f75142] text-white rotate-90 shadow-sm'
                   : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
@@ -443,7 +460,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
             type="button"
             onClick={toggleMobileMenu}
             aria-label="Abrir menu de navegação"
-            className="sigre-icon-btn relative w-[42px] h-[42px] rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] border border-[#E8E8ED] flex items-center justify-center cursor-pointer transition-colors"
+            className="sigre-icon-btn relative w-[44px] h-[44px] rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] border border-[#E8E8ED] flex items-center justify-center cursor-pointer transition-colors"
           >
             {currentUser ? (
               <>

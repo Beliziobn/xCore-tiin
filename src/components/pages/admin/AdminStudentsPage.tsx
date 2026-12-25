@@ -1,23 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import {
-  Search,
-  Plus,
-  Users as UsersIcon,
-  UserCheck,
-  School,
-  CheckCircle,
-  AlertCircle,
-  ChevronRight,
-  FileSpreadsheet,
-  FileText,
-  Edit3,
-  Download,
-  GraduationCap,
-  FileCheck,
-  FileDown,
-  Trash2,
-  Clock
-} from 'lucide-react';
+import { Search, Plus, Users as UsersIcon, CheckCircle, AlertCircle, FileCheck, FileDown, Trash2 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
 import type { AdminStudent, AdminSchool, StudentRegistrationData } from '../../../types';
@@ -243,11 +225,11 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
       const effectiveSchoolName = student.registrationData?.escola || student.schoolName || '';
       const matchesSearch =
         !termLow ||
-        student.name.toLowerCase().includes(termLow) ||
-        student.guardianName.toLowerCase().includes(termLow) ||
+        (student.name || '').toLowerCase().includes(termLow) ||
+        (student.guardianName || '').toLowerCase().includes(termLow) ||
         effectiveSchoolName.toLowerCase().includes(termLow) ||
-        student.location.toLowerCase().includes(termLow) ||
-        student.gradeClass.toLowerCase().includes(termLow);
+        (student.location || '').toLowerCase().includes(termLow) ||
+        (student.gradeClass || '').toLowerCase().includes(termLow);
 
       if (!matchesSearch) return false;
       if (schoolFilter !== 'all') {
@@ -297,7 +279,8 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
   const totalWithoutDocsInScope = docsInScope.withoutDocs;
 
   const avgPresenceInScope = useMemo(() => {
-    return computeRealAttendanceRate(studentsInSchoolScope).toFixed(1);
+    const rate = Number(computeRealAttendanceRate(studentsInSchoolScope));
+    return (Number.isFinite(rate) ? rate : 0).toFixed(1);
   }, [studentsInSchoolScope]);
 
   return (
@@ -349,7 +332,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                   setIsRegisterModalOpen(true);
                 }
               }}
-              className="bg-[#f75142] hover:bg-[#f75142] text-white px-5 py-2.5 rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] transition-all whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5"
+              className="bg-[#f75142] hover:brightness-95 text-white px-5 py-2.5 rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] transition-all whitespace-nowrap cursor-pointer inline-flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
               <span>Matricular Aluno</span>
@@ -557,45 +540,6 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
               </div>
             </div>
 
-            {activeStudent && (
-              <div className="mb-5 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-full bg-[#F2F2F7] text-[#f75142] flex items-center justify-center shrink-0">
-                    <UserCheck className="w-4 h-4" />
-                  </div>
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-[#232529] truncate">
-                      {activeStudent.name}
-                    </h3>
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#6E6E73] min-w-0">
-                      <span>{activeStudent.gradeClass}</span>
-                        <span>{activeStudent.turma}</span>
-                        <span className="truncate">{activeStudent.schoolName}</span>
-                        <span>{activeStudent.hasDocuments ? 'Com Docs' : 'Sem Docs'}</span>
-                    </div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => setIsDetailModalOpen(true)}
-                    className="bg-[#f75142] hover:bg-[#f75142] text-white px-4 py-2 rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] flex items-center gap-1.5 cursor-pointer transition-all"
-                  >
-                    <FileText className="w-3.5 h-3.5" />
-                    <span>Ficha Oficial</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setStudentToDelete({ id: activeStudent.id, name: activeStudent.name })}
-                    className="bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#f75142] px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
-                    title="Apagar registo deste aluno"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>Apagar</span>
-                  </button>
-                </div>
-              </div>
-            )}
 
             {/* Tabela completa de alunos */}
             <div className="soft-table-wrap overflow-hidden">
@@ -607,11 +551,11 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsConfirmClearAllOpen(true)}
-                    className="px-4 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#f75142] rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="px-3.5 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#6E6E73] hover:text-[#f75142] rounded-full text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
                     title="Apagar todos os registos de alunos"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
-                    <span>Apagar Todos os Alunos</span>
+                    <span>Limpar registos</span>
                   </button>
                 )}
               </div>
@@ -693,10 +637,14 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                               )}
                             </td>
                             <td className="text-center font-semibold text-[#232529] tabular-nums">
-                              {st.performanceScore.toFixed(1)}
+                              {Number.isFinite(Number(st.performanceScore))
+                                ? Number(st.performanceScore).toFixed(1)
+                                : '0.0'}
                             </td>
                             <td className="text-center font-medium text-[#383B42] tabular-nums">
-                              {st.presenceRate}%
+                              {Number.isFinite(Number(st.presenceRate))
+                                ? Number(st.presenceRate)
+                                : 0}%
                             </td>
                             <td className="text-right">
                               <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
@@ -785,7 +733,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmDeleteStudent}
-                className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] cursor-pointer transition-all flex items-center gap-1.5"
+                className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] cursor-pointer transition-all flex items-center gap-1.5"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Sim, Apagar</span>
@@ -822,7 +770,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmClearAllStudents}
-                className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] cursor-pointer transition-all flex items-center gap-1.5"
+                className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] cursor-pointer transition-all flex items-center gap-1.5"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Sim, Apagar Todos</span>

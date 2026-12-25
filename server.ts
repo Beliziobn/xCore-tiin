@@ -71,9 +71,9 @@ async function startServer() {
   app.set("trust proxy", true);
   const PORT = 3000;
 
-  // SSD: High-Capacity Request Payload Limit (50MB for large batches of alunos, professores & outros funcionários)
-  app.use(express.json({ limit: "50mb" }));
-  app.use(express.urlencoded({ limit: "50mb", extended: true }));
+  // SSD: High-Capacity Request Payload Limit (100MB for large batches of alunos, professores & outros funcionários)
+  app.use(express.json({ limit: "100mb" }));
+  app.use(express.urlencoded({ limit: "100mb", extended: true }));
 
   // SSD: Essential Security Headers
   app.use((req, res, next) => {
@@ -2817,19 +2817,30 @@ async function startServer() {
     };
   }
 
-  // Rate Limiter 1: Standard API (5000 req / minute for real-time multi-device sync)
+  // Periodic cleanup of expired rate-limit entries to keep memory flat across hundreds of concurrent users
+  setInterval(() => {
+    const cutoff = Date.now() - 2 * 60 * 1000;
+    for (const [k, v] of apiRateMap.entries()) {
+      if (v.firstRequestTime < cutoff) apiRateMap.delete(k);
+    }
+    for (const [k, v] of sensitiveRateMap.entries()) {
+      if (v.firstRequestTime < cutoff) sensitiveRateMap.delete(k);
+    }
+  }, 2 * 60 * 1000).unref();
+
+  // Rate Limiter 1: Standard API (25,000 req / minute per IP for 500+ active users behind shared school/carrier NAT IPs)
   const standardApiLimiter = createRateLimiter({
     windowMs: 60 * 1000,
-    maxRequests: 5000,
+    maxRequests: 25000,
     message: "Limite de requisições excedido. Por favor aguarde 60 segundos.",
     map: apiRateMap,
   });
 
-  // Rate Limiter 2: Sensitive Operations (500 req / minute) - Meetings, Logins, Audit writes
+  // Rate Limiter 2: Sensitive Operations (2,500 req / minute per IP) - Meetings, Logins, Audit writes
   const sensitiveApiLimiter = createRateLimiter({
     windowMs: 60 * 1000,
-    maxRequests: 500,
-    message: "Limite de operações sensíveis atingido para o seu endereço de rede.",
+    maxRequests: 2500,
+    message: "Limite de operações sensíveis atingido para o seu endereço de rede. Aguarde alguns segundos.",
     map: sensitiveRateMap,
   });
 
@@ -5388,6 +5399,27 @@ async function startServer() {
     const target = fs.existsSync(pub) ? pub : dist;
     res.setHeader("Cache-Control", "public, max-age=86400, s-maxage=86400");
     res.type("application/xml").sendFile(target);
+  });
+
+  // Clear JSON error handler for oversized payloads (> 100 MB) and malformed JSON bodies
+  app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (err?.type === "entity.too.large" || err?.status === 413) {
+      return res.status(413).json({
+        success: false,
+        error: "PAYLOAD_TOO_LARGE",
+        message: "O tamanho do pedido excede o limite de 100 MB do servidor. Envie os dados em lotes menores.",
+        status: 413,
+      });
+    }
+    if (err?.type === "entity.parse.failed" || err instanceof SyntaxError) {
+      return res.status(400).json({
+        success: false,
+        error: "INVALID_JSON",
+        message: "Formato JSON inválido no pedido enviado ao servidor.",
+        status: 400,
+      });
+    }
+    next(err);
   });
 
   // Create HTTP server for both Express and WebSocket upgrades

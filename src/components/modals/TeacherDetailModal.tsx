@@ -1,29 +1,5 @@
 import React, { useState } from 'react';
-import {
-  X,
-  User,
-  School,
-  BookOpen,
-  GraduationCap,
-  Award,
-  Briefcase,
-  Layers,
-  CheckCircle2,
-  Calendar,
-  Phone,
-  Mail,
-  MapPin,
-  FileText,
-  Clock,
-  Printer,
-  Edit3,
-  History,
-  ShieldCheck,
-  Building,
-  Check,
-  ExternalLink,
-  Download
-} from 'lucide-react';
+import { X, User, Award, Calendar, FileText, Printer, Edit3, History, ShieldCheck, Building, Check } from 'lucide-react';
 import type { TeacherRegistrationData } from '../../types';
 import { getSubdirectorRoleProfile } from '../../utils/teacherStorage';
 

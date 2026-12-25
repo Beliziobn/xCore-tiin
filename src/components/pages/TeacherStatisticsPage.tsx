@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, UserCheck, FileText, CheckCircle2, AlertTriangle, TrendingUp, Users } from 'lucide-react';
+import { ArrowRight, Users } from 'lucide-react';
 import { StudentProfile, TeacherData, computeClassStats } from '../../data/teacherData';
 import type { TeacherTurmaAssignment } from '../../types';
 import { StatCardItem } from '../StatCardItem';
@@ -27,7 +27,6 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
   assignedTurmas = [],
   teacher,
 }) => {
-  const [dataView, setDataView] = useState<'turma' | 'global'>('turma');
   const [drillDownFilter, setDrillDownFilter] = useState<DrillDownFilter | null>(null);
   const [isDrillDownOpen, setIsDrillDownOpen] = useState(false);
 
@@ -39,17 +38,6 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
     setIsDrillDownOpen(true);
   };
 
-  const globalCounts = {
-    total: classStats.total,
-    meninas: classStats.meninas,
-    meninos: classStats.meninos,
-    semDocMeninas: classStats.meninasSemDoc,
-    semDocMeninos: classStats.meninosSemDoc,
-    comDocMeninas: classStats.meninasComDoc,
-    comDocMeninos: classStats.meninosComDoc,
-  };
-
-  const isGlobal = dataView === 'global';
   const hasAssignedTurmas = Array.isArray(assignedTurmas) && assignedTurmas.length > 0;
   const primaryAsg = hasAssignedTurmas ? assignedTurmas[0] : undefined;
   const uniqueClassesLabel = hasAssignedTurmas
@@ -88,30 +76,6 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
             <> <span className="text-slate-500">{teacher.escola}</span>
             </>
           )}
-        </div>
-
-        {/* View mode toggle */}
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs font-semibold">
-          <button
-            onClick={() => setDataView('global')}
-            className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer tabular-nums ${
-              isGlobal
-                ? 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Rede ({effectiveStudents.length})
-          </button>
-          <button
-            onClick={() => setDataView('turma')}
-            className={`px-3 py-1.5 rounded-md transition-colors cursor-pointer tabular-nums ${
-              !isGlobal
-                ? 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Turma ({effectiveStudents.length})
-          </button>
         </div>
       </div>
 
@@ -183,12 +147,12 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
           {/* Chart 1: Alunos (Género) */}
           <GenderDonutChart
-            femaleCount={isGlobal ? globalCounts.meninas : classStats.meninas}
-            maleCount={isGlobal ? globalCounts.meninos : classStats.meninos}
-            totalCount={isGlobal ? globalCounts.total : classStats.total}
-            title={isGlobal ? 'Alunos da Rede Escolar' : 'Alunos da Turma'}
+            femaleCount={classStats.meninas}
+            maleCount={classStats.meninos}
+            totalCount={classStats.total}
+            title="Alunos da Turma"
             badgeText="Alunos"
-            subtitle={isGlobal ? 'Distribuição global por género' : 'Distribuição de alunos da turma por género'}
+            subtitle="Distribuição de alunos da turma por género"
             onSelectGender={(gender) => {
               openFilter({
                 type: 'gender',
@@ -229,10 +193,6 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
             return (
               <PerformanceBarChart
                 data={[
-                  { period: '2022.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-                  { period: '2023.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-                  { period: '2024.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
-                  { period: '2025.1', aprovacao: 0, reprovacao: 0, distincao: 0, regular: 0, recuperacao: 0, totalAvaliados: 0 },
                   {
                     period: '2026.1',
                     aprovacao: aprovRate,
@@ -262,10 +222,6 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
           {/* Chart 3: Presença (EAD vs Presencial) */}
           <AttendanceAreaChart
             data={[
-              { year: '2022', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: '0 alunos frequentes' },
-              { year: '2023', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: '0 alunos frequentes' },
-              { year: '2024', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: '0 alunos frequentes' },
-              { year: '2025', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: '0 alunos frequentes' },
               {
                 year: '2026',
                 presencial: effectiveStudents.length > 0 ? classStats.avgPresenca : 0,
@@ -294,12 +250,12 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
           {/* Chart 4: Alunos sem documentos */}
           <DocumentStatusChart
-            totalWithDocs={isGlobal ? globalCounts.comDocMeninas + globalCounts.comDocMeninos : classStats.comDocs}
-            totalWithoutDocs={isGlobal ? globalCounts.semDocMeninas + globalCounts.semDocMeninos : classStats.semDocs}
-            femaleWithDocs={isGlobal ? globalCounts.comDocMeninas : classStats.meninasComDoc}
-            maleWithDocs={isGlobal ? globalCounts.comDocMeninos : classStats.meninosComDoc}
-            femaleWithoutDocs={isGlobal ? globalCounts.semDocMeninas : classStats.meninasSemDoc}
-            maleWithoutDocs={isGlobal ? globalCounts.semDocMeninos : classStats.meninosSemDoc}
+            totalWithDocs={classStats.comDocs}
+            totalWithoutDocs={classStats.semDocs}
+            femaleWithDocs={classStats.meninasComDoc}
+            maleWithDocs={classStats.meninosComDoc}
+            femaleWithoutDocs={classStats.meninasSemDoc}
+            maleWithoutDocs={classStats.meninosSemDoc}
             title="Alunos com Pendência de Registo"
             badgeText="Alunos sem documentos"
             subtitle="Estudantes em processo de obtenção de cédula ou BI"
@@ -316,12 +272,12 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
 
           {/* Chart 5: Alunos com documentos */}
           <DocumentStatusChart
-            totalWithDocs={isGlobal ? globalCounts.comDocMeninas + globalCounts.comDocMeninos : classStats.comDocs}
-            totalWithoutDocs={isGlobal ? globalCounts.semDocMeninas + globalCounts.semDocMeninos : classStats.semDocs}
-            femaleWithDocs={isGlobal ? globalCounts.comDocMeninas : classStats.meninasComDoc}
-            maleWithDocs={isGlobal ? globalCounts.comDocMeninos : classStats.meninosComDoc}
-            femaleWithoutDocs={isGlobal ? globalCounts.semDocMeninas : classStats.meninasSemDoc}
-            maleWithoutDocs={isGlobal ? globalCounts.semDocMeninos : classStats.meninosSemDoc}
+            totalWithDocs={classStats.comDocs}
+            totalWithoutDocs={classStats.semDocs}
+            femaleWithDocs={classStats.meninasComDoc}
+            maleWithDocs={classStats.meninosComDoc}
+            femaleWithoutDocs={classStats.meninasSemDoc}
+            maleWithoutDocs={classStats.meninosSemDoc}
             title="Alunos Regularizados"
             badgeText="Alunos com documentos"
             subtitle="Estudantes com certidão de nascimento ou bilhete regular"
@@ -350,7 +306,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
 
         <button
           onClick={onNavigateToClass}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-[#f75142] hover:bg-[#f75142] px-5 py-2.5 rounded-xl transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-[#f75142] hover:brightness-95 px-5 py-2.5 rounded-xl transition-colors cursor-pointer"
         >
           <span>Gerir Alunos da Minha Turma</span>
           <ArrowRight className="w-4 h-4" />

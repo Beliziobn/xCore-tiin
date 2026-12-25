@@ -1,19 +1,5 @@
 import React, { useState } from 'react';
-import {
-  X,
-  Download,
-  FileSpreadsheet,
-  Printer,
-  Table,
-  BarChart3,
-  CheckCircle,
-  Building,
-  GraduationCap,
-  Layers,
-  Award,
-  Calendar,
-  Share2
-} from 'lucide-react';
+import { X, FileSpreadsheet, Printer, Table, Building, Layers, Award, Calendar } from 'lucide-react';
 import type { TeacherRegistrationData } from '../../types';
 import { generateAnalyticalMatrix, generateTeachersCSV } from '../../utils/teacherStorage';
 

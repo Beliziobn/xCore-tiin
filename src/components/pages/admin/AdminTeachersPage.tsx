@@ -1,26 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-  Search,
-  Plus,
-  User as UserIcon,
-  School,
-  Phone,
-  BookOpen,
-  Check,
-  ChevronRight,
-  ShieldCheck,
-  Award,
-  Calendar,
-  Layers,
-  GraduationCap,
-  Building,
-  FileText,
-  Edit3,
-  CheckCircle2,
-  Trash2,
-  Clock,
-  AlertCircle
-} from 'lucide-react';
+import { Search, Plus, User as UserIcon, ShieldCheck, FileText, Edit3, CheckCircle2, Trash2, AlertCircle } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
 import type { AdminSchool, AdminTeacher, TeacherRegistrationData } from '../../../types';
@@ -751,7 +730,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
               <button
                 type="button"
                 onClick={confirmDeleteTeacher}
-                className="px-5 py-2 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-[var(--shadow-soft-cta)]"
+                className="px-5 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer shadow-[var(--shadow-soft-cta)]"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 <span>Confirmar e Apagar</span>

@@ -1,38 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import {
-  X,
-  Printer,
-  Download,
-  CheckCircle2,
-  Copy,
-  Check,
-  Building,
-  GraduationCap,
-  Calendar,
-  Phone,
-  MapPin,
-  FileCheck,
-  ShieldCheck,
-  BookOpen,
-  User,
-  Share2,
-  FileDown,
-  Sparkles,
-  AlertCircle
-} from 'lucide-react';
+import { X, Printer, CheckCircle2, Copy, Check, FileCheck, FileDown, AlertCircle } from 'lucide-react';
 import type { StudentRegistrationData } from '../../types';
-import {
-  getCurricularSubjects,
-  formatDataExtenso,
-  downloadBoletimHTML,
-} from '../../utils/boletimGenerator';
+import { formatDataExtenso } from '../../utils/boletimGenerator';
 import { exportBoletimToPDF } from '../../utils/boletimPdfExporter';
-import {
-  AngolaCoatOfArms,
-  InstitutionLogo,
-  DirectorDigitalSignature,
-  BoletimValidationQRCode,
-} from '../boletim/BoletimOfficialAssets';
+import { AngolaCoatOfArms } from '../boletim/BoletimOfficialAssets';
 import { resolveSchoolDirectorName } from '../../utils/authApprovalStorage';
 
 interface BoletimMatriculaModalProps {
@@ -460,7 +431,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2 bg-[#f75142] hover:bg-[#f75142] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              className="px-5 py-2 bg-[#f75142] hover:brightness-95 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
             >
               Concluir e Voltar
             </button>

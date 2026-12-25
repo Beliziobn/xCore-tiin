@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useState, useRef } from 'react';
-import { Shield, Lock, AlertTriangle, ImageOff, Clipboard } from 'lucide-react';
+import { Lock, ImageOff, Clipboard } from 'lucide-react';
 
 interface ClientProtectionProviderProps {
   children: React.ReactNode;
@@ -406,7 +406,7 @@ export const ClientProtectionProvider: React.FC<ClientProtectionProviderProps> =
         <div
           role="alert"
           aria-live="assertive"
-          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-[99999] sm:max-w-sm animate-in fade-in slide-in-from-bottom-5 duration-200"
+          className="fixed bottom-[88px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-[99999] sm:max-w-sm animate-in fade-in slide-in-from-bottom-5 duration-200"
         >
           <div className="bg-slate-900/95 backdrop-blur-md border border-slate-700/80 rounded-2xl p-4 shadow-2xl text-white flex items-start gap-3">
             <div className="w-9 h-9 rounded-xl bg-[#f75142]/10 border border-[#E8E8ED] flex items-center justify-center shrink-0 text-slate-300">

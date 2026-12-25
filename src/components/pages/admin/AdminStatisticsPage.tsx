@@ -26,40 +26,17 @@ import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 import { AdminAdvancedFilter } from './AdminAdvancedFilter';
 import type { AdvancedFilterCriteria } from '../../../types/filterTypes';
 import { defaultFilterCriteria } from '../../../types/filterTypes';
-import {
-  applyAdvancedFilters,
-  canonicalDisplayClass,
-  isNonTeachingTurmaOrClassLabel,
-  normalizeScoreTo20,
-  normalizeScoreToPercent,
-  resolveStudentHasDocs,
-} from '../../../utils/statisticsFilter';
+import { applyAdvancedFilters, canonicalDisplayClass, normalizeScoreTo20, resolveStudentHasDocs } from '../../../utils/statisticsFilter';
 import {
   doesStudentBelongToSchool,
   doesTeacherBelongToSchool,
 } from '../../../utils/schoolMatcher';
-import { getSubdirectorRoleProfile } from '../../../utils/teacherStorage';
 import {
   countRealActiveTurmas,
   computeRealApprovalRate,
   computeRealAttendanceRate,
 } from '../../../utils/networkCounts';
-import {
-  ArrowDownToLine,
-  Building2,
-  CheckCircle2,
-  Eye,
-  FileSpreadsheet,
-  Filter,
-  Globe,
-  GraduationCap,
-  History,
-  School as SchoolIcon,
-  Search,
-  ShieldCheck,
-  Table,
-  Users,
-} from 'lucide-react';
+import { ArrowDownToLine, Eye, FileSpreadsheet, Filter, Globe, History, School as SchoolIcon, Search, Table } from 'lucide-react';
 const SigeOfficialViewerModal = lazyWithChunkRetry(() =>
   import('../../sige/SigeOfficialViewerModal').then((m) => ({ default: m.SigeOfficialViewerModal }))
 );
@@ -637,14 +614,6 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                   <strong className="font-bold text-[#232529]">{uniqueTurmas}</strong> Turma{uniqueTurmas === 1 ? '' : 's'}
                 </span>
               </div>
-
-              <span
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F2F2F7] text-[#383B42] font-mono text-[11px] truncate max-w-full sm:max-w-md"
-                title={officialMacroFileName}
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
-                <span className="truncate">{officialMacroFileName}</span>
-              </span>
             </div>
 
             {/* Right: Secondary Export & Audit Actions */}

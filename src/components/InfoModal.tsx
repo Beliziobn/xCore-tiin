@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, ShieldCheck, Mail, MapPin, Phone, Info, User, CheckCircle, LogOut, MessageSquare } from 'lucide-react';
+import { X, Mail, MapPin, Phone, User, CheckCircle, LogOut, MessageSquare } from 'lucide-react';
 import type { UserAccount } from '../types';
 import { ProfilePhotoUploader } from './ProfilePhotoUploader';
 
@@ -44,13 +44,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({
             <X className="w-5 h-5" />
           </button>
 
-          <div className="flex items-center gap-2 mb-1">
-            <span className="rams-badge-clean">
-              Sigre
-            </span>
-          </div>
-
-          <h3 className="text-2xl font-bold tracking-tight text-[#232529]">
+          <h3 className="text-2xl font-bold tracking-tight text-[#232529] pr-8">
             {type === 'about' && 'Sobre o Sigre'}
             {type === 'terms' && 'Termos e Políticas de Privacidade'}
             {type === 'support' && 'Suporte e Contacto'}
@@ -130,9 +124,9 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                         onClose();
                         onOpenChat();
                       }}
-                      className="w-full py-3 px-4 bg-[#f75142] hover:bg-[#f75142] text-[#232529] rounded-2xl text-xs font-bold uppercase tracking-wider shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2"
+                      className="w-full py-3 px-4 bg-[#f75142] hover:brightness-95 active:scale-[0.97] text-white rounded-2xl text-xs font-semibold shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
-                      <MessageSquare className="w-4 h-4 text-[#232529]" />
+                      <MessageSquare className="w-4 h-4 text-white" />
                       Abrir Chat de Suporte & Ajuda em Tempo Real
                     </button>
                   </div>
@@ -175,17 +169,17 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                   </div>
 
                   <div className="space-y-2 text-xs">
+                    {currentUser.schoolName && (
+                      <div className="flex justify-between py-2 border-b border-slate-100">
+                        <span className="text-[#6E6E73]">Unidade Vinculada:</span>
+                        <span className="font-semibold text-[#232529]">{currentUser.schoolName}</span>
+                      </div>
+                    )}
                     <div className="flex justify-between py-2 border-b border-slate-100">
-                      <span className="text-slate-400 uppercase tracking-wider">Unidade Vinculada:</span>
-                      <span className="font-bold text-slate-950">Escola Central Sigre</span>
-                    </div>
-                    <div className="flex justify-between py-2 border-b border-slate-100">
-                      <span className="text-slate-400 uppercase tracking-wider">Ano Lectivo:</span>
-                      <span className="font-bold text-slate-950">2026</span>
-                    </div>
-                    <div className="flex justify-between py-2 border-b border-slate-100">
-                      <span className="text-slate-400 uppercase tracking-wider">Status do Perfil:</span>
-                      <span className="font-bold text-[#232529]">Verificado</span>
+                      <span className="text-[#6E6E73]">Estado do Perfil:</span>
+                      <span className="font-semibold text-[#232529]">
+                        {currentUser.status === 'aprovado' ? 'Verificado' : currentUser.status || 'Activo'}
+                      </span>
                     </div>
                   </div>
 
@@ -219,7 +213,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                         onClose();
                         onOpenGetStarted();
                       }}
-                      className="mt-2 inline-flex items-center gap-2 bg-[#f75142] hover:bg-[#f75142] text-[#232529] font-bold text-xs uppercase tracking-wider px-6 py-2.5 rounded-full shadow transition-all cursor-pointer"
+                      className="mt-2 inline-flex items-center gap-2 bg-[#f75142] hover:brightness-95 active:scale-[0.97] text-white font-semibold text-xs px-6 py-2.5 rounded-full shadow transition-all cursor-pointer"
                     >
                       Começar / Entrar
                     </button>

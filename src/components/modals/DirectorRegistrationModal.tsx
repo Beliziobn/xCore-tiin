@@ -889,7 +889,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                           required
                           value={biNif}
                           onChange={(e) => setBiNif(e.target.value.toUpperCase())}
-                          placeholder="Ex.: 004819234LA042"
+                          placeholder="N.º do Bilhete de Identidade"
                           className="w-full h-[43px] px-3.5 rounded-[6px] border border-[#cfd8e3] bg-white text-[#26364d] text-sm font-mono uppercase"
                         />
                       </div>
@@ -1778,7 +1778,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                             <strong className="block text-sm font-bold text-[#132238]">
                               Despacho de nomeação, diplomas e certificados
                             </strong>
-                            <span className="text-xs text-[#6d7c91]">PDF, JPG ou PNG até 10MB</span>
+                            <span className="text-xs text-[#6d7c91]">PDF, JPG ou PNG até 100MB (imagens comprimidas automaticamente)</span>
                           </div>
                           <div>
                             <input

@@ -1,24 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import {
-  Filter,
-  SlidersHorizontal,
-  ChevronDown,
-  ChevronUp,
-  X,
-  RotateCcw,
-  Check,
-  Calendar,
-  School as SchoolIcon,
-  Users,
-  Clock,
-  Sparkles,
-  FileSpreadsheet,
-  CheckCircle2,
-  BookOpen,
-  GraduationCap,
-  Layers,
-  ArrowRight,
-} from 'lucide-react';
+import { Filter, SlidersHorizontal, ChevronDown, ChevronUp, X, RotateCcw, Check, Calendar, School as SchoolIcon, Users, Clock, FileSpreadsheet, GraduationCap } from 'lucide-react';
 import type { AdminSchool, AdminTeacher, AdminStudent } from '../../../types';
 import type { AdvancedFilterCriteria } from '../../../types/filterTypes';
 import {
@@ -290,7 +271,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               type="button"
               onClick={onExportFilteredExcel}
               disabled={isExporting}
-              className="px-3.5 py-1.5 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-1.5 rounded-xl bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50"
               title="Exportar exatamente os dados filtrados para Excel"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -380,7 +361,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSchoolDropdownOpen(false)}
-                  className="px-2.5 py-1 bg-[#f75142] hover:bg-[#f75142] text-white rounded-lg text-[11px] font-semibold cursor-pointer"
+                  className="px-2.5 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-lg text-[11px] font-semibold cursor-pointer"
                 >
                   Concluir
                 </button>

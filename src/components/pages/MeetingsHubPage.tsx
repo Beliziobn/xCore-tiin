@@ -192,7 +192,7 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
               <button
                 type="submit"
                 disabled={!meetingCodeInput.trim()}
-                className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs rounded-full transition-colors cursor-pointer inline-flex items-center gap-1.5 shrink-0 disabled:opacity-40"
+                className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs rounded-full transition-colors cursor-pointer inline-flex items-center gap-1.5 shrink-0 disabled:opacity-40"
               >
                 <span>Entrar</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -288,7 +288,7 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
                   <button
                     type="button"
                     onClick={() => onJoinMeeting(room.id, room.title, true)}
-                    className="px-4 py-2 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                    className="px-4 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                   >
                     <span>Entrar</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -387,7 +387,7 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-colors cursor-pointer"
+                  className="px-5 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Abrir Sala Agora
                 </button>

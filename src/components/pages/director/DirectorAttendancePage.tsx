@@ -1,24 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import {
-  Calendar as CalendarIcon,
-  Search,
-  CheckCircle2,
-  XCircle,
-  Lock,
-  ArrowLeft,
-  AlertTriangle,
-  Users,
-  ShieldCheck,
-  CheckCheck,
-  Clock,
-  Filter,
-  GraduationCap,
-  Briefcase,
-  Building,
-  FileCheck,
-  ChevronDown,
-  Sparkles,
-} from 'lucide-react';
+import { Calendar as CalendarIcon, Search, CheckCircle2, XCircle, Lock, AlertTriangle, Users, ShieldCheck, CheckCheck, Clock, Briefcase, ChevronDown, Sparkles } from 'lucide-react';
 import { type DateRange } from 'react-day-picker';
 import { ptBR } from 'date-fns/locale';
 import { Calendar as CalendarPicker } from '@/components/ui/calendar-range-select-utils/calendar';
@@ -46,7 +27,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
   onBackToTeachers,
   onNavigateToDashboard,
   teachers: propTeachers,
-  directorName = 'Fert Horlan',
+  directorName = '',
   schoolName = '',
 }) => {
   const teachers = useMemo(() => {
@@ -357,7 +338,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
     <div id="director-attendance-page" className="w-full max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-24 font-sans">
       {/* Toast message */}
       {toastMessage && (
-        <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-6 sm:right-6 z-50 bg-[#F2F2F7] text-[#232529] text-xs font-bold px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
+        <div className="fixed bottom-[88px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 bg-white/95 backdrop-blur-md text-[#232529] text-xs font-semibold px-4 py-3 rounded-[16px] shadow-[0_12px_32px_rgba(35,37,41,0.14)] border border-[#E8E8ED] flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2">
           <ShieldCheck className="w-4 h-4 text-[#f75142] shrink-0" />
           <span className="break-words">{toastMessage}</span>
         </div>
@@ -566,7 +547,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                   disabled={Object.keys(pendingMarks).length === 0}
                   className={`w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl transition-all shadow-2xs ${
                     Object.keys(pendingMarks).length > 0
-                      ? 'bg-[#f75142] hover:bg-[#f75142] text-white cursor-pointer active:scale-95'
+                      ? 'bg-[#f75142] hover:brightness-95 text-white cursor-pointer active:scale-95'
                       : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                   }`}
                 >
@@ -818,7 +799,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
               </button>
               <button
                 onClick={handleBatchLockAll}
-                className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl text-xs font-bold bg-[#f75142] hover:bg-[#f75142] text-white transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full sm:w-auto min-h-[42px] px-5 py-2.5 rounded-xl text-xs font-bold bg-[#f75142] hover:brightness-95 text-white transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <Lock className="w-3.5 h-3.5 text-white" />
                 <span>Sim, Homologar e Trancar</span>

@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Plus, Filter, BookOpen, Layers, Users, ChevronDown, CheckCircle2, Award, Ban, AlertCircle, FileDown } from 'lucide-react';
+import { Search, Plus, Filter, BookOpen, ChevronDown, CheckCircle2, Award, FileDown } from 'lucide-react';
 import { Hero } from '../../Hero';
-import { directorClassesData as initialClasses, directorTeachersData as initialTeachers } from '../../../data/directorData';
+import { directorTeachersData as initialTeachers } from '../../../data/directorData';
 import { DirectorRegistrationModal } from './DirectorRegistrationModal';
 import { TurmaStudentListPdfModal } from '../../modals/TurmaStudentListPdfModal';
 import type { AdminTeacher, DirectorClass, DirectorTeacher, UserAccount } from '../../../types';
@@ -571,7 +571,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                     currentClass?.turmas?.[0] || 'Turma A'
                   )
                 }
-                className="w-full sm:w-auto min-h-[42px] bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
+                className="w-full sm:w-auto min-h-[42px] bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
                 title="Abrir aba de Mini-Pautas dos Professores (Iº, IIº, IIIº Trimestre) e Pauta Final por Turma"
               >
                 <Award className="w-4 h-4 shrink-0" />
@@ -596,10 +596,10 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
             <button
               id="btn-cadastrar-classe"
               onClick={() => setIsModalOpen(true)}
-              className="w-full sm:w-auto min-h-[42px] bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs px-5 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-h-[42px] bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs px-5 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
             >
               <Plus className="w-4 h-4 shrink-0" />
-              <span>Cadastrar</span>
+              <span>Registar</span>
             </button>
           </div>
         </div>
@@ -859,26 +859,13 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                                         turmaItem.name
                                       )
                                     }
-                                    className="inline-flex items-center gap-1.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                                    className="inline-flex items-center gap-1.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
                                     title="Ver Mini-Pautas dos Professores e Gerar Pauta desta Turma"
                                   >
                                     <Award className="w-3.5 h-3.5" />
                                     <span>Mini-Pautas & Pauta Final</span>
                                   </button>
                                 )}
-                                <button
-                                  id={`btn-baixar-lista-turma-${turmaItem.name.replace(/\s+/g, '-').toLowerCase()}`}
-                                  onClick={() => {
-                                    setPdfModalClass(currentClass.name || 'Classe');
-                                    setPdfModalTurma(turmaItem.name);
-                                    setIsPdfModalOpen(true);
-                                  }}
-                                  className="inline-flex items-center gap-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
-                                  title="Baixar lista completa de alunos da turma em PDF organizada de A a Z"
-                                >
-                                  <FileDown className="w-3.5 h-3.5 text-slate-600" />
-                                  <span>Lista A-Z</span>
-                                </button>
                               </div>
                             </>
                           );

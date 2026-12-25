@@ -1,16 +1,5 @@
 import React from 'react';
-import {
-  CheckCircle2,
-  Home,
-  FileCheck,
-  Calendar,
-  Clock,
-  Sparkles,
-  Printer,
-  ShieldCheck,
-  Video,
-  Mail,
-} from 'lucide-react';
+import { CheckCircle2, Home, FileCheck, Calendar, Clock, Printer, ShieldCheck, Video, Mail } from 'lucide-react';
 
 export interface ThankYouPageProps {
   onNavigateHome: () => void;
@@ -169,11 +158,6 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
       <div className="max-w-4xl mx-auto w-full">
         {/* Header */}
         <div className="text-left space-y-3 mb-8">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/20 text-xs font-semibold">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{content.badge}</span>
-          </div>
-
           <h1 className="text-3xl sm:text-4xl font-bold text-[#232529] tracking-tight flex items-center gap-3">
             <CheckCircle2 className="w-8 h-8 text-[#f75142] shrink-0" />
             <span>{pageTitle}</span>
@@ -289,7 +273,7 @@ export const ThankYouPage: React.FC<ThankYouPageProps> = ({
             type="button"
             id="thank-you-btn-home"
             onClick={onNavigateHome}
-            className="px-6 py-3 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs sm:text-sm font-semibold shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+            className="px-6 py-3 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all flex items-center gap-2 cursor-pointer"
           >
             <Home className="w-4 h-4" />
             <span>Voltar à Página Principal</span>

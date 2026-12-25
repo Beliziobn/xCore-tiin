@@ -622,8 +622,8 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       setErrorMessage('Por favor selecione um ficheiro de imagem válido (JPG, PNG ou WebP).');
       return;
     }
-    if (file.size > 8 * 1024 * 1024) {
-      setErrorMessage('A fotografia original não pode exceder 8MB.');
+    if (file.size > 100 * 1024 * 1024) {
+      setErrorMessage('A fotografia original não pode exceder 100MB.');
       return;
     }
     try {
@@ -962,7 +962,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       entityType: 'student',
       entityId: saved.id,
       action: initialData ? 'UPDATE' : 'CREATE',
-      description: `${initialData ? 'Atualização cadastral' : 'Matrícula'} do estudante ${saved.nomeCompleto || saved.name} (${saved.classe || ''} - ${saved.turma || ''})`,
+      description: `${initialData ? 'Actualização de registo' : 'Matrícula'} do estudante ${saved.nomeCompleto || saved.name} (${saved.classe || ''} - ${saved.turma || ''})`,
       authorId: 'admin-current',
       authorName: 'Administrador Escolar',
       authorRole: 'admin',
@@ -977,7 +977,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
       targetId: saved.id,
       targetType: 'Estudante',
       schoolId: saved.escola,
-      details: `${initialData ? 'Atualização' : 'Matrícula'} do estudante ${saved.nomeCompleto || saved.name} na turma ${saved.turma} (${saved.classe || ''}) - Escola: ${saved.escola || ''}.`,
+      details: `${initialData ? 'Actualização' : 'Matrícula'} do estudante ${saved.nomeCompleto || saved.name} na turma ${saved.turma} (${saved.classe || ''}) - Escola: ${saved.escola || ''}.`,
     });
 
     onSuccess(saved);
@@ -2171,7 +2171,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                               Fotografia tipo passe
                             </strong>
                             <span className="text-xs text-[#6d7c91]">
-                              Formatos JPG ou PNG até 2MB.
+                              Formatos JPG, PNG ou WebP até 100MB (comprimida automaticamente).
                             </span>
                             {foto && (
                               <span className="block mt-1 text-xs font-bold text-[#232529]">
@@ -2202,7 +2202,7 @@ export const StudentRegistrationModal: React.FC<StudentRegistrationModalProps> =
                               Comprovativo / cópia de documento
                             </strong>
                             <span className="text-xs text-[#6d7c91] block truncate">
-                              {anexoDocumentoNome || 'BI, cédula, assento ou declaração escolar (até 5MB).'}
+                              {anexoDocumentoNome || 'BI, cédula, assento ou declaração escolar (imagens até 100MB, comprimidas automaticamente).'}
                             </span>
                           </div>
                           <input

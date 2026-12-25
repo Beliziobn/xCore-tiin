@@ -1,20 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import {
-  Calendar,
-  Search,
-  CheckCircle2,
-  XCircle,
-  Lock,
-  ArrowLeft,
-  AlertTriangle,
-  Users,
-  ShieldCheck,
-  CheckCheck,
-  Clock,
-  Filter,
-  GraduationCap,
-  Sparkles,
-} from 'lucide-react';
+import { Calendar, Search, CheckCircle2, XCircle, Lock, ArrowLeft, AlertTriangle, Users, ShieldCheck, CheckCheck, Clock } from 'lucide-react';
 import { StudentProfile } from '../../data/teacherData';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -257,8 +242,8 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
     <div id="teacher-attendance-page" className="attendance-page w-full min-h-screen bg-[#f7f5f4] pb-24 md:pb-20 font-sans">
       {/* Toast message */}
       {toastMessage && (
-        <div className="fixed bottom-[76px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 bg-[#F2F2F7] text-[#232529] text-xs font-bold px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
-          <ShieldCheck className="w-4 h-4 text-slate-300 shrink-0" />
+        <div className="fixed bottom-[88px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 bg-white/95 backdrop-blur-md text-[#232529] text-xs font-semibold px-4 py-3 rounded-[16px] shadow-[0_12px_32px_rgba(35,37,41,0.14)] border border-[#E8E8ED] flex items-center gap-2.5 animate-in fade-in slide-in-from-bottom-2">
+          <ShieldCheck className="w-4 h-4 text-[#f75142] shrink-0" />
           <span className="min-w-0 break-words">{toastMessage}</span>
         </div>
       )}
@@ -309,10 +294,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
             </div>
             <div className="my-0.5">
               <p className="text-2xl sm:text-3xl font-bold text-[#232529] leading-none">{metrics.total}</p>
-              <span className="text-[11px] text-slate-500 font-medium">Matriculados na turma</span>
-            </div>
-            <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-              <div className="bg-[#f75142] h-1.5 rounded-full w-full" />
+              <span className="text-[11px] text-[#6E6E73] font-medium">Matriculados na turma</span>
             </div>
           </div>
 
@@ -414,7 +396,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                       disabled={Object.keys(pendingMarks).length === 0}
                       className={`inline-flex items-center justify-center gap-1.5 text-xs font-bold px-4 py-2.5 min-h-[42px] rounded-xl transition-all shadow-xs ${
                         Object.keys(pendingMarks).length > 0
-                          ? 'bg-[#f75142] hover:bg-[#f75142] text-white cursor-pointer active:scale-98 ring-2 ring-[#f75142]/20'
+                          ? 'bg-[#f75142] hover:brightness-95 text-white cursor-pointer active:scale-98 ring-2 ring-[#f75142]/20'
                           : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                       }`}
                     >
@@ -696,7 +678,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
               </button>
               <button
                 onClick={handleBatchLockAll}
-                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-bold bg-[#f75142] hover:bg-[#f75142] text-white transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-bold bg-[#f75142] hover:brightness-95 text-white transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <Lock className="w-3.5 h-3.5 text-white" />
                 <span>Gravar Chamada</span>

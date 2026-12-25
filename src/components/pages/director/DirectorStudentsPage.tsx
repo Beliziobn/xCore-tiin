@@ -1,22 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import {
-  Search,
-  Plus,
-  Filter,
-  CheckCircle,
-  AlertCircle,
-  FileCheck,
-  FileX,
-  ChevronDown,
-  GraduationCap,
-  FileText,
-  Edit3,
-  FileDown,
-  Trash2,
-  Clock,
-  School,
-  Users
-} from 'lucide-react';
+import { Search, Plus, Filter, ChevronDown, FileDown, Trash2, School } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
 import { directorStudentsData as initialStudents } from '../../../data/directorData';
@@ -24,7 +7,6 @@ import { DirectorRegistrationModal } from './DirectorRegistrationModal';
 import { TurmaStudentListPdfModal } from '../../modals/TurmaStudentListPdfModal';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
 import type { DirectorStudent, AdminStudent, AdminSchool, StudentRegistrationData, UserAccount } from '../../../types';
-import { StatCardItem } from '../../StatCardItem';
 import { SchoolAnnouncementsBanner } from '../../announcements/SchoolAnnouncementsBanner';
 import { getDemandStatus } from '../../../utils/announcementStorage';
 import { StudentAnalyticalMatrixModal } from '../../modals/StudentAnalyticalMatrixModal';
@@ -625,7 +607,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                   type="button"
                   id="btn-matricular-aluno-topo"
                   onClick={() => setIsModalOpen(true)}
-                  className="w-full sm:w-auto bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-xs uppercase tracking-wider px-4 py-2.5 min-h-[42px] rounded-xl transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="w-full sm:w-auto bg-[#f75142] hover:brightness-95 text-white font-bold text-xs uppercase tracking-wider px-4 py-2.5 min-h-[42px] rounded-xl transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <Plus className="w-4 h-4 shrink-0" />
                   <span>Matricular Aluno</span>
@@ -751,66 +733,6 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
           </div>
         </div>
 
-        {/* Compact Selected Student Action Bar */}
-        {currentStudent && (
-          <div className="bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] px-4 py-3 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              {currentStudent.foto ? (
-                <img
-                  src={currentStudent.foto}
-                  alt={currentStudent.name}
-                  className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
-                />
-              ) : (
-                <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#232529] flex items-center justify-center shrink-0">
-                  <GraduationCap className="w-4 h-4" />
-                </div>
-              )}
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-[#232529] truncate">
-                  {currentStudent.name}
-                </h3>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 min-w-0">
-                  {currentStudent.gradeClass && <span>{currentStudent.gradeClass}</span>}
-                  {currentStudent.turma && <span>{currentStudent.turma}</span>}
-                  {currentStudent.room && <span>{currentStudent.room}</span>}
-                  <span className="text-slate-400">{currentStudent.hasDocuments ? 'Com Docs' : 'Sem Docs'}</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setIsDetailModalOpen(true)}
-                className="bg-[#f75142] hover:bg-[#f75142] text-white px-3 py-1.5 min-h-[36px] rounded-lg font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
-              >
-                <FileText className="w-3.5 h-3.5 text-[#f75142]" />
-                <span>Ficha</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingStudent(getRegistrationDataFromDirectorStudent(currentStudent));
-                  setIsEditModalOpen(true);
-                }}
-                className="bg-slate-100 hover:bg-slate-200 text-slate-800 px-3 py-1.5 min-h-[36px] rounded-lg font-semibold text-xs flex items-center gap-1.5 border border-slate-200 cursor-pointer transition-colors"
-              >
-                <Edit3 className="w-3.5 h-3.5" />
-                <span>Editar</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setStudentToDelete({ id: currentStudent.id, name: currentStudent.name })}
-                className="bg-rose-50 hover:bg-rose-100 text-rose-700 px-3 py-1.5 min-h-[36px] rounded-lg font-semibold text-xs flex items-center gap-1.5 border border-rose-200 cursor-pointer transition-colors"
-                title="Apagar cadastro deste aluno"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Apagar</span>
-              </button>
-            </div>
-          </div>
-        )}
 
         {/* Lista Completa de Alunos Matriculados na Escola */}
         <div

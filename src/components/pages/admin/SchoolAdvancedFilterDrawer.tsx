@@ -116,7 +116,7 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                 type="text"
                 value={filters.search}
                 onChange={(e) => updateField('search', e.target.value)}
-                placeholder="Ex: Escola Modelo, SIGE-AO-2024-001..."
+                placeholder="Pesquisar escola ou código..."
                 className="w-full text-xs font-medium px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142]"
               />
             </div>
@@ -271,11 +271,11 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
             <div className="grid grid-cols-2 gap-2">
               {[
                 { id: 'all', label: 'Qualquer Desempenho' },
-                { id: '<70', label: 'Abaixo de 70% (Crítico)' },
-                { id: '<80', label: 'Abaixo de 80% (Em risco)' },
-                { id: '70-84', label: '70% a 84% (Regular)' },
-                { id: '85-89', label: '85% a 89% (Bom)' },
-                { id: '90+', label: '90% ou mais (Excelente)' },
+                { id: '<70', label: 'Abaixo de 70%' },
+                { id: '<80', label: 'Abaixo de 80%' },
+                { id: '70-84', label: '70% a 84%' },
+                { id: '85-89', label: '85% a 89%' },
+                { id: '90+', label: '90% ou mais' },
               ].map((item) => (
                 <button
                   key={item.id}
@@ -367,9 +367,9 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
             <div className="grid grid-cols-2 gap-2">
               {[
                 { id: 'all', label: 'Todas as Taxas' },
-                { id: '<90', label: 'Abaixo de 90% (Baixa)' },
-                { id: '90-95', label: '90% a 95% (Boa)' },
-                { id: '>95', label: 'Acima de 95% (Excelente)' },
+                { id: '<90', label: 'Abaixo de 90%' },
+                { id: '90-95', label: '90% a 95%' },
+                { id: '>95', label: 'Acima de 95%' },
               ].map((item) => (
                 <button
                   key={item.id}
@@ -392,7 +392,7 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
             <div className="flex items-center gap-2">
               <Layers className="w-4 h-4 text-slate-500" />
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-600">
-                Estado da Rede & Atualização
+                Estado da Rede & Actualização
               </h3>
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -400,7 +400,7 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
                 { id: 'all', label: 'Todos os Estados' },
                 { id: 'ativa', label: 'Rede Ativa (Pleno Funcionamento)' },
                 { id: 'sem_dados_recentes', label: 'Sem Dados Recentes' },
-                { id: 'pendente_atualizacao', label: 'Com Atualização Pendente' },
+                { id: 'pendente_atualizacao', label: 'Com Actualização Pendente' },
               ].map((item) => (
                 <button
                   key={item.id}
@@ -433,7 +433,7 @@ export const SchoolAdvancedFilterDrawer: React.FC<SchoolAdvancedFilterDrawerProp
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 py-2.5 px-5 bg-[#f75142] hover:bg-[#c9372a] text-white rounded-xl text-xs font-bold shadow-xs hover:shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer"
+            className="flex-1 py-2.5 px-5 bg-[#f75142] hover:brightness-95 active:scale-[0.97] text-white rounded-xl text-xs font-bold shadow-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
           >
             <Check className="w-4 h-4" />
             <span>

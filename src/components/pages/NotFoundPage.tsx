@@ -1,9 +1,8 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   Compass,
   Home,
   ArrowLeft,
-  Search,
   BookOpen,
   Shield,
   HelpCircle,
@@ -29,7 +28,6 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
   onNavigateSupport,
   requestedPath,
 }) => {
-  const [searchQuery, setSearchQuery] = useState('');
 
   const quickLinks = [
     {
@@ -66,12 +64,6 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
       : []),
   ];
 
-  const filteredLinks = quickLinks.filter(
-    (l) =>
-      l.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      l.desc.toLowerCase().includes(searchQuery.toLowerCase())
-  );
-
   return (
     <div
       id="sigre-not-found-page"
@@ -105,26 +97,13 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
             pode ter sido alterado, removido ou não está disponível no portal Sigre.
           </p>
 
-          {/* Search Suggestion Input */}
-          <div className="mt-6 max-w-md relative">
-            <Search className="w-4 h-4 text-[#6E6E73] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              id="not-found-search-input"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Procurar secção (ex: painel, suporte, reuniões...)"
-              className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#E8E8ED] rounded-[12px] text-xs sm:text-sm text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 focus:border-[#f75142] transition-all"
-            />
-          </div>
-
           {/* Primary Action Buttons */}
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <button
               type="button"
               id="not-found-btn-home"
               onClick={onNavigateHome}
-              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs sm:text-sm font-semibold shadow-xs transition-all flex items-center gap-2 cursor-pointer"
+              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs sm:text-sm font-semibold shadow-xs transition-all flex items-center gap-2 cursor-pointer"
             >
               <Home className="w-4 h-4" />
               <span>Ir para a Página Inicial</span>
@@ -167,12 +146,12 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
               Destinos Sugeridos
             </h3>
             <span className="text-[11px] text-[#6E6E73]">
-              {filteredLinks.length} opções disponíveis
+              {quickLinks.length} opções disponíveis
             </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredLinks.map((item, index) => {
+            {quickLinks.map((item, index) => {
               const Icon = item.icon;
               return (
                 <button

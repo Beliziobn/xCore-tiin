@@ -157,6 +157,21 @@ function formatCloudWriteError(err: unknown, fallback: string): string {
   if (lowerCode === '42p01' || lowerCode === 'pgrst205' || lowerCode === '42703' || lowerCode === 'pgrst204') {
     return `Erro de esquema PostgreSQL/Supabase (${techSummary}).`;
   }
+  if (lowerMsg.includes('quotaexceedederror') || lowerMsg.includes('ns_error_dom_quota_reached') || lowerMsg.includes('exceeded the quota')) {
+    return 'O armazenamento local do navegador ficou cheio (~5–10 MB). Limpe os dados em cache do navegador se necessário — a gravação na nuvem continua separada.';
+  }
+  if (lowerCode === '53100' || lowerCode === '507' || lowerMsg.includes('disk full') || lowerMsg.includes('out of disk') || lowerMsg.includes('insufficient_storage') || lowerMsg.includes('egress') || lowerMsg.includes('storage quota')) {
+    return `Capacidade/cota do servidor Supabase atingida (${techSummary || 'limite do plano'}). O administrador precisa verificar o plano e o espaço disponível no painel do Supabase.`;
+  }
+  if (lowerCode === '413' || lowerMsg.includes('payload too large') || lowerMsg.includes('request entity too large')) {
+    return `Os dados enviados excedem o tamanho máximo por pedido (${techSummary || '413'}). Reduza o tamanho dos anexos ou envie em lotes menores.`;
+  }
+  if (lowerCode === '429' || lowerMsg.includes('too many requests') || lowerMsg.includes('rate limit')) {
+    return `Muitos utilizadores a gravar ao mesmo tempo (${techSummary || '429'}). Aguarde alguns segundos e tente novamente.`;
+  }
+  if (lowerCode === '53300' || lowerMsg.includes('too many connections')) {
+    return `Pico de acessos simultâneos na base de dados (${techSummary || '53300'}). Aguarde alguns segundos e tente novamente.`;
+  }
   if (lowerMsg.includes('timeout') || lowerMsg.includes('tempo limite') || lowerCode.includes('unavailable')) {
     return `Tempo limite excedido ao aguardar confirmação do Supabase (${techSummary || 'timeout'}). Verifique a ligação à internet e tente novamente.`;
   }

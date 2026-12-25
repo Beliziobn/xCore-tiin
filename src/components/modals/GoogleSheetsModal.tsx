@@ -1,24 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  X,
-  FileSpreadsheet,
-  ExternalLink,
-  CheckCircle2,
-  RefreshCw,
-  LogOut,
-  Sparkles,
-  Layers,
-  Users,
-  GraduationCap,
-  Copy,
-  Check,
-  Eye,
-  AlertCircle,
-  History,
-  ShieldCheck,
-  Table,
-  ArrowRight
-} from 'lucide-react';
+import { X, FileSpreadsheet, ExternalLink, CheckCircle2, RefreshCw, LogOut, Sparkles, Layers, Users, GraduationCap, Copy, Check, Eye, AlertCircle, History, ShieldCheck } from 'lucide-react';
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
 import { GoogleSheetsConfirmModal } from './GoogleSheetsConfirmModal';
 import {
@@ -484,7 +465,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         href={exportResult.spreadsheetUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="h-10 px-4 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-2 transition-all cursor-pointer no-underline"
+                        className="h-10 px-4 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl shadow-xs flex items-center gap-2 transition-all cursor-pointer no-underline"
                       >
                         <ExternalLink className="w-4 h-4" />
                         <span>Abrir no Google Planilhas</span>
@@ -649,7 +630,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                         type="button"
                         onClick={handleExecuteExport}
                         disabled={isExporting}
-                        className="h-11 px-6 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2.5 disabled:opacity-50"
+                        className="h-11 px-6 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2.5 disabled:opacity-50"
                       >
                         {isExporting ? (
                           <>
@@ -702,7 +683,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                       type="button"
                       onClick={handleInitiateSync}
                       disabled={isSyncing || !targetSpreadsheetId.trim()}
-                      className="h-11 px-5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-2 disabled:opacity-50 shrink-0"
+                      className="h-11 px-5 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-2 disabled:opacity-50 shrink-0"
                     >
                       <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
                       <span>{isSyncing ? 'A sincronizar...' : 'Sincronizar'}</span>
@@ -917,7 +898,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                             href={item.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-3.5 py-1.5 text-xs font-bold text-white bg-[#f75142] hover:bg-[#f75142] rounded-lg shadow-2xs transition-colors flex items-center gap-1.5 no-underline"
+                            className="px-3.5 py-1.5 text-xs font-bold text-white bg-[#f75142] hover:brightness-95 rounded-lg shadow-2xs transition-colors flex items-center gap-1.5 no-underline"
                           >
                             <ExternalLink className="w-3.5 h-3.5" />
                             <span>Abrir</span>

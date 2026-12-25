@@ -35,11 +35,7 @@ import {
 } from '../../utils/miniPautaStorage';
 import { initialAdminSchools } from '../../data/adminData';
 import { getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
-import {
-  syncSchoolsFromServer,
-  getSchoolRegistrationData,
-  getOfferedLevelsBadges,
-} from '../../utils/schoolStorage';
+import { syncSchoolsFromServer } from '../../utils/schoolStorage';
 import {
   validateAngolaBI,
   validateAngolaPhone,
@@ -50,12 +46,7 @@ import { AuditLogger } from '../../services/auditLogger';
 import { SearchIndexer } from '../../utils/searchIndexer';
 import { DualValidationService } from '../../services/dualValidationService';
 import { RollbackManager } from '../../services/rollbackManager';
-import {
-  areSameCanonicalSchool,
-  deduplicateSchoolsCanonical,
-  isPlaceholderSchoolName,
-  resolveCanonicalSchool,
-} from '../../utils/schoolMatcher';
+import { deduplicateSchoolsCanonical, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../utils/schoolMatcher';
 
 const TEACHER_DRAFT_STORAGE_KEY = 'ucore_teacher_draft_v1';
 
@@ -1009,7 +1000,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       entityType: 'teacher',
       entityId: savedRecord.id,
       action: initialData ? 'UPDATE' : 'CREATE',
-      description: `${initialData ? 'Atualização cadastral' : 'Homologação e cadastro'} do docente ${savedRecord.nomeCompleto} (${savedRecord.funcaoCategoria || ''} - ${savedRecord.nomeEscola || ''})`,
+      description: `${initialData ? 'Actualização de registo' : 'Homologação e registo'} do docente ${savedRecord.nomeCompleto} (${savedRecord.funcaoCategoria || ''} - ${savedRecord.nomeEscola || ''})`,
       authorId: 'admin-current',
       authorName: authorName || 'Administrador',
       authorRole: 'admin',
@@ -1023,7 +1014,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
       targetId: savedRecord.id,
       targetType: 'Docente',
       schoolId: savedRecord.nomeEscola,
-      details: `${initialData ? 'Atualização' : 'Cadastro'} do docente ${savedRecord.nomeCompleto} (${savedRecord.funcaoCategoria}) na escola ${savedRecord.nomeEscola}.`,
+      details: `${initialData ? 'Actualização' : 'Registo'} do docente ${savedRecord.nomeCompleto} (${savedRecord.funcaoCategoria}) na escola ${savedRecord.nomeEscola}.`,
     });
 
     onSuccess(savedRecord);
@@ -1313,7 +1304,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                           required
                           value={nomeCompleto}
                           onChange={(e) => setNomeCompleto(e.target.value)}
-                          placeholder="Ex.: Santar Manuel Goes"
+                          placeholder="Nome completo do(a) docente"
                           className="w-full h-[43px] px-3.5 rounded-[6px] border border-[#cfd8e3] bg-white text-[#26364d] text-sm focus:outline-none focus:border-[#203a5d] focus:ring-3 focus:ring-[#203a5d]/12"
                         />
                       </div>
@@ -2433,7 +2424,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             Certificados, diplomas ou pareceres
                           </strong>
                           <span className="text-xs text-[#6d7c91]">
-                            Formatos PDF, JPG ou PNG até 10MB
+                            Formatos PDF, JPG ou PNG até 100MB (imagens comprimidas automaticamente)
                           </span>
                         </div>
                         <label

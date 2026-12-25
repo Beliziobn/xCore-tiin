@@ -438,9 +438,6 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
                   {isSchoolDirector ? `Nível Micro — ${resolvedSchoolName}` : 'Nível Macro — Consolidado Municipal'}
                 </span>
               </h1>
-              <p className="text-xs text-[#6E6E73] font-normal">
-                Ficheiro Oficial: <strong className="text-[#232529]">{officialExcelFileName}</strong>
-              </p>
             </div>
           </div>
 

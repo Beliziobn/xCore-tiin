@@ -632,7 +632,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                   id="btn-lancar-notas-pauta-ativa"
                   type="button"
                   onClick={() => setIsGradeLaunchOpen(true)}
-                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Edit3 className="w-4 h-4 shrink-0" />
                   <span>Lançar Notas</span>
@@ -706,7 +706,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                 id="btn-gerar-pauta-final-director"
                 type="button"
                 onClick={() => handleGeneratePdf(selectedPeriodo)}
-                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
                 <FileDown className="w-4 h-4 text-slate-300 shrink-0" />
                 <span>

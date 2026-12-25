@@ -1,15 +1,6 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  validateAngolaBI,
-  validateAngolaPhone,
-  validateEmail,
-  validateGrade,
-  validateFullName,
-  validateBirthDate,
-  validateTrimestre,
-  sanitizeInput,
-} from '../utils/formConstraints';
+import { validateAngolaBI, validateAngolaPhone, validateGrade, validateFullName, validateTrimestre, sanitizeInput } from '../utils/formConstraints';
 
 describe('TDD: Form Constraints & Input Sanitization (SSD)', () => {
   describe('Validação do Bilhete de Identidade (BI) de Angola', () => {

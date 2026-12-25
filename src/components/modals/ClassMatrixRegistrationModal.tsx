@@ -14,7 +14,7 @@ export const ClassMatrixRegistrationModal: React.FC<ClassMatrixRegistrationModal
   onClose,
   onSuccess,
   schoolName = '',
-  directorName = 'Fert Horlan',
+  directorName = '',
 }) => {
   const [fullName, setFullName] = useState('');
   const [gradeClass, setGradeClass] = useState('4ª Classe');

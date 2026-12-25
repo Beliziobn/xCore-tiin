@@ -1,33 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  ShieldCheck,
-  Mail,
-  Phone,
-  MapPin,
-  Building,
-  Award,
-  Settings,
-  FileSpreadsheet,
-  Edit3,
-  BarChart3,
-  ArrowRight,
-  ArrowLeft,
-  Landmark,
-  UserPlus,
-  Plus,
-  X,
-  Check,
-  Archive,
-  Lock,
-  Bell,
-  IdCard,
-  User,
-  ChevronRight,
-  ClipboardCheck,
-  FileText,
-  ShieldAlert,
-  Briefcase,
-} from 'lucide-react';
+import { ShieldCheck, Mail, Phone, Settings, Edit3, BarChart3, ArrowRight, ArrowLeft, Landmark, UserPlus, Plus, X, Check, Archive, Lock, Bell, IdCard, User, ChevronRight, ClipboardCheck, FileText, ShieldAlert, Briefcase } from 'lucide-react';
 import { ProfilePhotoUploader } from '../../ProfilePhotoUploader';
 import { ConcentricRingsChart } from '../../charts/SigreCharts';
 import { SigreIcon } from '../../ui/SigreIcon';
@@ -773,7 +745,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsAddStaffModalOpen(true)}
-                      className="px-4 py-2 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                      className="px-4 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       <span>Registar funcionário</span>
@@ -990,22 +962,6 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                       <ChevronRight className="w-4 h-4 text-gray-400" />
                     </button>
                   )}
-
-                  {onOpenExcelExport && canExportStats && (
-                    <button
-                      type="button"
-                      onClick={onOpenExcelExport}
-                      className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
-                    >
-                      <div className="flex items-center gap-3">
-                        <FileSpreadsheet className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
-                        <span className="text-xs font-medium text-[#232529]">
-                          Exportar dados Excel
-                        </span>
-                      </div>
-                      <ChevronRight className="w-4 h-4 text-gray-400" />
-                    </button>
-                  )}
                 </div>
               </div>
             </div>
@@ -1117,10 +1073,10 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     {occupiedDmeCargos['tecnico_recursos_humanos']?.occupied ? '(Já Ocupado)' : ''}
                   </option>
                   <option value="diretor_municipal" disabled>
-                    Director(a) Municipal da Educação (Ocupado — dmedoquessua@gmail.com)
+                    Director(a) Municipal da Educação (Já Ocupado)
                   </option>
                   <option value="admin_sistema" disabled>
-                    Administrador(a) Geral do Sistema Sigre (Ocupado — dmedoquessua@gmail.com)
+                    Administrador(a) Geral do Sistema Sigre (Já Ocupado)
                   </option>
                 </select>
               </div>
@@ -1272,7 +1228,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                   type="button"
                   disabled={isUpdatingMemberCargo}
                   onClick={handleConfirmEditMemberCargo}
-                  className="px-4 py-2 rounded-lg bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 text-white font-medium text-xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white font-medium text-xs flex items-center gap-1.5 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>{isUpdatingMemberCargo ? 'A atualizar...' : 'Guardar Cargo'}</span>

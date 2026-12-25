@@ -241,8 +241,8 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
                 <span>WebRTC Direto</span>
               </span>
             </div>
-            <div className="flex items-center gap-2 text-xs text-slate-500 mt-0.5">
-              <span className="font-mono">ID: {cleanRoomId}</span> <button
+            <div className="flex items-center gap-2 text-xs text-[#6E6E73] mt-0.5">
+              <button
                 type="button"
                 onClick={handleCopyInvite}
                 className="hover:text-[#232529] underline cursor-pointer transition-colors inline-flex items-center gap-1"
@@ -328,7 +328,7 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
             <button
               type="button"
               onClick={retryMediaPermissions}
-              className="bg-[#f75142] hover:bg-[#f75142] text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
+              className="bg-[#f75142] hover:brightness-95 text-white px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs"
               title="Tentar ativar microfone e câmara novamente"
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -372,7 +372,7 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
           <button
             type="button"
             onClick={toggleAudio}
-            className="bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs px-3 py-1 rounded-full cursor-pointer transition-colors"
+            className="bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs px-3 py-1 rounded-full cursor-pointer transition-colors"
           >
             Ativar Microfone
           </button>
@@ -666,7 +666,7 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
                   <button
                     type="submit"
                     disabled={!chatInput.trim()}
-                    className="p-2 rounded-xl bg-[#f75142] hover:bg-[#f75142] disabled:opacity-40 text-white transition-colors cursor-pointer"
+                    className="p-2 rounded-xl bg-[#f75142] hover:brightness-95 disabled:opacity-40 text-white transition-colors cursor-pointer"
                   >
                     <Send className="w-4 h-4" />
                   </button>
@@ -878,7 +878,7 @@ export const ZoomMeetingModal: React.FC<ZoomMeetingModalProps> = ({
                   <button
                     type="button"
                     onClick={retryMediaPermissions}
-                    className="w-full py-2 px-3 bg-[#f75142] hover:bg-[#f75142] text-white rounded-xl font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
+                    className="w-full py-2 px-3 bg-[#f75142] hover:brightness-95 text-white rounded-xl font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
                   >
                     <RefreshCw className="w-4 h-4" />
                     <span>Reconectar Microfone e Câmara</span>

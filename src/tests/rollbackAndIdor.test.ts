@@ -2,13 +2,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { RollbackManager } from '../services/rollbackManager';
 import { IDORGuard, SecurityActor, TargetResource } from '../utils/idorGuard';
-import {
-  validateAngolaBI,
-  validateAngolaPhone,
-  validateGrade,
-  validateTrimestre,
-  validateFullName,
-} from '../utils/formConstraints';
+import { validateAngolaBI, validateGrade, validateTrimestre, validateFullName } from '../utils/formConstraints';
 
 describe('TDD: Rollback Manager, IDOR Protection & Dual Validation (SSD)', () => {
   describe('Rollback Manager (Reversão de Estado Atómica)', () => {

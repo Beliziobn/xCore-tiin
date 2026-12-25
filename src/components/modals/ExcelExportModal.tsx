@@ -288,7 +288,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSigeViewerOpen(true)}
-                  className="h-11 px-5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white shadow-[var(--shadow-soft-cta)] font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-11 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white shadow-[var(--shadow-soft-cta)] font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                   title="Abrir o painel institucional interativo com as 9 folhas oficiais e filtros"
                 >
                   <Table className="w-4 h-4 text-white shrink-0" />
@@ -300,7 +300,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                   type="button"
                   onClick={handleExportOfficialSige}
                   disabled={downloadingType === 'sige_official'}
-                  className="h-11 px-4 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  className="h-11 px-4 rounded-xl bg-[#f75142] hover:brightness-95 text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                   title="Baixar planilha Excel oficial com abas e validações"
                 >
                   {downloadingType === 'sige_official' ? (

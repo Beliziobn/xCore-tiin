@@ -1,38 +1,5 @@
-import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
-import {
-  FileText,
-  Printer,
-  FileDown,
-  RotateCcw,
-  Search,
-  Plus,
-  Trash2,
-  Edit,
-  Users,
-  Check,
-  Building2,
-  AlertTriangle,
-  ShieldCheck,
-  ArrowLeft,
-  Eye,
-  Clock,
-  Archive,
-  Lock,
-  Landmark,
-  Database,
-  ChevronDown,
-  ChevronUp,
-  School,
-  X,
-  Sparkles,
-  CalendarRange,
-  MapPin,
-  ClipboardCheck,
-  Zap,
-  UserPlus,
-  RefreshCw,
-  Loader2,
-} from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
+import { FileText, Printer, FileDown, RotateCcw, Search, Plus, Trash2, Edit, Users, Check, Building2, AlertTriangle, ShieldCheck, ArrowLeft, Eye, Archive, Lock, Landmark, Database, ChevronDown, School, X, Sparkles, CalendarRange, MapPin, ClipboardCheck, Zap, UserPlus, RefreshCw, Loader2 } from 'lucide-react';
 import { Hero } from '../Hero';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import directorSignatureImg from '../../assets/images/assinatura_director_black.webp';
@@ -1818,7 +1785,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <button
                         type="button"
                         onClick={() => handleDownloadPdf()}
-                        className="h-10 px-4 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+                        className="h-10 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
                       >
                         <FileDown className="w-3.5 h-3.5" />
                         <span>Transferir PDF</span>
@@ -2159,7 +2126,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <button
                         type="button"
                         onClick={() => handleDownloadPdf(liveEfectividadeRecord)}
-                        className="h-9 px-3.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                        className="h-9 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <FileDown className="w-3.5 h-3.5" />
                         <span>Baixar PDF</span>
@@ -2211,7 +2178,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           <button
                             type="button"
                             onClick={() => handleStartEditRecord(currentDuplicate.duplicateRecord!)}
-                            className="text-xs font-semibold text-white bg-[#f75142] hover:bg-[#f75142] px-4 py-1.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-colors cursor-pointer"
+                            className="text-xs font-semibold text-white bg-[#f75142] hover:brightness-95 px-4 py-1.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-colors cursor-pointer"
                           >
                             Carregar Registo Existente
                           </button>
@@ -2632,7 +2599,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                     <button
                                       type="button"
                                       onClick={() => setShowSchoolSuggestions(false)}
-                                      className="px-2.5 py-1 bg-[#f75142] hover:bg-[#f75142] text-white rounded-lg text-[10px] font-bold shrink-0 cursor-pointer shadow-2xs"
+                                      className="px-2.5 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-lg text-[10px] font-bold shrink-0 cursor-pointer shadow-2xs"
                                     >
                                       Confirmar
                                     </button>
@@ -2814,7 +2781,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                         <button
                           type="submit"
                           disabled={isSavingRecord}
-                          className="h-11 px-7 rounded-full bg-[#f75142] hover:bg-[#f75142] disabled:opacity-60 text-white shadow-[var(--shadow-soft-cta)] font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-xs"
+                          className="h-11 px-7 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-60 text-white shadow-[var(--shadow-soft-cta)] font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-xs"
                         >
                           {isSavingRecord ? (
                             <Loader2 className="w-4 h-4 animate-spin" />
@@ -3079,7 +3046,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                   <button
                                     type="button"
                                     onClick={() => handleDownloadPdf(item)}
-                                    className="inline-flex items-center gap-1 bg-[#f75142] hover:bg-[#f75142] text-white text-[11px] font-semibold py-1 px-2.5 rounded-full cursor-pointer transition-colors"
+                                    className="inline-flex items-center gap-1 bg-[#f75142] hover:brightness-95 text-white text-[11px] font-semibold py-1 px-2.5 rounded-full cursor-pointer transition-colors"
                                   >
                                     <FileDown className="w-3.5 h-3.5" />
                                     <span>PDF</span>
@@ -3233,7 +3200,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     <button
                       type="button"
                       onClick={() => handleDownloadPdf(selectedRecordForView)}
-                      className="inline-flex items-center gap-2 bg-[#f75142] hover:bg-[#f75142] text-white px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer"
+                      className="inline-flex items-center gap-2 bg-[#f75142] hover:brightness-95 text-white px-4 py-2 rounded-full text-xs font-semibold transition-all cursor-pointer"
                     >
                       <FileDown className="w-4 h-4" />
                       <span>Baixar PDF</span>

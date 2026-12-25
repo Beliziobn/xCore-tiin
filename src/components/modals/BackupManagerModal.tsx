@@ -1,23 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import {
-  ShieldCheck,
-  RotateCcw,
-  Archive,
-  Calendar,
-  Users,
-  Building2,
-  GraduationCap,
-  FileText,
-  AlertTriangle,
-  CheckCircle2,
-  X,
-  Plus,
-  Loader2,
-  Lock,
-  Download,
-  Clock,
-  Database
-} from 'lucide-react';
+import { ShieldCheck, RotateCcw, Archive, Users, Building2, GraduationCap, FileText, AlertTriangle, CheckCircle2, X, Plus, Loader2, Lock } from 'lucide-react';
 import {
   fetchBackupsList,
   createManualBackup,
@@ -30,18 +12,11 @@ import type { UserAccount } from '../../types';
 import { InlineProgressBar } from '../ui/InlineProgressBar';
 import { subscribeActionProgress, type ActionProgressTask } from '../../utils/actionProgress';
 
-const AUTHORIZED_SUPABASE_ADMIN_EMAILS = [
-  'dmedoquessua@gmail.com',
-  SUPER_ADMIN_EMAIL,
-  'socienciadaeduca2018@gmail.com',
-];
-
 interface BackupManagerModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentUser?: UserAccount | null;
   onRestoreComplete?: () => void;
-  onOpenSupabasePage?: () => void;
 }
 
 export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
@@ -49,7 +24,6 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
   onClose,
   currentUser,
   onRestoreComplete,
-  onOpenSupabasePage,
 }) => {
   const [backups, setBackups] = useState<BackupItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -68,9 +42,6 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
   }, []);
 
   const isSuperAdmin = currentUser?.email?.toLowerCase().trim() === SUPER_ADMIN_EMAIL;
-  const isSupabaseAdmin = AUTHORIZED_SUPABASE_ADMIN_EMAILS.includes(
-    (currentUser?.email || '').toLowerCase().trim()
-  );
 
   const loadBackups = async () => {
     setIsLoading(true);
@@ -128,7 +99,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
     if (!isSuperAdmin) {
       setFeedback({
         type: 'error',
-        message: 'Apenas a conta oficial do Administrador Máximo (beliziodos20@gmail.com) pode restaurar o banco de dados.',
+        message: 'Apenas a conta oficial do Administrador Geral pode restaurar a base de dados.',
       });
       return;
     }
@@ -136,7 +107,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
     if (confirmationInput.trim() !== MASTER_CONFIRMATION_CODE) {
       setFeedback({
         type: 'error',
-        message: `Código de autorização incorreto. Digite exatamente "${MASTER_CONFIRMATION_CODE}".`,
+        message: 'Código de autorização incorreto. Verifique o código mestre e tente novamente.',
       });
       return;
     }
@@ -203,7 +174,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                 </span>
               </div>
               <p className="text-xs text-[#6E6E73] mt-0.5">
-                Cópias automáticas diárias e restauro de 1 clique restrito ao Administrador Máximo Belízio.
+                Cópias automáticas diárias e restauro restrito ao Administrador Geral.
               </p>
             </div>
           </div>
@@ -223,8 +194,8 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
             <ShieldCheck className="w-4 h-4 text-[#f75142]" />
             <span>
               {isSuperAdmin
-                ? 'Sessão do Administrador Máximo Belízio autenticada para restauro total.'
-                : 'Acesso seguro: operações de restauro exigem a conta mestre Belízio.'}
+                ? 'Sessão do Administrador Geral autenticada para restauro total.'
+                : 'Acesso restrito: operações de restauro exigem a conta de Administrador Geral.'}
             </span>
           </div>
 
@@ -233,7 +204,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
               type="button"
               onClick={handleCreateSnapshot}
               disabled={isCreating}
-              className="px-4 py-2 rounded-xl bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
             >
               {isCreating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
               <span>Criar Backup Agora</span>
@@ -285,26 +256,6 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
 
         {/* Main Content Area */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1">
-          {/* Shortcut to dedicated Supabase Admin Page */}
-          {isSupabaseAdmin && onOpenSupabasePage && (
-            <div className="p-3.5 bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#f75142] text-white flex items-center justify-center shrink-0">
-                  <Database className="w-4 h-4" />
-                </div>
-                <span className="text-xs font-bold text-[#232529]">Supabase</span>
-              </div>
-              <button
-                type="button"
-                onClick={onOpenSupabasePage}
-                className="px-3.5 py-2 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Database className="w-3.5 h-3.5" />
-                <span>Abrir página Supabase</span>
-              </button>
-            </div>
-          )}
-
           {/* Restore Confirmation Drawer */}
           {selectedBackupForRestore && (
             <div className="p-5 bg-slate-50 border-2 border-[#232529] rounded-2xl space-y-3.5 animate-in slide-in-from-top-2">
@@ -333,21 +284,21 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
 
               <div className="pt-1 space-y-2">
                 <label className="block text-[11px] font-bold text-slate-800 uppercase tracking-wider">
-                  Digite o código mestre para confirmar: <span className="text-[#f75142]">SIGRE-BELIZIO-2026</span>
+                  Digite o código de autorização mestre para confirmar
                 </label>
                 <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2">
                   <input
-                    type="text"
+                    type="password"
                     value={confirmationInput}
                     onChange={(e) => setConfirmationInput(e.target.value)}
-                    placeholder="Digite SIGRE-BELIZIO-2026"
+                    placeholder="Código de autorização mestre"
                     className="w-full sm:flex-1 sm:min-w-[240px] h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-mono font-bold text-slate-900 outline-none focus:border-[#f75142]"
                   />
                   <button
                     type="button"
                     onClick={handleConfirmRestore}
                     disabled={isRestoring || confirmationInput.trim() !== MASTER_CONFIRMATION_CODE}
-                    className="w-full sm:w-auto justify-center h-10 px-5 rounded-xl bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors"
+                    className="w-full sm:w-auto justify-center h-10 px-5 rounded-xl bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors"
                   >
                     {isRestoring ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
                     <span>Confirmar e Restaurar Agora</span>
@@ -440,7 +391,7 @@ export const BackupManagerModal: React.FC<BackupManagerModalProps> = ({
                             setConfirmationInput('');
                             setFeedback(null);
                           }}
-                          className="px-3.5 py-2 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                          className="px-3.5 py-2 rounded-xl bg-[#f75142] hover:brightness-95 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
                         >
                           <RotateCcw className="w-3.5 h-3.5 text-white" />
                           <span>Restaurar Este Ponto</span>

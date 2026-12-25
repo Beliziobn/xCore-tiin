@@ -1,21 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { 
-  Search, 
-  Plus, 
-  Filter, 
-  Calendar, 
-  Clock, 
-  Lock, 
-  Unlock, 
-  School, 
-  Layers, 
-  ArrowUpDown,
-  FileSpreadsheet,
-  UserCheck,
-  X
-} from 'lucide-react';
+import { Search, Plus, Filter, Lock, School, ArrowUpDown, FileSpreadsheet, UserCheck, X } from 'lucide-react';
 import { Hero } from '../../Hero';
-import { SchoolAnnouncement, SchoolDemandType } from '../../../types';
+import { SchoolAnnouncement } from '../../../types';
 import { 
   getStoredAnnouncements, 
   saveAnnouncement, 
@@ -198,18 +184,14 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
       />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#232529]">
-            Publicações Oficiais
-          </h1>
-
+        <div className="flex items-center justify-end">
           <button
             id="admin-btn-novo-edital"
             onClick={() => {
               setEditingAnnouncement(null);
               setIsCreateModalOpen(true);
             }}
-            className="inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+            className="inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
             <span>Publicar edital</span>
@@ -383,21 +365,10 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
             <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
               <Filter className="w-5 h-5" />
             </div>
-            <h3 className="text-sm font-bold text-slate-800">Nenhum edital encontrado</h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+            <h3 className="text-sm font-bold text-[#232529]">Nenhum edital encontrado</h3>
+            <p className="text-xs text-[#6E6E73] mt-1 max-w-sm mx-auto">
               Não foram encontrados editais correspondentes aos filtros selecionados.
             </p>
-            <button
-              onClick={() => {
-                setSearchTerm('');
-                setStatusFilter('all');
-                setCategoryFilter('all');
-                setSortBy('recent');
-              }}
-              className="mt-4 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 rounded-xl transition-colors cursor-pointer"
-            >
-              Limpar Filtros
-            </button>
           </div>
         ) : (
           <div className="space-y-4">

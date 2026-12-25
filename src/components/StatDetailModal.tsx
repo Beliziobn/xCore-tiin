@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, CheckCircle2, TrendingUp, Sparkles } from 'lucide-react';
+import { X, CheckCircle2, Sparkles } from 'lucide-react';
 import type { SessionCard } from '../types';
 import { ComposablesLucideIcon } from './common/ComposablesLucideIcon';
 
@@ -45,10 +45,6 @@ export const StatDetailModal: React.FC<StatDetailModalProps> = ({ card, onClose,
 
           <div className="mt-4 flex items-baseline gap-3 flex-wrap">
             <span className="text-3xl sm:text-4xl font-bold tracking-tight text-[#232529] tabular-nums">{card.value}</span>
-            <span className="rams-badge-clean inline-flex items-center gap-1">
-              <TrendingUp className="w-3 h-3" />
-              Actualizado em Tempo Real
-            </span>
           </div>
         </div>
 
@@ -77,13 +73,10 @@ export const StatDetailModal: React.FC<StatDetailModalProps> = ({ card, onClose,
             </div>
           )}
 
-          <div className="mt-6 pt-4 border-t border-[#E5E5EA] flex items-center justify-between">
-            <span className="text-[11px] text-[#6E6E73] font-medium">
-              ID: {card.id}
-            </span>
+          <div className="mt-6 pt-4 border-t border-[#E5E5EA] flex items-center justify-end">
             <button
               onClick={onClose}
-              className="bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold px-5 py-2.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-colors cursor-pointer"
+              className="bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-5 py-2.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer"
             >
               {card.actionText || 'Entendido'}
             </button>

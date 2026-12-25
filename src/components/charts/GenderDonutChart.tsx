@@ -8,7 +8,7 @@ import {
 } from 'recharts';
 import { motion } from 'motion/react';
 import { ChartHeader } from './ChartHeader';
-import { Users, Sparkles } from 'lucide-react';
+import { Users } from 'lucide-react';
 
 interface GenderDonutChartProps {
   femaleCount: number;

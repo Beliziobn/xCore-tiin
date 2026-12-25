@@ -13,8 +13,6 @@ export const loadPendingApprovalPage = () =>
   import('../components/pages/PendingApprovalPage').then((m) => ({ default: m.PendingApprovalPage }));
 export const loadCloudFooter = () =>
   import('../components/CloudFooter').then((m) => ({ default: m.CloudFooter }));
-export const loadCyanCardsSection = () =>
-  import('../components/CyanCardsSection').then((m) => ({ default: m.CyanCardsSection }));
 export const loadSchoolTeamSection = () =>
   import('../components/ui/school-team-section');
 
@@ -55,8 +53,6 @@ export const loadAdminAnnouncementsPage = () =>
   import('../components/pages/admin/AdminAnnouncementsPage').then((m) => ({ default: m.AdminAnnouncementsPage }));
 export const loadAdminApprovalsPage = () =>
   import('../components/pages/admin/AdminApprovalsPage').then((m) => ({ default: m.AdminApprovalsPage }));
-export const loadAdminSupabasePage = () =>
-  import('../components/pages/admin/AdminSupabasePage').then((m) => ({ default: m.AdminSupabasePage }));
 
 // Teacher & Student pages
 export const loadTeacherStatisticsPage = () =>
@@ -140,8 +136,6 @@ const ROUTE_LOADER_MAP: Record<string, () => Promise<unknown>> = {
   'admin-perfil': loadAdminProfilePage,
   'admin-anuncios': loadAdminAnnouncementsPage,
   'admin-aprovacoes': loadAdminApprovalsPage,
-  'admin-supabase': loadAdminSupabasePage,
-  supabase: loadAdminSupabasePage,
   'admin-servicos-rapidos': loadQuickServicesPage,
 
   // Director

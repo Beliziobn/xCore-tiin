@@ -1,82 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Mail, 
-  Lock, 
-  User, 
-  Eye, 
-  EyeOff, 
-  CheckCircle2, 
-  AlertCircle, 
-  ArrowLeft,
-  ChevronRight,
-  ShieldCheck,
-  Building2,
-  GraduationCap,
-  Box,
-  Loader2,
-  Info,
-  BookOpen,
-  FileText,
-  Landmark,
-  Award,
-  BarChart3,
-  Settings,
-  School,
-  Briefcase,
-  Check,
-  Sparkles,
-  Phone,
-  X,
-  MapPin,
-  Users,
-  Layers,
-  Clock,
-  DoorOpen,
-  ArrowRight,
-  ChevronDown,
-  ClipboardList,
-  LayoutGrid,
-  CreditCard,
-  Search
-} from 'lucide-react';
+import { Mail, Lock, User, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft, ChevronRight, ShieldCheck, Building2, GraduationCap, Loader2, BookOpen, FileText, Landmark, Award, BarChart3, Settings, School, Briefcase, Check, Sparkles, Phone, MapPin, Users, Layers, ArrowRight, ChevronDown, ClipboardList, LayoutGrid, CreditCard, Search } from 'lucide-react';
 import teacherImg from '../../assets/images/teacher_classroom.webp';
 import { verifyPassword, updatePassword, encodePasswordVerifier, hasRegisteredPassword } from '../../utils/passwordService';
 import type { UserAccount, SchoolStaffRole, AdminStaffRole, AdminSchool } from '../../types';
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
 import { googleSignIn, getActiveSupabaseGoogleUser } from '../../utils/googleAuth';
 import { isSupabaseConfigured } from '../../supabase';
-import { 
-  UCORE_MUNICIPALITIES, 
-  UCORE_DISCIPLINAS, 
-  UCORE_GRAUS_CLASSES, 
-  searchPreRegisteredTeacher, 
-  searchPreRegisteredDirector,
-  savePendingApplication,
-  savePendingApplicationAsync,
-  checkUserApprovalStatus,
-  resolveSchoolDirectorName,
-  resolveSchoolDirectorEmail,
-  isSchoolDirectorApproval,
-  OFFICIAL_DME_ADMIN_EMAIL,
-  syncApplicationsFromServer,
-  getOccupiedDmeCargos,
-  checkDuplicateRegistration,
-  findRegisteredAccountByEmail,
-  hydrateAccountRecordsFromCloud,
-  isAccountDeleted,
-  normalizeBi,
-} from '../../utils/authApprovalStorage';
+import { UCORE_MUNICIPALITIES, UCORE_DISCIPLINAS, searchPreRegisteredTeacher, searchPreRegisteredDirector, savePendingApplication, savePendingApplicationAsync, checkUserApprovalStatus, OFFICIAL_DME_ADMIN_EMAIL, syncApplicationsFromServer, getOccupiedDmeCargos, checkDuplicateRegistration, findRegisteredAccountByEmail, hydrateAccountRecordsFromCloud, isAccountDeleted, normalizeBi } from '../../utils/authApprovalStorage';
 import { initialAdminSchools } from '../../data/adminData';
 import { getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
-import { getSchoolRegistrationData, getOfferedLevelsBadges, syncSchoolsFromServer } from '../../utils/schoolStorage';
-import {
-  saveUserToFirestore,
-  fetchUserFromFirestore,
-  fetchAccountRecordsByEmailFromFirestore,
-  saveApplicationToFirestore,
-  isEntityTombstoned,
-  isBannedSchoolOrEntity,
-} from '../../utils/firestoreSync';
+import { getSchoolRegistrationData, syncSchoolsFromServer } from '../../utils/schoolStorage';
+import { saveUserToFirestore, fetchAccountRecordsByEmailFromFirestore, saveApplicationToFirestore, isEntityTombstoned, isBannedSchoolOrEntity } from '../../utils/firestoreSync';
 import { deduplicateSchoolsCanonical, resolveCanonicalSchool } from '../../utils/schoolMatcher';
 import { normalizeUserCargoFields } from '../../utils/roleCargoService';
 
@@ -152,9 +86,9 @@ export const SCHOOL_ROLES_CONFIG: {
     desc: 'Regência de disciplinas, lançamento de notas contínuas, pautas e assiduidade',
     prefix: 'Prof.',
     baseRole: 'professor',
-    defaultEmail: 'prof.santar@sigre.med.gov.ao',
-    defaultFirst: 'Santar',
-    defaultLast: 'Goes',
+    defaultEmail: 'docente@sigre.med.gov.ao',
+    defaultFirst: '',
+    defaultLast: '',
     cargoFull: 'Professor(a) / Docente do Ensino Geral',
   },
   {
@@ -1768,8 +1702,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
               institutionalScope === 'administracao'
                 ? `Inscrição para o cargo de ${cargoTitle} no quadro da Direcção Municipal da Educação de Quêssua. Enviada ao Administrador Central (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`
                 : preRegResult?.found
-                ? `Registro pré-existente localizado para "${resolvedSchoolName}". Enviado diretamente à conta central da Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`
-                : `Inscrição de ${cargoTitle} (${resolvedSchoolName}) enviada diretamente à conta central da Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`,
+                ? `Registo pré-existente localizado para "${resolvedSchoolName}". Enviado directamente à conta central da Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`
+                : `Inscrição de ${cargoTitle} (${resolvedSchoolName}) enviada directamente à conta central da Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`,
           };
           savePendingApplication(appPayload);
           cloudPersistTasks.push(savePendingApplicationAsync(appPayload, newUser).catch(() => {}));
@@ -2790,7 +2724,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                   className={`text-xs sm:text-sm font-bold px-3 sm:px-4 py-2 min-h-[40px] rounded-xl transition-all cursor-pointer shadow-xs whitespace-nowrap ${
                     mode === 'register'
                       ? 'bg-[#f75142] text-white'
-                      : 'bg-[#f75142] hover:bg-[#f75142] text-white'
+                      : 'bg-[#f75142] hover:brightness-95 text-white'
                   }`}
                 >
                   Inscreva-se
@@ -3861,7 +3795,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       <button
                         type="submit"
                         disabled={forgotLoading}
-                        className="w-full h-[48px] rounded-xl bg-[#f75142] hover:bg-[#f75142] disabled:opacity-60 text-white font-bold text-sm tracking-wide shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
+                        className="w-full h-[48px] rounded-xl bg-[#f75142] hover:brightness-95 disabled:opacity-60 text-white font-bold text-sm tracking-wide shadow-md transition-all cursor-pointer flex items-center justify-center gap-2"
                       >
                         <span>{forgotLoading ? 'A validar...' : 'Redefinir palavra-passe'}</span>
                         {!forgotLoading && <ChevronRight className="w-4 h-4" />}
@@ -3987,7 +3921,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
                       id="submit-login-btn"
                       type="submit"
                       disabled={loading}
-                      className="w-full h-[48px] sm:h-[50px] rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-sm tracking-wide shadow-[0_6px_20px_rgba(247,81,66,0.25)] hover:shadow-[0_8px_24px_rgba(247,81,66,0.35)] transition-all duration-200 cursor-pointer active:scale-[0.99] disabled:opacity-70 mt-1 flex items-center justify-center gap-2"
+                      className="w-full h-[48px] sm:h-[50px] rounded-xl bg-[#f75142] hover:brightness-95 text-white font-bold text-sm tracking-wide shadow-[0_6px_20px_rgba(247,81,66,0.25)] hover:shadow-[0_8px_24px_rgba(247,81,66,0.35)] transition-all duration-200 cursor-pointer active:scale-[0.99] disabled:opacity-70 mt-1 flex items-center justify-center gap-2"
                     >
                       {loading ? (
                         <>

@@ -38,9 +38,9 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
       return;
     }
 
-    // Limit raw input to ~8MB before client-side compression
-    if (file.size > 8 * 1024 * 1024) {
-      setErrorMsg('A imagem deve ter no máximo 8MB.');
+    // Limit raw input to ~100MB before client-side compression
+    if (file.size > 100 * 1024 * 1024) {
+      setErrorMsg('A imagem deve ter no máximo 100MB.');
       setTimeout(() => setErrorMsg(null), 3500);
       return;
     }
@@ -192,7 +192,7 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
       ) : badgePosition === 'bottom-right' ? (
         <div
           onClick={() => fileInputRef.current?.click()}
-          className="absolute -bottom-1 -right-1 bg-[#f75142] hover:bg-[#f75142] text-white p-1.5 rounded-full shadow-md z-10 transition-colors cursor-pointer border border-white"
+          className="absolute -bottom-1 -right-1 bg-[#f75142] hover:brightness-95 text-white p-1.5 rounded-full shadow-md z-10 transition-colors cursor-pointer border border-white"
           title={label}
         >
           <Camera className="w-3 h-3" />

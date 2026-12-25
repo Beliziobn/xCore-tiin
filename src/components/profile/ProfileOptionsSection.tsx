@@ -1,30 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { verifyPassword, updatePassword, hasRegisteredPassword } from '../../utils/passwordService';
 import { compressImageFileToDataUrl } from '../../utils/imageCompressor';
-import {
-  User,
-  CreditCard,
-  Bell,
-  Lock,
-  ChevronRight,
-  X,
-  Check,
-  CheckCircle2,
-  AlertCircle,
-  Eye,
-  EyeOff,
-  Phone,
-  Mail,
-  MapPin,
-  Calendar,
-  Building,
-  ShieldCheck,
-  IdCard,
-  Camera,
-  Trash2,
-  ArrowLeft,
-  Upload
-} from 'lucide-react';
+import { User, CreditCard, Bell, Lock, ChevronRight, X, Check, Camera, ArrowLeft } from 'lucide-react';
 import { SigreIcon } from '../ui/SigreIcon';
 import { ModalShell, SoftCard, ActionProgressButton } from '../ui/SigrePrimitives';
 
@@ -115,19 +92,19 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
   const [editAvatar, setEditAvatar] = useState<string | null>(user.avatar ?? savedExtra.avatar ?? null);
 
   // Personal Info State
-  const [biNumber, setBiNumber] = useState(user.biNumber || savedExtra.biNumber || '007849201LA042');
+  const [biNumber, setBiNumber] = useState(user.biNumber || savedExtra.biNumber || '');
   const [agentNumber, setAgentNumber] = useState(user.agentNumber || savedExtra.agentNumber || '');
-  const [birthDate, setBirthDate] = useState(user.birthDate || savedExtra.birthDate || '1988-05-14');
+  const [birthDate, setBirthDate] = useState(user.birthDate || savedExtra.birthDate || '');
   const [gender, setGender] = useState(user.gender || savedExtra.gender || 'Masculino');
-  const [address, setAddress] = useState(user.address || savedExtra.address || 'Bairro Sede, Quêssua, Malanje');
+  const [address, setAddress] = useState(user.address || savedExtra.address || '');
   const [emergencyContact, setEmergencyContact] = useState(
-    user.emergencyContact || savedExtra.emergencyContact || 'Maria dos Santos'
+    user.emergencyContact || savedExtra.emergencyContact || ''
   );
   const [emergencyPhone, setEmergencyPhone] = useState(
-    user.emergencyPhone || savedExtra.emergencyPhone || '+244 923 555 777'
+    user.emergencyPhone || savedExtra.emergencyPhone || ''
   );
   const [schoolName, setSchoolName] = useState(
-    user.schoolName || savedExtra.schoolName || 'Complexo Escolar Primário e Secundário Sigre'
+    user.schoolName || savedExtra.schoolName || ''
   );
 
   // Notifications State
@@ -172,7 +149,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
     if (user.agentNumber !== undefined || extra.agentNumber !== undefined) {
       setAgentNumber(user.agentNumber ?? extra.agentNumber ?? '');
     }
-    if (user.birthDate || extra.birthDate) setBirthDate(user.birthDate || extra.birthDate || '1988-05-14');
+    if (user.birthDate || extra.birthDate) setBirthDate(user.birthDate || extra.birthDate || '');
     if (user.gender || extra.gender) setGender(user.gender || extra.gender || 'Masculino');
     if (user.address || extra.address) setAddress(user.address || extra.address || '');
     if (user.schoolName || extra.schoolName) setSchoolName(user.schoolName || extra.schoolName || '');

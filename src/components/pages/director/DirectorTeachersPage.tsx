@@ -1,28 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { 
-  Search, 
-  Plus, 
-  Filter, 
-  CheckCircle, 
-  CheckCircle2, 
-  Clock, 
-  Calendar, 
-  ChevronDown, 
-  UserCheck, 
-  Users, 
-  Sparkles, 
-  RotateCcw,
-  BookOpen,
-  ShieldCheck,
-  Edit3,
-  LayoutGrid,
-  List,
-  GraduationCap,
-  Eye,
-  Trash2,
-  AlertCircle,
-  FileSpreadsheet
-} from 'lucide-react';
+import { Search, Plus, Filter, CheckCircle, CheckCircle2, Clock, ChevronDown, UserCheck, Users, RotateCcw, BookOpen, ShieldCheck, Edit3, LayoutGrid, List, GraduationCap, Eye, Trash2, AlertCircle } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { PaginationControls } from '../../PaginationControls';
 import { directorTeachersData as initialTeachers } from '../../../data/directorData';
@@ -38,36 +15,11 @@ import type {
   DirectorClass,
   UserAccount,
 } from '../../../types';
-import {
-  getApplicationsForDirector,
-  approveApplicationAsync,
-  rejectApplicationAsync,
-  OFFICIAL_DME_ADMIN_EMAIL,
-} from '../../../utils/authApprovalStorage';
-import {
-  getStoredTeachers,
-  getRegistrationDataFromDirectorTeacher,
-  saveTeacher,
-  deleteTeacher,
-  distributeTeacherTurmas,
-  assignResponsibleTeacherToClassTurma,
-  getOrInitializeSchoolClasses,
-  isSameCanonicalTeacher,
-  isSubdirectorOrNonTeachingRole,
-  getSubdirectorRoleProfile,
-  getEffectiveTeacherAssignments,
-  getTeacherAssignmentTimestamp,
-  resolveLatestAssignedTurmas,
-} from '../../../utils/teacherStorage';
+import { getApplicationsForDirector, approveApplicationAsync, rejectApplicationAsync } from '../../../utils/authApprovalStorage';
+import { getStoredTeachers, getRegistrationDataFromDirectorTeacher, deleteTeacher, distributeTeacherTurmas, assignResponsibleTeacherToClassTurma, getOrInitializeSchoolClasses, isSameCanonicalTeacher, isSubdirectorOrNonTeachingRole, getSubdirectorRoleProfile, getEffectiveTeacherAssignments, getTeacherAssignmentTimestamp, resolveLatestAssignedTurmas } from '../../../utils/teacherStorage';
 import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStudentsService';
 import { TeacherApplicationModal } from '../../modals/TeacherApplicationModal';
-import { StatCardItem } from '../../StatCardItem';
-import {
-  areSameCanonicalSchool,
-  doesTeacherBelongToSchool,
-  isPlaceholderSchoolName,
-  resolveCanonicalSchool,
-} from '../../../utils/schoolMatcher';
+import { doesTeacherBelongToSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../../utils/schoolMatcher';
 import { getRegisteredSchoolsFromStorage } from '../../../utils/studentStorage';
 
 const STORAGE_KEY_DIRECTOR_TEACHERS = 'ucore_director_teachers_v1';
@@ -865,19 +817,6 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
           </button>
 
           <div className="w-full sm:w-auto sm:ml-auto flex flex-wrap items-center gap-2">
-            {onOpenExcelExport && (
-              <button
-                id="btn-director-teachers-export-sige"
-                type="button"
-                onClick={onOpenExcelExport}
-                className="flex-1 sm:flex-initial min-h-[40px] px-3.5 sm:px-4 py-2 text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200"
-                title="Exportar Relatório Estatístico SIGE 2026/2027 desta Escola (.xlsx)"
-              >
-                <FileSpreadsheet className="w-4 h-4 text-slate-600 shrink-0" />
-                <span>Exportar Excel (SIGE)</span>
-              </button>
-            )}
-
             {onNavigateToApprovals && (
               <button
                 id="btn-goto-full-approvals"
@@ -932,7 +871,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                     <button
                       type="button"
                       onClick={() => handleOpenEditModal(unassignedTeachingTeachers[0], 'alocacao')}
-                      className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold transition-colors cursor-pointer"
+                      className="min-h-[38px] px-3.5 py-2 rounded-xl bg-[#f75142] hover:brightness-95 text-white text-xs font-bold transition-colors cursor-pointer"
                     >
                       Dar turma ao próximo professor
                     </button>
@@ -1024,8 +963,8 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                               onClick={() => handleOpenEditModal(t, 'alocacao')}
                               className={`flex-1 min-h-[38px] py-2 px-3 rounded-lg text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
                                 turmasList.length === 0
-                                  ? 'bg-[#f75142] hover:bg-[#f75142]'
-                                  : 'bg-[#f75142] hover:bg-[#f75142]'
+                                  ? 'bg-[#f75142] hover:brightness-95'
+                                  : 'bg-[#f75142] hover:brightness-95'
                               }`}
                             >
                               <Edit3 className="w-3.5 h-3.5" />
@@ -1257,7 +1196,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                         </div>
                         <div className="flex items-center justify-between gap-3">
                           <span className="text-slate-500 shrink-0">BI:</span>
-                          <span className="font-mono text-slate-800 text-right break-all min-w-0">{app.biNumber || '008892144LA012'}</span>
+                          <span className="font-mono text-slate-800 text-right break-all min-w-0">{app.biNumber || '—'}</span>
                         </div>
                         <div className="flex items-center justify-between gap-3">
                           <span className="text-slate-500 shrink-0">Telemóvel:</span>
@@ -1272,7 +1211,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                         <button
                           id={`btn-validar-docente-${app.id}`}
                           onClick={() => setSelectedApplication(app)}
-                          className="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                          className="w-full sm:w-auto min-h-[38px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
                         >
                           <UserCheck className="w-3.5 h-3.5" />
                           <span>Validar Candidatura</span>
@@ -1299,7 +1238,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
               <button
                 type="button"
                 onClick={() => handleOpenEditModal(unassignedTeachingTeachers[0], 'alocacao')}
-                className="px-3.5 py-2 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-colors cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors cursor-pointer"
               >
                 Atribuir ao próximo professor
               </button>
@@ -1423,7 +1362,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
             <button
               id="btn-cadastrar-professor"
               onClick={() => setIsModalOpen(true)}
-              className="flex-1 md:flex-initial min-h-[42px] bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-xs uppercase tracking-wider px-5 py-2.5 rounded-xl transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-95 flex items-center justify-center gap-2"
+              className="flex-1 md:flex-initial min-h-[42px] bg-[#f75142] hover:brightness-95 text-white font-bold text-xs uppercase tracking-wider px-5 py-2.5 rounded-xl transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-95 flex items-center justify-center gap-2"
             >
               <Plus className="w-4 h-4" />
               <span>Cadastrar</span>
@@ -1546,8 +1485,8 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                               onClick={() => handleOpenEditModal(teacher, 'alocacao')}
                               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-semibold transition-colors cursor-pointer ${
                                 hasNoTurma
-                                  ? 'bg-[#f75142] hover:bg-[#f75142]'
-                                  : 'bg-[#f75142] hover:bg-[#f75142]'
+                                  ? 'bg-[#f75142] hover:brightness-95'
+                                  : 'bg-[#f75142] hover:brightness-95'
                               }`}
                               title="Escolher ou alterar a turma deste professor"
                             >
@@ -1636,7 +1575,7 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                   id="btn-editar-docente-selecionado"
                   type="button"
                   onClick={() => currentTeacher && handleOpenEditModal(currentTeacher, 'alocacao')}
-                  className="sigre-icon-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-colors cursor-pointer"
+                  className="sigre-icon-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors cursor-pointer"
                   title="Distribuir e Redefinir Turmas, Sala e Horários do Professor"
                 >
                   <Edit3 className="w-3.5 h-3.5 shrink-0" />
@@ -1795,8 +1734,8 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                 onClick={() => handleOpenEditModal(currentTeacher, 'alocacao')}
                 className={`px-4 py-2 rounded-xl text-white text-xs font-semibold transition-colors cursor-pointer ${
                   currentAsgs.length === 0
-                    ? 'bg-[#f75142] hover:bg-[#f75142]'
-                    : 'bg-[#f75142] hover:bg-[#f75142]'
+                    ? 'bg-[#f75142] hover:brightness-95'
+                    : 'bg-[#f75142] hover:brightness-95'
                 }`}
               >
                 {currentAsgs.length === 0 ? 'Dar Turma a este Professor' : 'Mudar ou Adicionar Turma'}

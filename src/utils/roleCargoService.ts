@@ -91,8 +91,6 @@ const ALL_ADMIN_VIEWS = Array.from(
     'admin-inscricoes',
     'admin-anuncios',
     'admin-servicos-rapidos',
-    'admin-supabase',
-    'supabase',
     'declaracao-efectividade',
     'servicos-sigre',
     'sigre-servicos',

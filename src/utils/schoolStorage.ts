@@ -10,19 +10,7 @@ import type {
   SchoolAuditHistoryItem,
   SchoolDeficiencia,
 } from '../types';
-import {
-  saveSchoolToFirestore,
-  deleteSchoolFromFirestore,
-  deleteTeacherFromFirestore,
-  deleteStudentFromFirestore,
-  deleteDirectorFromFirestore,
-  isEntityTombstoned,
-  isBannedSchoolOrEntity,
-  getEntityTombstones,
-  addEntityTombstone,
-  removeEntityTombstone,
-  deleteApplicationFromFirestore,
-} from './firestoreSync';
+import { saveSchoolToFirestore, deleteSchoolFromFirestore, deleteTeacherFromFirestore, deleteStudentFromFirestore, deleteDirectorFromFirestore, isEntityTombstoned, isBannedSchoolOrEntity, getEntityTombstones, removeEntityTombstone, deleteApplicationFromFirestore } from './firestoreSync';
 import {
   isQuotaExceededError,
   reclaimLocalStorageSpace,
@@ -178,9 +166,9 @@ export function createNewSchoolRegistrationData(partial?: Partial<SchoolRegistra
     contactoTelefonico: partial?.contactoTelefonico || '+244 923 456 789',
     emailDireccao: partial?.emailDireccao || 'escola.quessua@ucore.edu.ao',
     director: {
-      nome: partial?.director?.nome || 'Fert Horlan',
-      contacto: partial?.director?.contacto || '+244 923 000 111',
-      email: partial?.director?.email || 'director@ucore.edu.ao',
+      nome: partial?.director?.nome || '',
+      contacto: partial?.director?.contacto || '',
+      email: partial?.director?.email || '',
     },
     anoCriacao: partial?.anoCriacao || 1984,
     natureza: partial?.natureza || 'Pública',
@@ -1366,7 +1354,21 @@ export function initUniversalRealtimeSyncEngine(): void {
           } catch (retryErr) {
             if (isQuotaExceededError(retryErr)) {
               safeReclaim(key, true);
-              rawSetItem.call(this, key, value);
+              try {
+                rawSetItem.call(this, key, value);
+              } catch (finalErr) {
+                if (isQuotaExceededError(finalErr)) {
+                  const now = Date.now();
+                  if (now - lastFirestoreQuotaWarnAt > 15_000) {
+                    lastFirestoreQuotaWarnAt = now;
+                    console.warn(
+                      `[schoolStorage] Cache local do navegador cheio ao gravar "${key}" (~5–10 MB é o limite do navegador). Os dados continuam a ser gravados normalmente no Supabase.`
+                    );
+                  }
+                  return;
+                }
+                throw finalErr;
+              }
             } else {
               throw retryErr;
             }

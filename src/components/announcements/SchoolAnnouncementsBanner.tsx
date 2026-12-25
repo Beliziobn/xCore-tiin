@@ -1,11 +1,5 @@
 import React, { useState } from 'react';
-import { 
-  Megaphone, 
-  ChevronDown, 
-  ChevronUp, 
-  Lock, 
-  Unlock 
-} from 'lucide-react';
+import { Megaphone, ChevronDown, ChevronUp } from 'lucide-react';
 import { SchoolAnnouncement, SchoolDemandType } from '../../types';
 import { getStoredAnnouncements, isAnnouncementExpired } from '../../utils/announcementStorage';
 import { GoogleAnnouncementCard } from './GoogleAnnouncementCard';
@@ -57,14 +51,9 @@ export const SchoolAnnouncementsBanner: React.FC<SchoolAnnouncementsBannerProps>
               <Megaphone className="w-4 h-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-                  Mural Oficial
-                </span>
-                <h4 className="text-xs sm:text-sm font-bold text-slate-900">
-                  {title}
-                </h4>
-              </div>
+              <h4 className="text-xs sm:text-sm font-bold text-slate-900">
+                {title}
+              </h4>
               <p className="text-[11px] text-slate-500 mt-0.5">
                 {activeCount} edital(is) em prazo regular, {expiredCount} prazo(s) encerrado(s)
               </p>

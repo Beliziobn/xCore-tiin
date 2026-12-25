@@ -1096,7 +1096,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                         type="button"
                         disabled={!canAddSelected}
                         onClick={handleAddAssignedTurma}
-                        className="min-h-[44px] px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                        className="min-h-[44px] px-5 py-2.5 bg-[#f75142] hover:brightness-95 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                       >
                         <Plus className="w-4 h-4" />
                         <span>Adicionar esta Turma</span>
@@ -1185,7 +1185,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                   <button
                     type="button"
                     onClick={handleAddScheduleItem}
-                    className="min-h-[42px] px-4 py-2 bg-[#f75142] hover:bg-[#f75142] text-white rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                    className="min-h-[42px] px-4 py-2 bg-[#f75142] hover:brightness-95 text-white rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Adicionar Aula</span>
@@ -1355,7 +1355,7 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
             <button
               type="button"
               onClick={handleSave}
-              className="min-h-[44px] px-6 py-2 text-xs sm:text-sm font-bold bg-[#f75142] hover:bg-[#f75142] text-white rounded-xl cursor-pointer shadow-xs inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-6 py-2 text-xs sm:text-sm font-bold bg-[#f75142] hover:brightness-95 text-white rounded-xl cursor-pointer shadow-xs inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
             >
               <Save className="w-4 h-4" />
               <span>

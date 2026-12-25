@@ -362,7 +362,6 @@ interface MapsRoutesPageProps {
   onNavigateFAQ?: () => void;
   onNavigateCases?: () => void;
   onNavigateMeetings?: () => void;
-  onOpenDemoRequest?: () => void;
   schools?: AdminSchool[];
 }
 
@@ -370,7 +369,6 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
   onNavigateHome,
   onNavigateFAQ,
   onNavigateCases,
-  onOpenDemoRequest,
   schools
 }) => {
   const schoolLocations = useMemo(
@@ -560,7 +558,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-800 pb-20 pt-24 sm:pt-28">
+    <div className="min-h-screen bg-slate-50 text-slate-800 pb-24 md:pb-20 pt-6 sm:pt-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Top Header */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mb-8">
@@ -590,14 +588,6 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
               <span className="w-2 h-2 rounded-full bg-[#f75142]"></span>
               <span>{schoolLocations.length} Escolas Oficiais</span>
             </span>
-            {onOpenDemoRequest && (
-              <button
-                onClick={onOpenDemoRequest}
-                className="px-3.5 py-1.5 rounded-lg bg-[#f75142] text-white text-xs font-bold hover:bg-[#f75142] transition-colors cursor-pointer"
-              >
-                Solicitar Integração
-              </button>
-            )}
           </div>
         </div>
 
@@ -1027,7 +1017,7 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                       href={calculatedRoute.googleMapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold transition-colors"
+                      className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#f75142] hover:brightness-95 text-white text-xs font-bold transition-colors"
                     >
                       <Navigation className="w-3.5 h-3.5 text-[#f75142]" />
                       <span>Ver Rota GPS</span>

@@ -1,11 +1,5 @@
 import React, { useState, useEffect, useMemo, Suspense } from 'react';
-import {
-  FileSpreadsheet,
-  ArrowDownToLine,
-  Table,
-  ShieldCheck,
-  CheckCircle2,
-} from 'lucide-react';
+import { ArrowDownToLine, Table } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { StatCardItem } from '../../StatCardItem';
 import { AttendanceAreaChart } from '../../charts/AttendanceAreaChart';
@@ -26,19 +20,13 @@ import {
 } from '../../../utils/systemDataset';
 import { aggregateSigeDataset } from '../../../utils/sigeAggregation';
 import { getActiveDirectorSchool } from '../../../utils/studentStorage';
-import { getSubdirectorRoleProfile } from '../../../utils/teacherStorage';
 import {
   countRealActiveTurmas,
   countRealActiveTeachers,
   computeRealApprovalRate,
   computeRealAttendanceRate,
 } from '../../../utils/networkCounts';
-import {
-  canonicalDisplayClass,
-  normalizeScoreTo20,
-  normalizeScoreToPercent,
-  resolveStudentHasDocs,
-} from '../../../utils/statisticsFilter';
+import { canonicalDisplayClass, normalizeScoreTo20, resolveStudentHasDocs } from '../../../utils/statisticsFilter';
 import { lazyWithChunkRetry } from '../../../utils/runtimeRecovery';
 
 const SigeOfficialViewerModal = lazyWithChunkRetry(() =>
@@ -355,18 +343,6 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                 <ArrowDownToLine className="w-4 h-4 shrink-0" />
                 <span>{isExportingSige ? 'A gerar Excel...' : 'Exportar Excel (.xlsx)'}</span>
               </button>
-
-              {onOpenExcelExport && (
-                <button
-                  type="button"
-                  onClick={onOpenExcelExport}
-                  className="sigre-icon-btn w-full sm:w-auto h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.97]"
-                  title="Abrir Central de Exportação da Escola"
-                >
-                  <FileSpreadsheet className="w-4 h-4 text-[#6E6E73] shrink-0" />
-                  <span>Mais Opções</span>
-                </button>
-              )}
             </div>
           </div>
         </section>

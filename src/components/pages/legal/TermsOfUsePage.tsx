@@ -56,7 +56,6 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
             </p>
 
             <div className="flex flex-wrap items-center gap-4 text-xs text-[#6E6E73] font-medium">
-              <span>Versão 2.4</span>
               <span>Vigência Ano Lectivo 2026</span>
               <span className="text-[#232529] font-semibold">Em Conformidade com o MED</span>
             </div>
@@ -84,7 +83,7 @@ export const TermsOfUsePage: React.FC<TermsOfUsePageProps> = ({
         {/* Layout with Quick Navigation Sidebar and Clauses Content */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           <div className="lg:col-span-4 space-y-4">
-            <div className="bg-white rounded-[20px] p-5 border border-[#E8E8ED] shadow-xs sticky top-24 space-y-3 text-left">
+            <div className="bg-white rounded-[20px] p-5 border border-[#E8E8ED] shadow-xs lg:sticky lg:top-24 space-y-3 text-left">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#232529] flex items-center gap-2">
                 <FileText className="w-4 h-4 text-[#f75142]" />
                 <span>Índice das Cláusulas</span>

@@ -47,7 +47,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
             <button
               type="button"
               onClick={handleOpenCookiePreferences}
-              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
+              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Gerir Cookies</span>
@@ -206,7 +206,7 @@ export const PrivacyPolicyPage: React.FC<PrivacyPolicyPageProps> = ({
           <button
             type="button"
             onClick={onNavigateSecurity}
-            className="px-5 py-2.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 shrink-0"
+            className="px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 shrink-0"
           >
             <span>Ver Segurança e Protecção</span>
             <ArrowRight className="w-3.5 h-3.5" />

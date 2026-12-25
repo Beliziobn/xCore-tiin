@@ -9,34 +9,7 @@ import type {
 import { initialAdminSchools, initialAdminDirectors } from '../data/adminData';
 import { CANONICAL_APPLICATIONS, CANONICAL_USERS } from '../data/canonicalNetworkSeed';
 import { directorTeachersData } from '../data/directorData';
-import {
-  saveApplicationToFirestore,
-  fetchApplicationsFromFirestoreWithStatus,
-  fetchApplicationsByStatusPage,
-  fetchCollectionCount,
-  fetchDashboardStats,
-  type CloudPageCursor,
-  type FirestorePageResult,
-  PAGINATION_PAGE_SIZE,
-  updateApplicationInFirestore,
-  deleteApplicationFromFirestore,
-  clearApprovedApplicationsFromFirestore,
-  subscribeToApplications,
-  saveSchoolToFirestore,
-  saveTeacherToFirestore,
-  saveDirectorToFirestore,
-  saveDmeStaffToFirestore,
-  saveStaffToFirestore,
-  saveUserToFirestore,
-  deleteUserFromFirestore,
-  deleteTeacherFromFirestore,
-  deleteDirectorFromFirestore,
-  deleteDmeStaffFromFirestore,
-  deleteStaffFromFirestore,
-  isBannedSchoolOrEntity,
-  isEntityTombstoned,
-  removeEntityTombstone,
-} from './firestoreSync';
+import { saveApplicationToFirestore, fetchApplicationsFromFirestoreWithStatus, fetchApplicationsByStatusPage, fetchCollectionCount, fetchDashboardStats, type CloudPageCursor, type FirestorePageResult, PAGINATION_PAGE_SIZE, deleteApplicationFromFirestore, clearApprovedApplicationsFromFirestore, subscribeToApplications, saveSchoolToFirestore, saveTeacherToFirestore, saveDirectorToFirestore, saveDmeStaffToFirestore, saveStaffToFirestore, saveUserToFirestore, deleteUserFromFirestore, deleteTeacherFromFirestore, deleteDirectorFromFirestore, deleteDmeStaffFromFirestore, deleteStaffFromFirestore, isBannedSchoolOrEntity, isEntityTombstoned, removeEntityTombstone } from './firestoreSync';
 import { encodePasswordVerifier, deleteUserCredentials } from './passwordService';
 import { isExpressApiAvailable, checkExpressApiResponse } from './apiAvailability';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';

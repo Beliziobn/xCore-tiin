@@ -1,22 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { 
-  Calendar, 
-  Clock, 
-  School, 
-  MoreVertical, 
-  Edit3, 
-  RotateCcw, 
-  Lock, 
-  Unlock, 
-  Trash2, 
-  FileText,
-  AlertCircle,
-  CheckCircle2,
-  ChevronRight,
-  BookOpen,
-  Eye,
-  Info
-} from 'lucide-react';
+import { Calendar, Clock, School, MoreVertical, Edit3, RotateCcw, Lock, Unlock, Trash2, FileText, ChevronRight, BookOpen, Eye, Info } from 'lucide-react';
 import { SchoolAnnouncement } from '../../types';
 import { isAnnouncementExpired } from '../../utils/announcementStorage';
 

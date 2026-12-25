@@ -118,15 +118,15 @@ export default function SchoolTeamSection({
                   key={rowIndex}
                   className="flex min-w-max items-center gap-3.5 py-1 sm:gap-4"
                   animate={{
-                    x: rowIndex % 2 === 0 ? ["0%", "-25%"] : ["-25%", "0%"],
+                    x: rowIndex % 2 === 0 ? ["0%", "-50%"] : ["-50%", "0%"],
                   }}
                   transition={{
-                    duration: 50 + rowIndex * 4,
+                    duration: 40 + rowIndex * 4,
                     repeat: Infinity,
                     ease: "linear",
                   }}
                 >
-                  {[...row, ...row, ...row, ...row].map((member, index) => {
+                  {[...row, ...row].map((member, index) => {
                     const colIndex = index % row.length;
                     const staggerOrder = colIndex * 3 + rowIndex;
                     const cardDelay = Math.min(staggerOrder * 0.05 + 0.08, 0.7);
@@ -212,25 +212,29 @@ export default function SchoolTeamSection({
                 )}
               </div>
 
-              <div className="grid grid-cols-3 gap-2 bg-[#F2F2F7] rounded-[20px] p-4 mb-5 border-0">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-[#F2F2F7] rounded-[20px] p-4 mb-5 border-0">
                 <div>
                   <span className="text-[11px] text-[#6E6E73] block">Assiduidade</span>
                   <span className="text-sm font-semibold text-[#232529] tabular-nums">
                     {selected.presenceRate !== undefined ? `${selected.presenceRate}%` : "Sem registo"}
                   </span>
                 </div>
-                <div>
-                  <span className="text-[11px] text-[#6E6E73] block">Classe</span>
-                  <span className="text-sm font-semibold text-[#232529]">
-                    {selected.gradeClass || "N/D"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-[#6E6E73] block">Turma</span>
-                  <span className="text-sm font-semibold text-[#232529]">
-                    {selected.turma || "N/D"}
-                  </span>
-                </div>
+                {selected.gradeClass && (
+                  <div>
+                    <span className="text-[11px] text-[#6E6E73] block">Classe</span>
+                    <span className="text-sm font-semibold text-[#232529]">
+                      {selected.gradeClass}
+                    </span>
+                  </div>
+                )}
+                {selected.turma && (
+                  <div>
+                    <span className="text-[11px] text-[#6E6E73] block">Turma</span>
+                    <span className="text-sm font-semibold text-[#232529]">
+                      {selected.turma}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {selected.bio && (

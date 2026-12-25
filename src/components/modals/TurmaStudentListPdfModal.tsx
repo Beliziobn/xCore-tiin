@@ -295,7 +295,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
               type="button"
               onClick={handleDownloadPdf}
               disabled={isExporting}
-              className="h-10 px-4 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
+              className="h-10 px-4 rounded-xl bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer disabled:opacity-50"
             >
               {isExporting ? (
                 <>
@@ -449,7 +449,7 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                   <button
                     type="button"
                     onClick={() => setSubView('preview')}
-                    className="h-9 px-3.5 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3.5 rounded-xl bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>Ver Folha A4</span>
@@ -519,27 +519,6 @@ export const TurmaStudentListPdfModal: React.FC<TurmaStudentListPdfModalProps> =
                 <h3 className="text-sm sm:text-base font-bold text-slate-900">
                   {metadata.classe} ({metadata.turma}), {displayedStudents.length} alunos
                 </h3>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleDownloadPdf}
-                  disabled={isExporting}
-                  className="h-9 px-3.5 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <FileDown className="w-3.5 h-3.5" />
-                  <span>Baixar PDF</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handlePrintA4}
-                  className="h-9 px-3.5 rounded-xl bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Imprimir A4</span>
-                </button>
               </div>
             </div>
 

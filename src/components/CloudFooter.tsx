@@ -7,12 +7,10 @@ interface CloudFooterProps {
   onOpenPrivacy?: () => void;
   onOpenSecurity?: () => void;
   onOpenCookieSettings?: () => void;
-  onOpenCases?: () => void;
   onOpenFAQ?: () => void;
   onOpenMaps?: () => void;
   onOpenQuickServices?: () => void;
   onOpenSupport: () => void;
-  onSupport?: () => void;
 }
 
 export const CloudFooter: React.FC<CloudFooterProps> = React.memo(({
@@ -24,10 +22,9 @@ export const CloudFooter: React.FC<CloudFooterProps> = React.memo(({
   onOpenFAQ,
   onOpenMaps,
   onOpenQuickServices,
-  onSupport,
   onOpenSupport,
 }) => {
-  const handleSupport = onOpenSupport || onSupport;
+  const handleSupport = onOpenSupport;
   const handlePrivacy = onOpenPrivacy || onOpenTerms;
   const handleSecurity = onOpenSecurity || onOpenAbout;
   const handleFAQ = onOpenFAQ || handleSupport;
@@ -81,7 +78,7 @@ export const CloudFooter: React.FC<CloudFooterProps> = React.memo(({
 
       {/* Main Footer Container in brand coral with high-contrast white text (>= 90% opacity) */}
       <div className="bg-[#f75142] text-white border-t border-[#f75142]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-28 md:pb-10">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-10 border-b border-white/20">
             {/* Brand column */}
             <div className="md:col-span-5 space-y-3">

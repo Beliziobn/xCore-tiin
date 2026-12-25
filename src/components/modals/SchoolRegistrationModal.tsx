@@ -1,41 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-  X,
-  School,
-  Building2,
-  MapPin,
-  Phone,
-  Mail,
-  User,
-  ShieldCheck,
-  CheckCircle2,
-  AlertCircle,
-  Layers,
-  Users,
-  BookOpen,
-  Coffee,
-  Droplets,
-  Zap,
-  Accessibility,
-  FileText,
-  Clock,
-  Check,
-  Calendar,
-  History,
-  AlertTriangle,
-  Info,
-  ChevronRight,
-  ChevronLeft,
-  GraduationCap,
-  HeartHandshake,
-  Sparkles,
-  HelpCircle,
-  Sunrise,
-  Sun,
-  Moon,
-  Plus,
-  Minus,
-} from 'lucide-react';
+import { X, School, Building2, MapPin, User, ShieldCheck, AlertCircle, Layers, Users, Droplets, Zap, FileText, Clock, Check, AlertTriangle, ChevronRight, ChevronLeft, GraduationCap, Sunrise, Sun, Moon } from 'lucide-react';
 import type {
   AdminSchool,
   SchoolRegistrationData,
@@ -58,8 +22,6 @@ import {
 import { getStoredTeachers } from '../../utils/teacherStorage';
 import { getStoredStudents, getRegisteredSchoolsFromStorage } from '../../utils/studentStorage';
 import { findPotentialDuplicateSchool, isPlaceholderSchoolName } from '../../utils/schoolMatcher';
-import { SmartAutofillBar } from '../common/SmartAutofillBar';
-import type { AutofillProfile } from '../../utils/smartAutofill';
 
 interface SchoolRegistrationModalProps {
   isOpen: boolean;
@@ -572,27 +534,6 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
     onClose();
   };
 
-  const handleSmartAutofill = (profile: AutofillProfile) => {
-    if (profile.address) {
-      setRua(profile.address);
-      if (profile.bairro) setBairro(profile.bairro);
-      if (profile.comuna) setComuna(profile.comuna);
-    }
-    if (profile.province) setProvincia(profile.province);
-    if (profile.municipality) setMunicipio(profile.municipality);
-    if (profile.phone) setContactoTelefonico(profile.phone);
-    if (profile.fullName) {
-      setDirectorNome(profile.fullName);
-      setResponsavelNome(profile.fullName);
-    }
-    if (profile.phone) setDirectorContacto(profile.phone);
-    if (profile.email) {
-      setDirectorEmail(profile.email);
-      setEmailDireccao(profile.email.replace('@gmail.com', '@sigre.edu.ao'));
-    }
-    if (profile.jobTitle) setResponsavelCargo(profile.jobTitle);
-  };
-
   if (!isOpen) return null;
 
   return (
@@ -873,7 +814,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       required
                       value={directorNome}
                       onChange={(e) => setDirectorNome(e.target.value)}
-                      placeholder="Ex: Fert Horlan"
+                      placeholder="Nome completo do(a) director(a)"
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold focus:bg-white"
                     />
                   </div>
@@ -1858,40 +1799,40 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
               </div>
 
               {/* Resumo Visual Card */}
-              <div className="p-5 rounded-2xl bg-[#F2F2F7] text-[#232529] space-y-4 shadow-md">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="p-5 rounded-2xl bg-[#F2F2F7] text-[#232529] space-y-4 border border-[#E8E8ED]">
+                <div className="flex items-center justify-between pb-3 border-b border-[#E8E8ED]">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center font-bold">
-                      <School className="w-5 h-5 text-white" />
+                    <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] text-[#f75142] border border-[#E8E8ED] flex items-center justify-center font-bold">
+                      <School className="w-5 h-5" />
                     </div>
                     <div>
-                      <h4 className="text-base font-bold text-white">{nomeOficial || 'Nome da Escola'}</h4>
-                      <p className="text-xs text-slate-400 font-mono">
+                      <h4 className="text-base font-bold text-[#232529]">{nomeOficial || 'Nome da Escola'}</h4>
+                      <p className="text-xs text-[#6E6E73] font-mono">
                         {codigoSIGE || 'SIGE Provisório'}, {comuna}, {municipio}
                       </p>
                     </div>
                   </div>
-                  <span className="text-xs font-bold px-3 py-1 bg-white/15 rounded-md text-white">
+                  <span className="text-xs font-semibold px-3 py-1 bg-[#FFFFFF] border border-[#E8E8ED] rounded-md text-[#232529]">
                     {natureza}
                   </span>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-1">
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Director</span>
-                    <span className="font-bold text-white">{directorNome || 'Não informado'}</span>
+                    <span className="text-[11px] font-medium text-[#6E6E73] block">Director</span>
+                    <span className="font-semibold text-[#232529]">{directorNome || 'Não informado'}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Docentes Declarados</span>
-                    <span className="font-bold text-white">{totalDocentesProfessores} Professores</span>
+                    <span className="text-[11px] font-medium text-[#6E6E73] block">Docentes Declarados</span>
+                    <span className="font-semibold text-[#232529] tabular-nums">{totalDocentesProfessores} Professores</span>
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Alunos Declarados</span>
-                    <span className="font-bold text-white">{totalAlunosDeclarados} Alunos</span>
+                    <span className="text-[11px] font-medium text-[#6E6E73] block">Alunos Declarados</span>
+                    <span className="font-semibold text-[#232529] tabular-nums">{totalAlunosDeclarados} Alunos</span>
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Salas / Turnos</span>
-                    <span className="font-bold text-white">{totalSalas} Salas ({turnos.join(', ')})</span>
+                    <span className="text-[11px] font-medium text-[#6E6E73] block">Salas / Turnos</span>
+                    <span className="font-semibold text-[#232529] tabular-nums">{totalSalas} Salas ({turnos.join(', ')})</span>
                   </div>
                 </div>
               </div>
@@ -1962,7 +1903,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                 <button
                   type="button"
                   onClick={() => setActiveTab((prev) => (prev + 1) as any)}
-                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white rounded-full shadow-[var(--shadow-soft-cta)] text-xs font-bold flex items-center gap-2 shadow-xs transition-all cursor-pointer"
+                  className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 text-white rounded-full shadow-[var(--shadow-soft-cta)] text-xs font-bold flex items-center gap-2 shadow-xs transition-all cursor-pointer"
                 >
                   <span>Continuar</span>
                   <ChevronRight className="w-4 h-4" />
@@ -1970,7 +1911,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
               ) : (
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-md transition-all cursor-pointer"
+                  className="px-6 py-2.5 bg-[#f75142] hover:brightness-95 text-white rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-md transition-all cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
                   <span>{initialData ? 'Guardar Escola' : 'Homologar Escola'}</span>

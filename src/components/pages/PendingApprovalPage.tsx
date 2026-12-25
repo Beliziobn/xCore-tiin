@@ -1,28 +1,7 @@
 import React, { useState } from 'react';
-import { 
-  Check, 
-  RefreshCw, 
-  LogOut, 
-  Sparkles, 
-  School,
-  AlertTriangle,
-  ArrowRight,
-  ShieldCheck,
-  Building2,
-  CheckCircle2,
-  HelpCircle,
-  Clock,
-  Loader2
-} from 'lucide-react';
+import { RefreshCw, LogOut, Sparkles, School, AlertTriangle, ArrowRight, Loader2 } from 'lucide-react';
 import type { UserAccount, PendingApplication } from '../../types';
-import { 
-  checkUserApprovalStatus, 
-  approveApplication, 
-  getPendingApplications, 
-  resolveSchoolDirectorName,
-  syncApplicationsFromServer,
-  OFFICIAL_DME_ADMIN_EMAIL
-} from '../../utils/authApprovalStorage';
+import { checkUserApprovalStatus, getPendingApplications, syncApplicationsFromServer, OFFICIAL_DME_ADMIN_EMAIL } from '../../utils/authApprovalStorage';
 import {
   subscribeToSingleUserStatus,
   fetchUserFromFirestore,
@@ -547,8 +526,8 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                   />
                 </svg>
 
-                <div className="w-10 h-10 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center shadow-md ring-4 ring-slate-200 relative z-10">
-                  <RefreshCw className="w-4 h-4 animate-spin text-white" />
+                <div className="w-10 h-10 rounded-full bg-[#F2F2F7] text-[#f75142] flex items-center justify-center shadow-md ring-4 ring-slate-200 relative z-10">
+                  <RefreshCw className="w-4 h-4 animate-spin text-[#f75142]" />
                 </div>
               </div>
 
@@ -582,14 +561,9 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
             </h2>
           </div>
           <div className="pl-6 space-y-1">
-            <p className="text-xs font-bold text-[#232529] flex flex-wrap items-center gap-1.5">
-              <span>Mesa Responsável:</span>
-              <span className="font-mono bg-white text-[#232529] px-2 py-0.5 rounded-md border border-slate-300">
-                {approverRole}
-              </span>
-            </p>
-            <p className="text-xs text-slate-700 leading-relaxed font-normal pt-1">
-              Ficha enviada para homologação oficial na fila central da DME ({OFFICIAL_DME_ADMIN_EMAIL}).
+            <p className="text-xs text-[#383B42] leading-relaxed font-normal pt-1">
+              Ficha enviada para homologação oficial na fila da{' '}
+              <strong className="text-[#232529]">{approverRole}</strong> ({OFFICIAL_DME_ADMIN_EMAIL}).
             </p>
           </div>
         </div>

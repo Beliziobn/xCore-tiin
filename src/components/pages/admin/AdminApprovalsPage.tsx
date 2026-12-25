@@ -1,39 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import {
-  ShieldCheck,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  Search,
-  Building2,
-  User,
-  Mail,
-  Phone,
-  FileText,
-  Sparkles,
-  ArrowRight,
-  RefreshCw,
-  Plus,
-  Check,
-  X,
-  Award,
-  Eye,
-  UserCheck,
-  UserX,
-  MapPin,
-  Calendar,
-  AlertCircle,
-  AlertTriangle,
-  GraduationCap,
-  Briefcase,
-  BookOpen,
-  LayoutGrid,
-  List,
-  FileCheck,
-  Filter,
-  CheckCheck,
-  Trash2
-} from 'lucide-react';
+import { ShieldCheck, CheckCircle2, XCircle, Clock, Search, Building2, RefreshCw, Check, X, Award, Eye, UserCheck, UserX, AlertTriangle, GraduationCap, Briefcase, LayoutGrid, List, FileCheck, Trash2 } from 'lucide-react';
 import type {
   PendingApplication,
   AdminDirector,
@@ -44,23 +10,7 @@ import type {
 } from '../../../types';
 import type { CloudPageCursor } from '../../../utils/firestoreSync';
 import { PaginationControls } from '../../PaginationControls';
-import {
-  getPendingApplications,
-  approveApplicationAsync,
-  rejectApplicationAsync,
-  assignUserCargoAsync,
-  savePendingApplicationAsync,
-  syncApplicationsFromServer,
-  syncArchivedApplicationsPage,
-  getApplicationsCountsFromServer,
-  deleteApplication,
-  clearAllHomologatedData,
-  isSchoolDirectorApproval,
-  schoolsMatch,
-  deduplicateApplicationsList,
-  normalizeSchoolText,
-  OFFICIAL_DME_ADMIN_EMAIL,
-} from '../../../utils/authApprovalStorage';
+import { getPendingApplications, approveApplicationAsync, rejectApplicationAsync, assignUserCargoAsync, syncApplicationsFromServer, syncArchivedApplicationsPage, getApplicationsCountsFromServer, deleteApplication, clearAllHomologatedData, schoolsMatch, deduplicateApplicationsList, normalizeSchoolText, OFFICIAL_DME_ADMIN_EMAIL } from '../../../utils/authApprovalStorage';
 import {
   ADMIN_CARGO_PROFILES,
   SCHOOL_CARGO_PROFILES,
@@ -74,7 +24,6 @@ import {
   PAGINATION_PAGE_SIZE,
   type DashboardStats,
 } from '../../../utils/firestoreSync';
-import { isExpressApiAvailable } from '../../../utils/apiAvailability';
 import { Hero } from '../../Hero';
 import { CapsulePillBarChart } from '../../charts/SigreCharts';
 
@@ -899,20 +848,20 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                   <span>{isSyncing ? 'A sincronizar...' : 'Sincronizar'}</span>
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => setIsClearHomologadosModalOpen(true)}
-                  className="px-4 py-2 rounded-full bg-[#f75142]/10 hover:bg-[#f75142]/15 text-[#f75142] text-xs font-semibold transition-colors border-0 flex items-center gap-1.5 cursor-pointer active:scale-[0.97]"
-                  title="Apagar homologados"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Apagar Homologados</span>
-                  {counts.aprovados > 0 && (
+                {counts.aprovados > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsClearHomologadosModalOpen(true)}
+                    className="px-3.5 py-2 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#6E6E73] hover:text-[#f75142] text-xs font-medium transition-colors border-0 flex items-center gap-1.5 cursor-pointer active:scale-[0.97]"
+                    title="Limpar registos já homologados"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Limpar homologados</span>
                     <span className="text-[11px] font-semibold tabular-nums opacity-85">
                       ({counts.aprovados})
                     </span>
-                  )}
-                </button>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1176,7 +1125,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenApprove(app)}
-                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[#f75142] hover:bg-[#f75142] text-white shadow-[var(--shadow-soft-cta)] transition-all flex items-center gap-1.5 cursor-pointer"
+                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[#f75142] hover:brightness-95 text-white shadow-[var(--shadow-soft-cta)] transition-all flex items-center gap-1.5 cursor-pointer"
                           >
                             <UserCheck className="w-3.5 h-3.5" />
                             <span>Reactivar</span>
@@ -1205,7 +1154,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenApprove(app)}
-                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[#f75142] hover:bg-[#f75142] text-white shadow-[var(--shadow-soft-cta)] transition-all flex items-center gap-1.5 cursor-pointer"
+                            className="px-4 py-1.5 min-h-[36px] rounded-full text-xs font-semibold border-0 bg-[#f75142] hover:brightness-95 text-white shadow-[var(--shadow-soft-cta)] transition-all flex items-center gap-1.5 cursor-pointer"
                           >
                             <UserCheck className="w-3.5 h-3.5" />
                             <span>Homologar</span>
@@ -1334,7 +1283,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenApprove(app)}
-                                  className="px-3 py-1.5 rounded-full border-0 bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                                  className="px-3 py-1.5 rounded-full border-0 bg-[#f75142] hover:brightness-95 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
                                   title="Validar e Reactivar Homologação"
                                 >
                                   <Check className="w-3 h-3 text-white" />
@@ -1363,7 +1312,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenApprove(app)}
-                                  className="px-3 py-1.5 rounded-full border-0 bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
+                                  className="px-3 py-1.5 rounded-full border-0 bg-[#f75142] hover:brightness-95 text-white font-semibold text-[11px] flex items-center gap-1 cursor-pointer"
                                   title="Homologar"
                                 >
                                   <Check className="w-3 h-3 text-white" />
@@ -1837,7 +1786,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 type="button"
                 disabled={isSubmitting}
                 onClick={handleConfirmApprove}
-                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold bg-[#f75142] hover:bg-[#f75142] text-white rounded-xl cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold bg-[#f75142] hover:brightness-95 text-white rounded-xl cursor-pointer flex items-center justify-center gap-1.5"
               >
                 {isSubmitting ? (
                   <span>A homologar dados...</span>
@@ -2064,7 +2013,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                       setSelectedApp(null);
                       handleOpenApprove(app);
                     }}
-                    className="px-4 py-2 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
+                    className="px-4 py-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold rounded-xl transition-colors cursor-pointer flex items-center gap-1.5"
                   >
                     <UserCheck className="w-3.5 h-3.5" />
                     <span>
@@ -2375,7 +2324,7 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                 type="button"
                 disabled={isSavingCargo}
                 onClick={handleConfirmEditCargo}
-                className="w-full sm:w-auto min-h-[40px] px-5 py-2 text-xs font-semibold bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 text-white rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
+                className="w-full sm:w-auto min-h-[40px] px-5 py-2 text-xs font-semibold bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Check className="w-4 h-4 text-white" />
                 <span>{isSavingCargo ? 'A sincronizar...' : 'Guardar & Sincronizar Cargo'}</span>

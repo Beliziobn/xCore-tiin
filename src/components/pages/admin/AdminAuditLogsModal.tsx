@@ -301,7 +301,6 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
                       <SigreIcon name="person" size={14} />
                       {log.actorEmail || log.actorId} ({log.actorRole})
                     </span>
-                    <span className="tabular-nums">ID: {log.id}</span>
                   </div>
                 </SoftCard>
               ))}
@@ -347,10 +346,6 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
 
                       <span className="text-[12px] font-semibold text-[#232529]">
                         {tx.entityType}
-                      </span>
-
-                      <span className="text-[11.5px] font-mono text-[#6E6E73]">
-                        ID: {tx.entityId}
                       </span>
 
                       {tx.rolledBack ? (

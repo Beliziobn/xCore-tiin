@@ -128,7 +128,11 @@ export function buildTeachersSheetData(teachers: AdminTeacher[]): Record<string,
       'Classes / Níveis Atendidos': niveis,
       'Sala de Aula': t.room || 'Sala 01',
       'Turma Atribuída': t.turma || 'Turma A',
-      'Taxa de Presença (%)': (t.presenceRate || 98.5).toFixed(1) + '%',
+      'Taxa de Presença (%)':
+        (Number.isFinite(Number(t.presenceRate)) && Number(t.presenceRate) > 0
+          ? Number(t.presenceRate)
+          : 98.5
+        ).toFixed(1) + '%',
       'Data de Cadastro': formatDate(detailed?.criadoEm || '2025-02-01'),
       'Situação no Sistema': 'Ativo / Homologado',
     };
@@ -209,8 +213,16 @@ export function buildStudentsSheetData(students: AdminStudent[]): Record<string,
       'Província': detailed?.provincia || 'Malanje',
       'Necessidades Especiais': detailed?.isEnsinoEspecial || detailed?.temNecessidadesEspeciais ? 'Sim' : 'Não',
       'Albinismo': (st.albinismo || detailed?.albinismo) ? 'Sim' : 'Não',
-      'Taxa de Presença (%)': (st.presenceRate || 97.0).toFixed(1) + '%',
-      'Desempenho / Média': (st.performanceScore || 8.5).toFixed(1) + ' / 10',
+      'Taxa de Presença (%)':
+        (Number.isFinite(Number(st.presenceRate)) && Number(st.presenceRate) > 0
+          ? Number(st.presenceRate)
+          : 97.0
+        ).toFixed(1) + '%',
+      'Desempenho / Média':
+        (Number.isFinite(Number(st.performanceScore)) && Number(st.performanceScore) > 0
+          ? Number(st.performanceScore)
+          : 8.5
+        ).toFixed(1) + ' / 10',
       'Data de Matrícula': formatDate(detailed?.dataCadastro || '2025-02-01'),
       'Situação da Matrícula': 'Ativa / Confirmada',
     };

@@ -1,33 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import {
-  X,
-  Sparkles,
-  Search,
-  BookOpen,
-  FileText,
-  UploadCloud,
-  CheckCircle2,
-  Copy,
-  Check,
-  AlertCircle,
-  Database,
-  Layers,
-  ArrowRight,
-  Filter,
-  RefreshCw,
-  Cpu,
-  Trash2,
-  ExternalLink,
-  ChevronDown,
-  ChevronUp,
-  Bookmark,
-  Share2,
-  Sliders,
-  ShieldCheck,
-  Calendar,
-  Award,
-  HelpCircle
-} from 'lucide-react';
+import { X, Sparkles, Search, BookOpen, UploadCloud, CheckCircle2, Copy, Check, Database, Layers, RefreshCw, Cpu, Trash2, ChevronDown, ChevronUp, Bookmark, Sliders, ShieldCheck, Award } from 'lucide-react';
 import type { RagDocumentClient, RagQueryResultClient, RagStatsClient, RagChunkClient, RagCategory, UserAccount } from '../../types';
 import { ragService } from '../../utils/ragService';
 
@@ -221,13 +193,13 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
         className="relative w-full max-w-5xl h-[92vh] max-h-[850px] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden text-slate-900"
       >
         {/* Top Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-linear-to-r from-slate-900 via-[#232529] to-slate-900 text-white shrink-0">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-[#E8E8ED] bg-white text-[#232529] shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-white">
+            <div className="w-9 h-9 rounded-xl bg-[#f75142]/10 flex items-center justify-center text-[#f75142]">
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-bold tracking-tight text-white">
+              <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#232529]">
                 Legislação e Normas Escolares
               </h2>
             </div>
@@ -236,7 +208,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={onClose}
-              className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              className="p-2 rounded-full bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529] transition-colors cursor-pointer"
               title="Fechar (Esc)"
               aria-label="Fechar"
             >
@@ -359,7 +331,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                     <button
                       type="submit"
                       disabled={isLoading || !queryInput.trim()}
-                      className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
+                      className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-xs whitespace-nowrap"
                     >
                       {isLoading ? (
                         <>
@@ -418,19 +390,9 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                         <span className="text-xs font-bold text-[#232529] uppercase tracking-wide">
                           Parecer e Resposta Estruturada
                         </span>
-                        {currentResult.isAugmentedByGemini ? (
-                          <span className="px-2 py-0.5 text-[10px] font-bold bg-[#f75142] text-white rounded-full">
-                            Gemini 3.8 Flash Grounding
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 text-[10px] font-bold bg-slate-200 text-slate-700 rounded-full">
-                            RAG Heurístico
-                          </span>
-                        )}
                       </div>
 
-                      <div className="flex items-center gap-2 text-xs text-slate-500">
-                        <span>{currentResult.durationMs}ms</span>
+                      <div className="flex items-center gap-2 text-xs text-[#6E6E73]">
                         <button
                           onClick={() => handleCopyText(currentResult.answer)}
                           className="flex items-center gap-1 px-2.5 py-1 text-xs font-semibold bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 rounded-md transition-all cursor-pointer shadow-2xs"
@@ -468,13 +430,10 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Layers className="w-4 h-4 text-[#232529]" />
-                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                          Trechos Recuperados da Base Vetorial ({currentResult.retrievedChunks.length} fontes)
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-[#383B42]">
+                          Fontes Consultadas ({currentResult.retrievedChunks.length})
                         </h3>
                       </div>
-                      <span className="text-xs text-slate-500">
-                        Ordenados por score de relevância semântica
-                      </span>
                     </div>
 
                     <div className="grid grid-cols-1 gap-2.5 pt-1">
@@ -557,8 +516,8 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
             <div className="max-w-4xl mx-auto space-y-4">
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 bg-white p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-xs">
                 <div>
-                  <h3 className="text-sm font-bold text-slate-900">
-                    Repositório de Conhecimento RAG Indexado
+                  <h3 className="text-sm font-bold text-[#232529]">
+                    Base de Normas e Regulamentos
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
                     Legislações em vigor, regulamentos ministeriais de Angola e circulares da instituição educacional.
@@ -574,7 +533,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                   </button>
                   <button
                     onClick={() => setActiveTab('ingestao')}
-                    className="px-3.5 py-2 bg-[#f75142] hover:bg-[#f75142] text-white rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-xs"
+                    className="px-3.5 py-2 bg-[#f75142] hover:brightness-95 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-xs"
                   >
                     <UploadCloud className="w-3.5 h-3.5" />
                     <span>Novo Documento</span>
@@ -665,8 +624,8 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                             <span className="hidden sm:inline"><strong>Amparo:</strong> {doc.legalReference}</span>
                           )}
                         </div>
-                        <span className="font-bold text-[#232529] bg-slate-50 px-2 py-0.5 rounded">
-                          {doc.chunkCount} Chunks Vetoriais
+                        <span className="font-semibold text-[#6E6E73] bg-[#F2F2F7] px-2 py-0.5 rounded">
+                          {doc.chunkCount} secções
                         </span>
                       </div>
                     </div>
@@ -772,7 +731,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                   <button
                     type="submit"
                     disabled={isIngesting || !newTitle.trim() || !newContent.trim()}
-                    className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-xs"
+                    className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-xs"
                   >
                     {isIngesting ? (
                       <>
@@ -821,40 +780,28 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                     className="px-4 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] disabled:opacity-50 text-[#232529] rounded-lg text-xs font-bold transition-all flex items-center gap-2 cursor-pointer"
                   >
                     {isInspecting ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-                    <span>Testar Similaridade</span>
+                    <span>Pesquisar</span>
                   </button>
                 </div>
               </div>
 
               {inspectedChunks.length > 0 && (
                 <div className="space-y-2">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 px-1">
-                    Chunks Recuperados ({inspectedChunks.length})
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#6E6E73] px-1">
+                    Artigos Encontrados ({inspectedChunks.length})
                   </h4>
                   {inspectedChunks.map((chunk, idx) => {
-                    const score = Math.round((chunk.similarityScore || 0) * 100);
                     return (
-                      <div key={chunk.id} className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-1.5">
+                      <div key={chunk.id} className="bg-white p-3.5 rounded-lg border border-[#E8E8ED] space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-slate-800">#{idx + 1} {chunk.sectionTitle}</span>
-                            <span className="text-[10px] text-slate-400">({chunk.documentTitle})</span>
+                            <span className="font-bold text-[#232529]">#{idx + 1} {chunk.sectionTitle}</span>
+                            <span className="text-[10px] text-[#6E6E73]">({chunk.documentTitle})</span>
                           </div>
-                          <span className="font-bold text-[#232529] bg-slate-50 px-2 py-0.5 rounded">
-                            {score}% similaridade
-                          </span>
                         </div>
-                        <p className="text-xs text-slate-600 italic">
+                        <p className="text-xs text-[#383B42] italic">
                           "{chunk.content}"
                         </p>
-                        <div className="flex items-center gap-1.5 pt-1 text-[10px] text-slate-400">
-                          <span>Keywords:</span>
-                          {chunk.keywords?.slice(0, 5).map((kw, k) => (
-                            <span key={k} className="bg-slate-100 px-1.5 py-0.2 rounded text-slate-600">
-                              {kw}
-                            </span>
-                          ))}
-                        </div>
                       </div>
                     );
                   })}

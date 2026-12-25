@@ -3,7 +3,6 @@ import { School, Calendar, ShieldCheck, Users, ArrowLeft, Video } from 'lucide-r
 
 interface CasesPageProps {
   onNavigateHome: () => void;
-  onNavigateThankYou?: (schoolName?: string) => void;
   onNavigateMeetings?: () => void;
   onOpenGetStarted?: () => void;
 }

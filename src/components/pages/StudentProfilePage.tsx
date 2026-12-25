@@ -1,30 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { 
-  User, 
-  ArrowLeft, 
-  CheckCircle, 
-  Save, 
-  Award, 
-  BookOpen, 
-  ChevronLeft, 
-  ChevronRight, 
-  Phone, 
-  FileText, 
-  Calendar, 
-  FileCheck, 
-  MapPin, 
-  Lock, 
-  ChevronDown, 
-  ChevronUp, 
-  Megaphone, 
-  LayoutDashboard, 
-  GraduationCap,
-  Sparkles,
-  Check,
-  Download
-} from 'lucide-react';
+import { User, ArrowLeft, CheckCircle, Save, Award, BookOpen, ChevronLeft, ChevronRight, FileText, Calendar, FileCheck, MapPin, Lock, ChevronDown, ChevronUp, Megaphone, LayoutDashboard, GraduationCap, Download } from 'lucide-react';
 import { StudentProfile, StudentGrade, defaultDisciplinasList } from '../../data/teacherData';
-import { getDemandStatus, getStoredAnnouncements, isAnnouncementExpired } from '../../utils/announcementStorage';
+import { getDemandStatus, getStoredAnnouncements } from '../../utils/announcementStorage';
 import { ProfilePhotoUploader } from '../ProfilePhotoUploader';
 import { AnnouncementDetailModal } from '../announcements/AnnouncementDetailModal';
 import { StudentGradeHistoryChart } from '../charts/StudentGradeHistoryChart';
@@ -1592,7 +1569,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               </div>
               <button
                 onClick={handleSave}
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#f75142] hover:bg-[#f75142] text-white transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#f75142] hover:brightness-95 text-white transition-colors cursor-pointer"
               >
                 Actualizar Dados
               </button>

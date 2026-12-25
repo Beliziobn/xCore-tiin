@@ -13,7 +13,7 @@ import {
 } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChartHeader } from './ChartHeader';
-import { Award, Target, ArrowRight, CheckCircle2, AlertTriangle, Filter } from 'lucide-react';
+import { Target, ArrowRight } from 'lucide-react';
 
 export interface PerformanceDataItem {
   period: string;

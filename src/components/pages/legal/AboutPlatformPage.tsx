@@ -1,23 +1,10 @@
 import React from 'react';
-import {
-  ShieldCheck,
-  Sparkles,
-  Target,
-  Building2,
-  CheckCircle2,
-  Award,
-  Lock,
-  FileText,
-} from 'lucide-react';
+import { ShieldCheck, Target, Award, Lock, FileText } from 'lucide-react';
 
 interface AboutPlatformPageProps {
-  onNavigateHome: () => void;
   onNavigateTerms: () => void;
   onNavigatePrivacy: () => void;
   onNavigateSecurity: () => void;
-  onOpenSupport: () => void;
-  onOpenGetStarted: () => void;
-  isLoggedIn?: boolean;
 }
 
 export const AboutPlatformPage: React.FC<AboutPlatformPageProps> = ({
@@ -31,11 +18,6 @@ export const AboutPlatformPage: React.FC<AboutPlatformPageProps> = ({
         {/* Top Header Card */}
         <div className="bg-white rounded-[24px] p-8 sm:p-10 border border-[#E8E8ED] shadow-xs relative overflow-hidden">
           <div className="relative z-10 space-y-4 max-w-3xl text-left">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/20 text-xs font-semibold">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Plataforma Oficial de Gestão Escolar</span>
-            </div>
-
             <h1 className="text-3xl sm:text-4xl font-bold text-[#232529] tracking-tight leading-tight">
               Sobre a Plataforma <span className="text-[#f75142]">Sigre</span>
             </h1>
@@ -43,17 +25,6 @@ export const AboutPlatformPage: React.FC<AboutPlatformPageProps> = ({
             <p className="text-base sm:text-lg text-[#383B42] leading-relaxed font-normal">
               O <strong className="text-[#232529]">Sigre</strong> é o sistema integrado de gestão e modernização escolar utilizado pela Direcção Municipal da Educação do Quêssua para unificar directores, professores, secretarias escolares e equipa municipal num único ambiente digital seguro e transparente.
             </p>
-
-            <div className="pt-2 flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#383B42] bg-[#F2F2F7] px-3.5 py-1.5 rounded-full border border-[#E8E8ED]">
-                <Building2 className="w-3.5 h-3.5 text-[#f75142]" />
-                Município do Quêssua, Malanje
-              </span>
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#383B42] bg-[#F2F2F7] px-3.5 py-1.5 rounded-full border border-[#E8E8ED]">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#f75142]" />
-                Ano Lectivo 2026
-              </span>
-            </div>
           </div>
         </div>
 
@@ -202,7 +173,7 @@ export const AboutPlatformPage: React.FC<AboutPlatformPageProps> = ({
             </button>
             <button
               onClick={onNavigateSecurity}
-              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Segurança e Protecção de Dados</span>

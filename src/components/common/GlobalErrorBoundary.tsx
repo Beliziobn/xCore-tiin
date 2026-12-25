@@ -1,4 +1,4 @@
-import React, { Component, ErrorInfo, ReactNode } from 'react';
+import React, { ErrorInfo, ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, Home, ShieldAlert } from 'lucide-react';
 import {
   isChunkOrModuleLoadError,
@@ -126,7 +126,7 @@ export class GlobalErrorBoundary extends React.Component<
               type="button"
               onClick={this.handleHardReset}
               disabled={this.state.isCleaning}
-              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#f75142] hover:bg-[#e04335] active:bg-[#c9382b] text-white font-bold text-sm shadow-lg shadow-[#f75142]/25 transition-all cursor-pointer disabled:opacity-60"
+              className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#f75142] hover:brightness-95 active:scale-[0.97] text-white font-bold text-sm shadow-lg shadow-[#f75142]/25 transition-all cursor-pointer disabled:opacity-60"
             >
               <RefreshCw className={`w-4 h-4 ${this.state.isCleaning ? 'animate-spin' : ''}`} />
               <span>

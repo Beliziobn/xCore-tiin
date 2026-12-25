@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Plus, Filter, Home, Layers, Calendar, Users, ChevronDown, CheckCircle2 } from 'lucide-react';
+import { Search, Plus, Filter, Home, ChevronDown, CheckCircle2 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { directorRoomsData as initialRooms } from '../../../data/directorData';
 import { DirectorRegistrationModal } from './DirectorRegistrationModal';
@@ -247,7 +247,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
           <button
             id="btn-cadastrar-sala"
             onClick={() => setIsModalOpen(true)}
-            className="w-full md:w-auto min-h-[42px] bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-xs uppercase tracking-wider px-6 py-2.5 rounded-xl transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-95 flex items-center justify-center gap-2"
+            className="w-full md:w-auto min-h-[42px] bg-[#f75142] hover:brightness-95 text-white font-bold text-xs uppercase tracking-wider px-6 py-2.5 rounded-xl transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-95 flex items-center justify-center gap-2"
           >
             <Plus className="w-4 h-4" />
             <span>Cadastrar</span>

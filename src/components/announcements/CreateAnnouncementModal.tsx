@@ -1,20 +1,5 @@
 import React, { useState, useRef, useId } from 'react';
-import { 
-  X, 
-  Upload, 
-  Image as ImageIcon, 
-  Calendar, 
-  Clock, 
-  Sparkles, 
-  AlertCircle, 
-  CheckCircle2, 
-  Trash2, 
-  Lock, 
-  School, 
-  Eye, 
-  Plus,
-  Zap
-} from 'lucide-react';
+import { X, Upload, Image as ImageIcon, Clock, Sparkles, AlertCircle, CheckCircle2, Trash2, Lock, Eye } from 'lucide-react';
 import { SchoolAnnouncement, SchoolDemandType } from '../../types';
 import { PRESET_COVER_IMAGES } from '../../utils/announcementStorage';
 import { GoogleAnnouncementCard } from './GoogleAnnouncementCard';
@@ -77,8 +62,8 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
       return;
     }
 
-    if (file.size > 8 * 1024 * 1024) {
-      setValidationError('O arquivo é muito grande (máximo 8MB).');
+    if (file.size > 100 * 1024 * 1024) {
+      setValidationError('O ficheiro é muito grande (máximo 100MB).');
       return;
     }
 
@@ -431,7 +416,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                     Clique para selecionar imagem ou arraste uma foto aqui
                   </p>
                   <p className="text-[10px] text-slate-400">
-                    PNG, JPG, WebP até 8MB (será exibida no formato de card de anúncio)
+                    PNG, JPG, WebP até 100MB (comprimida automaticamente)
                   </p>
                 </div>
               </div>

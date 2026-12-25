@@ -1,36 +1,5 @@
 import React from 'react';
-import {
-  GraduationCap,
-  BookOpenCheck,
-  ClipboardCheck,
-  CalendarDays,
-  BarChart3,
-  School,
-  Building2,
-  Users,
-  UserCheck,
-  User,
-  Flag,
-  DoorOpen,
-  BookOpen,
-  FileCheck,
-  FileText,
-  Percent,
-  ShieldCheck,
-  Award,
-  Activity,
-  Sparkles,
-  CheckCircle2,
-  Clock,
-  Layers,
-  Landmark,
-  Briefcase,
-  Settings,
-  Bell,
-  Lock,
-  Box,
-  type LucideIcon,
-} from 'lucide-react';
+import { GraduationCap, BookOpenCheck, ClipboardCheck, CalendarDays, BarChart3, School, Building2, Users, UserCheck, Flag, DoorOpen, BookOpen, FileCheck, FileText, Percent, ShieldCheck, Award, Activity, Sparkles, CheckCircle2, Clock, Layers, Landmark, Briefcase, Settings, Bell, Lock, Box, type LucideIcon } from 'lucide-react';
 
 const ICON_MAP: Record<string, LucideIcon> = {
   // Module icons

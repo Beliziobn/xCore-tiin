@@ -1,27 +1,5 @@
 import React, { useState } from 'react';
-import {
-  X,
-  User,
-  School,
-  Briefcase,
-  GraduationCap,
-  Award,
-  ShieldCheck,
-  Calendar,
-  Phone,
-  Mail,
-  MapPin,
-  FileText,
-  Clock,
-  Printer,
-  Edit3,
-  History,
-  Check,
-  Download,
-  Users,
-  AlertTriangle,
-  ArrowLeft
-} from 'lucide-react';
+import { X, User, School, Briefcase, GraduationCap, Award, ShieldCheck, FileText, Printer, Edit3, History, Users, AlertTriangle, ArrowLeft } from 'lucide-react';
 import type { DirectorRegistrationData } from '../../types';
 
 interface DirectorDetailModalProps {

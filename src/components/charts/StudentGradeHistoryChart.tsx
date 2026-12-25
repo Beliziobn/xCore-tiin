@@ -15,19 +15,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { ChartHeader } from './ChartHeader';
 import { StudentGrade } from '../../data/teacherData';
 import { EducationalRegime } from '../pages/StudentProfilePage';
-import { 
-  TrendingUp, 
-  TrendingDown, 
-  Award, 
-  Target, 
-  Calendar, 
-  BookOpen, 
-  CheckCircle2, 
-  AlertCircle, 
-  Info, 
-  Sparkles,
-  ChevronRight
-} from 'lucide-react';
+import { TrendingUp, TrendingDown, Award, Target, BookOpen, Info } from 'lucide-react';
 
 export interface StudentGradeHistoryChartProps {
   grades: StudentGrade[];
@@ -333,7 +321,9 @@ export const StudentGradeHistoryChart: React.FC<StudentGradeHistoryChartProps> =
             {summaryStats.bestSubject?.shortSubject || '—'}
           </div>
           <span className="text-[10px] font-bold text-[#f75142] block mt-0.5 font-mono">
-            {summaryStats.bestSubject?.trim2.toFixed(1).replace('.', ',')} {unitLabel}
+            {summaryStats.bestSubject && Number.isFinite(Number(summaryStats.bestSubject.trim2))
+              ? `${Number(summaryStats.bestSubject.trim2).toFixed(1).replace('.', ',')} ${unitLabel}`
+              : '—'}
           </span>
         </div>
       </div>

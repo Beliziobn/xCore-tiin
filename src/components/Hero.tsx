@@ -15,8 +15,6 @@ interface HeroProps {
   breadcrumbs?: BreadcrumbItem[];
   badge?: string;
   compact?: boolean | 'ultra';
-  cargoBadge?: string;
-  cargoUnit?: string;
 }
 
 export const Hero: React.FC<HeroProps> = React.memo(({
@@ -27,8 +25,6 @@ export const Hero: React.FC<HeroProps> = React.memo(({
   customSubtitle,
   breadcrumbs,
   badge,
-  cargoBadge,
-  cargoUnit,
 }) => {
   /* ---------------------------------------------------------------------
    * Shared inner-page title header strip (brand coral #f75142 with seamless edge).
@@ -100,11 +96,6 @@ export const Hero: React.FC<HeroProps> = React.memo(({
     >
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="text-left space-y-1 min-w-0">
-          {isLoggedIn && cargoBadge && (
-            <p className="text-xs font-medium text-[#6E6E73] m-0">
-              {cargoBadge}
-            </p>
-          )}
           <h1 className="text-2xl sm:text-[32px] font-semibold tracking-[-0.025em] leading-[1.15] text-[#232529] text-balance break-words m-0">
             {greeting || 'SIGRE'}
           </h1>

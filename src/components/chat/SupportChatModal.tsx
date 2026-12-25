@@ -1,34 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { 
-  X, 
-  Send, 
-  ShieldCheck, 
-  MessageSquare, 
-  School, 
-  User, 
-  Paperclip, 
-  Search, 
-  Maximize2, 
-  Minimize2, 
-  Lock, 
-  ThumbsUp, 
-  Smile, 
-  Image as ImageIcon, 
-  Phone, 
-  Video, 
-  CheckCheck, 
-  Clock, 
-  ChevronRight, 
-  Info, 
-  Download, 
-  FileText, 
-  FileSpreadsheet, 
-  File as FileGeneric, 
-  Volume2, 
-  VolumeX,
-  Eye,
-  AlertCircle
-} from 'lucide-react';
+import { X, Send, ShieldCheck, MessageSquare, School, User, Paperclip, Search, Maximize2, Minimize2, Lock, ThumbsUp, Smile, Image as ImageIcon, Phone, Video, Clock, Info, Download, FileText, File as FileGeneric, Volume2, VolumeX, Eye } from 'lucide-react';
 import type { ChatChannel, ChatMessage, ChatRole, UserAccount } from '../../types';
 import { realtimeChat } from '../../utils/realtimeChat';
 import {
@@ -452,7 +423,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
               <a
                 href={previewModalImage}
                 download="imagem-ucore.png"
-                className="px-4 py-2 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-full flex items-center gap-2 shadow-md cursor-pointer transition-all"
+                className="px-4 py-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-full flex items-center gap-2 shadow-md cursor-pointer transition-all"
               >
                 <Download className="w-4 h-4" /> Baixar Imagem Original
               </a>
@@ -1084,7 +1055,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                   <button
                     type="submit"
                     disabled={isWaitingForReply}
-                    className="w-10 h-10 rounded-full bg-[#f75142] hover:bg-[#f75142] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs"
+                    className="w-10 h-10 rounded-full bg-[#f75142] hover:brightness-95 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs"
                     title="Enviar mensagem em tempo real"
                   >
                     <Send className="w-4 h-4 fill-white" />

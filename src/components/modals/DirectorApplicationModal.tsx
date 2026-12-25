@@ -1,22 +1,5 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  CheckCircle2, 
-  AlertCircle, 
-  Building2, 
-  User, 
-  Mail, 
-  Phone, 
-  ShieldCheck, 
-  Calendar, 
-  FileText, 
-  MapPin, 
-  Award,
-  Check,
-  Ban,
-  Clock,
-  Sparkles
-} from 'lucide-react';
+import { X, CheckCircle2, Building2, User, Mail, Phone, ShieldCheck, FileText, MapPin, Ban, Clock, Sparkles } from 'lucide-react';
 import type { PendingApplication } from '../../types';
 
 interface DirectorApplicationModalProps {
@@ -270,7 +253,7 @@ export const DirectorApplicationModal: React.FC<DirectorApplicationModalProps> =
                   type="button"
                   onClick={handleApproveClick}
                   disabled={isSubmitting || application.status === 'aprovado'}
-                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 text-white font-bold text-xs rounded-xl transition-all shadow-sm cursor-pointer flex items-center gap-2"
+                  className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white font-bold text-xs rounded-xl transition-all shadow-sm cursor-pointer flex items-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4 text-white" />
                   <span>Validar & Homologar Director(a)</span>

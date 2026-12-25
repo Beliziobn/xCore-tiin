@@ -1,15 +1,9 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Plus, School as SchoolIcon, ChevronRight, Check, MapPin, Phone, Mail, UserCheck, Award, RotateCcw, Layers, FileCheck, ArrowUpRight, BarChart3, FileText, Edit3, ShieldCheck, Sparkles, SlidersHorizontal, X, LayoutGrid, List, ArrowUpDown, Trash2 } from 'lucide-react';
+import { Search, Plus, RotateCcw, SlidersHorizontal, X, LayoutGrid, List, Trash2 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { QuessuaMunicipalitiesMap } from './QuessuaMunicipalitiesMap';
-import {
-  QUESSUA_ZONES_LIST,
-  computeMunicipalitySummaries,
-  getZoneFromSchoolLocation,
-  MunicipalitySummary,
-} from '../../../data/municipalitiesData';
+import { computeMunicipalitySummaries, getZoneFromSchoolLocation } from '../../../data/municipalitiesData';
 import type { AdminDirector, AdminSchool, AdminStudent, AdminTeacher, SchoolNatureza } from '../../../types';
-import { StatCardItem } from '../../StatCardItem';
 import { VariableRadiusSemiDonut } from '../../charts/SigreCharts';
 import { SigreIcon } from '../../ui/SigreIcon';
 import { SchoolDetailModal } from '../../modals/SchoolDetailModal';
@@ -471,7 +465,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
 
                 <button
                   onClick={handleClearAllFilters}
-                  className="text-xs font-bold text-[#f75142] hover:text-[#c9372a] hover:underline flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-bold text-[#f75142] hover:opacity-75 hover:underline flex items-center gap-1 cursor-pointer transition-opacity"
                 >
                   <RotateCcw className="w-3 h-3" />
                   Limpar filtros
@@ -520,7 +514,7 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                 </div>
               </div>
 
-              {activeSchool ? (
+              {activeSchool && (
                 <button
                   onClick={() => setSelectedSchoolId(null)}
                   className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full text-xs font-semibold bg-[#f75142] hover:brightness-95 text-white transition-all cursor-pointer border-0 active:scale-[0.97]"
@@ -528,25 +522,6 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Voltar à Zona</span>
                 </button>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {['Todas as Escolas', 'Quêssua', 'Cangandala', 'Capunda'].map((zone) => (
-                    <button
-                      key={zone}
-                      onClick={() => {
-                        setSelectedMunicipality(zone);
-                        setAdvancedFilters((prev) => ({ ...prev, zone }));
-                      }}
-                      className={`text-xs px-3 py-1.5 rounded-full font-semibold transition-all cursor-pointer border-0 active:scale-[0.97] ${
-                        selectedMunicipality === zone
-                          ? 'bg-[#f75142] text-white'
-                          : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42]'
-                      }`}
-                    >
-                      {zone === 'Todas as Escolas' ? 'Todas' : zone}
-                    </button>
-                  ))}
-                </div>
               )}
             </div>
 
@@ -987,10 +962,10 @@ export const AdminSchoolsPage: React.FC<AdminSchoolsPageProps> = ({
               <button
                 type="button"
                 onClick={handleConfirmDeleteSchool}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors flex items-center gap-1.5"
+                className="px-4 py-2 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold cursor-pointer transition-all active:scale-[0.97] flex items-center gap-1.5"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span>Sim, Apagar Tudo</span>
+                <span>Confirmar Eliminação</span>
               </button>
             </div>
           </div>

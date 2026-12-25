@@ -84,10 +84,9 @@ import {
   loadGoogleSheetsModal,
   loadRagIntelligenceModal,
   loadBackupManagerModal,
-  loadAdminSupabasePage,
 } from './utils/routePrefetch';
 import { isExpressApiAvailable } from './utils/apiAvailability';
-import { saveStudent, setActiveDirectorSchoolId, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
+import { saveStudent, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
 import {
   getSubdirectorRoleProfile,
   isSameCanonicalTeacher,
@@ -108,44 +107,31 @@ import {
   countRealActiveTeachers,
   computeRealApprovalRate,
 } from './utils/networkCounts';
-import {
-  initialStudentsData,
-  initialTeacherData,
-  StudentProfile,
-  TeacherData,
-  defaultDisciplinasList,
-} from './data/teacherData';
+import { initialStudentsData, initialTeacherData, StudentProfile, TeacherData } from './data/teacherData';
 import { initialChatChannels, initialChatMessages } from './data/chatData';
 import { realtimeChat } from './utils/realtimeChat';
-import { pushAppNotification, setActiveNotificationUserId } from './utils/notificationsCenter';
+import { setActiveNotificationUserId } from './utils/notificationsCenter';
 import { initSmoothScroll, scrollToTop, refreshScrollReveals } from './utils/scrollManager';
 import type { SchoolMember } from './components/ui/school-team-section';
 import { AIInputWithLoading } from './components/ui/ai-input-with-loading';
 import { canUserAccessView, getOwnProfileViewForUser } from './utils/authGuard';
-import {
-  normalizeUserCargoFields,
-  resolveEffectiveSessionConfig,
-  getAdminCargoProfile,
-  hasCargoCapability,
-} from './utils/roleCargoService';
+import { normalizeUserCargoFields, resolveEffectiveSessionConfig } from './utils/roleCargoService';
 import { GlobalErrorBoundary } from './components/common/GlobalErrorBoundary';
 import { lazyWithChunkRetry, scheduleIdleLocalStorageWrite } from './utils/runtimeRecovery';
 import { logoutGoogle } from './utils/googleAuth';
-import { Sparkles, X } from 'lucide-react';
+import { X } from 'lucide-react';
 
 // Core entry, shell & primary role pages loaded statically so page switches paint immediately (<16ms) with ZERO lazy chunk stall
 import { AuthPage } from './components/pages/AuthPage';
 import { PublicLandingPage } from './components/pages/PublicLandingPage';
 import { PendingApprovalPage } from './components/pages/PendingApprovalPage';
 import { CloudFooter } from './components/CloudFooter';
-import { CyanCardsSection } from './components/CyanCardsSection';
 import SchoolTeamSection from './components/ui/school-team-section';
 import { MobileFloatingNav } from './components/MobileFloatingNav';
 import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
 import { CookieConsentBanner } from './components/cookies/CookieConsentBanner';
 import {
   PageRouteSkeleton,
-  CyanCardsSkeleton,
   TeamSectionSkeleton,
 } from './components/common/ViewSkeletons';
 
@@ -195,7 +181,6 @@ const FAQPage = lazyWithChunkRetry(loadFAQPage);
 
 // Lazy-loaded Heavy Modals (mounted strictly on demand with zero visual spinner fallback + automatic chunk recovery)
 const StatDetailModal = lazyWithChunkRetry(() => import('./components/StatDetailModal').then((m) => ({ default: m.StatDetailModal })));
-const ModuleDetailModal = lazyWithChunkRetry(() => import('./components/ModuleDetailModal').then((m) => ({ default: m.ModuleDetailModal })));
 const InfoModal = lazyWithChunkRetry(() => import('./components/InfoModal').then((m) => ({ default: m.InfoModal })));
 const SessionSettingsModal = lazyWithChunkRetry(() => import('./components/SessionSettingsModal').then((m) => ({ default: m.SessionSettingsModal })));
 const AdminRegistrationModal = lazyWithChunkRetry(() => import('./components/pages/admin/AdminRegistrationModal').then((m) => ({ default: m.AdminRegistrationModal })));
@@ -207,12 +192,10 @@ const DemoRequestModal = lazyWithChunkRetry(() => import('./components/modals/De
 const ZoomMeetingModal = lazyWithChunkRetry(() => import('./components/meetings/ZoomMeetingModal').then((m) => ({ default: m.ZoomMeetingModal })));
 const RagIntelligenceModal = lazyWithChunkRetry(loadRagIntelligenceModal);
 const BackupManagerModal = lazyWithChunkRetry(loadBackupManagerModal);
-const AdminSupabasePage = lazyWithChunkRetry(loadAdminSupabasePage);
 
 // Route-specific fluid skeletons are provided by PageRouteSkeleton in ./components/common/ViewSkeletons
 
 import type { 
-  EducationalModule, 
   StudentRegistrationData,
   UserAccount, 
   SessionProfile, 
@@ -284,6 +267,9 @@ export default function App() {
       setNavHighlightView(nextView);
       setCurrentPage(nextPage);
       setCurrentView(nextView);
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
     },
     []
   );
@@ -338,7 +324,6 @@ export default function App() {
 
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [selectedCard, setSelectedCard] = useState<SessionCard | null>(null);
-  const [selectedModule, setSelectedModule] = useState<EducationalModule | null>(null);
   const [infoModalType, setInfoModalType] = useState<InfoModalType>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [cloudWriteErrorBanner, setCloudWriteErrorBanner] = useState<string | null>(null);
@@ -396,7 +381,6 @@ export default function App() {
     };
   }, []);
   const [isGlobalBackupModalOpen, setIsGlobalBackupModalOpen] = useState(false);
-  const [isQuickServicesModalOpen, setIsQuickServicesModalOpen] = useState(false);
   const [thankYouConfig, setThankYouConfig] = useState<{
     type?: 'enrollment' | 'school-registration' | 'contact' | 'support' | 'general';
     title?: string;
@@ -2520,8 +2504,6 @@ export default function App() {
       'admin-aprovacoes': 'Central de Homologações',
       'admin-inscricoes': 'Homologação de Inscrições',
       'admin-perfil': 'Perfil do Administrador',
-      'admin-supabase': 'Supabase',
-      supabase: 'Supabase',
       'diretor-dashboard': 'Painel da Direcção Escolar',
       'diretor-estatisticas': 'Estatísticas da Unidade Escolar',
       'diretor-professores': 'Corpo Docente da Escola',
@@ -2570,7 +2552,6 @@ export default function App() {
     const handleGlobalEscape = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (selectedCard) setSelectedCard(null);
-        else if (selectedModule) setSelectedModule(null);
         else if (infoModalType) setInfoModalType(null);
         else if (settingsModalOpen) setSettingsModalOpen(false);
         else if (isDemoModalOpen) setIsDemoModalOpen(false);
@@ -2578,7 +2559,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleGlobalEscape);
     return () => window.removeEventListener('keydown', handleGlobalEscape);
-  }, [selectedCard, selectedModule, infoModalType, settingsModalOpen, isDemoModalOpen]);
+  }, [selectedCard, infoModalType, settingsModalOpen, isDemoModalOpen]);
 
   const unreadChatCount = useMemo(() => {
     return chatChannels.reduce((acc, c) => acc + (c.unreadCount || 0), 0);
@@ -2894,63 +2875,6 @@ export default function App() {
       setToastMessage(null);
       toastTimerRef.current = null;
     }, 4000);
-
-    const normalized = msg.trim();
-    const isRoutineNoise =
-      !normalized ||
-      normalized.includes('Interface e configurações carregadas') ||
-      normalized.includes('Sessão encerrada');
-
-    if (!isRoutineNoise) {
-      const lower = normalized.toLowerCase();
-      const isErr = lower.includes('erro') || lower.includes('falha') || lower.includes('não foi possível');
-      const isRestricted = lower.includes('acesso restrito');
-      const isHomolog = lower.includes('homolog') || lower.includes('ativada');
-      const isSchool = lower.includes('escola');
-      const isStudent = lower.includes('aluno') || lower.includes('matricul');
-      const isTeacher = lower.includes('professor') || lower.includes('docente');
-
-      let title = 'Atualização do sistema';
-      let type: 'academic' | 'alert' | 'event' = 'event';
-      let targetPage: string | undefined;
-      let actionLabel: string | undefined;
-
-      if (isErr || isRestricted) {
-        title = isRestricted ? 'Acesso restrito' : 'Aviso do sistema';
-        type = 'alert';
-      } else if (isHomolog) {
-        title = 'Homologação registada';
-        type = 'academic';
-        targetPage = currentUser?.role === 'admin' ? 'admin-aprovacoes' : currentUser?.role === 'diretor' ? 'diretor-aprovacoes' : undefined;
-        actionLabel = targetPage ? 'Abrir homologações' : undefined;
-      } else if (isStudent) {
-        title = 'Registo de aluno';
-        type = 'academic';
-        targetPage = currentUser?.role === 'admin' ? 'admin-alunos' : currentUser?.role === 'diretor' ? 'diretor-alunos' : undefined;
-        actionLabel = targetPage ? 'Ver alunos' : undefined;
-      } else if (isTeacher) {
-        title = 'Quadro docente';
-        type = 'academic';
-        targetPage = currentUser?.role === 'admin' ? 'admin-professores' : currentUser?.role === 'diretor' ? 'diretor-professores' : undefined;
-        actionLabel = targetPage ? 'Ver docentes' : undefined;
-      } else if (isSchool) {
-        title = 'Unidade escolar';
-        type = 'event';
-        targetPage = currentUser?.role === 'admin' ? 'admin-escolas' : undefined;
-        actionLabel = targetPage ? 'Ver escolas' : undefined;
-      } else if (lower.includes('sincroniz')) {
-        title = 'Sincronização concluída';
-        type = 'event';
-      }
-
-      pushAppNotification({
-        title,
-        message: normalized,
-        type,
-        targetPage,
-        actionLabel,
-      });
-    }
   };
 
   const handleForceCloudSync = async () => {
@@ -2998,7 +2922,6 @@ export default function App() {
 
   const handleOpenAuth = (mode: 'login' | 'register' = 'login') => {
     setInfoModalType(null);
-    setSelectedModule(null);
     setSelectedCard(null);
     setSettingsModalOpen(false);
     setCurrentPage(mode);
@@ -3168,7 +3091,7 @@ export default function App() {
       }
       return updatedSessions;
     });
-    showToast(`Configurações de ${activeSession.title} salvas com sucesso!`);
+    showToast(`Configurações de ${activeSession.title} guardadas com sucesso!`);
   };
 
   const handleUpdateCurrentUser = (updated: Partial<UserAccount>) => {
@@ -3317,6 +3240,16 @@ export default function App() {
       return;
     }
 
+    if (pageId === 'faq' || pageId === 'perguntas') {
+      navigateInstant('faq');
+      return;
+    }
+
+    if (pageId === 'mapas' || pageId === 'rotas' || pageId === 'mapa') {
+      navigateInstant('mapas');
+      return;
+    }
+
     if (pageId === 'rag' || pageId === 'rag-inteligente' || pageId === 'pareceres') {
       setRagInitialQuery('');
       setIsRagModalOpen(true);
@@ -3395,16 +3328,13 @@ export default function App() {
       pageId === 'admin-anuncios' ||
       pageId === 'admin-aprovacoes' ||
       pageId === 'admin-inscricoes' ||
-      pageId === 'admin-perfil' ||
-      pageId === 'admin-supabase' ||
-      pageId === 'supabase'
+      pageId === 'admin-perfil'
     ) {
-      navigateInstant(pageId === 'supabase' ? 'admin-supabase' : pageId);
+      navigateInstant(pageId);
       return;
     }
 
     if (activeRole === 'admin') {
-      if (pageId === 'supabase') { navigateInstant('admin-supabase'); return; }
       if (pageId === 'perfil') { navigateInstant('admin-perfil'); return; }
       if (pageId === 'aprovacoes' || pageId === 'inscricoes' || pageId === 'homologacao' || pageId === 'homologacoes') {
         navigateInstant('admin-aprovacoes'); return;
@@ -3611,10 +3541,7 @@ export default function App() {
           onModeChange={(newMode) => setCurrentPage(newMode)}
           schools={adminSchools}
           onLoginSuccess={handleLoginSuccess}
-          onBackToHome={() => {
-            setCurrentPage('home');
-            setCurrentView('home');
-          }}
+          onBackToHome={() => navigateInstant('home', 'home')}
           hideHeader={true}
           onAuthLoadingChange={(loading, action) => {
             setIsAuthLoading(loading);
@@ -3660,14 +3587,7 @@ export default function App() {
         return (
           <PublicLandingPage
             onAcessarPlataforma={() => handleOpenAuth('login')}
-            onOpenDemoModal={() => setIsDemoModalOpen(true)}
-            onDirectLogin={() => handleOpenAuth('login')}
-            onOpenAbout={() => setInfoModalType('about')}
-            onOpenSupport={() => setInfoModalType('support')}
-            onOpenQuickServices={() => {
-              setCurrentView('servicos-rapidos');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onOpenQuickServices={() => navigateInstant('servicos-rapidos', 'home')}
           />
         );
       }
@@ -3944,18 +3864,6 @@ export default function App() {
           initialTab={profileInitialTab}
           focusZone={profileFocusZone}
           settingsTrigger={settingsTriggerCount}
-        />
-      );
-    }
-    if (currentView === 'admin-supabase' || currentView === 'supabase') {
-      return (
-        <AdminSupabasePage
-          currentUser={currentUser}
-          onBackToHome={() => {
-            setCurrentView('home');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onOpenBackupManager={() => setIsGlobalBackupModalOpen(true)}
         />
       );
     }
@@ -5082,13 +4990,9 @@ export default function App() {
             isLoggedIn={isSessionStarted}
           />
           <AboutPlatformPage
-            onNavigateHome={() => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
             onNavigateTerms={() => { setCurrentView('termos'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
             onNavigatePrivacy={() => { setCurrentView('privacidade'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
             onNavigateSecurity={() => { setCurrentView('seguranca'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
-            onOpenSupport={() => setInfoModalType('support')}
-            onOpenGetStarted={() => handleOpenAuth('login')}
-            isLoggedIn={isSessionStarted}
           />
         </div>
       );
@@ -5176,17 +5080,6 @@ export default function App() {
           onNavigateHome={() => {
             setCurrentView('home');
             setCurrentPage('home');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onNavigateThankYou={(name) => {
-            setThankYouConfig({
-              type: 'school-registration',
-              title: 'Candidatura de Adesão Submetida!',
-              subtitle: 'A manifestação de interesse da sua instituição foi acolhida no portal Sigre Angola. Em breve a equipa técnica entrará em contacto.',
-              schoolName: name || 'Complexo Escolar Solicitante',
-              referenceCode: `CASO-${Math.floor(100000 + Math.random() * 900000)}`,
-            });
-            setCurrentView('obrigado');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onNavigateMeetings={() => {
@@ -5304,7 +5197,6 @@ export default function App() {
             setCurrentView('reunioes');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          onOpenDemoRequest={() => setIsDemoModalOpen(true)}
         />
       );
     }
@@ -5337,6 +5229,40 @@ export default function App() {
     }
 
     // Default: Dashboard / Home View matching 4.png for Director or 8.png / 6.png
+    const quickTiles: Array<{ view: string; label: string; icon: string; primary?: boolean }> =
+      isSessionStarted && activeRole === 'admin' && currentUser
+        ? [
+            { view: 'admin-aprovacoes', label: 'Homologações', icon: 'verified', primary: true },
+            { view: 'admin-escolas', label: 'Escolas', icon: 'school' },
+            { view: 'admin-directores', label: 'Directores', icon: 'badge' },
+            { view: 'admin-professores', label: 'Professores', icon: 'groups' },
+            { view: 'admin-alunos', label: 'Alunos', icon: 'person' },
+            { view: 'admin-estatisticas', label: 'Estatísticas', icon: 'monitoring' },
+            { view: 'declaracao-efectividade', label: 'Declarações', icon: 'description' },
+            { view: 'admin-anuncios', label: 'Editais', icon: 'campaign' },
+          ]
+            .filter((item) => canUserAccessView(currentUser, item.view).allowed)
+            .slice(0, 6)
+        : isSessionStarted && activeRole === 'diretor' && currentUser
+        ? [
+            { view: 'diretor-presenca', label: 'Livro de Ponto', icon: 'fact_check', primary: true },
+            { view: 'diretor-pautas', label: 'Mini-Pautas', icon: 'assignment' },
+            { view: 'diretor-professores', label: 'Professores', icon: 'groups' },
+            { view: 'diretor-alunos', label: 'Alunos', icon: 'person' },
+            { view: 'diretor-salas', label: 'Salas', icon: 'meeting_room' },
+            { view: 'diretor-estatisticas', label: 'Estatísticas', icon: 'monitoring' },
+          ]
+            .filter((item) => canUserAccessView(currentUser, item.view).allowed)
+            .slice(0, 6)
+        : [
+            { view: 'professor-turma', label: 'Minha Turma', icon: 'groups', primary: true },
+            { view: 'professor-presenca', label: 'Chamada Diária', icon: 'fact_check' },
+            { view: 'professor-estatisticas', label: 'Estatísticas', icon: 'monitoring' },
+            { view: 'servicos-rapidos', label: 'Serviços Rápidos', icon: 'bolt' },
+            { view: 'cadastro-docente', label: 'Pedido de Vaga', icon: 'work' },
+            { view: 'professor-perfil', label: 'Meu Perfil', icon: 'account_circle' },
+          ];
+
     return (
       <>
         {/* Hero Section with Dynamic Greeting for the Active Session */}
@@ -5344,15 +5270,15 @@ export default function App() {
           onOpenGetStarted={() => handleOpenAuth('login')}
           greeting={isSessionStarted ? activeSession.greeting : undefined}
           isLoggedIn={isSessionStarted}
-          cargoBadge={isSessionStarted ? activeSession.title : undefined}
-          cargoUnit={isSessionStarted ? activeSession.unit : undefined}
         />
 
         {/* Main Content Area */}
         <main className="flex-1 w-full bg-[#F2F2F7] relative">
-          {/* Dynamic Stat Cards Grid (Bento Row 1: ConcentricRings + 2x2 KPIs) */}
+          {/* Unified Bento Row 1: KPIs + Acesso Rápido */}
           <StatCards
             session={activeSession}
+            quickTiles={quickTiles}
+            onNavigateTile={handleSelectPage}
             onSelectCard={(card) => {
               if (card.isClickable === false) {
                 return;
@@ -5370,8 +5296,7 @@ export default function App() {
                 }
                 if (targetAdminView) {
                   if (canUserAccessView(currentUser ?? null, targetAdminView).allowed) {
-                    setCurrentView(targetAdminView);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    navigateInstant(targetAdminView);
                   } else {
                     setSelectedCard(card);
                   }
@@ -5391,8 +5316,7 @@ export default function App() {
                 }
                 if (targetDirectorView) {
                   if (canUserAccessView(currentUser ?? null, targetDirectorView).allowed) {
-                    setCurrentView(targetDirectorView);
-                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    navigateInstant(targetDirectorView);
                   } else {
                     setSelectedCard(card);
                   }
@@ -5401,228 +5325,76 @@ export default function App() {
               }
               if (activeRole === 'professor') {
                 if (card.id.includes('turma') || card.title.toLowerCase().includes('turma')) {
-                  setCurrentView('professor-turma');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  navigateInstant('professor-turma');
                   return;
                 }
                 if (card.id.includes('classe') || card.title.toLowerCase().includes('classe')) {
-                  setCurrentView('professor-turma');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  navigateInstant('professor-turma');
                   return;
                 }
                 if (card.id.includes('aluno') || card.title.toLowerCase().includes('aluno')) {
-                  if (card.title.toLowerCase().includes('desempenho')) {
-                    setCurrentView('professor-estatisticas');
-                  } else {
-                    setCurrentView('professor-turma');
-                  }
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  navigateInstant(
+                    card.title.toLowerCase().includes('desempenho')
+                      ? 'professor-estatisticas'
+                      : 'professor-turma'
+                  );
                   return;
                 }
                 if (card.id.includes('desempenho') || card.title.toLowerCase().includes('desempenho') || card.title.toLowerCase().includes('estatística')) {
-                  setCurrentView('professor-estatisticas');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  navigateInstant('professor-estatisticas');
                   return;
                 }
                 if (card.id.includes('horario') || card.title.toLowerCase().includes('horário') || card.title.toLowerCase().includes('perfil')) {
-                  setCurrentView('professor-perfil');
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  navigateInstant('professor-perfil');
                   return;
                 }
               }
               setSelectedCard(card);
             }}
-            onOpenSettings={() => setSettingsModalOpen(true)}
-            isLoggedIn={isSessionStarted}
           />
 
-          {/* Bento Row 2: 7/5 (Central de Pareceres + Acesso Rápido 2×3) */}
-          {(() => {
-            const quickTiles: Array<{ view: string; label: string; icon: string; primary?: boolean }> =
-              isSessionStarted && activeRole === 'admin' && currentUser
-                ? [
-                    { view: 'admin-aprovacoes', label: 'Homologações', icon: 'verified', primary: true },
-                    { view: 'admin-escolas', label: 'Escolas', icon: 'school' },
-                    { view: 'admin-directores', label: 'Directores', icon: 'badge' },
-                    { view: 'admin-professores', label: 'Professores', icon: 'groups' },
-                    { view: 'admin-alunos', label: 'Alunos', icon: 'person' },
-                    { view: 'admin-estatisticas', label: 'Estatísticas', icon: 'monitoring' },
-                    { view: 'declaracao-efectividade', label: 'Declarações', icon: 'description' },
-                    { view: 'admin-anuncios', label: 'Editais', icon: 'campaign' },
-                  ]
-                    .filter((item) => canUserAccessView(currentUser, item.view).allowed)
-                    .slice(0, 6)
-                : isSessionStarted && activeRole === 'diretor' && currentUser
-                ? [
-                    { view: 'diretor-presenca', label: 'Livro de Ponto', icon: 'fact_check', primary: true },
-                    { view: 'diretor-pautas', label: 'Mini-Pautas', icon: 'assignment' },
-                    { view: 'diretor-professores', label: 'Professores', icon: 'groups' },
-                    { view: 'diretor-alunos', label: 'Alunos', icon: 'person' },
-                    { view: 'diretor-salas', label: 'Salas', icon: 'meeting_room' },
-                    { view: 'diretor-estatisticas', label: 'Estatísticas', icon: 'monitoring' },
-                  ]
-                    .filter((item) => canUserAccessView(currentUser, item.view).allowed)
-                    .slice(0, 6)
-                : [
-                    { view: 'professor-turma', label: 'Minha Turma', icon: 'groups', primary: true },
-                    { view: 'professor-presenca', label: 'Chamada Diária', icon: 'fact_check' },
-                    { view: 'professor-estatisticas', label: 'Estatísticas', icon: 'monitoring' },
-                    { view: 'servicos-rapidos', label: 'Serviços Rápidos', icon: 'bolt' },
-                    { view: 'cadastro-docente', label: 'Pedido de Vaga', icon: 'work' },
-                    { view: 'professor-perfil', label: 'Meu Perfil', icon: 'account_circle' },
-                  ];
+          {/* Bento Row 2: Central de Pareceres */}
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10">
+            <div className="bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 sm:p-7 text-left flex flex-col justify-between gap-4">
+              <div>
+                <h2 className="text-[18px] sm:text-xl font-semibold tracking-[-0.02em] text-[#232529] m-0 mb-4">
+                  Central de Pareceres
+                </h2>
 
-            return (
-              <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10">
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
-                  {/* Coluna 7: Central de Pareceres */}
-                  <div className="lg:col-span-7 bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 sm:p-7 text-left flex flex-col justify-between gap-4">
-                    <div>
-                      <div className="flex items-center justify-between gap-3 mb-4">
-                        <h2 className="text-[18px] sm:text-xl font-semibold tracking-[-0.02em] text-[#232529] m-0">
-                          Central de Pareceres
-                        </h2>
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F2F2F7] text-[11px] font-medium text-[#383B42]">
-                          <span className="material-symbols-rounded ms-icon text-[#f75142]" style={{ fontSize: 14 }}>
-                            auto_awesome
-                          </span>
-                          <span>Normativa MED</span>
-                        </span>
-                      </div>
+                <AIInputWithLoading
+                  placeholder="Escreva uma pergunta sobre a rede..."
+                  onSubmit={handleHomeAICommand}
+                />
+              </div>
 
-                      <AIInputWithLoading
-                        placeholder="Escreva uma pergunta sobre a rede..."
-                        onSubmit={handleHomeAICommand}
-                      />
-
-                      <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRagInitialQuery('Como é calculada a nota trimestral (MT) e qual o peso da MAC no Ensino Geral?');
-                            setIsRagModalOpen(true);
-                          }}
-                          className="shrink-0 text-xs font-medium bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] px-3.5 py-1.5 rounded-full border-0 transition-colors cursor-pointer inline-flex items-center gap-1.5"
-                        >
-                          <Sparkles className="w-3.5 h-3.5 text-[#f75142]" />
-                          <span>Cálculo da MT</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleHomeAICommand('Resumo de presenças dos professores')}
-                          className="shrink-0 text-xs font-medium bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] px-3.5 py-1.5 rounded-full border-0 transition-colors cursor-pointer"
-                        >
-                          Presenças
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleHomeAICommand('Panorama de turmas e alunos')}
-                          className="shrink-0 text-xs font-medium bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] px-3.5 py-1.5 rounded-full border-0 transition-colors cursor-pointer"
-                        >
-                          Alunos
-                        </button>
-                      </div>
+              {homeAIResponse && (
+                <div className="text-left p-4 sm:p-5 bg-[#F2F2F7] rounded-[20px] border-0 animate-in fade-in slide-in-from-bottom-2">
+                  <div className="flex items-center justify-between mb-2 gap-3 flex-wrap">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-[#232529]">
+                      <span className="w-2 h-2 rounded-full bg-[#f75142]" />
+                      <span>Resposta</span>
                     </div>
-
-                    {homeAIResponse && (
-                      <div className="text-left p-4 sm:p-5 bg-[#F2F2F7] rounded-[20px] border-0 animate-in fade-in slide-in-from-bottom-2">
-                        <div className="flex items-center justify-between mb-2 gap-3 flex-wrap">
-                          <div className="flex items-center gap-2 text-xs font-semibold text-[#232529]">
-                            <span className="w-2 h-2 rounded-full bg-[#f75142]" />
-                            <span>Resposta</span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setRagInitialQuery('Consultar base normativa e regulamentar oficial');
-                              setIsRagModalOpen(true);
-                            }}
-                            className="text-xs font-semibold text-[#f75142] hover:underline flex items-center gap-1 cursor-pointer"
-                          >
-                            <span>Abrir parecer</span>
-                            <span className="material-symbols-rounded ms-icon ms-icon-nudge" style={{ fontSize: 15 }}>
-                              arrow_outward
-                            </span>
-                          </button>
-                        </div>
-                        <p className="text-xs sm:text-sm text-[#383B42] whitespace-pre-line leading-relaxed m-0">
-                          {homeAIResponse}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Coluna 5: Acesso Rápido (2×3) */}
-                  <div className="lg:col-span-5 bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 sm:p-7 text-left flex flex-col justify-between">
-                    <div className="flex items-center justify-between gap-2 mb-4">
-                      <h2 className="text-[18px] sm:text-xl font-semibold tracking-[-0.02em] text-[#232529] m-0">
-                        Acesso Rápido
-                      </h2>
-                      <span className="text-xs font-medium text-[#6E6E73] tabular-nums">
-                        {quickTiles.length} atalhos
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRagInitialQuery('Consultar base normativa e regulamentar oficial');
+                        setIsRagModalOpen(true);
+                      }}
+                      className="text-xs font-semibold text-[#f75142] hover:underline flex items-center gap-1 cursor-pointer"
+                    >
+                      <span>Abrir parecer</span>
+                      <span className="material-symbols-rounded ms-icon ms-icon-nudge" style={{ fontSize: 15 }}>
+                        arrow_outward
                       </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5 flex-1">
-                      {quickTiles.map((tile) => (
-                        <button
-                          key={tile.view}
-                          type="button"
-                          onClick={() => {
-                            setCurrentView(tile.view);
-                            window.scrollTo({ top: 0, behavior: 'smooth' });
-                          }}
-                          className={`group rounded-[20px] p-3.5 text-left transition-all cursor-pointer border-0 flex flex-col justify-between gap-3 active:scale-[0.97] ${
-                            tile.primary
-                              ? 'bg-[#f75142] text-white hover:brightness-95 shadow-[var(--shadow-soft-cta)]'
-                              : 'bg-[#FBFBFD] hover:bg-[#F2F2F7] text-[#232529]'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between">
-                            <span
-                              className={`w-8 h-8 rounded-full flex items-center justify-center ${
-                                tile.primary
-                                  ? 'bg-white/20 text-white'
-                                  : 'bg-[#F2F2F7] group-hover:bg-white text-[#232529] group-hover:text-[#f75142] transition-colors'
-                              }`}
-                            >
-                              <span
-                                className="material-symbols-rounded ms-icon ms-icon-pop"
-                                style={{ fontSize: 18 }}
-                              >
-                                {tile.icon}
-                              </span>
-                            </span>
-                            <span
-                              className={`material-symbols-rounded ms-icon ms-icon-nudge ${
-                                tile.primary ? 'text-white/85' : 'text-[#6E6E73]'
-                              }`}
-                              style={{ fontSize: 15 }}
-                            >
-                              arrow_outward
-                            </span>
-                          </div>
-                          <span className="text-[13px] font-semibold leading-tight truncate">
-                            {tile.label}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
+                    </button>
                   </div>
+                  <p className="text-xs sm:text-sm text-[#383B42] whitespace-pre-line leading-relaxed m-0">
+                    {homeAIResponse}
+                  </p>
                 </div>
-              </section>
-            );
-          })()}
-
-          {/* Optional Academic Modules Section (Bento Row 3: 5/4/3) */}
-          <div className="sigre-cv-auto">
-            <Suspense fallback={<CyanCardsSkeleton />}>
-              <CyanCardsSection
-                isLoggedIn={isSessionStarted}
-                onSelectModule={(module) => setSelectedModule(module)}
-              />
-            </Suspense>
-          </div>
+              )}
+            </div>
+          </section>
 
           {/* School Team Showcase (Professores Registados no Sistema) - Only on home dashboard when session is started */}
           {currentPage === 'home' && currentView === 'home' && isSessionStarted && (
@@ -5650,7 +5422,7 @@ export default function App() {
               href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
               target="_blank"
               rel="noopener noreferrer"
-              className="underline font-semibold text-[#f75142] hover:text-[#f75142]"
+              className="underline font-semibold text-[#f75142] hover:opacity-75"
             >
               portal de programadores Google Maps
             </a>{' '}
@@ -5828,17 +5600,6 @@ export default function App() {
             onClose={() => setSettingsModalOpen(false)}
             session={activeSession}
             onSaveSettings={handleSaveSettings}
-          />
-        </Suspense>
-      )}
-
-      {selectedModule && (
-        <Suspense fallback={null}>
-          <ModuleDetailModal
-            module={selectedModule}
-            onClose={() => setSelectedModule(null)}
-            onOpenGetStarted={() => handleOpenAuth('login')}
-            isLoggedIn={isSessionStarted}
           />
         </Suspense>
       )}
@@ -6047,11 +5808,6 @@ export default function App() {
             isOpen={isGlobalBackupModalOpen}
             onClose={() => setIsGlobalBackupModalOpen(false)}
             currentUser={currentUser}
-            onOpenSupabasePage={() => {
-              setIsGlobalBackupModalOpen(false);
-              setCurrentView('admin-supabase');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
           />
         </Suspense>
       )}

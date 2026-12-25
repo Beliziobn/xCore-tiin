@@ -159,6 +159,7 @@ export function reclaimLocalStorageSpace(
       const isEphemeral =
         EPHEMERAL_KEYS.includes(k) ||
         /^sigre_fs_.*_hydrated_at$/.test(k) ||
+        k.startsWith('sigre_swr_fb::') ||
         (k.endsWith('_cache') && !k.includes('active'));
       if (isEphemeral) {
         try {
@@ -183,7 +184,7 @@ export function reclaimLocalStorageSpace(
     }
 
     // 3. Strip oversized inline base64 media payloads from largest JSON keys first
-    const maxLen = aggressive ? 4_000 : 16_000;
+    const maxLen = aggressive ? 2_500 : 12_000;
     const candidates: Array<{ key: string; rawVal: string }> = [];
     for (let i = 0; i < storage.length; i++) {
       const k = storage.key(i);

@@ -1,18 +1,6 @@
-import type { 
-  AdminSchool, 
-  AdminTeacher, 
-  AdminDirector, 
-  AdminStudent,
-  TeacherRegistrationData,
-  StudentRegistrationData
-} from '../types';
 import type { SystemDataset } from './systemDataset';
 import { getOfficialSigeFileName } from './systemDataset';
-import { initialAdminSchools } from '../data/adminData';
-import { getStoredTeachers } from './teacherStorage';
-import { getStoredStudents } from './studentStorage';
 import { schoolsMatch } from './authApprovalStorage';
-import { validateGenderCount, validateAproveitamento } from './sigeRulesEngine';
 import { aggregateSigeDatasetWithSchoolAttribution } from './sigeSchoolAggregation';
 
 /**

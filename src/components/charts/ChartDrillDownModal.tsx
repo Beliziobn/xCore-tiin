@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { X, Search, User, FileText, CheckCircle2, AlertCircle, ArrowRight, Award, Calendar } from 'lucide-react';
+import { X, Search, User, ArrowRight, Calendar } from 'lucide-react';
 import type { StudentProfile } from '../../data/teacherData';
 
 export interface DrillDownFilter {
@@ -133,9 +133,13 @@ export const ChartDrillDownModal: React.FC<ChartDrillDownModalProps> = ({
             </div>
           ) : (
             filteredStudents.map((s) => {
+              const gradesList = Array.isArray(s.grades) ? s.grades : [];
               const avg =
-                s.grades.length > 0
-                  ? (s.grades.reduce((acc, g) => acc + g.media, 0) / s.grades.length).toFixed(1)
+                gradesList.length > 0
+                  ? (
+                      gradesList.reduce((acc, g) => acc + (Number(g?.media) || 0), 0) /
+                      gradesList.length
+                    ).toFixed(1)
                   : '—';
 
               return (

@@ -1,4 +1,4 @@
-import { StudentProfile, StudentGrade } from '../data/teacherData';
+import { StudentProfile } from '../data/teacherData';
 import {
   consolidateTurmaPauta,
   normalizeStudentMatchKey,

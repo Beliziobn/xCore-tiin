@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { User, Users, Phone, Building, Clock, ShieldCheck, Mail, MapPin, Edit3, CheckCircle2, School, GraduationCap, Settings, Lock, Download } from 'lucide-react';
+import { Users, ShieldCheck, Edit3, School, GraduationCap, Download } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { ProfilePhotoUploader } from '../../ProfilePhotoUploader';
 import { ProfileOptionsSection, UserProfileData } from '../../profile/ProfileOptionsSection';
@@ -281,7 +281,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
       />
 
       {/* Top Navigation & Tab Switcher */}
-      <div className="bg-white border-b border-[#E8E8ED] sticky top-16 z-20">
+      <div className="bg-white border-b border-[#E8E8ED] sticky top-14 sm:top-[72px] z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-[3.5rem] py-2 sm:py-0 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 min-w-0">
             <span className="text-xs font-semibold text-[#383B42] truncate">Direcção Escolar {profile.schoolName}</span>
@@ -391,7 +391,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                       <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
                         Informações da Unidade Escolar
                       </h3>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-xs text-[#6E6E73]">
                         Dados estruturais e capacidade da instituição
                       </p>
                     </div>
@@ -404,7 +404,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-y-4 gap-x-4">
                   {/* 1. Nome da Escola */}
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    <span className="text-xs font-medium text-[#6E6E73] mb-1">
                       Nome da Escola
                     </span>
                     <span className="text-sm font-bold text-slate-900 leading-snug break-words">
@@ -417,7 +417,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
                   {/* 2. Períodos */}
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    <span className="text-xs font-medium text-[#6E6E73] mb-1">
                       Períodos
                     </span>
                     <span className="text-sm font-bold text-slate-900 leading-snug">
@@ -430,7 +430,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
                   {/* 3. Classes */}
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    <span className="text-xs font-medium text-[#6E6E73] mb-1">
                       Classes
                     </span>
                     <span className="text-sm font-bold text-slate-900 leading-snug">
@@ -443,7 +443,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
                   {/* 4. Salas */}
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    <span className="text-xs font-medium text-[#6E6E73] mb-1">
                       Salas
                     </span>
                     <span className="text-sm font-bold text-slate-900 leading-snug">
@@ -456,7 +456,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
                   {/* 5. Telefone */}
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    <span className="text-xs font-medium text-[#6E6E73] mb-1">
                       Telefone
                     </span>
                     <span className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
@@ -469,7 +469,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
                   {/* 6. Turmas */}
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    <span className="text-xs font-medium text-[#6E6E73] mb-1">
                       Turmas
                     </span>
                     <span className="text-sm font-bold text-slate-900 leading-snug">
@@ -490,7 +490,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                       <div className="w-7 h-7 rounded-lg bg-[#F2F2F7] text-[#f75142] flex items-center justify-center">
                         <GraduationCap className="w-4 h-4" />
                       </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <span className="text-xs font-medium text-[#6E6E73]">
                         N.º de Alunos
                       </span>
                     </div>
@@ -520,7 +520,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                       <div className="w-7 h-7 rounded-lg bg-[#F2F2F7] text-[#f75142] flex items-center justify-center">
                         <Users className="w-4 h-4" />
                       </div>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                      <span className="text-xs font-medium text-[#6E6E73]">
                         N.º de Professores
                       </span>
                     </div>

@@ -1,23 +1,5 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  CheckCircle2, 
-  AlertCircle, 
-  GraduationCap, 
-  User, 
-  Mail, 
-  Phone, 
-  ShieldCheck, 
-  Calendar, 
-  FileText, 
-  MapPin, 
-  BookOpen,
-  Check,
-  Ban,
-  Clock,
-  Sparkles,
-  School
-} from 'lucide-react';
+import { X, CheckCircle2, GraduationCap, User, Mail, Phone, ShieldCheck, FileText, BookOpen, Ban, Clock, Sparkles, School } from 'lucide-react';
 import type { PendingApplication } from '../../types';
 
 interface TeacherApplicationModalProps {
@@ -157,7 +139,7 @@ export const TeacherApplicationModal: React.FC<TeacherApplicationModalProps> = (
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">N.º Bilhete de Identidade (BI)</span>
                 <span className="text-sm font-bold text-slate-900 flex items-center gap-1.5 mt-0.5">
                   <FileText className="w-4 h-4 text-slate-600" />
-                  {application.biNumber || '008892144LA012'}
+                  {application.biNumber || '—'}
                 </span>
               </div>
               <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
@@ -171,7 +153,7 @@ export const TeacherApplicationModal: React.FC<TeacherApplicationModalProps> = (
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Telemóvel / WhatsApp</span>
                 <span className="text-sm font-semibold text-slate-800 flex items-center gap-1.5 mt-0.5">
                   <Phone className="w-4 h-4 text-slate-600 shrink-0" />
-                  {application.phone || '+244 928 000 000'}
+                  {application.phone || '—'}
                 </span>
               </div>
             </div>
@@ -281,7 +263,7 @@ export const TeacherApplicationModal: React.FC<TeacherApplicationModalProps> = (
                   type="button"
                   onClick={handleApproveClick}
                   disabled={isSubmitting || application.status === 'aprovado'}
-                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 text-white font-bold text-xs rounded-xl transition-all shadow-sm cursor-pointer flex items-center gap-2"
+                  className="px-5 py-2.5 bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white font-bold text-xs rounded-xl transition-all shadow-sm cursor-pointer flex items-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4 text-white" />
                   <span>Validar & Admitir Professor(a)</span>

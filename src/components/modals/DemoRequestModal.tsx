@@ -1,19 +1,5 @@
 import React, { useState } from 'react';
-import { 
-  X, 
-  CheckCircle2, 
-  Sparkles, 
-  Building2, 
-  Send, 
-  ShieldCheck, 
-  GraduationCap, 
-  Users, 
-  Phone, 
-  Mail, 
-  User, 
-  ArrowRight,
-  School
-} from 'lucide-react';
+import { X, CheckCircle2, Sparkles, Send, ShieldCheck, GraduationCap, Phone, Mail, User, ArrowRight, School } from 'lucide-react';
 import { saveQuickRequestToFirestore } from '../../utils/firestoreSync';
 
 interface DemoRequestModalProps {
@@ -250,7 +236,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
               <div className="pt-2">
                 <button
                   type="submit"
-                  className="w-full py-3 px-6 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white shadow-[var(--shadow-soft-cta)] font-bold text-xs sm:text-sm shadow-2xs active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3 px-6 rounded-full bg-[#f75142] hover:brightness-95 text-white shadow-[var(--shadow-soft-cta)] font-bold text-xs sm:text-sm shadow-2xs active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
                   <span>Enviar Solicitação de Demonstração</span>

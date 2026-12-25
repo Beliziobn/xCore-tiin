@@ -29,13 +29,7 @@ import {
 } from '../../utils/guiaColocacaoStorage';
 import type { UserAccount } from '../../types';
 import { submitQuickServiceRequest } from '../../utils/quickServicesStorage';
-import {
-  saveCadastroDocenteToFirestore,
-  deleteCadastroDocenteFromFirestore,
-  subscribeToCadastroDocente,
-  isEntityTombstoned,
-  isBannedSchoolOrEntity,
-} from '../../utils/firestoreSync';
+import { saveCadastroDocenteToFirestore, deleteCadastroDocenteFromFirestore, subscribeToCadastroDocente } from '../../utils/firestoreSync';
 import {
   type VagaDocenteStatusFluxo,
   type CadastroDocenteVagaRecord,
@@ -1004,7 +998,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
           <button
             type="button"
             onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
-            className="h-10 px-4 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+            className="h-10 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
           >
             <FileDown className="w-3.5 h-3.5" />
             <span>Baixar PDF</span>
@@ -1228,7 +1222,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                                 setSubmittedRecord(null);
                               }, 60);
                             }}
-                            className="px-2.5 py-1 rounded-full bg-[#f75142] text-white text-[11px] font-semibold hover:bg-[#f75142] cursor-pointer inline-flex items-center gap-1"
+                            className="px-2.5 py-1 rounded-full bg-[#f75142] text-white text-[11px] font-semibold hover:brightness-95 cursor-pointer inline-flex items-center gap-1"
                             title="Baixar PDF (1 Página A4)"
                           >
                             <FileDown className="w-3 h-3" />
@@ -1355,7 +1349,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             <button
               type="button"
               onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
-              className="h-9 px-3.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Baixar PDF</span>
@@ -2715,7 +2709,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <button
                   type="button"
                   onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
-                  className="h-11 px-5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors shadow-xs cursor-pointer"
+                  className="h-11 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors shadow-xs cursor-pointer"
                 >
                   <FileDown className="w-4 h-4" />
                   <span>Baixar PDF</span>

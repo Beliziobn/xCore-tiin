@@ -4,8 +4,8 @@
  */
 
 import { AuditLogger } from './auditLogger';
-import { getStoredStudents, saveStudent, deleteStudent } from '../utils/studentStorage';
-import { getStoredTeachers, saveTeacher, deleteTeacher } from '../utils/teacherStorage';
+import { saveStudent, deleteStudent } from '../utils/studentStorage';
+import { saveTeacher, deleteTeacher } from '../utils/teacherStorage';
 
 export type EntityType = 'student' | 'teacher' | 'school' | 'grade' | 'attendance' | 'user';
 export type TransactionAction = 'CREATE' | 'UPDATE' | 'DELETE' | 'BATCH_OPERATION';

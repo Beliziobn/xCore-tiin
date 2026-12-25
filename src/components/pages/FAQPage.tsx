@@ -1,22 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import {
-  HelpCircle,
-  ChevronDown,
-  ChevronUp,
-  Search,
-  Calculator,
-  Users,
-  WifiOff,
-  GraduationCap,
-  Sparkles,
-  MessageSquare,
-  Copy,
-  Check,
-  ArrowRight,
-  ShieldCheck,
-  Building2,
-  CalendarCheck,
-} from 'lucide-react';
+import { HelpCircle, ChevronDown, ChevronUp, Search, Calculator, Users, WifiOff, GraduationCap, MessageSquare, Copy, Check, ArrowRight, Building2, CalendarCheck } from 'lucide-react';
 
 export interface FAQItem {
   id: string;
@@ -275,8 +258,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                       </div>
 
                       <div className="bg-white rounded-[16px] p-4 border border-[#E8E8ED] mb-4">
-                        <div className="text-[11px] font-semibold text-[#383B42] uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-[#f75142]" />
+                        <div className="text-[11px] font-semibold text-[#383B42] uppercase tracking-wider mb-2.5">
                           <span>Pontos Essenciais</span>
                         </div>
                         <ul className="space-y-2">
@@ -312,7 +294,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                           <button
                             type="button"
                             onClick={onOpenDemoRequest}
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f75142] hover:text-[#f75142] transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f75142] hover:opacity-75 transition-colors cursor-pointer"
                           >
                             <span>Contactar equipa técnica</span>
                             <ArrowRight className="w-3.5 h-3.5" />
@@ -341,7 +323,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenDemoRequest}
-                  className="px-5 py-3 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs sm:text-sm transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2"
+                  className="px-5 py-3 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs sm:text-sm transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2"
                 >
                   <CalendarCheck className="w-4 h-4" />
                   <span>Solicitar Apoio</span>

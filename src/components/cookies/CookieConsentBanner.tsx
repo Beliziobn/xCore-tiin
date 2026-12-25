@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Cookie, ShieldCheck, Check, X, SlidersHorizontal, ChevronRight, Lock, Eye, BarChart3 } from 'lucide-react';
+import { Cookie, ShieldCheck, Check, X, SlidersHorizontal, Lock, Eye, BarChart3 } from 'lucide-react';
 
 export interface CookiePreferences {
   necessary: boolean; // always true
@@ -114,11 +114,8 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between gap-2 mb-1">
-                <h3 className="text-sm sm:text-base font-semibold text-[#232529] tracking-tight flex items-center gap-2">
-                  <span>Gestão de Cookies e Privacidade</span>
-                  <span className="text-[11px] font-medium bg-[#F2F2F7] text-[#383B42] px-2.5 py-0.5 rounded-full border border-[#E8E8ED]">
-                    APD Angola
-                  </span>
+                <h3 className="text-sm sm:text-base font-semibold text-[#232529] tracking-tight">
+                  Gestão de Cookies e Privacidade
                 </h3>
               </div>
 
@@ -130,7 +127,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 {onNavigateToPrivacy && (
                   <button
                     onClick={onNavigateToPrivacy}
-                    className="text-[#f75142] hover:text-[#f75142] underline font-semibold transition-colors cursor-pointer"
+                    className="text-[#f75142] hover:opacity-75 underline font-semibold transition-colors cursor-pointer"
                   >
                     Política de Privacidade
                   </button>
@@ -158,7 +155,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 <button
                   id="btn-cookie-accept-all"
                   onClick={handleAcceptAll}
-                  className="px-4 py-2.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-all shadow-xs active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-all shadow-xs active:scale-95 flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5 stroke-[2.5]" />
                   <span>Aceitar Todos</span>
@@ -323,7 +320,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
                 <button
                   type="button"
                   onClick={handleSaveCustomPreferences}
-                  className="flex-1 sm:flex-none px-5 py-2.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-all shadow-xs cursor-pointer"
+                  className="flex-1 sm:flex-none px-5 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold transition-all shadow-xs cursor-pointer"
                 >
                   Guardar Preferências
                 </button>

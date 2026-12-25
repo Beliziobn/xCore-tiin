@@ -921,16 +921,31 @@ export function formatSupabaseError(
   formatted: string;
 } {
   const code = error?.code ? String(error.code).trim() : undefined;
-  const message = String(error?.message || error || 'Erro desconhecido no Supabase.').trim();
+  const rawMessage = String(error?.message || error || 'Erro desconhecido no Supabase.').trim();
   const details = error?.details ? String(error.details).trim() : undefined;
   const hint = error?.hint ? String(error.hint).trim() : undefined;
+  const lower = `${code || ''} ${rawMessage} ${details || ''}`.toLowerCase();
+
+  let message = rawMessage;
+  if (code === '53100' || code === '507' || lower.includes('insufficient_storage') || lower.includes('disk full') || lower.includes('out of disk') || lower.includes('storage quota')) {
+    message = `Capacidade de armazenamento do plano Supabase atingida (${rawMessage}). É necessário aumentar o plano no painel do Supabase ou libertar espaço.`;
+  } else if (lower.includes('egress') || (lower.includes('exceed') && lower.includes('quota'))) {
+    message = `Limite de tráfego/cota do plano Supabase excedido (${rawMessage}). Aguarde a renovação ou actualize o plano no Supabase.`;
+  } else if (code === '413' || lower.includes('payload too large') || lower.includes('request entity too large')) {
+    message = `O registo ou lote enviado excede o tamanho máximo aceite pelo servidor (${rawMessage}).`;
+  } else if (code === '429' || lower.includes('too many requests') || lower.includes('rate limit')) {
+    message = `Muitos pedidos em simultâneo no Supabase. O sistema tentará novamente em instantes (${rawMessage}).`;
+  } else if (code === '53300' || lower.includes('too many connections')) {
+    message = `Pico de ligações simultâneas no PostgreSQL/Supabase. Tente novamente em poucos segundos (${rawMessage}).`;
+  }
+
   const parts: string[] = [];
   if (table && code) parts.push(`[${table} · ${code}]`);
   else if (code) parts.push(`[${code}]`);
   else if (table) parts.push(`[${table}]`);
   parts.push(message);
-  if (details && details !== message) parts.push(`Detalhes: ${details}`);
-  if (hint && hint !== message) parts.push(`Dica: ${hint}`);
+  if (details && details !== rawMessage) parts.push(`Detalhes: ${details}`);
+  if (hint && hint !== rawMessage) parts.push(`Dica: ${hint}`);
   return { code, message, details, hint, formatted: parts.join(' — ') };
 }
 
@@ -966,7 +981,17 @@ function isTransientNetworkError(error: any): boolean {
   if (isBrowserOffline()) return true;
   const code = String(error?.code || '').toUpperCase();
   const msg = String(error?.message || error || '').toLowerCase();
-  if (code === 'ECONNRESET' || code === 'ETIMEDOUT' || code === 'ENOTFOUND' || code === 'PGRST000' || code === '503' || code === '504' || code === '502') {
+  if (
+    code === 'ECONNRESET' ||
+    code === 'ETIMEDOUT' ||
+    code === 'ENOTFOUND' ||
+    code === 'PGRST000' ||
+    code === '429' ||
+    code === '502' ||
+    code === '503' ||
+    code === '504' ||
+    code === '53300'
+  ) {
     return true;
   }
   return (
@@ -977,10 +1002,13 @@ function isTransientNetworkError(error: any): boolean {
     msg.includes('timeout') ||
     msg.includes('timed out') ||
     msg.includes('tempo limite') ||
+    msg.includes('too many requests') ||
+    msg.includes('too many connections') ||
+    msg.includes('rate limit') ||
     msg.includes('aborterror') ||
     msg.includes('aborted') ||
-    msg.includes('fetch') && msg.includes('error') ||
-    /\b(502|503|504|520|522|524)\b/.test(msg)
+    (msg.includes('fetch') && msg.includes('error')) ||
+    /\b(429|502|503|504|520|522|524)\b/.test(msg)
   );
 }
 

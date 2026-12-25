@@ -801,7 +801,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
             <button
               type="submit"
               disabled={isSaving}
-              className="px-6 py-2.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity disabled:opacity-60"
+              className="px-6 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-2 cursor-pointer transition-opacity disabled:opacity-60"
             >
               {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
               <span>{isSaving ? 'A guardar...' : 'Guardar Alterações'}</span>

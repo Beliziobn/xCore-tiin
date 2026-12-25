@@ -1,24 +1,7 @@
 import React, { useState } from 'react';
-import {
-  X,
-  FileSpreadsheet,
-  Download,
-  Building,
-  GraduationCap,
-  Users,
-  ShieldCheck,
-  HeartHandshake,
-  Layers,
-  CheckCircle2,
-  Calendar,
-  Filter,
-} from 'lucide-react';
+import { X, FileSpreadsheet, Download, Users, ShieldCheck } from 'lucide-react';
 import type { StudentRegistrationData } from '../../types';
-import {
-  generateStudentAnalyticalMatrix,
-  generateStudentsCSV,
-  STUDENT_MODALITIES_CATALOG,
-} from '../../utils/studentStorage';
+import { generateStudentAnalyticalMatrix, generateStudentsCSV } from '../../utils/studentStorage';
 
 interface StudentAnalyticalMatrixModalProps {
   isOpen: boolean;

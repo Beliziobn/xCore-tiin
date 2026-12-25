@@ -1,38 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import {
-  ShieldCheck,
-  CheckCircle2,
-  XCircle,
-  Clock,
-  Search,
-  Filter,
-  UserCheck,
-  UserX,
-  GraduationCap,
-  User,
-  Briefcase,
-  School,
-  Mail,
-  Phone,
-  Calendar,
-  AlertTriangle,
-  FileText,
-  Sparkles,
-  ArrowRight,
-  RefreshCw,
-  Plus,
-  Check,
-  X,
-  ChevronRight,
-  BookOpen,
-  Eye,
-  Building2,
-  Printer,
-  LayoutGrid,
-  List,
-  FileCheck,
-  CheckCheck
-} from 'lucide-react';
+import { ShieldCheck, CheckCircle2, Search, UserCheck, UserX, GraduationCap, Briefcase, FileText, RefreshCw, Check, X, BookOpen, Eye, LayoutGrid, List } from 'lucide-react';
 import type { 
   PendingApplication, 
   DirectorTeacher, 
@@ -42,21 +9,7 @@ import type {
 } from '../../../types';
 import type { CloudPageCursor } from '../../../utils/firestoreSync';
 import { PaginationControls } from '../../PaginationControls';
-import {
-  getPendingApplications,
-  approveApplication,
-  rejectApplication,
-  savePendingApplication,
-  savePendingApplicationAsync,
-  resolveSchoolDirectorName,
-  isSchoolDirectorApproval,
-  schoolsMatch,
-  deduplicateApplicationsList,
-  normalizeSchoolText,
-  syncApplicationsFromServer,
-  syncArchivedApplicationsPage,
-  OFFICIAL_DME_ADMIN_EMAIL
-} from '../../../utils/authApprovalStorage';
+import { getPendingApplications, approveApplication, rejectApplication, resolveSchoolDirectorName, isSchoolDirectorApproval, schoolsMatch, deduplicateApplicationsList, syncApplicationsFromServer, syncArchivedApplicationsPage } from '../../../utils/authApprovalStorage';
 import { PAGINATION_PAGE_SIZE } from '../../../utils/firestoreSync';
 import { isSubdirectorOrNonTeachingRole, saveTeacher } from '../../../utils/teacherStorage';
 import { saveStudent } from '../../../utils/studentStorage';
@@ -76,7 +29,7 @@ interface DirectorApprovalsPageProps {
 export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
   onOpenGetStarted,
   isLoggedIn = true,
-  directorName = 'Fert Horlan (Director Geral)',
+  directorName = '',
   schoolName = '',
   schoolId = '',
   onAddTeacherGlobal,
@@ -772,7 +725,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                               <button
                                 type="button"
                                 onClick={() => handleOpenApprove(app)}
-                                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#f75142] hover:bg-[#f75142] text-white cursor-pointer shadow-xs transition-colors flex items-center gap-1"
+                                className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#f75142] hover:brightness-95 text-white cursor-pointer shadow-xs transition-colors flex items-center gap-1"
                                 title="Validar e Reativar Homologação"
                               >
                                 <UserCheck className="w-3.5 h-3.5 text-white" />
@@ -793,7 +746,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleOpenApprove(app)}
-                                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#f75142] hover:bg-[#f75142] text-white cursor-pointer shadow-xs transition-colors flex items-center gap-1"
+                                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#f75142] hover:brightness-95 text-white cursor-pointer shadow-xs transition-colors flex items-center gap-1"
                                   title="Homologar com Documentos"
                                 >
                                   <UserCheck className="w-3.5 h-3.5 text-white" />
@@ -894,7 +847,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                         <button
                           type="button"
                           onClick={() => handleOpenApprove(app)}
-                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#f75142] hover:bg-[#f75142] text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[#f75142] hover:brightness-95 text-white transition-colors flex items-center gap-1.5 cursor-pointer"
                           title="Validar e reativar acesso"
                         >
                           <UserCheck className="w-3.5 h-3.5 text-white" />
@@ -916,7 +869,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleOpenApprove(app)}
-                            className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#f75142] hover:bg-[#f75142] text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+                            className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#f75142] hover:brightness-95 text-white transition-colors flex items-center gap-1.5 cursor-pointer"
                           >
                             <UserCheck className="w-3.5 h-3.5 text-white" />
                             <span>Homologar</span>
@@ -1382,7 +1335,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                   type="button"
                   disabled={isSubmitting}
                   onClick={handleConfirmApprove}
-                  className="w-full sm:w-auto min-h-[40px] px-5 py-2.5 text-xs font-bold bg-[#f75142] hover:bg-[#f75142] text-white rounded-xl transition-colors cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
+                  className="w-full sm:w-auto min-h-[40px] px-5 py-2.5 text-xs font-bold bg-[#f75142] hover:brightness-95 text-white rounded-xl transition-colors cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
                 >
                   {isSubmitting ? (
                     <span>A homologar...</span>
@@ -1612,7 +1565,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                       setSelectedApp(null);
                       handleOpenApprove(app);
                     }}
-                    className="w-full sm:w-auto min-h-[40px] px-4 py-2 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+                    className="w-full sm:w-auto min-h-[40px] px-4 py-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
                   >
                     <UserCheck className="w-3.5 h-3.5" />
                     <span>

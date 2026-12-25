@@ -1,25 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import {
-  Search,
-  Plus,
-  School,
-  CheckCircle2,
-  AlertCircle,
-  Clock,
-  Eye,
-  Edit3,
-  RotateCcw,
-  ChevronLeft,
-  ChevronRight,
-  Users,
-  Briefcase,
-  GraduationCap,
-  ShieldCheck,
-  X,
-  FileText,
-  Sparkles,
-  UserCheck
-} from 'lucide-react';
+import { Search, Plus, School, CheckCircle2, Clock, Eye, Edit3, RotateCcw, ChevronLeft, ChevronRight, Users, ShieldCheck, X, Sparkles, UserCheck } from 'lucide-react';
 import { Hero } from '../../Hero';
 import type { AdminDirector, AdminSchool, DirectorRegistrationData, PendingApplication } from '../../../types';
 import { getStoredDirectors, saveDirector, buildInitialDirectorDossier } from '../../../utils/directorStorage';
@@ -416,7 +396,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
             <button
               id="btn-goto-full-admin-approvals"
               onClick={onNavigateToApprovals}
-              className="px-4 py-2.5 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center gap-2 bg-[#f75142] hover:bg-[#f75142] text-white shadow-[var(--shadow-soft-cta)]"
+              className="px-4 py-2.5 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center gap-2 bg-[#f75142] hover:brightness-95 text-white shadow-[var(--shadow-soft-cta)]"
             >
               <ShieldCheck className="w-4 h-4" />
               <span>Central de Homologação</span>
@@ -484,7 +464,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                         </div>
                         <div className="flex items-center justify-between gap-3">
                           <span className="text-[#6E6E73] shrink-0">Bilhete de Identidade:</span>
-                          <span className="font-mono text-[#232529] text-right break-all min-w-0">{app.biNumber || '008921045LA044'}</span>
+                          <span className="font-mono text-[#232529] text-right break-all min-w-0">{app.biNumber || '—'}</span>
                         </div>
                         <div className="flex items-center justify-between gap-3">
                           <span className="text-[#6E6E73] shrink-0">Submetido em:</span>
@@ -506,7 +486,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                         <button
                           id={`btn-validar-candidatura-${app.id}`}
                           onClick={() => setSelectedApplication(app)}
-                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer"
                         >
                           <UserCheck className="w-4 h-4 shrink-0" />
                           <span>Validar Candidatura</span>
@@ -663,15 +643,6 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                         <p className="text-xs text-[#6E6E73]">
                           Tente ajustar o termo digitado ou redefinir os filtros de situação e formação.
                         </p>
-                        {hasActiveFilters && (
-                          <button
-                            onClick={handleClearFilters}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#f75142] text-white rounded-full text-xs font-semibold hover:bg-[#f75142] shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer"
-                          >
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            <span>Limpar todos os filtros</span>
-                          </button>
-                        )}
                       </div>
                     </td>
                   </tr>
@@ -693,7 +664,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                             {d.name}
                           </div>
                           <div className="text-xs text-[#6E6E73] font-mono mt-0.5">
-                            BI: {dossier?.biNif || '004819234LA042'}
+                            BI: {dossier?.biNif || '—'}
                           </div>
                         </td>
 
@@ -797,15 +768,6 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                 <p className="text-sm font-semibold text-[#232529]">
                   Nenhum director encontrado
                 </p>
-                {hasActiveFilters && (
-                  <button
-                    onClick={handleClearFilters}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#f75142] text-white rounded-full text-xs font-semibold cursor-pointer"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Limpar filtros</span>
-                  </button>
-                )}
               </div>
             ) : (
               paginatedDirectors.map((d) => {
@@ -824,7 +786,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                           {d.name}
                         </h3>
                         <p className="text-xs text-[#6E6E73] font-mono mt-0.5">
-                          BI: {dossier?.biNif || '004819234LA042'}
+                          BI: {dossier?.biNif || '—'}
                         </p>
                       </div>
 

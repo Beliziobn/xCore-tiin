@@ -848,22 +848,6 @@ export const EditorialPageSkeleton: React.FC = () => (
 
 /* ---------- 15. Inline Below-the-Fold Home Section Skeletons ---------- */
 
-export const CyanCardsSkeleton: React.FC = () => (
-  <section aria-hidden="true" className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="bg-white rounded-3xl border border-slate-200/80 p-6 space-y-4">
-          <Sk className="w-12 h-12 rounded-2xl" delay={((i % 4) as 0 | 1 | 2 | 3)} />
-          <Sk className="h-5 w-40 rounded-lg" delay={1} />
-          <Sk className="h-3.5 w-full rounded-md" tone="soft" delay={2} />
-          <Sk className="h-3.5 w-5/6 rounded-md" tone="soft" delay={2} />
-          <Sk className="h-9 w-32 rounded-xl" delay={3} />
-        </div>
-      ))}
-    </div>
-  </section>
-);
-
 export const TeamSectionSkeleton: React.FC = () => (
   <section aria-hidden="true" className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-6">
     <div className="flex flex-col items-center gap-2.5 text-center">
@@ -888,7 +872,6 @@ export const HomeDashboardSkeleton: React.FC = () => (
     <PageHeroBandSkeleton />
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-8">
       <KpiStripSkeleton count={4} />
-      <CyanCardsSkeleton />
       <TeamSectionSkeleton />
     </div>
   </div>

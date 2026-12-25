@@ -1,16 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import {
-  X,
-  FileDown,
-  Printer,
-  Award,
-  BookOpen,
-  Calendar,
-  CheckCircle2,
-  Loader2,
-  Check,
-  GraduationCap,
-} from 'lucide-react';
+import { X, FileDown, Printer, Award, BookOpen, CheckCircle2, Loader2, Check, GraduationCap } from 'lucide-react';
 import { StudentProfile } from '../../data/teacherData';
 import type { TeacherTurmaAssignment } from '../../types';
 import { exportPautaToPDF, PautaMetadata } from '../../utils/pautaPdfExporter';
@@ -385,8 +374,6 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
     const low = cleanProp.toLowerCase();
     const isFake =
       !cleanProp ||
-      low.includes('santar goes') ||
-      low.includes('fert horlan') ||
       low.includes('professor(a) titular');
     return !isFake ? cleanProp : '';
   }, [safeMetadata.professorTitular, isAllDisciplines, consolidatedForModal, selectedDisciplineFilter]);
@@ -640,7 +627,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                   ? 'bg-neutral-400 cursor-not-allowed'
                   : exportSuccess
                   ? 'bg-neutral-800 hover:bg-neutral-700'
-                  : 'bg-[#f75142] hover:bg-[#f75142] active:scale-95'
+                  : 'bg-[#f75142] hover:brightness-95 active:scale-95'
               }`}
             >
               {isExporting ? (

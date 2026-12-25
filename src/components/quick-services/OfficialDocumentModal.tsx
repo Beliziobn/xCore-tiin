@@ -114,22 +114,22 @@ export function buildEfectividadeRecordFromQuickRequest(
     nome: rawName || matched?.nome || 'Nome do Funcionário',
     tratamento: isFem ? 'Senhora' : 'Senhor',
     nascimento:
-      sigre.nascimento || details.nascimento || matched?.nascimento || '1990-05-15',
+      sigre.nascimento || details.nascimento || matched?.nascimento || '',
     pai:
-      sigre.pai || details.pai || matched?.pai || 'Conforme Bilhete de Identidade',
+      sigre.pai || details.pai || matched?.pai || '',
     mae:
-      sigre.mae || details.mae || matched?.mae || 'Conforme Bilhete de Identidade',
+      sigre.mae || details.mae || matched?.mae || '',
     naturalidade:
       sigre.naturalidade || details.naturalidade || matched?.naturalidade || 'Malanje',
     provNat: sigre.provNat || details.provNat || matched?.provNat || 'Malanje',
-    bi: rawBi || matched?.bi || '000000000ME000',
+    bi: rawBi || matched?.bi || '',
     biEmissao:
-      sigre.biEmissao || details.biEmissao || matched?.biEmissao || '2022-06-10',
+      sigre.biEmissao || details.biEmissao || matched?.biEmissao || '',
     sector: sigre.sector || details.sector || matched?.sector || 'Educação',
     funcao: sigre.funcao || details.funcao || matched?.funcao || 'Docente',
     municipio:
       sigre.municipio || details.municipio || matched?.municipio || 'Quêssua',
-    agente: rawAgente || matched?.agente || 'REG-DME-2026',
+    agente: rawAgente || matched?.agente || '',
     escola:
       sigre.escola ||
       details.employeeSchoolOrDepartment ||
@@ -655,7 +655,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
               type="button"
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handleDownloadPdf}
-              className="h-9 px-4 bg-[#f75142] hover:bg-[#e14335] disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+              className="h-9 px-4 bg-[#f75142] hover:brightness-95 active:scale-[0.97] disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
               title="Transferir documento em PDF (1 página A4)"
             >
               <FileDown className="w-4 h-4" />
@@ -1168,9 +1168,9 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
               );
 
               const finFormatted = formatFinalidadeWithPreposition(rec.finalidade, isFem);
-              const dataEmissaoExtenso = formatAngolanDateExtenso(rec.dataEmissao);
-              const nascimentoExtenso = formatAngolanDateExtenso(rec.nascimento);
-              const biEmissaoExtenso = formatAngolanDateExtenso(rec.biEmissao);
+              const dataEmissaoExtenso = rec.dataEmissao ? formatAngolanDateExtenso(rec.dataEmissao) : '—';
+              const nascimentoExtenso = rec.nascimento ? formatAngolanDateExtenso(rec.nascimento) : '—';
+              const biEmissaoExtenso = rec.biEmissao ? formatAngolanDateExtenso(rec.biEmissao) : '—';
               const directorNome = (
                 rec.director?.trim() || 'Belízio Miguel dos Santos António'
               ).replace(/Belizio/g, 'Belízio');
@@ -1306,12 +1306,12 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 tratamento: isFeminino ? 'Senhora' : 'Senhor',
                 nome: sigre.nome || details.employeeName || request.requesterName || matched?.nome || '',
                 pai: sigre.pai || details.pai || matched?.pai || '',
-                mae: sigre.mae || details.mae || matched?.mae || 'Conforme BI',
+                mae: sigre.mae || details.mae || matched?.mae || '',
                 naturalidade: sigre.naturalidade || details.naturalidade || matched?.naturalidade || 'Malanje',
                 provNat: sigre.provNat || details.provNat || matched?.provNat || 'Malanje',
-                nascimento: sigre.nascimento || details.nascimento || matched?.nascimento || '1990-05-15',
+                nascimento: sigre.nascimento || details.nascimento || matched?.nascimento || '',
                 bi: sigre.bi || details.employeeBi || matched?.bi || '',
-                biData: sigre.biData || details.biEmissao || matched?.biData || '2022-06-10',
+                biData: sigre.biData || details.biEmissao || matched?.biData || '',
                 profissao: sigre.profissao || details.funcao || matched?.profissao || 'Professor',
                 grau: sigre.grau || details.grau || matched?.grau || '13º Grau',
                 municipio: sigre.municipio || details.municipio || matched?.municipio || 'Quêssua',
@@ -1892,7 +1892,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
               type="button"
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handleDownloadPdf}
-              className="px-4 py-2 bg-[#f75142] hover:bg-[#f75142] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="px-4 py-2 bg-[#f75142] hover:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <FileDown className="w-4 h-4" />
               <span>{viewMode === 'requerimento' ? 'Baixar Requerimento (PDF)' : 'Baixar Declaração (PDF)'}</span>
@@ -1902,7 +1902,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
               type="button"
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handlePrint}
-              className="px-4 py-2 bg-[#f75142] hover:bg-[#f75142] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="px-4 py-2 bg-[#f75142] hover:brightness-95 disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <Printer className="w-4 h-4" />
               <span>Imprimir (1 Página)</span>

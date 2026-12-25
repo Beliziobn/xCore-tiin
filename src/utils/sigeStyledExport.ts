@@ -1,20 +1,6 @@
 import ExcelJS from 'exceljs';
 import { getOfficialSigeFileName, type SystemDataset } from './excelExport';
-import {
-  aggregateSigeDataset,
-  buildSigeCapaRows,
-  buildSigeAlunosMatriculadosRows,
-  buildSigePessoalDocenteRows,
-  buildSigeInfraestruturasRows,
-  buildSigeAproveitamentoRows,
-  buildSigeAlunosRepetentesRows,
-  buildSigeNeeRows,
-  buildSigePessoalNaoDocenteRows,
-  buildSigeVagasAprovadasRows,
-  buildSigeConsolidadoRows,
-  buildSigeEscolasSemDadosRows,
-  type SigeAggregatedReport
-} from './sigeAggregation';
+import { aggregateSigeDataset, buildSigeAlunosMatriculadosRows, buildSigePessoalDocenteRows, buildSigeInfraestruturasRows, buildSigeAproveitamentoRows, buildSigeAlunosRepetentesRows, buildSigeNeeRows, buildSigePessoalNaoDocenteRows, buildSigeVagasAprovadasRows, buildSigeConsolidadoRows, buildSigeEscolasSemDadosRows, type SigeAggregatedReport } from './sigeAggregation';
 import {
   getAngolaEmblemPngDataUrl,
   getCachedAngolaEmblemSrc,

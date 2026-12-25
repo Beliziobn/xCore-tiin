@@ -553,7 +553,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             <button
               type="button"
               onClick={() => downloadGuiaColocacaoPdf(livePreviewRecord)}
-              className="h-10 px-4 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Baixar PDF</span>
@@ -749,7 +749,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                                 downloadGuiaColocacaoPdf(r);
                               }, 60);
                             }}
-                            className="px-2.5 py-1 rounded-full bg-[#f75142] text-white text-[11px] font-semibold hover:bg-[#f75142] cursor-pointer inline-flex items-center gap-1"
+                            className="px-2.5 py-1 rounded-full bg-[#f75142] text-white text-[11px] font-semibold hover:brightness-95 cursor-pointer inline-flex items-center gap-1"
                             title="Baixar PDF (1 Página A4)"
                           >
                             <FileDown className="w-3 h-3" />
@@ -824,7 +824,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             <button
               type="button"
               onClick={() => downloadGuiaColocacaoPdf(livePreviewRecord)}
-              className="h-9 px-3.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Baixar PDF</span>
@@ -1313,7 +1313,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                             <button
                               type="button"
                               onClick={() => setShowSchoolSuggestions(false)}
-                              className="px-2.5 py-1 bg-[#f75142] hover:bg-[#f75142] text-white rounded-lg text-[10px] font-bold shrink-0 cursor-pointer shadow-2xs"
+                              className="px-2.5 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-lg text-[10px] font-bold shrink-0 cursor-pointer shadow-2xs"
                             >
                               Confirmar
                             </button>

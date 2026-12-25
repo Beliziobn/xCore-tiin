@@ -1,18 +1,5 @@
 import React from 'react';
-import { 
-  X, 
-  Calendar, 
-  Clock, 
-  School, 
-  FileText, 
-  AlertCircle, 
-  CheckCircle2, 
-  Lock, 
-  Building2,
-  ExternalLink,
-  ShieldCheck,
-  ChevronRight
-} from 'lucide-react';
+import { X, Calendar, Clock, School, FileText, AlertCircle, Lock, Building2, ShieldCheck, ChevronRight } from 'lucide-react';
 import { SchoolAnnouncement } from '../../types';
 import { isAnnouncementExpired } from '../../utils/announcementStorage';
 
@@ -269,7 +256,7 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
                 onClose();
                 onNavigateToSection(announcement);
               }}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#f75142] hover:brightness-95 text-white text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer"
             >
               <span>{announcement.ctaText || 'Aceder ao Módulo Correspondente'}</span>
               <ChevronRight className="w-4 h-4" />

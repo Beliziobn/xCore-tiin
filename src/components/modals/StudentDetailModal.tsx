@@ -1,25 +1,5 @@
 import React, { useState } from 'react';
-import {
-  X,
-  Printer,
-  Edit3,
-  User,
-  GraduationCap,
-  Calendar,
-  Phone,
-  MapPin,
-  Building,
-  Layers,
-  HeartHandshake,
-  CheckCircle2,
-  AlertCircle,
-  FileText,
-  FileCheck,
-  Clock,
-  Download,
-  Share2,
-  Trash2
-} from 'lucide-react';
+import { X, Printer, Edit3, User, GraduationCap, Phone, MapPin, Layers, HeartHandshake, FileText, FileCheck, Trash2 } from 'lucide-react';
 import type { StudentRegistrationData } from '../../types';
 import { BoletimMatriculaModal } from './BoletimMatriculaModal';
 
@@ -376,7 +356,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
         {/* Footer */}
         <div className="bg-slate-50 px-6 py-3.5 border-t border-slate-200 flex items-center justify-between shrink-0">
           <span className="text-xs text-slate-500">
-            Cadastrado em: {student.dataCadastro || '2026-02-15'}
+            {student.dataCadastro ? `Cadastrado em: ${student.dataCadastro}` : 'Registo escolar activo'}
           </span>
           <button
             type="button"
