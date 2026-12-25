@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, CheckCircle2, Building2, User, Mail, Phone, ShieldCheck, FileText, MapPin, Ban, Clock, Sparkles } from 'lucide-react';
+import { X, CheckCircle2, Building2, User, Mail, Phone, ShieldCheck, FileText, MapPin, Ban, Clock } from 'lucide-react';
 import type { PendingApplication } from '../../types';
 
 interface DirectorApplicationModalProps {
@@ -96,26 +96,26 @@ export const DirectorApplicationModal: React.FC<DirectorApplicationModalProps> =
             </div>
 
             {application.isPreRegistered ? (
-              <div className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-start gap-3">
-                <Sparkles className="w-5 h-5 text-[#232529] shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-[#FBFBFD] rounded-[20px] flex items-start gap-3">
+                <ShieldCheck className="w-5 h-5 text-[#232529] shrink-0 mt-0.5" />
                 <div className="text-xs">
-                  <p className="font-bold text-slate-900">
-                    Registo Pré-Existente Identificado
+                  <p className="font-bold text-[#232529]">
+                    Registo Pré-Existente
                   </p>
-                  <p className="text-slate-600 mt-0.5">
-                    {application.preRegisteredDetails || 'O candidato já possui designação no Censo Escolar Municipal.'}
+                  <p className="text-[#6E6E73] mt-0.5">
+                    {application.preRegisteredDetails || 'Designação já existente no Censo Escolar Municipal.'}
                   </p>
                 </div>
               </div>
             ) : (
-              <div className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-start gap-3">
+              <div className="p-3.5 bg-[#FBFBFD] rounded-[20px] flex items-start gap-3">
                 <ShieldCheck className="w-5 h-5 text-[#232529] shrink-0 mt-0.5" />
                 <div className="text-xs">
-                  <p className="font-bold text-slate-900">
-                    Nova Inscrição Institucional
+                  <p className="font-bold text-[#232529]">
+                    Nova Inscrição
                   </p>
-                  <p className="text-slate-600 mt-0.5">
-                    Verifique o Bilhete de Identidade antes de homologar a Direcção da escola indicada.
+                  <p className="text-[#6E6E73] mt-0.5">
+                    Confirme o B.I. antes de homologar a direcção.
                   </p>
                 </div>
               </div>

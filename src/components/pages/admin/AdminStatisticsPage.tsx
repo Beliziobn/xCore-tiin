@@ -36,7 +36,6 @@ import {
   computeRealApprovalRate,
   computeRealAttendanceRate,
 } from '../../../utils/networkCounts';
-import { ArrowDownToLine, Eye, FileSpreadsheet, Filter, Globe, History, School as SchoolIcon, Search, Table } from 'lucide-react';
 const SigeOfficialViewerModal = lazyWithChunkRetry(() =>
   import('../../sige/SigeOfficialViewerModal').then((m) => ({ default: m.SigeOfficialViewerModal }))
 );
@@ -560,28 +559,36 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
           id="admin-sige-macro-export-panel"
           className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden"
         >
-          <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-                <SigreIcon name="verified_user" size={20} filled />
-              </div>
-              <div className="min-w-0">
-                <h3 className="text-base sm:text-lg font-semibold text-[#232529] tracking-tight m-0">
-                  Matriz Oficial SIGE 2026/2027
-                </h3>
-              </div>
+          <div className="px-5 sm:px-6 py-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="min-w-0">
+              <h3 className="text-base sm:text-lg font-semibold text-[#232529] tracking-[-0.015em] m-0">
+                Matriz Oficial SIGE 2026/2027
+              </h3>
+              <p className="text-xs text-[#6E6E73] mt-1 m-0 tabular-nums">
+                <span className="font-semibold text-[#232529]">{totalSchools}</span>{' '}
+                {totalSchools === 1 ? 'escola' : 'escolas'}
+                <span className="mx-1.5" aria-hidden="true">·</span>
+                <span className="font-semibold text-[#232529]">{totalStudents}</span>{' '}
+                {totalStudents === 1 ? 'aluno' : 'alunos'}
+                <span className="mx-1.5" aria-hidden="true">·</span>
+                <span className="font-semibold text-[#232529]">{totalTeachers}</span>{' '}
+                {totalTeachers === 1 ? 'docente' : 'docentes'}
+                <span className="mx-1.5" aria-hidden="true">·</span>
+                <span className="font-semibold text-[#232529]">{uniqueTurmas}</span>{' '}
+                {uniqueTurmas === 1 ? 'turma' : 'turmas'}
+              </p>
             </div>
 
-            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
               <button
                 type="button"
                 id="btn-admin-open-sige-viewer"
                 onClick={() => setIsSigeViewerOpen(true)}
-                className="w-full sm:w-auto h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] border-0 text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-[0.97]"
+                className="w-full sm:w-auto h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] border-0 text-[#232529] font-medium text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.97] whitespace-nowrap"
                 title="Visualizar as 10 abas oficiais do Relatório SIGE 2026/2027"
               >
-                <Table className="w-4 h-4 shrink-0 text-[#383B42]" />
-                <span>Visualizar Matriz</span>
+                <SigreIcon name="table_chart" size={17} className="text-[#383B42]" />
+                <span>Visualizar matriz</span>
               </button>
 
               <button
@@ -589,82 +596,62 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 id="btn-admin-export-sige-excel"
                 onClick={handleExportOfficialSige}
                 disabled={isExportingSige}
-                className="w-full sm:w-auto h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 border-0 shadow-[var(--shadow-soft-cta)] active:scale-[0.97]"
+                className="w-full sm:w-auto h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 border-0 shadow-[var(--shadow-soft-cta)] active:scale-[0.97] whitespace-nowrap"
                 title={`Descarregar folha oficial ${officialMacroFileName}`}
               >
-                <ArrowDownToLine className="w-4 h-4 shrink-0" />
+                <SigreIcon name="download" size={17} />
                 <span>{isExportingSige ? 'A gerar SIGE...' : 'Descarregar .xlsx'}</span>
               </button>
             </div>
           </div>
 
-          <div className="px-4 sm:px-6 py-3 bg-[#FBFBFD] border-t border-[#E8E8ED] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums min-w-0">
-              <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-1.5 rounded-full bg-white ring-1 ring-[#232529]/[0.04] text-[#383B42] font-medium max-w-full">
-                <span>
-                  <strong className="font-semibold text-[#232529]">{totalSchools}</strong> Escola{totalSchools === 1 ? '' : 's'}
-                </span>
-                <span>
-                  <strong className="font-bold text-[#232529]">{totalStudents}</strong> Aluno{totalStudents === 1 ? '' : 's'}
-                </span>
-                <span>
-                  <strong className="font-bold text-[#232529]">{totalTeachers}</strong> Docente{totalTeachers === 1 ? '' : 's'}
-                </span>
-                <span>
-                  <strong className="font-bold text-[#232529]">{uniqueTurmas}</strong> Turma{uniqueTurmas === 1 ? '' : 's'}
-                </span>
-              </div>
-            </div>
+          <div className="px-5 sm:px-6 py-3 border-t border-[#E8E8ED] flex flex-wrap items-center gap-x-5 gap-y-2">
+            <button
+              type="button"
+              id="btn-admin-export-sige-html"
+              onClick={handleExportOfficialHtml}
+              className="py-1 bg-transparent border-0 text-[#383B42] hover:text-[#f75142] font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              title="Exportar relatório interactivo em HTML"
+            >
+              <SigreIcon name="language" size={16} className="text-[#6E6E73]" />
+              <span>Relatório Web</span>
+            </button>
 
-            {/* Right: Secondary Export & Audit Actions */}
-            <div className="flex flex-wrap items-center gap-2">
+            {onOpenGoogleSheets && (
               <button
                 type="button"
-                id="btn-admin-export-sige-html"
-                onClick={handleExportOfficialHtml}
-                className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                title="Exportar relatório interactivo em HTML"
+                onClick={onOpenGoogleSheets}
+                className="py-1 bg-transparent border-0 text-[#383B42] hover:text-[#f75142] font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                title="Sincronizar com Google Sheets"
               >
-                <Globe className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
-                <span>Relatório Web (.html)</span>
+                <SigreIcon name="grid_on" size={16} className="text-[#6E6E73]" />
+                <span>Google Sheets</span>
               </button>
+            )}
 
-              {onOpenGoogleSheets && (
-                <button
-                  type="button"
-                  onClick={onOpenGoogleSheets}
-                  className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                  title="Sincronizar com Google Sheets"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
-                  <span>Google Sheets</span>
-                </button>
-              )}
+            {onOpenExcelExport && (
+              <button
+                type="button"
+                onClick={onOpenExcelExport}
+                className="py-1 bg-transparent border-0 text-[#383B42] hover:text-[#f75142] font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                title="Abrir Central de Exportação"
+              >
+                <SigreIcon name="description" size={16} className="text-[#6E6E73]" />
+                <span>Central de exportação</span>
+              </button>
+            )}
 
-              {onOpenExcelExport && (
-                <button
-                  type="button"
-                  onClick={onOpenExcelExport}
-                  className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                  title="Abrir Central de Exportação"
-                >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
-                  <span>Central de Exportação</span>
-                </button>
-              )}
-
-              {onOpenAuditLogs && (
-                <button
-                  type="button"
-                  onClick={onOpenAuditLogs}
-                  className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-                  title="Histórico e Registos de Auditoria"
-                >
-                  <History className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
-                  <span>Auditoria</span>
-                </button>
-              )}
-            </div>
+            {onOpenAuditLogs && (
+              <button
+                type="button"
+                onClick={onOpenAuditLogs}
+                className="py-1 bg-transparent border-0 text-[#383B42] hover:text-[#f75142] font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                title="Histórico e Registos de Auditoria"
+              >
+                <SigreIcon name="history" size={16} className="text-[#6E6E73]" />
+                <span>Auditoria</span>
+              </button>
+            )}
           </div>
         </section>
 
@@ -686,25 +673,27 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
 
         {/* Bento Row 1: 5/7 (RadialPetalChart 6 dims | CapsulePillBarChart) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          <div className="lg:col-span-5 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#232529] m-0">
+          <div className="lg:col-span-5 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col">
+            <div className="flex items-center justify-between gap-3 mb-4">
+              <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#232529] m-0">
                 Saúde da Rede
               </h2>
-              <span className="text-[11px] font-medium text-[#6E6E73] px-2.5 py-0.5 rounded-full bg-[#F2F2F7]">
-                6 dimensões
+              <span className="text-xs text-[#6E6E73] tabular-nums">
+                {petalMetrics.length} indicadores
               </span>
             </div>
-            <RadialPetalChart data={petalMetrics} size={236} centerLabel="Média" />
+            <div className="flex-1 flex items-center justify-center">
+              <RadialPetalChart data={petalMetrics} size={232} centerLabel="Média" />
+            </div>
           </div>
 
           <div className="lg:col-span-7 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between">
-            <div className="flex items-center justify-between gap-2 mb-3">
-              <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#232529] m-0">
+            <div className="flex items-baseline justify-between gap-2 mb-3">
+              <h2 className="text-[15px] font-semibold tracking-[-0.015em] text-[#232529] m-0">
                 Desempenho Académico
               </h2>
-              <span className="text-xs font-semibold text-[#232529] tabular-nums px-3 py-1 rounded-full bg-[#F2F2F7]">
-                {overallApprovalRate}% aprovação
+              <span className="text-xs font-medium text-[#6E6E73] tabular-nums">
+                <strong className="font-semibold text-[#232529]">{overallApprovalRate}%</strong> aprovação
               </span>
             </div>
             <div className="flex-1 flex items-end">
@@ -735,8 +724,10 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setSemiDonutTab('genero')}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer border-0 transition-colors ${
-                    semiDonutTab === 'genero' ? 'bg-white text-[#232529]' : 'text-[#6E6E73]'
+                  className={`px-3 py-1 rounded-full text-[11px] font-medium cursor-pointer border-0 transition-colors ${
+                    semiDonutTab === 'genero'
+                      ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
+                      : 'bg-transparent text-[#6E6E73] hover:text-[#232529]'
                   }`}
                 >
                   Género
@@ -744,8 +735,10 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setSemiDonutTab('docs')}
-                  className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer border-0 transition-colors ${
-                    semiDonutTab === 'docs' ? 'bg-white text-[#232529]' : 'text-[#6E6E73]'
+                  className={`px-3 py-1 rounded-full text-[11px] font-medium cursor-pointer border-0 transition-colors ${
+                    semiDonutTab === 'docs'
+                      ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
+                      : 'bg-transparent text-[#6E6E73] hover:text-[#232529]'
                   }`}
                 >
                   Docs
@@ -827,27 +820,30 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
           id="admin-network-schools-breakdown"
           className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden"
         >
-          <div className="p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
-                <SigreIcon name="apartment" size={18} />
-              </div>
-              <div>
-                <h2 className="text-base sm:text-lg font-bold text-[#232529] tracking-tight tabular-nums">
-                  Quadro Estatístico Comparativo ({schoolComparativeRows.length})
-                </h2>
-              </div>
+          {/* Header */}
+          <div className="px-5 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-baseline gap-2 min-w-0">
+              <h2 className="text-[15px] font-semibold text-[#232529] tracking-[-0.015em] m-0 truncate">
+                Escolas da rede
+              </h2>
+              <span className="text-xs text-[#6E6E73] tabular-nums shrink-0">
+                {schoolComparativeRows.length}
+              </span>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
-              <div className="relative flex-1 sm:w-64 min-w-0">
-                <Search className="w-3.5 h-3.5 text-[#6E6E73] absolute left-3 top-1/2 -translate-y-1/2" />
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-60 min-w-0">
+                <SigreIcon
+                  name="search"
+                  size={16}
+                  className="text-[#6E6E73] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                />
                 <input
                   type="text"
                   value={schoolTableSearch}
                   onChange={(e) => setSchoolTableSearch(e.target.value)}
-                  placeholder="Filtrar escola na tabela..."
-                  className="w-full h-10 sm:h-9 pl-8 pr-3 bg-white border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142]"
+                  placeholder="Pesquisar escola"
+                  className="w-full h-9 pl-9 pr-3 bg-[#F2F2F7] border-0 rounded-full text-xs text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-colors"
                 />
               </div>
               {!filters.schools.includes('all') && (
@@ -861,34 +857,35 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                       turma: 'all',
                     }))
                   }
-                  className="h-10 sm:h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold shrink-0 cursor-pointer transition-colors"
+                  className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-medium shrink-0 cursor-pointer border-0 transition-colors whitespace-nowrap"
                 >
-                  Ver Todas ({unifiedDataset.schools.length})
+                  Ver todas
                 </button>
               )}
             </div>
           </div>
 
-          <div className="overflow-x-auto px-2 sm:px-3 pb-3">
-            <table className="w-full min-w-[820px] text-left border-collapse">
+          {/* Table */}
+          <div className="w-full overflow-x-clip">
+            <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-[#F2F2F7] text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73]">
-                  <th className="py-3 px-4 text-left rounded-l-[14px]">Unidade Escolar</th>
-                  <th className="py-3 px-3 text-center">Alunos (MF / F)</th>
-                  <th className="py-3 px-3 text-center">Doc. Civil (C / S)</th>
-                  <th className="py-3 px-3 text-center">Turmas</th>
-                  <th className="py-3 px-3 text-center">Salas</th>
-                  <th className="py-3 px-3 text-center">Docentes</th>
-                  <th className="py-3 px-3 text-center">Aproveitamento</th>
-                  <th className="py-3 px-3 text-center">Assiduidade</th>
-                  <th className="py-3 px-4 text-right rounded-r-[14px]">Acção</th>
+                <tr className="bg-[#FBFBFD] border-y border-[#E8E8ED] text-[11px] font-medium text-[#6E6E73]">
+                  <th className="py-2.5 pl-5 sm:pl-6 pr-3 text-left font-medium">Escola</th>
+                  <th className="py-2.5 px-3 text-right font-medium">Alunos</th>
+                  <th className="py-2.5 px-3 text-right font-medium">Doc. civil</th>
+                  <th className="py-2.5 px-3 text-right font-medium">Turmas</th>
+                  <th className="py-2.5 px-3 text-right font-medium">Salas</th>
+                  <th className="py-2.5 px-3 text-right font-medium">Docentes</th>
+                  <th className="py-2.5 px-3 text-right font-medium">Aprov.</th>
+                  <th className="py-2.5 px-3 text-right font-medium">Assid.</th>
+                  <th className="py-2.5 pl-3 pr-5 sm:pr-6 text-right font-medium w-[104px]">Acção</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E8E8ED] text-xs">
                 {paginatedSchoolComparativeRows.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-10 text-center text-[#6E6E73]">
-                      Nenhuma unidade escolar encontrada para os critérios pesquisados.
+                    <td colSpan={9} className="py-12 text-center text-[#6E6E73]">
+                      Nenhuma escola encontrada.
                     </td>
                   </tr>
                 ) : (
@@ -903,87 +900,78 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                       <tr
                         key={row.school.id}
                         className={`transition-colors ${
-                          isFocused ? 'bg-[#f75142]/10' : 'hover:bg-[#F2F2F7]/60'
+                          isFocused ? 'bg-[#f75142]/[0.05]' : 'hover:bg-[#FBFBFD]'
                         }`}
                       >
-                        <td className="py-3.5 px-4 max-w-xs">
-                          <div className="flex items-start gap-2.5">
-                            <SchoolIcon className="w-4 h-4 text-[#6E6E73] shrink-0 mt-0.5" />
-                            <div className="min-w-0">
-                              <p className="font-semibold text-[#232529] truncate m-0" title={row.school.name}>
-                                {row.school.name}
-                              </p>
-                              <div className="flex flex-wrap items-center gap-x-2.5 text-[11px] text-[#6E6E73] truncate">
-                                <span className="truncate">Dir.: {row.school.directorName || 'A Designar'}</span>
-                                <span className="font-mono text-[10px] text-[#6E6E73]">
-                                  {row.school.codigoSIGE || 'SIGE'}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
+                        <td className="py-3 pl-5 sm:pl-6 pr-3 max-w-[260px]">
+                          <p
+                            className="font-medium text-[#232529] truncate m-0 leading-snug"
+                            title={row.school.name}
+                          >
+                            {row.school.name}
+                          </p>
+                          <p className="text-[11px] text-[#6E6E73] truncate m-0 mt-0.5 leading-snug">
+                            <span>{row.school.directorName || 'Sem director'}</span>
+                            <span className="mx-1.5" aria-hidden="true">·</span>
+                            <span className="font-mono text-[10px]">
+                              {row.school.codigoSIGE || 'SIGE'}
+                            </span>
+                          </p>
                         </td>
-                        <td className="py-3.5 px-3 text-center tabular-nums">
-                          <span className="font-semibold text-[#232529]">{row.studentsCount}</span>
-                          <span className="text-[#6E6E73] mx-1">/</span>
-                          <span className="text-[#383B42] font-medium" title="Alunas (Feminino)">
-                            {row.femaleCount} F
+                        <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">
+                          <span className="font-medium text-[#232529]">{row.studentsCount}</span>
+                          <span className="text-[11px] text-[#6E6E73] ml-1" title="Alunas (Feminino)">
+                            ({row.femaleCount} F)
                           </span>
                         </td>
-                        <td className="py-3.5 px-3 text-center tabular-nums">
-                          <span
-                            className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#F2F2F7] text-[#232529] font-medium text-[11px]"
-                            title="Com documento civil"
-                          >
+                        <td className="py-3 px-3 text-right tabular-nums whitespace-nowrap">
+                          <span className="text-[#232529]" title="Com documento civil">
                             {row.withDocs}
                           </span>
                           <span className="text-[#6E6E73] mx-1">/</span>
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full font-medium text-[11px] ${
-                              row.withoutDocs > 0
-                                ? 'bg-[#f75142]/10 text-[#f75142]'
-                                : 'bg-[#F2F2F7] text-[#6E6E73]'
-                            }`}
+                            className={row.withoutDocs > 0 ? 'font-medium text-[#f75142]' : 'text-[#6E6E73]'}
                             title="Sem documento civil"
                           >
                             {row.withoutDocs}
                           </span>
                         </td>
                         <td
-                          className="py-3.5 px-3 text-center font-semibold text-[#232529] tabular-nums"
-                          title={`Turmas activas: ${row.turmasCount} | Previstas na ficha SIGE: ${row.declaredTurmasCount}`}
+                          className="py-3 px-3 text-right tabular-nums whitespace-nowrap text-[#232529]"
+                          title={`Turmas activas: ${row.turmasCount} | Previstas: ${row.declaredTurmasCount}`}
                         >
                           <span>{row.turmasCount}</span>
                           {row.declaredTurmasCount > 0 && (
-                            <span className="text-[10px] font-medium text-[#6E6E73] ml-1">
+                            <span className="text-[11px] text-[#6E6E73]">
                               /{row.declaredTurmasCount}
                             </span>
                           )}
                         </td>
-                        <td className="py-3.5 px-3 text-center font-medium text-[#383B42] tabular-nums">
+                        <td className="py-3 px-3 text-right tabular-nums text-[#383B42]">
                           {row.roomsCount}
                         </td>
-                        <td className="py-3.5 px-3 text-center font-semibold text-[#232529] tabular-nums">
+                        <td className="py-3 px-3 text-right tabular-nums text-[#232529]">
                           {row.teachersCount}
                         </td>
-                        <td className="py-3.5 px-3 text-center tabular-nums">
+                        <td className="py-3 px-3 text-right tabular-nums">
                           <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                            className={`font-medium ${
                               row.approvalPct === 0
-                                ? 'bg-[#F2F2F7] text-[#6E6E73]'
+                                ? 'text-[#6E6E73]'
                                 : row.approvalPct >= 50
-                                ? 'bg-[#F2F2F7] text-[#232529]'
-                                : 'bg-[#f75142]/10 text-[#f75142]'
+                                  ? 'text-[#232529]'
+                                  : 'text-[#f75142]'
                             }`}
                           >
                             {row.approvalPct}%
                           </span>
                         </td>
-                        <td className="py-3.5 px-3 text-center font-medium tabular-nums">
+                        <td className="py-3 px-3 text-right tabular-nums">
                           <span className={row.attendancePct === 0 ? 'text-[#6E6E73]' : 'text-[#383B42]'}>
                             {row.attendancePct}%
                           </span>
                         </td>
-                        <td className="py-3.5 px-4 text-right">
+                        <td className="py-3 pl-3 pr-5 sm:pr-6 text-right">
                           <button
                             type="button"
                             onClick={() => {
@@ -1003,23 +991,14 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                                 }));
                               }
                             }}
-                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all cursor-pointer active:scale-[0.97] ${
+                            className={`inline-flex items-center justify-center gap-1 h-7 px-3 rounded-full text-[11px] font-medium transition-colors cursor-pointer border-0 whitespace-nowrap ${
                               isFocused
                                 ? 'bg-[#f75142] text-white'
                                 : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
                             }`}
                           >
-                            {isFocused ? (
-                              <>
-                                <Filter className="w-3 h-3" />
-                                <span>Filtrada</span>
-                              </>
-                            ) : (
-                              <>
-                                <Eye className="w-3 h-3" />
-                                <span>Focar</span>
-                              </>
-                            )}
+                            <SigreIcon name={isFocused ? 'filter_alt' : 'visibility'} size={13} />
+                            <span>{isFocused ? 'Filtrada' : 'Focar'}</span>
                           </button>
                         </td>
                       </tr>
@@ -1029,31 +1008,35 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               </tbody>
               {schoolComparativeRows.length > 0 && (
                 <tfoot>
-                  <tr className="bg-[#F2F2F7] text-xs font-semibold text-[#232529] tabular-nums">
-                    <td className="py-3.5 px-4 rounded-l-[14px]">
-                      Total ({schoolComparativeRows.length} Escolas)
+                  <tr className="bg-[#FBFBFD] border-t border-[#E8E8ED] text-xs font-semibold text-[#232529] tabular-nums">
+                    <td className="py-3 pl-5 sm:pl-6 pr-3">
+                      Total ({schoolComparativeRows.length})
                     </td>
-                    <td className="py-3.5 px-3 text-center">
-                      {totalStudents} / <span className="text-[#383B42]">{femaleStudentsCount} F</span>
+                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                      <span>{totalStudents}</span>
+                      <span className="text-[11px] font-normal text-[#6E6E73] ml-1">
+                        ({femaleStudentsCount} F)
+                      </span>
                     </td>
-                    <td className="py-3.5 px-3 text-center">
-                      <span className="text-[#232529]">{totalStudentsWithDocs}</span> /{' '}
-                      <span className="text-[#6E6E73]">{totalStudentsWithoutDocs}</span>
+                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                      <span>{totalStudentsWithDocs}</span>
+                      <span className="font-normal text-[#6E6E73] mx-1">/</span>
+                      <span className="font-normal text-[#6E6E73]">{totalStudentsWithoutDocs}</span>
                     </td>
-                    <td className="py-3.5 px-3 text-center">{uniqueTurmas}</td>
-                    <td className="py-3.5 px-3 text-center">
+                    <td className="py-3 px-3 text-right">{uniqueTurmas}</td>
+                    <td className="py-3 px-3 text-right">
                       {schoolComparativeRows.reduce((acc, r) => acc + r.roomsCount, 0)}
                     </td>
-                    <td className="py-3.5 px-3 text-center">{totalTeachers}</td>
-                    <td className="py-3.5 px-3 text-center">{overallApprovalRate}%</td>
-                    <td className="py-3.5 px-3 text-center">{averageAttendanceRate}%</td>
-                    <td className="py-3.5 px-4 text-right rounded-r-[14px]">
+                    <td className="py-3 px-3 text-right">{totalTeachers}</td>
+                    <td className="py-3 px-3 text-right">{overallApprovalRate}%</td>
+                    <td className="py-3 px-3 text-right">{averageAttendanceRate}%</td>
+                    <td className="py-3 pl-3 pr-5 sm:pr-6 text-right">
                       <button
                         type="button"
                         onClick={() => setIsSigeViewerOpen(true)}
-                        className="text-[11px] font-semibold text-[#f75142] hover:underline cursor-pointer"
+                        className="text-[11px] font-semibold text-[#f75142] hover:underline cursor-pointer bg-transparent border-0 p-0 whitespace-nowrap"
                       >
-                        Abrir Matriz
+                        Ver matriz
                       </button>
                     </td>
                   </tr>
@@ -1061,15 +1044,20 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               )}
             </table>
           </div>
-          <div className="px-4 py-3 border-t border-[#E8E8ED]">
-            <PaginationControls
-              currentPage={schoolTablePage}
-              totalItems={schoolComparativeRows.length}
-              pageSize={SCHOOL_TABLE_PAGE_SIZE}
-              onPageChange={setSchoolTablePage}
-              itemLabel="escolas"
-            />
-          </div>
+
+          {/* Flat embedded pagination footer */}
+          {schoolComparativeRows.length > SCHOOL_TABLE_PAGE_SIZE && (
+            <div className="px-5 sm:px-6 py-3 border-t border-[#E8E8ED]">
+              <PaginationControls
+                embedded
+                currentPage={schoolTablePage}
+                totalItems={schoolComparativeRows.length}
+                pageSize={SCHOOL_TABLE_PAGE_SIZE}
+                onPageChange={setSchoolTablePage}
+                itemLabel="escolas"
+              />
+            </div>
+          )}
         </section>
       </div>
 

@@ -163,7 +163,7 @@ export const NotFoundPage: React.FC<NotFoundPageProps> = ({
                 >
                   <div>
                     <div className="flex items-center justify-between mb-3">
-                      <div className="w-9 h-9 rounded-[12px] bg-[#F2F2F7] text-[#f75142] group-hover:bg-[#f75142] group-hover:text-white flex items-center justify-center transition-colors">
+                      <div className="w-9 h-9 rounded-[12px] bg-[#F2F2F7] text-[#f75142] group-hover:bg-[#f75142]/10 flex items-center justify-center transition-colors">
                         <Icon className="w-4 h-4" />
                       </div>
                       <span className="px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-[#F2F2F7] text-[#383B42]">

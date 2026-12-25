@@ -278,14 +278,16 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 </span>
               </div>
 
-              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                  Telefone Principal
-                </span>
-                <span className="text-xs font-mono font-bold text-slate-900 mt-0.5 block">
-                  {student.telefone || 'Não informado'}
-                </span>
-              </div>
+              {student.telefone && (
+                <div className="p-3 bg-[#FBFBFD] rounded-[20px]">
+                  <span className="text-[11px] font-medium text-[#6E6E73] block">
+                    Telefone Principal
+                  </span>
+                  <span className="text-xs font-mono font-semibold text-[#232529] mt-0.5 block">
+                    {student.telefone}
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 

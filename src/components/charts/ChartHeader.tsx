@@ -22,7 +22,6 @@ interface ChartHeaderProps {
   icon?: React.ReactNode;
   highlightMetric?: HighlightMetric;
   segmentedControl?: SegmentedControlProps;
-  // Deprecated props kept as optional for backward compatibility
   currentType?: ChartViewType;
   availableTypes?: ChartViewType[];
   onTypeChange?: (type: ChartViewType) => void;
@@ -32,7 +31,6 @@ interface ChartHeaderProps {
 
 export const ChartHeader: React.FC<ChartHeaderProps> = ({
   title,
-  badgeText,
   subtitle,
   extraAction,
   icon,
@@ -40,37 +38,30 @@ export const ChartHeader: React.FC<ChartHeaderProps> = ({
   segmentedControl,
 }) => {
   return (
-    <div className="flex flex-col gap-3 mb-4 pb-3.5 border-b border-slate-100/90">
+    <div className="flex flex-col gap-3 mb-3">
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-0.5">
-            {badgeText && (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-[#232529] border border-slate-200">
-                {badgeText}
-              </span>
-            )}
-            <h3 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight truncate">
+          <div className="flex items-center gap-2">
+            {icon && <span className="text-[#6E6E73] shrink-0">{icon}</span>}
+            <h3 className="text-[15px] font-semibold text-[#232529] tracking-[-0.015em] truncate m-0">
               {title}
             </h3>
           </div>
           {subtitle && (
-            <p className="text-xs text-slate-500 font-medium leading-relaxed truncate">
+            <p className="text-xs text-[#6E6E73] leading-relaxed truncate m-0 mt-0.5">
               {subtitle}
             </p>
           )}
 
-          {/* Highlight metric */}
           {highlightMetric && (
             <div className="flex items-baseline gap-2 mt-2">
-              <span className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight font-sans">
+              <span className="text-2xl font-semibold text-[#232529] tracking-[-0.02em] tabular-nums">
                 {highlightMetric.value}
               </span>
               {highlightMetric.status && (
                 <span
-                  className={`text-xs font-bold px-2 py-0.5 rounded-md ${
-                    highlightMetric.trend === 'down'
-                      ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                      : 'bg-slate-100 text-[#232529] border border-slate-200'
+                  className={`text-xs font-medium ${
+                    highlightMetric.trend === 'down' ? 'text-[#f75142]' : 'text-[#6E6E73]'
                   }`}
                 >
                   {highlightMetric.status}
@@ -80,10 +71,9 @@ export const ChartHeader: React.FC<ChartHeaderProps> = ({
           )}
         </div>
 
-        {/* Right side controls (Segmented switch, Icon or extra actions) */}
         <div className="flex items-center gap-2 shrink-0 self-start">
           {segmentedControl && (
-            <div className="inline-flex items-center p-0.5 bg-slate-100 rounded-lg border border-slate-200 text-xs font-semibold">
+            <div className="inline-flex items-center p-0.5 bg-[#F2F2F7] rounded-full text-xs">
               {segmentedControl.options.map((opt) => {
                 const isActive = segmentedControl.selected === opt;
                 return (
@@ -91,10 +81,10 @@ export const ChartHeader: React.FC<ChartHeaderProps> = ({
                     key={opt}
                     type="button"
                     onClick={() => segmentedControl.onChange(opt)}
-                    className={`px-3 py-1 rounded-md text-[11px] font-bold transition-all duration-200 cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors cursor-pointer border-0 whitespace-nowrap ${
                       isActive
-                        ? 'bg-white text-slate-900 shadow-xs'
-                        : 'text-slate-500 hover:text-slate-800'
+                        ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
+                        : 'bg-transparent text-[#6E6E73] hover:text-[#232529]'
                     }`}
                   >
                     {opt}
@@ -103,17 +93,9 @@ export const ChartHeader: React.FC<ChartHeaderProps> = ({
               })}
             </div>
           )}
-
-          {icon && (
-            <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center text-[#232529]">
-              {icon}
-            </div>
-          )}
-
           {extraAction}
         </div>
       </div>
     </div>
   );
 };
-

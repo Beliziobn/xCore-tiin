@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Calendar as CalendarIcon, Search, CheckCircle2, XCircle, Lock, AlertTriangle, Users, ShieldCheck, CheckCheck, Clock, Briefcase, ChevronDown, Sparkles } from 'lucide-react';
+import { Calendar as CalendarIcon, Search, CheckCircle2, XCircle, Lock, AlertTriangle, Users, ShieldCheck, CheckCheck, Clock, Briefcase, ChevronDown } from 'lucide-react';
 import { type DateRange } from 'react-day-picker';
 import { ptBR } from 'date-fns/locale';
 import { Calendar as CalendarPicker } from '@/components/ui/calendar-range-select-utils/calendar';
@@ -390,7 +390,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
             <div className="absolute right-0 top-full mt-2 z-50 bg-white rounded-2xl border border-slate-200/90 shadow-2xl p-3.5 sm:p-4 w-[330px] sm:w-[350px] max-w-[calc(100vw-2rem)] select-none">
               <div className="flex items-center justify-between pb-2.5 mb-1.5 border-b border-slate-100">
                 <div className="flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#f75142]" />
+                  <CalendarIcon className="w-3.5 h-3.5 text-[#f75142]" />
                   <span className="text-xs font-bold text-slate-900">Período Lectivo / Frequência</span>
                 </div>
                 <button
@@ -458,7 +458,7 @@ export const DirectorAttendancePage: React.FC<DirectorAttendancePageProps> = ({
                   <button
                     type="button"
                     onClick={() => setCalendarOpen(false)}
-                    className="px-3 py-1 bg-[#f75142] hover:bg-[#f75142]/90 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+                    className="px-3 py-1 bg-[#f75142] hover:brightness-95 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
                   >
                     Confirmar
                   </button>

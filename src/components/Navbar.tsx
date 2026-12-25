@@ -624,7 +624,7 @@ export const Navbar: React.FC<NavbarProps> = React.memo(({
                 aria-controls="nav-paginas-menu"
                 onClick={() => setShowPagesDropdown((prev) => !prev)}
                 onBlur={() => setTimeout(() => setShowPagesDropdown(false), 200)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 rounded-full pr-3.5 pl-[14px] pt-[8px] pb-[8px] ml-[500px] text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                   showPagesDropdown
                     ? 'bg-white/20 text-white'
                     : 'text-white/95 hover:bg-white/15 hover:text-white'

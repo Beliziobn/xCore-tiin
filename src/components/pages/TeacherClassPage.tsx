@@ -1410,7 +1410,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                     >
                       {/* N.º de Chamada */}
                       <td className="py-3 px-3 text-center">
-                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 text-slate-800 font-bold text-xs group-hover:bg-[#f75142] group-hover:text-white transition-colors">
+                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 text-slate-800 font-bold text-xs group-hover:bg-[#f75142]/15 group-hover:text-[#f75142] transition-colors">
                           {student.numeroChamada || '-'}
                         </span>
                       </td>
@@ -1464,7 +1464,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                               e.stopPropagation();
                               onSelectStudent(student);
                             }}
-                            className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-white hover:bg-[#f75142] bg-slate-100 px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#232529] hover:bg-[#E8E8ED] bg-[#F2F2F7] px-3 py-1.5 rounded-full transition-colors cursor-pointer"
                           >
                             <span>Ver ficha</span>
                             <ChevronRight className="w-3.5 h-3.5" />
@@ -1474,8 +1474,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                               e.stopPropagation();
                               setStudentToDelete({ id: student.id, name: student.name });
                             }}
-                            className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 hover:bg-rose-100 bg-rose-50 border border-rose-200 px-2.5 py-1.5 rounded-lg transition-all cursor-pointer"
-                            title="Apagar cadastro deste aluno"
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-[#f75142] hover:bg-[#f75142]/15 bg-[#f75142]/10 px-2.5 py-1.5 rounded-full transition-colors cursor-pointer"
+                            title="Apagar registo deste aluno"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -1517,7 +1517,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                               className="w-10 h-10 rounded-full object-cover border border-slate-200"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-800 font-bold text-xs flex items-center justify-center border border-slate-200 group-hover:bg-[#f75142] group-hover:text-white transition-colors">
+                            <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-800 font-bold text-xs flex items-center justify-center border border-slate-200 group-hover:bg-[#f75142]/15 group-hover:text-[#f75142] transition-colors">
                               {student.name.charAt(0)}
                             </div>
                           )}

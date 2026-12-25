@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, CheckCircle2, Sparkles } from 'lucide-react';
+import { X, CheckCircle2 } from 'lucide-react';
 import type { SessionCard } from '../types';
 import { ComposablesLucideIcon } from './common/ComposablesLucideIcon';
 
@@ -59,7 +59,7 @@ export const StatDetailModal: React.FC<StatDetailModalProps> = ({ card, onClose,
           {card.details && card.details.length > 0 && (
             <div className="pt-2">
               <h4 className="rams-badge-clean mb-2.5 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#6E6E73]" />
+                <span className="material-symbols-rounded ms-icon text-[15px] text-[#6E6E73]">description</span>
                 Registos e Discriminação Detalhada
               </h4>
               <ul className="space-y-2">

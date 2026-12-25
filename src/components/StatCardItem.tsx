@@ -134,7 +134,7 @@ export const StatCardItem: React.FC<StatCardItemProps> = ({
           <span
             className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center transition-colors duration-200 ${
               featured && !isZeroValue
-                ? 'bg-[#f75142]/10 text-[#f75142] group-hover:bg-[#f75142] group-hover:text-white'
+                ? 'bg-[#f75142]/10 text-[#f75142] group-hover:bg-[#f75142]/15'
                 : 'bg-[#F2F2F7] text-[#383B42] group-hover:bg-[#E8E8ED] group-hover:text-[#232529]'
             }`}
           >

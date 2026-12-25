@@ -635,6 +635,11 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500 min-w-0">
                                 <span className="truncate">{app.email}</span>
                                 {app.phone && <span className="text-slate-400">{app.phone}</span>}
+                                {(app.isLinkRequest || app.linkedTeacherId) && (
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#f75142]/10 text-[#f75142]">
+                                    Pedido de vínculo
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -797,6 +802,11 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                             {app.fullName}
                           </h4>
                           <span className="text-xs text-slate-500"> {roleLabel}</span>
+                          {(app.isLinkRequest || app.linkedTeacherId) && (
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#f75142]/10 text-[#f75142]">
+                              Pedido de vínculo
+                            </span>
+                          )}
                           <span
                             className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${
                               isPending

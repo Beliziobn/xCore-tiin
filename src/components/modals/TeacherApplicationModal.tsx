@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, CheckCircle2, GraduationCap, User, Mail, Phone, ShieldCheck, FileText, BookOpen, Ban, Clock, Sparkles, School } from 'lucide-react';
+import { X, CheckCircle2, GraduationCap, User, Mail, Phone, ShieldCheck, FileText, BookOpen, Ban, Clock, School } from 'lucide-react';
 import type { PendingApplication } from '../../types';
 
 interface TeacherApplicationModalProps {
@@ -96,26 +96,26 @@ export const TeacherApplicationModal: React.FC<TeacherApplicationModalProps> = (
             </div>
 
             {application.isPreRegistered ? (
-              <div className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-start gap-3">
-                <Sparkles className="w-5 h-5 text-[#232529] shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-[#FBFBFD] rounded-[20px] flex items-start gap-3">
+                <ShieldCheck className="w-5 h-5 text-[#232529] shrink-0 mt-0.5" />
                 <div className="text-xs">
-                  <p className="font-bold text-slate-900">
-                    Docente Pré-Cadastrado no Livro de Pessoal da Escola
+                  <p className="font-bold text-[#232529]">
+                    Docente Pré-Registado na Escola
                   </p>
-                  <p className="text-slate-600 mt-0.5">
-                    {application.preRegisteredDetails || 'A Direção já havia cadastrado a ficha deste professor. Ao validar, as credenciais dele serão associadas automaticamente à sua turma e diário de classe.'}
+                  <p className="text-[#6E6E73] mt-0.5">
+                    {application.preRegisteredDetails || 'Ficha já existente no livro de pessoal desta escola.'}
                   </p>
                 </div>
               </div>
             ) : (
-              <div className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-start gap-3">
+              <div className="p-3.5 bg-[#FBFBFD] rounded-[20px] flex items-start gap-3">
                 <ShieldCheck className="w-5 h-5 text-[#232529] shrink-0 mt-0.5" />
                 <div className="text-xs">
-                  <p className="font-bold text-slate-900">
-                    Candidatura Docente Direta à Escola
+                  <p className="font-bold text-[#232529]">
+                    Candidatura Docente
                   </p>
-                  <p className="text-slate-600 mt-0.5">
-                    O professor selecionou esta unidade escolar durante a inscrição no Sigre. Valide a especialidade e o BI antes de conceder acesso às turmas.
+                  <p className="text-[#6E6E73] mt-0.5">
+                    Confirme a especialidade e o B.I. antes de aprovar.
                   </p>
                 </div>
               </div>

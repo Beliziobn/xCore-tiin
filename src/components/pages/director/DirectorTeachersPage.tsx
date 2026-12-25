@@ -21,6 +21,8 @@ import { normalizeClasseName, normalizeTurmaName } from '../../../utils/turmaStu
 import { TeacherApplicationModal } from '../../modals/TeacherApplicationModal';
 import { doesTeacherBelongToSchool, isPlaceholderSchoolName, resolveCanonicalSchool } from '../../../utils/schoolMatcher';
 import { getRegisteredSchoolsFromStorage } from '../../../utils/studentStorage';
+import { TeacherAccountStatusBadge } from '../../teacher/TeacherAccountStatusBadge';
+import { DuplicateTeachersBanner } from '../../teacher/DuplicateTeachersBanner';
 
 const STORAGE_KEY_DIRECTOR_TEACHERS = 'ucore_director_teachers_v1';
 
@@ -1228,6 +1230,25 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
         {/* 2. SEÇÃO DE QUADRO DOCENTE EFETIVO */}
         {activeTab === 'quadro' && (
           <>
+        <div className="mb-5">
+          <DuplicateTeachersBanner
+            teachers={schoolTeachers}
+            actorName={directorName}
+            onMerged={(msg) => {
+              try {
+                const raw = localStorage.getItem(STORAGE_KEY_DIRECTOR_TEACHERS);
+                if (raw) {
+                  const parsed = JSON.parse(raw);
+                  if (Array.isArray(parsed)) setTeachers(parsed);
+                }
+              } catch {}
+              setSchoolClasses(getOrInitializeSchoolClasses(schoolName));
+              setEditToast(msg);
+              setTimeout(() => setEditToast(null), 5000);
+            }}
+          />
+        </div>
+
         {unassignedTeachingTeachers.length > 0 && (
           <div className="mb-5 p-4 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] bg-white flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
             <p className="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">
@@ -1410,9 +1431,14 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
                           <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-800 border border-slate-200 flex items-center justify-center font-bold text-xs shrink-0">
                             {teacher.name.charAt(0).toUpperCase()}
                           </div>
-                          <div>
+                          <div className="space-y-0.5">
                             <span className="font-semibold text-slate-900 block">{teacher.name}</span>
-                            <span className="text-[11px] text-slate-500 tabular-nums">{teacher.phone || ''}</span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {teacher.phone && (
+                                <span className="text-[11px] text-slate-500 tabular-nums">{teacher.phone}</span>
+                              )}
+                              <TeacherAccountStatusBadge teacher={teacher} compact />
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -1563,11 +1589,14 @@ export const DirectorTeachersPage: React.FC<DirectorTeachersPageProps> = ({
           return (
         <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-6 mb-6 overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
-            <h3 className="text-sm font-bold text-slate-900">
-              {isCurrentSubdirector
-                ? `${currentRoleProfile.cargoLabel}`
-                : 'Ficha do Docente'}
-            </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-sm font-bold text-slate-900">
+                {isCurrentSubdirector
+                  ? `${currentRoleProfile.cargoLabel}`
+                  : 'Ficha do Docente'}
+              </h3>
+              <TeacherAccountStatusBadge teacher={currentTeacher} showPercent />
+            </div>
 
             <div className="flex items-center gap-2 flex-wrap">
               {!isCurrentSubdirector && (

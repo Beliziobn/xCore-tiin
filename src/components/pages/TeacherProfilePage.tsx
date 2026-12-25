@@ -5,6 +5,7 @@ import { ProfilePhotoUploader } from '../ProfilePhotoUploader';
 import { ProfileOptionsSection, UserProfileData, ProfileModalType } from '../profile/ProfileOptionsSection';
 import { AccessDeniedGuard } from '../common/AccessDeniedGuard';
 import { syncUpdatedUserProfileAcrossSystem } from '../../utils/authApprovalStorage';
+import { TeacherCompleteProfileCard } from '../profile/TeacherCompleteProfileCard';
 import type { UserAccount } from '../../types';
 
 interface TeacherProfilePageProps {
@@ -390,6 +391,7 @@ export const TeacherProfilePage: React.FC<TeacherProfilePageProps> = ({
             <div className="profile-content-grid grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               {/* Main Column */}
               <div className="profile-main-column lg:col-span-8 space-y-5 min-w-0">
+                <TeacherCompleteProfileCard currentUser={currentUser} />
                 {/* Metrics Grid */}
                 <section className="metrics-grid grid grid-cols-1 sm:grid-cols-3 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] divide-y sm:divide-y-0 sm:divide-x divide-slate-100 overflow-hidden">
                   <article className="p-4 sm:p-5 flex flex-col justify-between gap-1">

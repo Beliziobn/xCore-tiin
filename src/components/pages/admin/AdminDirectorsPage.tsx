@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Search, Plus, School, CheckCircle2, Clock, Eye, Edit3, RotateCcw, ChevronLeft, ChevronRight, Users, ShieldCheck, X, Sparkles, UserCheck } from 'lucide-react';
+import { Search, Plus, School, CheckCircle2, Clock, Eye, Edit3, RotateCcw, ChevronLeft, ChevronRight, Users, ShieldCheck, X, UserCheck } from 'lucide-react';
 import { Hero } from '../../Hero';
 import type { AdminDirector, AdminSchool, DirectorRegistrationData, PendingApplication } from '../../../types';
 import { getStoredDirectors, saveDirector, buildInitialDirectorDossier } from '../../../utils/directorStorage';
@@ -474,7 +474,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
 
                       {app.isPreRegistered && (
                         <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#232529] bg-[#F2F2F7] px-3 py-1.5 rounded-full w-fit">
-                          <Sparkles className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
+                          <ShieldCheck className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
                           <span>Censo Escolar Pré-Registado</span>
                         </div>
                       )}
@@ -616,8 +616,8 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
           </div>
 
           {/* Visualização Desktop */}
-          <div className="hidden md:block overflow-x-auto px-2 sm:px-3 pb-3">
-            <table className="soft-table w-full min-w-[980px] text-left border-collapse">
+          <div className="hidden md:block w-full overflow-x-clip px-2 sm:px-3 pb-3">
+            <table className="soft-table w-full text-left border-collapse">
               <thead>
                 <tr>
                   <th>Director</th>

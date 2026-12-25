@@ -72,9 +72,6 @@ export default function SchoolTeamSection({
         className="mx-auto mb-6 max-w-7xl px-4 sm:px-6 lg:px-8 text-left flex flex-wrap items-center justify-between gap-3"
       >
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-full bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex items-center justify-center text-[#f75142]">
-            <SigreIcon name="school" size={18} />
-          </div>
           <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#232529] sm:text-2xl m-0">
             {title}
           </h2>

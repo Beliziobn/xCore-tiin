@@ -1051,6 +1051,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                             {app.fullName}
                           </h3>
                           <span className="text-xs text-[#6E6E73]">{roleLabel}</span>
+                          {(app.isLinkRequest || app.linkedTeacherId) && (
+                            <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#f75142]/10 text-[#f75142]">
+                              Pedido de vínculo
+                            </span>
+                          )}
                           {isPending && (
                             <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#383B42]">
                               Pendente
@@ -1170,8 +1175,8 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
         ) : (
           /* Soft Floating Table View */
           <div className="soft-table-wrap">
-            <div className="overflow-x-auto px-2 sm:px-3 py-3">
-              <table className="soft-table min-w-[920px] text-left text-xs text-[#383B42]">
+            <div className="w-full overflow-x-clip px-2 sm:px-3 py-3">
+              <table className="soft-table w-full text-left text-xs text-[#383B42]">
                 <thead>
                   <tr>
                     <th scope="col">Candidato / Cargo</th>
@@ -1207,6 +1212,11 @@ export const AdminApprovalsPage: React.FC<AdminApprovalsPageProps> = ({
                                     ? 'Funcionário(a)'
                                     : 'Director(a) Geral')}
                               </span>
+                              {(app.isLinkRequest || app.linkedTeacherId) && (
+                                <span className="inline-block ml-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#f75142]/10 text-[#f75142]">
+                                  Pedido de vínculo
+                                </span>
+                              )}
                             </div>
                           </div>
                         </td>

@@ -679,8 +679,8 @@ export const DirectorTeacherEditModal: React.FC<DirectorTeacherEditModalProps> =
                     </div>
 
                     {assignedTurmas.length === 0 ? (
-                      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs sm:text-sm">
-                        Este professor ainda não tem nenhuma turma. Siga os <strong>3 passos abaixo</strong> e clique em <strong>Guardar</strong>.
+                      <div className="p-4 rounded-[14px] bg-[#FBFBFD] text-[#383B42] text-xs sm:text-sm">
+                        Sem turmas atribuídas.
                       </div>
                     ) : (
                       <div className="divide-y divide-slate-200 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-white overflow-hidden">

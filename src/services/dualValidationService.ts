@@ -51,7 +51,16 @@ async function verifySchoolExistsInCloud(schoolName?: string): Promise<boolean> 
   const target = normalizeStr(schoolName);
   if (!target) return false;
 
-  // Verify directly against Supabase (`schools`) as the single source of truth
+  // Fast path: check canonical municipal catalog synchronously (0ms)
+  const matchesCanonical = initialAdminSchools.some(
+    (s: any) =>
+      normalizeStr(s?.name) === target ||
+      normalizeStr(s?.id) === target ||
+      normalizeStr(s?.codigoSIGE) === target
+  );
+  if (matchesCanonical) return true;
+
+  // Verify against Supabase (`schools`) only for custom/dynamic schools
   try {
     if (isSupabaseConfigured()) {
       const list = await supabaseFetchCollectionPaginated<any>('schools', {
@@ -60,21 +69,9 @@ async function verifySchoolExistsInCloud(schoolName?: string): Promise<boolean> 
       });
       if (list.length > 0) return true;
       const byId = await supabaseDocExists('schools', schoolName?.trim() || '');
-      if (byId) return true;
-      // Check against canonical municipal catalog only if school lookup returned empty
-      return initialAdminSchools.some(
-        (s: any) =>
-          normalizeStr(s?.name) === target ||
-          normalizeStr(s?.id) === target ||
-          normalizeStr(s?.codigoSIGE) === target
-      );
+      return Boolean(byId);
     }
-    return initialAdminSchools.some(
-      (s: any) =>
-        normalizeStr(s?.name) === target ||
-        normalizeStr(s?.id) === target ||
-        normalizeStr(s?.codigoSIGE) === target
-    );
+    return false;
   } catch {
     return true; // Do not block on transient offline read
   }
@@ -180,13 +177,20 @@ export class DualValidationService {
     let serverValid = true;
     const serverErrors: string[] = [];
 
-    if (isExpressApiAvailable()) {
+    const shouldCheckDoc = data.tipoDocumento !== 'sem Documento' && Boolean(normalizeBI(data.biOuCedula));
+
+    const expressCheck = (async () => {
+      if (!isExpressApiAvailable()) return;
       try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 1600);
         const res = await fetch('/api/validate/student', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(data),
+          signal: controller.signal,
         });
+        clearTimeout(timer);
 
         if (checkExpressApiResponse(res)) {
           const json = await res.json();
@@ -204,16 +208,24 @@ export class DualValidationService {
           }
         }
       } catch (err) {
-        console.warn('[DualValidation] Express indisponível, a validar via Cloud Firestore:', err);
+        console.warn('[DualValidation] Express indisponível/lento, a prosseguir com validação rápida:', err);
       }
-    }
+    })();
 
-    // Always verify school existence & duplicate identification document (never by student name)
-    const shouldCheckDoc = data.tipoDocumento !== 'sem Documento' && Boolean(normalizeBI(data.biOuCedula));
-    const [schoolOk, dupBI] = await Promise.all([
-      verifySchoolExistsInCloud(data.nomeEscola),
+    const withTimeout = <T,>(promise: Promise<T>, fallback: T, ms = 1800): Promise<T> =>
+      Promise.race([
+        promise,
+        new Promise<T>((resolve) => setTimeout(() => resolve(fallback), ms)),
+      ]);
+
+    const [, schoolOk, dupBI] = await Promise.all([
+      expressCheck,
+      withTimeout(verifySchoolExistsInCloud(data.nomeEscola), true),
       shouldCheckDoc
-        ? checkDuplicateBIInFirestore('students', data.biOuCedula, data.id)
+        ? withTimeout(
+            checkDuplicateBIInFirestore('students', data.biOuCedula, data.id),
+            { isDuplicate: false }
+          )
         : Promise.resolve<{ isDuplicate: boolean; conflictName?: string; conflictSchool?: string }>({
             isDuplicate: false,
           }),

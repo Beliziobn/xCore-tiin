@@ -576,7 +576,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => setEditAvatar(null)}
-                    className="w-9 h-9 rounded-full bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    className="w-9 h-9 rounded-full bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142]/15 flex items-center justify-center transition-colors cursor-pointer shrink-0"
                     title="Remover foto"
                   >
                     <SigreIcon name="delete" size={16} />

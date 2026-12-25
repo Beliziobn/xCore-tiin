@@ -2847,10 +2847,10 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                   <div className="sm:col-span-2 flex flex-col gap-1.5">
                     <label htmlFor="field-requester" className="text-sm font-bold text-[#232529]">
                       {activeService.type === 'GUIA_COLOCACAO'
-                        ? 'Nome completo do professor *'
+                        ? 'Nome completo do professor'
                         : activeService.category === 'funcionarios'
-                        ? 'Nome completo do funcionário *'
-                        : 'Nome completo *'}
+                        ? 'Nome completo do funcionário'
+                        : 'Nome completo'}
                     </label>
                     <input
                       id="field-requester"
@@ -3069,8 +3069,8 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
                           className="text-sm font-bold text-[#232529]"
                         >
                           {activeService.type === 'DECLARACAO_SERVICO'
-                            ? 'Profissão / Função *'
-                            : 'Funções exercidas *'}
+                            ? 'Profissão / Função'
+                            : 'Funções exercidas'}
                         </label>
                         <input
                           id="field-funcao"
@@ -3729,7 +3729,7 @@ export const QuickServicesPage: React.FC<QuickServicesPageProps> = ({
 
                       <div className="sm:col-span-2 flex flex-col gap-1.5">
                         <label htmlFor="field-school" className="text-sm font-bold text-[#232529]">
-                          {activeService.type === 'GUIA_TRANSFERENCIA' ? 'Escola actual *' : 'Escola *'}
+                          {activeService.type === 'GUIA_TRANSFERENCIA' ? 'Escola actual' : 'Escola'}
                         </label>
                         <input
                           id="field-school"

@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
   X,
-  FileSpreadsheet,
   ArrowDownToLine,
   RotateCcw,
   Search,
@@ -421,34 +420,14 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
         {/* ── TOP BAR INSTITUCIONAL SIGE ── */}
         <header className="no-print print:hidden bg-white text-[#232529] px-4 sm:px-6 py-4 flex items-center justify-between gap-4 flex-wrap shrink-0 border-b border-[#E8E8ED]">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-[14px] bg-[#F2F2F7] p-1.5 flex items-center justify-center shrink-0">
-              <img
-                src={emblemAngolaImg}
-                alt="Insígnia da República de Angola"
-                className="w-full h-full object-contain"
-              />
-            </div>
-            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center font-bold text-xs tracking-wider">
-              SIGE
-            </div>
             <div>
               <h1 className="text-base sm:text-lg font-bold tracking-tight leading-tight flex items-center gap-2 flex-wrap text-[#232529]">
                 <span>Instrumento Complementar 2026/2027</span>
-                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#383B42]">
-                  {isSchoolDirector ? `Nível Micro — ${resolvedSchoolName}` : 'Nível Macro — Consolidado Municipal'}
-                </span>
               </h1>
             </div>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap">
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F2F2F7] text-[#383B42]">
-              Ano lectivo {report.meta.anoLectivo}
-            </span>
-            <span className="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F2F2F7] text-[#383B42]">
-              Emissão {report.meta.dataEmissao}
-            </span>
-
             {/* Action buttons */}
             <button
               onClick={handleExportExcel}
@@ -459,20 +438,6 @@ export const SigeOfficialViewerModal: React.FC<SigeOfficialViewerModalProps> = (
               <ArrowDownToLine className="w-3.5 h-3.5" />
               <span>{isExportingExcel ? 'A gerar Excel...' : 'Exportar Excel (.xlsx)'}</span>
             </button>
-
-            {onOpenGoogleSheets && (
-              <button
-                onClick={() => {
-                  onClose();
-                  onOpenGoogleSheets();
-                }}
-                className="px-3.5 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs rounded-full transition-all flex items-center gap-1.5 cursor-pointer"
-                title="Abrir no Google Folhas de Cálculo"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-[#383B42]" />
-                <span className="hidden sm:inline">Google Sheets</span>
-              </button>
-            )}
 
             <button
               onClick={onClose}

@@ -122,9 +122,16 @@ describe('TDD: Cargos Administrativos e Escolares Funcionais nas Sessões', () =
     assert.equal(canUserAccessView(tecnicoEst, 'admin-estatisticas').allowed, true);
     assert.equal(canUserAccessView(tecnicoEst, 'admin-escolas').allowed, true);
     assert.equal(canUserAccessView(tecnicoEst, 'admin-aprovacoes').allowed, false);
-    assert.equal(canUserAccessView(tecnicoEst, 'declaracao-efectividade').allowed, false);
+    assert.equal(canUserAccessView(tecnicoEst, 'declaracao-efectividade').allowed, true);
+    assert.equal(canUserAccessView(tecnicoEst, 'declaracao-servico').allowed, true);
+    assert.equal(canUserAccessView(tecnicoEst, 'guia-ferias').allowed, true);
+    assert.equal(canUserAccessView(tecnicoEst, 'guia-colocacao').allowed, true);
+    assert.equal(canUserAccessView(tecnicoEst, 'ficha-avaliacao').allowed, true);
+    assert.equal(canUserAccessView(tecnicoEst, 'cadastro-docente').allowed, true);
+    assert.equal(canUserAccessView(tecnicoEst, 'admin-servicos-rapidos').allowed, true);
     assert.equal(hasCargoCapability(tecnicoEst, 'canExportStats'), true);
-    assert.equal(hasCargoCapability(tecnicoEst, 'canManageHrDocs'), false);
+    assert.equal(hasCargoCapability(tecnicoEst, 'canManageHrDocs'), true);
+    assert.equal(hasCargoCapability(tecnicoEst, 'canEvaluatePerformance'), true);
 
     const tecnicoRh = normalizeUserCargoFields({
       ...baseUser,

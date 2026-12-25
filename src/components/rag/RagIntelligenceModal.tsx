@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Sparkles, Search, BookOpen, UploadCloud, CheckCircle2, Copy, Check, Database, Layers, RefreshCw, Cpu, Trash2, ChevronDown, ChevronUp, Bookmark, Sliders, ShieldCheck, Award } from 'lucide-react';
+import { X, Search, BookOpen, UploadCloud, CheckCircle2, Copy, Check, Database, Layers, RefreshCw, Cpu, Trash2, ChevronDown, ChevronUp, Bookmark, Sliders, ShieldCheck, Award } from 'lucide-react';
 import type { RagDocumentClient, RagQueryResultClient, RagStatsClient, RagChunkClient, RagCategory, UserAccount } from '../../types';
 import { ragService } from '../../utils/ragService';
 
@@ -196,7 +196,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#E8E8ED] bg-white text-[#232529] shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-[#f75142]/10 flex items-center justify-center text-[#f75142]">
-              <Sparkles className="w-4 h-4" />
+              <BookOpen className="w-4 h-4" />
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#232529]">
@@ -340,7 +340,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
                         </>
                       ) : (
                         <>
-                          <Sparkles className="w-3.5 h-3.5" />
+                          <Search className="w-3.5 h-3.5" />
                           <span>Obter Parecer</span>
                         </>
                       )}

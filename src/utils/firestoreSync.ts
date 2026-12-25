@@ -209,9 +209,12 @@ async function strictSupabaseDeleteDoc(
   }
 }
 
-const DEFAULT_CLOUD_WRITE_TIMEOUT_MS = 45000;
+const DEFAULT_CLOUD_WRITE_TIMEOUT_MS = 0;
 
 async function awaitCloudWrite<T>(op: Promise<T>, timeoutMs: number = DEFAULT_CLOUD_WRITE_TIMEOUT_MS): Promise<T> {
+  if (!timeoutMs || timeoutMs <= 0 || !Number.isFinite(timeoutMs)) {
+    return await op;
+  }
   let timer: ReturnType<typeof setTimeout> | null = null;
   try {
     return await Promise.race([

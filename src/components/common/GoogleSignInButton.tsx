@@ -29,7 +29,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({
       disabled={disabled || isLoading}
       aria-label={label}
       className={`group relative inline-flex items-center justify-center h-[44px] px-4 rounded-xl border border-[#dadce0] bg-white text-[#3c4043] font-medium text-sm tracking-[0.25px] select-none cursor-pointer shadow-xs hover:bg-[#f8fafd] hover:border-[#d2e3fc] hover:shadow-[0_1px_3px_0_rgba(60,64,67,0.2),0_4px_8px_3px_rgba(60,64,67,0.1)] active:bg-[#f1f3f4] active:shadow-xs focus:outline-none focus:ring-2 focus:ring-[#1a73e8]/30 transition-all duration-150 disabled:opacity-50 disabled:pointer-events-none disabled:shadow-none ${className}`}
-      style={{ fontFamily: "'Roboto', 'Plus Jakarta Sans', system-ui, sans-serif" }}
+      style={{ fontFamily: "'Google Sans', ui-sans-serif, system-ui, sans-serif" }}
     >
       <div className="flex items-center justify-center gap-3 w-full">
         {isLoading ? (

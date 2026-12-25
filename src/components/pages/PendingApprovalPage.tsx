@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RefreshCw, LogOut, Sparkles, School, AlertTriangle, ArrowRight, Loader2 } from 'lucide-react';
+import { RefreshCw, LogOut, School, AlertTriangle, ArrowRight, Loader2 } from 'lucide-react';
 import type { UserAccount, PendingApplication } from '../../types';
 import { checkUserApprovalStatus, getPendingApplications, syncApplicationsFromServer, OFFICIAL_DME_ADMIN_EMAIL } from '../../utils/authApprovalStorage';
 import {
@@ -639,9 +639,9 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
           </div>
 
           {currentUser.isPreRegistered && (
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#232529] bg-slate-100 p-3 rounded-xl border border-slate-300">
-              <Sparkles className="w-4 h-4 text-[#f75142] shrink-0" />
-              <span>Identificado nos registos pré-registados da escola. Homologação acelerada habilitada.</span>
+            <div className="flex items-center gap-2 text-xs font-medium text-[#232529] bg-[#F2F2F7] px-3 py-2.5 rounded-xl">
+              <School className="w-4 h-4 text-[#f75142] shrink-0" />
+              <span>Pré-registado nos dados da escola.</span>
             </div>
           )}
         </div>
@@ -654,7 +654,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               type="button"
               onClick={handleCheckStatus}
               disabled={checking}
-              className="w-full sm:flex-1 py-3.5 sm:py-4 px-6 bg-[#f75142] hover:bg-[#232529] text-white font-bold text-xs uppercase tracking-wider rounded-2xl transition-all duration-200 shadow-md hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-75 disabled:hover:translate-y-0"
+              className="w-full sm:flex-1 py-3.5 sm:py-4 px-6 bg-[#f75142] hover:brightness-95 text-white font-bold text-xs uppercase tracking-wider rounded-2xl transition-all duration-200 shadow-md hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-75 disabled:hover:translate-y-0"
             >
               {checking ? (
                 <>

@@ -68,6 +68,7 @@ import {
   SUPABASE_FALLBACK_POLL_MS,
 } from './utils/supabaseSync';
 import { ActionProgressDock } from './components/common/ActionProgressDock';
+import { TeacherCompleteProfileCard } from './components/profile/TeacherCompleteProfileCard';
 import {
   loadAboutPlatformPage,
   loadTermsOfUsePage,
@@ -113,7 +114,6 @@ import { realtimeChat } from './utils/realtimeChat';
 import { setActiveNotificationUserId } from './utils/notificationsCenter';
 import { initSmoothScroll, scrollToTop, refreshScrollReveals } from './utils/scrollManager';
 import type { SchoolMember } from './components/ui/school-team-section';
-import { AIInputWithLoading } from './components/ui/ai-input-with-loading';
 import { canUserAccessView, getOwnProfileViewForUser } from './utils/authGuard';
 import { normalizeUserCargoFields, resolveEffectiveSessionConfig } from './utils/roleCargoService';
 import { GlobalErrorBoundary } from './components/common/GlobalErrorBoundary';
@@ -556,7 +556,6 @@ export default function App() {
   const [isAuditLogsModalOpen, setIsAuditLogsModalOpen] = useState(false);
   const [isRagModalOpen, setIsRagModalOpen] = useState(false);
   const [ragInitialQuery, setRagInitialQuery] = useState('');
-  const [homeAIResponse, setHomeAIResponse] = useState<string | null>(null);
   const [directorPautaTarget, setDirectorPautaTarget] = useState<{ classe: string; turma: string }>({
     classe: '4ª Classe',
     turma: 'Turma A',
@@ -571,50 +570,6 @@ export default function App() {
       students: adminStudents,
     });
   }, [adminSchools, adminTeachers, adminDirectors, adminStudents]);
-
-  const handleHomeAICommand = (prompt: string) => {
-    if (!prompt.trim()) return;
-    const p = prompt.toLowerCase();
-    const isScopedDirector = activeRole === 'diretor' || (currentUser && currentUser.role !== 'admin');
-    const activeDirectorSchool = isScopedDirector
-      ? getActiveDirectorSchool(
-          unifiedDataset.schools,
-          currentUser?.schoolName,
-          currentUser?.schoolId,
-          Boolean(currentUser && currentUser.role !== 'admin')
-        )
-      : undefined;
-    const targetDataset = isScopedDirector
-      ? filterDatasetForSchoolDirector(
-          unifiedDataset,
-          activeDirectorSchool?.id || currentUser?.schoolId,
-          activeDirectorSchool?.name || currentUser?.schoolName
-        )
-      : unifiedDataset;
-
-    const totalTeachersCount = targetDataset.teachers.filter(
-      (t) => !getSubdirectorRoleProfile(t).isNonTeaching
-    ).length;
-    const totalStudentsCount = targetDataset.students.length;
-    const totalSchoolsCount = targetDataset.schools.length;
-    const scopeName = isScopedDirector
-      ? activeDirectorSchool?.name || currentUser?.schoolName || 'sua Unidade Escolar'
-      : 'toda a rede municipal de Quêssua';
-
-    if (p.includes('ponto') || p.includes('presen') || p.includes('falta') || p.includes('docente') || p.includes('professor')) {
-      setHomeAIResponse(
-        `📊 Análise de Presenças (Livro de Ponto Docente — ${scopeName}):\n Total de Professores Cadastrados: ${totalTeachersCount} docentes.\n Presentes: ${totalTeachersCount} docentes.\n Falta Justificada: 0 docentes.\n O quadro docente encontra-se sincronizado em tempo real.`
-      );
-    } else if (p.includes('turma') || p.includes('aluno') || p.includes('sala')) {
-      setHomeAIResponse(
-        `🎓 Panorama Discente & Turmas (${scopeName}):\n ${totalStudentsCount} alunos cadastrados em ${totalSchoolsCount} ${totalSchoolsCount === 1 ? 'unidade escolar ativa' : 'escolas ativas'}.\n Todos os registos estão reconciliados com as pautas e fichas matriciais.`
-      );
-    } else {
-      setHomeAIResponse(
-        `✨ Parecer Institucional Inteligente Sigre (${scopeName}):\nRecebido: "${prompt}".\nAtualmente constam ${totalSchoolsCount} ${totalSchoolsCount === 1 ? 'escola' : 'escolas'}, ${totalTeachersCount} docentes e ${totalStudentsCount} alunos ativos no ano lectivo 2026/2027.`
-      );
-    }
-  };
 
   // Track last synced raw JSON per collection (ZERO synchronous localStorage.getItem inside render!)
   const lastRawSyncRef = useRef<Record<string, string | null>>({});
@@ -5274,6 +5229,11 @@ export default function App() {
 
         {/* Main Content Area */}
         <main className="flex-1 w-full bg-[#F2F2F7] relative">
+          {isSessionStarted && activeRole === 'professor' && currentUser && (
+            <div className="max-w-[1400px] mx-auto px-3.5 sm:px-6 lg:px-8 pt-4 sm:pt-5">
+              <TeacherCompleteProfileCard currentUser={currentUser} compact />
+            </div>
+          )}
           {/* Unified Bento Row 1: KPIs + Acesso Rápido */}
           <StatCards
             session={activeSession}
@@ -5352,49 +5312,6 @@ export default function App() {
               setSelectedCard(card);
             }}
           />
-
-          {/* Bento Row 2: Central de Pareceres */}
-          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10">
-            <div className="bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 sm:p-7 text-left flex flex-col justify-between gap-4">
-              <div>
-                <h2 className="text-[18px] sm:text-xl font-semibold tracking-[-0.02em] text-[#232529] m-0 mb-4">
-                  Central de Pareceres
-                </h2>
-
-                <AIInputWithLoading
-                  placeholder="Escreva uma pergunta sobre a rede..."
-                  onSubmit={handleHomeAICommand}
-                />
-              </div>
-
-              {homeAIResponse && (
-                <div className="text-left p-4 sm:p-5 bg-[#F2F2F7] rounded-[20px] border-0 animate-in fade-in slide-in-from-bottom-2">
-                  <div className="flex items-center justify-between mb-2 gap-3 flex-wrap">
-                    <div className="flex items-center gap-2 text-xs font-semibold text-[#232529]">
-                      <span className="w-2 h-2 rounded-full bg-[#f75142]" />
-                      <span>Resposta</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRagInitialQuery('Consultar base normativa e regulamentar oficial');
-                        setIsRagModalOpen(true);
-                      }}
-                      className="text-xs font-semibold text-[#f75142] hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      <span>Abrir parecer</span>
-                      <span className="material-symbols-rounded ms-icon ms-icon-nudge" style={{ fontSize: 15 }}>
-                        arrow_outward
-                      </span>
-                    </button>
-                  </div>
-                  <p className="text-xs sm:text-sm text-[#383B42] whitespace-pre-line leading-relaxed m-0">
-                    {homeAIResponse}
-                  </p>
-                </div>
-              )}
-            </div>
-          </section>
 
           {/* School Team Showcase (Professores Registados no Sistema) - Only on home dashboard when session is started */}
           {currentPage === 'home' && currentView === 'home' && isSessionStarted && (

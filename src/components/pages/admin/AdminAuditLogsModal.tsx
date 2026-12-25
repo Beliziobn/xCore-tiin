@@ -383,7 +383,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
                           <button
                             type="button"
                             onClick={() => setPendingRollbackTxId(tx.id)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142] hover:text-white text-[12px] font-semibold transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142]/15 text-[12px] font-semibold transition-colors cursor-pointer"
                           >
                             <SigreIcon name="undo" size={14} />
                             Desfazer alteração

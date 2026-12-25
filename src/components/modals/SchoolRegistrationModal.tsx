@@ -1820,7 +1820,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-1">
                   <div>
                     <span className="text-[11px] font-medium text-[#6E6E73] block">Director</span>
-                    <span className="font-semibold text-[#232529]">{directorNome || 'Não informado'}</span>
+                    <span className="font-semibold text-[#232529]">{directorNome || '—'}</span>
                   </div>
                   <div>
                     <span className="text-[11px] font-medium text-[#6E6E73] block">Docentes Declarados</span>

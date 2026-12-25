@@ -38,6 +38,11 @@ import {
 } from './schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from './turmaStudentsService';
 import { getStoredStudents } from './studentStorage';
+import {
+  computeTeacherProfileCompleteness,
+  hasLinkedLoginAccount,
+  mergeTeacherRecords,
+} from './teacherIdentity';
 
 export const STORAGE_KEY_TEACHERS = 'ucore_registered_teachers_v2';
 
@@ -978,6 +983,19 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
         _assignmentsUpdatedAt: latestAssignments._assignmentsUpdatedAt,
         _clearAssignments: latestAssignments._clearAssignments,
         status: mergedStatus,
+        userId: prev.userId || normalized.userId,
+        hasAccount: Boolean(
+          hasLinkedLoginAccount(prev) || hasLinkedLoginAccount(normalized)
+        ),
+        numeroAgente: prev.numeroAgente || normalized.numeroAgente,
+        profileStatus:
+          normalized.profileStatus === 'completa' || prev.profileStatus === 'completa'
+            ? 'completa'
+            : normalized.profileStatus || prev.profileStatus,
+        profileCompleteness:
+          typeof normalized.profileCompleteness === 'number' && typeof prev.profileCompleteness === 'number'
+            ? Math.max(normalized.profileCompleteness, prev.profileCompleteness)
+            : normalized.profileCompleteness ?? prev.profileCompleteness,
         historicoAlteracoes:
           Array.isArray(prev.historicoAlteracoes) && prev.historicoAlteracoes.length >= (normalized.historicoAlteracoes?.length || 0)
             ? prev.historicoAlteracoes
@@ -1028,10 +1046,13 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
           const uAssigned = Array.isArray(u.assignedTurmas) ? u.assignedTurmas : [];
           ingestCandidate({
             id: stripTeacherIdPrefix(u.id) || u.id,
+            userId: u.id,
+            hasAccount: true,
             nomeCompleto: fullName,
             biNif: u.biNumber || u.biNif || '',
             email: u.email || '',
             telefone: u.phone || '',
+            numeroAgente: u.numeroAgente || u.agentNumber,
             escolaId: u.schoolId,
             nomeEscola: u.schoolName || '',
             disciplinas: u.subject || 'Ensino Geral',
@@ -1058,10 +1079,13 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
           const aAssigned = Array.isArray(appItem.assignedTurmas) ? appItem.assignedTurmas : [];
           ingestCandidate({
             id: stripTeacherIdPrefix(appItem.userId || appItem.id) || appItem.userId || appItem.id,
+            userId: appItem.userId || undefined,
+            hasAccount: Boolean(appItem.userId),
             nomeCompleto: fullName,
             biNif: appItem.biNumber || '',
             email: appItem.email || '',
             telefone: appItem.phone || '',
+            numeroAgente: appItem.numeroAgente,
             escolaId: appItem.schoolId,
             nomeEscola: appItem.schoolName || '',
             disciplinas: appItem.subject || 'Ensino Geral',
@@ -3201,6 +3225,175 @@ export function assignResponsibleTeacherToClassTurma(params: {
   }
 
   return allSchoolTeachers.map((t) => updatedById.get(t.id) || t);
+}
+
+export interface MergeDuplicateTeacherResult {
+  master: TeacherRegistrationData;
+  removedIds: string[];
+}
+
+function dedupeTurmaAssignments(list: TeacherTurmaAssignment[]): TeacherTurmaAssignment[] {
+  const seen = new Set<string>();
+  const out: TeacherTurmaAssignment[] = [];
+  for (const item of list) {
+    if (!item) continue;
+    const key = [
+      normalizeClasseName(item.gradeClass || ''),
+      normalizeTurmaName(item.turma || ''),
+      String(item.room || '').trim().toLowerCase(),
+      String(item.shift || '').trim().toLowerCase(),
+    ].join('|');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
+/**
+ * Unifica de forma segura um grupo de registos duplicados do mesmo docente.
+ * - Mantém o ID do registo principal (escolhido pelo utilizador ou o mais completo).
+ * - Preserva ligação de conta (`userId`/`hasAccount`), histórico de auditoria e todas as turmas atribuídas.
+ * - Remove APENAS os IDs secundários exactos (nunca apaga por nome/BI/e-mail) e actualiza as referências nas turmas.
+ */
+export function mergeDuplicateTeacherGroup(
+  records: Array<TeacherRegistrationData | DirectorTeacher | AdminTeacher>,
+  preferredMasterId?: string,
+  actorName: string = 'Direcção'
+): MergeDuplicateTeacherResult | null {
+  if (!Array.isArray(records) || records.length < 2) return null;
+
+  const normalizedGroup: TeacherRegistrationData[] = records.map((raw: any) => {
+    if (raw && typeof raw.nomeCompleto === 'string' && raw.nomeCompleto.trim()) {
+      return normalizeTeacherRegistrationRecord(raw);
+    }
+    return normalizeTeacherRegistrationRecord(getRegistrationDataFromDirectorTeacher(raw));
+  });
+
+  let masterIdx = preferredMasterId
+    ? normalizedGroup.findIndex((r, i) => r.id === preferredMasterId || (records[i] as any)?.id === preferredMasterId)
+    : -1;
+
+  if (masterIdx < 0) {
+    masterIdx = 0;
+    let bestScore = -1;
+    normalizedGroup.forEach((rec, idx) => {
+      const comp = computeTeacherProfileCompleteness(rec);
+      const acctBonus = hasLinkedLoginAccount(rec) ? 0.5 : 0;
+      const score = comp.filledCount + acctBonus;
+      if (score > bestScore) {
+        bestScore = score;
+        masterIdx = idx;
+      }
+    });
+  }
+
+  const masterBase = normalizedGroup[masterIdx];
+  const secondaryRawIds = new Set<string>();
+  const allTurmas: TeacherTurmaAssignment[] = [...getEffectiveTeacherAssignments(masterBase)];
+  let merged: any = { ...masterBase };
+
+  normalizedGroup.forEach((sec, idx) => {
+    if (idx === masterIdx) return;
+    const rawId = String((records[idx] as any)?.id || '').trim();
+    if (sec.id && sec.id !== masterBase.id) secondaryRawIds.add(sec.id);
+    if (rawId && rawId !== masterBase.id) secondaryRawIds.add(rawId);
+
+    allTurmas.push(...getEffectiveTeacherAssignments(sec));
+    const secHasAccount = hasLinkedLoginAccount(sec);
+    const mergedHasAccount = hasLinkedLoginAccount(merged);
+
+    merged = mergeTeacherRecords(merged, sec, {
+      mode: secHasAccount && !mergedHasAccount ? 'account_link' : 'director_update',
+      preserveAssignedTurmas: true,
+    });
+  });
+
+  const combinedTurmas = dedupeTurmaAssignments(allTurmas);
+  const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 16);
+  const removedIds = Array.from(secondaryRawIds).filter((id) => id && id !== merged.id);
+
+  const auditLog: TeacherAuditLog = {
+    id: `log-merge-${Date.now()}`,
+    data: nowStr,
+    autor: actorName,
+    acao: 'Atualização',
+    detalhes: `Fusão de duplicados: unificados ${removedIds.length} registo(s) duplicado(s) nesta ficha principal.`,
+  };
+
+  merged.assignedTurmas = combinedTurmas;
+  merged._clearAssignments = combinedTurmas.length === 0;
+  merged._assignmentsUpdatedAt = Date.now();
+  merged.historicoAlteracoes = [
+    auditLog,
+    ...(Array.isArray(merged.historicoAlteracoes) ? merged.historicoAlteracoes : []),
+  ];
+
+  // 1) Remover APENAS os IDs secundários exactos dos 3 repositórios locais (nunca por nome/BI/e-mail!)
+  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined' && removedIds.length > 0) {
+    const removeSet = new Set(removedIds);
+    const stripById = (storageKey: string) => {
+      try {
+        const raw = localStorage.getItem(storageKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (!Array.isArray(parsed)) return;
+        const filtered = parsed.filter((item: any) => !removeSet.has(String(item?.id || '').trim()));
+        if (filtered.length !== parsed.length) {
+          localStorage.setItem(storageKey, JSON.stringify(filtered));
+        }
+      } catch {}
+    };
+
+    stripById(STORAGE_KEY_TEACHERS);
+    stripById('ucore_admin_teachers');
+    stripById('ucore_director_teachers_v1');
+
+    // 2) Re-apontar referências de regência em turmas para o ID principal
+    try {
+      const rawClasses = localStorage.getItem('ucore_director_classes');
+      if (rawClasses) {
+        const classesList: DirectorClass[] = JSON.parse(rawClasses);
+        if (Array.isArray(classesList)) {
+          let changed = false;
+          const updatedClasses = classesList.map((cls) => ({
+            ...cls,
+            turmasDetails: (cls.turmasDetails || []).map((td) => {
+              if (td.responsibleTeacherId && removeSet.has(String(td.responsibleTeacherId).trim())) {
+                changed = true;
+                return {
+                  ...td,
+                  responsibleTeacherId: merged.id,
+                  responsibleTeacherName: merged.nomeCompleto || td.responsibleTeacherName,
+                };
+              }
+              return td;
+            }),
+          }));
+          if (changed) {
+            localStorage.setItem('ucore_director_classes', JSON.stringify(updatedClasses));
+          }
+        }
+      }
+    } catch {}
+
+    // 3) Eliminar apenas os IDs secundários na nuvem (assíncrono)
+    removedIds.forEach((secId) => {
+      deleteTeacherFromFirestore(secId).catch((err) =>
+        console.error('[teacherStorage] Erro ao remover duplicado na nuvem:', err)
+      );
+    });
+  }
+
+  // 4) Gravar ficha principal unificada nos 3 repositórios, Supabase e servidor
+  saveTeacher(merged as TeacherRegistrationData, actorName);
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('ucore-teachers-updated'));
+    window.dispatchEvent(new CustomEvent('sigre-data-synced'));
+  }
+
+  return { master: merged as TeacherRegistrationData, removedIds };
 }
 
 

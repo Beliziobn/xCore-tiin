@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, FileSpreadsheet, ExternalLink, CheckCircle2, RefreshCw, LogOut, Sparkles, Layers, Users, GraduationCap, Copy, Check, Eye, AlertCircle, History, ShieldCheck } from 'lucide-react';
+import { X, FileSpreadsheet, ExternalLink, CheckCircle2, RefreshCw, LogOut, Layers, Users, GraduationCap, Copy, Check, Eye, AlertCircle, History, ShieldCheck } from 'lucide-react';
 import { GoogleSignInButton } from '../common/GoogleSignInButton';
 import { GoogleSheetsConfirmModal } from './GoogleSheetsConfirmModal';
 import {
@@ -368,7 +368,7 @@ export const GoogleSheetsModal: React.FC<GoogleSheetsModalProps> = ({
                   : 'border-transparent text-slate-500 hover:text-slate-900 hover:bg-slate-50 rounded-t-lg'
               }`}
             >
-              <Sparkles className="w-4 h-4 text-[#232529]" />
+              <FileSpreadsheet className="w-4 h-4 text-[#232529]" />
               <span>Criar & Exportar</span>
             </button>
 

@@ -1,5 +1,18 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { SigreIcon } from '../ui/SigreIcon';
+
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReduced(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+  return reduced;
+}
 
 /* ============================================================================
  * 1. RadialPetalChart — Pétalas em gota arredondada dispostas radialmente
@@ -31,21 +44,42 @@ const PETAL_PALETTE = [
 
 export const RadialPetalChart: React.FC<RadialPetalChartProps> = ({
   data,
-  size = 260,
+  size = 240,
   centerLabel = 'Média geral',
   centerValue,
   onSelect,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [autoIdx, setAutoIdx] = useState<number | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
   const items = useMemo(() => (data || []).slice(0, 8), [data]);
   const count = Math.max(items.length, 1);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  // Gentle autonomous petal focus cycle (pauses instantly while user hovers)
+  useEffect(() => {
+    if (reducedMotion || hoveredIdx !== null || items.length < 2) {
+      if (hoveredIdx !== null) setAutoIdx(null);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setAutoIdx((prev) => (prev === null ? 0 : (prev + 1) % items.length));
+    }, 3200);
+    return () => window.clearInterval(timer);
+  }, [reducedMotion, hoveredIdx, items.length]);
 
   const avg = useMemo(() => {
     if (!items.length) return 0;
     return Math.round(items.reduce((acc, i) => acc + Math.max(0, Math.min(100, i.value)), 0) / items.length);
   }, [items]);
 
-  const activeItem = hoveredIdx !== null ? items[hoveredIdx] : null;
+  const effectiveIdx = hoveredIdx !== null ? hoveredIdx : autoIdx;
+  const activeItem = effectiveIdx !== null ? items[effectiveIdx] : null;
   const cx = 140;
   const cy = 140;
   const innerR = 46;
@@ -71,102 +105,126 @@ export const RadialPetalChart: React.FC<RadialPetalChartProps> = ({
     <div className="flex flex-col items-center justify-center w-full">
       <div className="relative" style={{ width: size, height: size, maxWidth: '100%' }}>
         <svg viewBox="0 0 280 280" className="w-full h-full overflow-visible">
-          {items.map((item, idx) => {
-            const angle = (360 / count) * idx;
-            const pct = Math.max(0, Math.min(100, Number(item.value) || 0));
-            const palette = PETAL_PALETTE[idx % PETAL_PALETTE.length];
-            const fillColor = item.color || palette.fill;
-            const iconColor = palette.icon;
-            const isHovered = hoveredIdx === idx;
-            const isDimmed = hoveredIdx !== null && !isHovered;
-            const fillLen = Math.max(20, (pct / 100) * maxPetalLen);
-            const fillHalfW = (count >= 7 ? 20 : 25) * (0.48 + 0.52 * Math.max(0.25, pct / 100));
-            const fillPath = buildTeardrop(fillLen, fillHalfW);
-            const iconDist = innerR + Math.max(14, fillLen * 0.58);
+          <g className="sigre-flower-alive">
+            {items.map((item, idx) => {
+              const angle = (360 / count) * idx;
+              const pct = Math.max(0, Math.min(100, Number(item.value) || 0));
+              const animatedPct = mounted ? pct : 0;
+              const palette = PETAL_PALETTE[idx % PETAL_PALETTE.length];
+              const fillColor = item.color || palette.fill;
+              const iconColor = palette.icon;
+              const isHighlighted = effectiveIdx === idx;
+              const isDimmed = hoveredIdx !== null && hoveredIdx !== idx;
+              const fillLen = Math.max(20, (animatedPct / 100) * maxPetalLen);
+              const fillHalfW = (count >= 7 ? 20 : 25) * (0.48 + 0.52 * Math.max(0.25, animatedPct / 100));
+              const fillPath = buildTeardrop(fillLen, fillHalfW);
+              const iconDist = innerR + Math.max(14, fillLen * 0.58);
 
-            return (
-              <g
-                key={`${item.label}-${idx}`}
-                transform={`translate(${cx}, ${cy}) rotate(${angle})`}
-                className="cursor-pointer transition-all duration-200 ease-out"
-                style={{
-                  opacity: isDimmed ? 0.35 : 1,
-                }}
-                onMouseEnter={() => setHoveredIdx(idx)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                onClick={() => onSelect?.(item)}
-              >
+              return (
                 <g
+                  key={`${item.label}-${idx}`}
+                  transform={`translate(${cx}, ${cy}) rotate(${angle})`}
+                  className="cursor-pointer transition-opacity duration-300 ease-out"
                   style={{
-                    transform: isHovered ? 'scale(1.04)' : 'scale(1)',
-                    transformOrigin: '0px 0px',
-                    transition: 'transform 200ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    opacity: isDimmed ? 0.36 : 1,
                   }}
+                  onMouseEnter={() => setHoveredIdx(idx)}
+                  onMouseLeave={() => setHoveredIdx(null)}
+                  onClick={() => onSelect?.(item)}
                 >
-                  {/* Trilho da pétala */}
-                  <path
-                    d={trackPath}
-                    fill="#F2F2F7"
-                    stroke="rgba(110, 110, 115, 0.25)"
-                    strokeWidth={1}
-                  />
-                  {/* Preenchimento proporcional */}
-                  {pct > 0 && (
-                    <path
-                      d={fillPath}
-                      fill={fillColor}
-                      style={{ transition: 'all 320ms cubic-bezier(0.22, 1, 0.36, 1)' }}
-                    />
-                  )}
-                  {/* Ícone centrado na pétala, sempre vertical */}
-                  <foreignObject
-                    x={-11}
-                    y={-iconDist - 11}
-                    width={22}
-                    height={22}
-                    className="pointer-events-none"
+                  <g
+                    className="sigre-petal-alive"
+                    style={{
+                      animationDelay: `${idx * 70}ms, ${idx * 420}ms`,
+                    }}
                   >
-                    <div
-                      className="w-[22px] h-[22px] flex items-center justify-center"
-                      style={{ transform: `rotate(${-angle}deg)` }}
+                    <g
+                      style={{
+                        transform: isHighlighted ? 'scale(1.05)' : 'scale(1)',
+                        transformOrigin: '0px 0px',
+                        transition: 'transform 380ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      }}
                     >
-                      <span
-                        className="material-symbols-rounded"
-                        style={{
-                          fontSize: '14px',
-                          color: pct > 0 ? iconColor : '#6E6E73',
-                          fontVariationSettings: "'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 20",
-                        }}
+                      {/* Trilho da pétala */}
+                      <path
+                        d={trackPath}
+                        fill="#F2F2F7"
+                        stroke="rgba(110, 110, 115, 0.16)"
+                        strokeWidth={1}
+                      />
+                      {/* Preenchimento proporcional */}
+                      {pct > 0 && (
+                        <path
+                          d={fillPath}
+                          fill={fillColor}
+                          style={{
+                            opacity: effectiveIdx !== null && !isHighlighted ? 0.72 : 1,
+                            transition: 'all 560ms cubic-bezier(0.22, 1, 0.36, 1)',
+                          }}
+                        />
+                      )}
+                      {/* Ícone centrado na pétala, sempre vertical */}
+                      <foreignObject
+                        x={-11}
+                        y={-iconDist - 11}
+                        width={22}
+                        height={22}
+                        className="pointer-events-none"
                       >
-                        {item.icon}
-                      </span>
-                    </div>
-                  </foreignObject>
+                        <div
+                          className="w-[22px] h-[22px] flex items-center justify-center"
+                          style={{ transform: `rotate(${-angle}deg)` }}
+                        >
+                          <span
+                            className="material-symbols-rounded"
+                            style={{
+                              fontSize: '14px',
+                              color: pct > 0 ? iconColor : '#6E6E73',
+                              fontVariationSettings: "'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 20",
+                            }}
+                          >
+                            {item.icon}
+                          </span>
+                        </div>
+                      </foreignObject>
+                    </g>
+                  </g>
                 </g>
-              </g>
-            );
-          })}
+              );
+            })}
+          </g>
 
+          {/* Subtle breathing halo inside center */}
+          <circle
+            cx={cx}
+            cy={cy}
+            r={innerR - 6}
+            fill="none"
+            stroke="#E8E8ED"
+            strokeWidth={1.5}
+            className="sigre-center-halo"
+            style={{ transformOrigin: `${cx}px ${cy}px` }}
+          />
           {/* Centro oco */}
-          <circle cx={cx} cy={cy} r={innerR - 4} fill="#FFFFFF" />
+          <circle cx={cx} cy={cy} r={innerR - 8} fill="#FFFFFF" />
         </svg>
 
         {/* Leitura central */}
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-          <span className="text-[28px] font-semibold tracking-[-0.03em] text-[#232529] tabular-nums leading-none">
+          <span className="text-[26px] font-semibold tracking-[-0.03em] text-[#232529] tabular-nums leading-none transition-all duration-300">
             {activeItem ? `${Math.round(activeItem.value)}%` : centerValue ?? `${avg}%`}
           </span>
-          <span className="mt-1.5 text-[11px] font-medium text-[#6E6E73] max-w-[82px] leading-tight truncate">
+          <span className="mt-1.5 text-[11px] font-medium text-[#6E6E73] max-w-[84px] leading-tight truncate">
             {activeItem ? activeItem.label : centerLabel}
           </span>
         </div>
       </div>
 
-      {/* Legenda compacta */}
-      <div className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
+      {/* Legenda limpa e alinhada em grelha */}
+      <div className="mt-4 w-full grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 pt-3 border-t border-[#E8E8ED]">
         {items.map((item, idx) => {
           const palette = PETAL_PALETTE[idx % PETAL_PALETTE.length];
-          const isHovered = hoveredIdx === idx;
+          const isHighlighted = effectiveIdx === idx;
           return (
             <button
               key={`leg-${item.label}-${idx}`}
@@ -174,16 +232,29 @@ export const RadialPetalChart: React.FC<RadialPetalChartProps> = ({
               onMouseEnter={() => setHoveredIdx(idx)}
               onMouseLeave={() => setHoveredIdx(null)}
               onClick={() => onSelect?.(item)}
-              className={`inline-flex items-center gap-1.5 text-[12px] font-medium transition-opacity cursor-pointer ${
-                hoveredIdx !== null && !isHovered ? 'opacity-40' : 'opacity-100'
+              className={`flex items-center justify-between gap-1.5 text-left text-[11px] bg-transparent border-0 p-1 rounded-lg transition-all cursor-pointer min-w-0 ${
+                hoveredIdx !== null && !isHighlighted
+                  ? 'opacity-40'
+                  : isHighlighted
+                    ? 'opacity-100 bg-[#FBFBFD]'
+                    : 'opacity-85 hover:opacity-100'
               }`}
             >
-              <span
-                className="w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: item.color || palette.fill }}
-              />
-              <span className="text-[#383B42]">{item.label}</span>
-              <span className="text-[#6E6E73] tabular-nums">{Math.round(item.value)}%</span>
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <span
+                  className="w-2 h-2 rounded-full shrink-0 transition-transform duration-200"
+                  style={{
+                    backgroundColor: item.color || palette.fill,
+                    transform: isHighlighted ? 'scale(1.3)' : 'scale(1)',
+                  }}
+                />
+                <span className={`truncate ${isHighlighted ? 'font-semibold text-[#232529]' : 'font-medium text-[#383B42]'}`}>
+                  {item.label}
+                </span>
+              </span>
+              <span className="text-[#6E6E73] font-medium tabular-nums shrink-0">
+                {Math.round(item.value)}%
+              </span>
             </button>
           );
         })}
@@ -217,7 +288,26 @@ export const CapsulePillBarChart: React.FC<CapsulePillBarChartProps> = ({
   onSelect,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [autoIdx, setAutoIdx] = useState<number | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
   const items = data || [];
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  useEffect(() => {
+    if (reducedMotion || hoveredIdx !== null || items.length < 2) {
+      if (hoveredIdx !== null) setAutoIdx(null);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setAutoIdx((prev) => (prev === null ? 0 : (prev + 1) % items.length));
+    }, 3400);
+    return () => window.clearInterval(timer);
+  }, [reducedMotion, hoveredIdx, items.length]);
 
   if (!items.length) {
     return (
@@ -235,10 +325,12 @@ export const CapsulePillBarChart: React.FC<CapsulePillBarChartProps> = ({
       >
         {items.map((item, idx) => {
           const pct = Math.max(0, Math.min(100, Number(item.value) || 0));
+          const displayPct = mounted ? pct : 0;
           const barColor = item.color || CAPSULE_SERIES[idx % CAPSULE_SERIES.length];
           const textInside = pct >= 18;
           const display = item.displayValue ?? `${Math.round(pct)}%`;
           const isHovered = hoveredIdx === idx;
+          const isAutoActive = hoveredIdx === null && autoIdx === idx;
           const isDimmed = hoveredIdx !== null && !isHovered;
 
           return (
@@ -248,10 +340,10 @@ export const CapsulePillBarChart: React.FC<CapsulePillBarChartProps> = ({
               onMouseEnter={() => setHoveredIdx(idx)}
               onMouseLeave={() => setHoveredIdx(null)}
               onClick={() => onSelect?.(item)}
-              className="group relative flex-1 flex flex-col items-center h-full justify-end min-w-0 cursor-pointer focus:outline-none"
+              className="group relative flex-1 flex flex-col items-center h-full justify-end min-w-0 cursor-pointer focus:outline-none bg-transparent border-0 p-0"
               style={{
                 opacity: isDimmed ? 0.45 : 1,
-                transition: 'opacity 180ms ease-out',
+                transition: 'opacity 200ms ease-out',
               }}
             >
               {/* Tooltip discreto */}
@@ -268,16 +360,19 @@ export const CapsulePillBarChart: React.FC<CapsulePillBarChartProps> = ({
               <div className="relative w-full max-w-[54px] flex-1 min-h-[100px] rounded-full bg-[#F2F2F7] overflow-hidden flex items-end">
                 {/* Barra em cápsula */}
                 <div
-                  className="relative w-full rounded-full flex items-end justify-center pb-2.5"
+                  className={`relative w-full rounded-full flex items-end justify-center pb-2.5 overflow-hidden sigre-capsule-alive ${
+                    pct > 0 ? 'sigre-bar-sheen' : ''
+                  }`}
                   style={{
-                    height: `${pct > 0 ? Math.max(pct, 10) : 0}%`,
+                    height: `${displayPct > 0 ? Math.max(displayPct, 10) : 0}%`,
                     backgroundColor: barColor,
-                    transition: 'height 520ms cubic-bezier(0.22, 1, 0.36, 1), transform 180ms ease-out',
-                    transform: isHovered ? 'scaleX(1.04)' : 'scaleX(1)',
+                    animationDelay: `${idx * 90}ms`,
+                    transition: 'height 680ms cubic-bezier(0.22, 1, 0.36, 1), transform 240ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    transform: isHovered || isAutoActive ? 'scaleX(1.06)' : 'scaleX(1)',
                   }}
                 >
                   {textInside && (
-                    <span className="text-[11px] font-semibold text-white tabular-nums leading-none px-1 truncate max-w-full">
+                    <span className="relative z-10 text-[11px] font-semibold text-white tabular-nums leading-none px-1 truncate max-w-full">
                       {display}
                     </span>
                   )}
@@ -286,9 +381,9 @@ export const CapsulePillBarChart: React.FC<CapsulePillBarChartProps> = ({
                 {/* Valor acima da tampa quando barra é baixa (< 18%) ou 0% */}
                 {!textInside && (
                   <span
-                    className="absolute left-1/2 -translate-x-1/2 text-[11px] font-semibold text-[#232529] tabular-nums leading-none whitespace-nowrap"
+                    className="absolute left-1/2 -translate-x-1/2 text-[11px] font-semibold text-[#232529] tabular-nums leading-none whitespace-nowrap transition-all duration-500"
                     style={{
-                      bottom: `calc(${pct > 0 ? Math.max(pct, 10) : 0}% + 10px)`,
+                      bottom: `calc(${displayPct > 0 ? Math.max(displayPct, 10) : 0}% + 10px)`,
                     }}
                   >
                     {display}
@@ -297,7 +392,11 @@ export const CapsulePillBarChart: React.FC<CapsulePillBarChartProps> = ({
               </div>
 
               {/* Rótulo curto abaixo */}
-              <span className="mt-2.5 text-[12px] font-medium text-[#6E6E73] group-hover:text-[#232529] transition-colors truncate max-w-full">
+              <span
+                className={`mt-2.5 text-[12px] font-medium transition-colors truncate max-w-full ${
+                  isHovered || isAutoActive ? 'text-[#232529]' : 'text-[#6E6E73]'
+                }`}
+              >
                 {item.label}
               </span>
             </button>
@@ -336,14 +435,34 @@ export const ConcentricRingsChart: React.FC<ConcentricRingsChartProps> = ({
   showLegend = true,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [autoIdx, setAutoIdx] = useState<number | null>(null);
+  const [mounted, setMounted] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
   const items = useMemo(() => (rings || []).slice(0, 3), [rings]);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  useEffect(() => {
+    if (reducedMotion || hoveredIdx !== null || items.length < 2) {
+      if (hoveredIdx !== null) setAutoIdx(null);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setAutoIdx((prev) => (prev === null ? 0 : (prev + 1) % items.length));
+    }, 3400);
+    return () => window.clearInterval(timer);
+  }, [reducedMotion, hoveredIdx, items.length]);
 
   const avg = useMemo(() => {
     if (!items.length) return 0;
     return Math.round(items.reduce((s, r) => s + Math.max(0, Math.min(100, r.value)), 0) / items.length);
   }, [items]);
 
-  const activeRing = hoveredIdx !== null ? items[hoveredIdx] : null;
+  const effectiveIdx = hoveredIdx !== null ? hoveredIdx : autoIdx;
+  const activeRing = effectiveIdx !== null ? items[effectiveIdx] : null;
   const vb = 220;
   const c = vb / 2;
   const strokeWidth = 17;
@@ -358,9 +477,10 @@ export const ConcentricRingsChart: React.FC<ConcentricRingsChartProps> = ({
             const r = radii[idx] || 48;
             const circ = 2 * Math.PI * r;
             const pct = Math.max(0, Math.min(100, Number(ring.value) || 0));
-            const offset = circ * (1 - pct / 100);
+            const targetOffset = mounted ? circ * (1 - pct / 100) : circ;
             const color = ring.color || RING_DEFAULTS[idx] || '#6E6E73';
             const isDimmed = hoveredIdx !== null && hoveredIdx !== idx;
+            const isHighlighted = effectiveIdx === idx;
 
             return (
               <g
@@ -387,13 +507,15 @@ export const ConcentricRingsChart: React.FC<ConcentricRingsChartProps> = ({
                     r={r}
                     fill="none"
                     stroke={color}
-                    strokeWidth={strokeWidth}
+                    strokeWidth={isHighlighted ? strokeWidth + 1.5 : strokeWidth}
                     strokeLinecap="round"
                     strokeDasharray={circ}
-                    strokeDashoffset={offset}
+                    strokeDashoffset={targetOffset}
                     transform={`rotate(-90 ${c} ${c})`}
+                    className="sigre-ring-alive"
                     style={{
-                      transition: 'stroke-dashoffset 600ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      animationDelay: `${idx * 650}ms`,
+                      transition: `stroke-dashoffset ${900 + idx * 140}ms cubic-bezier(0.22, 1, 0.36, 1), stroke-width 220ms ease-out`,
                     }}
                   />
                 )}
@@ -429,7 +551,7 @@ export const ConcentricRingsChart: React.FC<ConcentricRingsChartProps> = ({
 
         {/* Leitura central */}
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-6">
-          <span className="text-[28px] font-semibold tracking-[-0.03em] text-[#232529] tabular-nums leading-none">
+          <span className="text-[28px] font-semibold tracking-[-0.03em] text-[#232529] tabular-nums leading-none transition-all duration-300">
             {activeRing ? `${Math.round(activeRing.value)}%` : centerValue ?? `${avg}%`}
           </span>
           <span className="mt-1 text-[11px] font-medium text-[#6E6E73] leading-tight">
@@ -439,22 +561,28 @@ export const ConcentricRingsChart: React.FC<ConcentricRingsChartProps> = ({
       </div>
 
       {showLegend && (
-        <div className="flex flex-col gap-2.5 w-full sm:w-auto min-w-[140px]">
+        <div className="flex flex-col gap-2 w-full sm:w-auto min-w-[144px]">
           {items.map((ring, idx) => {
             const color = ring.color || RING_DEFAULTS[idx] || '#6E6E73';
             const isDimmed = hoveredIdx !== null && hoveredIdx !== idx;
+            const isHighlighted = effectiveIdx === idx;
             return (
               <div
                 key={`rl-${ring.label}-${idx}`}
-                className="flex items-center justify-between gap-4 rounded-[14px] bg-[#FBFBFD] px-3 py-2 cursor-pointer transition-opacity duration-150"
+                className={`flex items-center justify-between gap-4 rounded-[14px] px-3 py-2 cursor-pointer transition-all duration-200 ${
+                  isHighlighted ? 'bg-[#F2F2F7]' : 'bg-[#FBFBFD]'
+                }`}
                 style={{ opacity: isDimmed ? 0.35 : 1 }}
                 onMouseEnter={() => setHoveredIdx(idx)}
                 onMouseLeave={() => setHoveredIdx(null)}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: color }}
+                    className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-transform duration-200"
+                    style={{
+                      backgroundColor: color,
+                      transform: isHighlighted ? 'scale(1.08)' : 'scale(1)',
+                    }}
                   >
                     <SigreIcon name={ring.icon} size={13} filled className="text-white" />
                   </span>
@@ -496,6 +624,8 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
   height = 195,
 }) => {
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [autoIdx, setAutoIdx] = useState<number | null>(null);
+  const reducedMotion = usePrefersReducedMotion();
 
   const normalized = useMemo(() => {
     const clean = (segments || []).filter((s) => s.value >= 0);
@@ -512,9 +642,20 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
     };
   }, [segments]);
 
+  useEffect(() => {
+    if (reducedMotion || hoveredIdx !== null || normalized.items.length < 2) {
+      if (hoveredIdx !== null) setAutoIdx(null);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setAutoIdx((prev) => (prev === null ? 0 : (prev + 1) % normalized.items.length));
+    }, 3600);
+    return () => window.clearInterval(timer);
+  }, [reducedMotion, hoveredIdx, normalized.items.length]);
+
   if (normalized.items.length === 0 || normalized.total === 0) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#FBFBFD] px-4 text-center" style={{ height }}>
+      <div className="flex flex-col items-center justify-center rounded-[20px] bg-[#FBFBFD] px-4 text-center w-full" style={{ height }}>
         <SigreIcon name="pie_chart" size={24} className="text-[#6E6E73] mb-1.5" />
         <span className="text-[13px] font-medium text-[#6E6E73]">Sem dados registados</span>
       </div>
@@ -567,56 +708,64 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
     return { item, idx, startA, endA, rOut, lx1, ly1, lx2, ly2, lx3, isRight };
   });
 
-  const activeSlice = hoveredIdx !== null ? slices[hoveredIdx] : null;
+  const effectiveIdx = hoveredIdx !== null ? hoveredIdx : autoIdx;
+  const activeSlice = effectiveIdx !== null ? slices[effectiveIdx] : null;
 
   return (
     <div className="flex flex-col items-center w-full relative">
       <div className="w-full max-w-[360px] relative" style={{ minHeight: height }}>
         <svg viewBox="0 0 340 170" className="w-full h-auto overflow-visible">
           {slices.map(({ item, idx, startA, endA, rOut, lx1, ly1, lx2, ly2, lx3, isRight }) => {
-            const isHovered = hoveredIdx === idx;
-            const isDimmed = hoveredIdx !== null && !isHovered;
+            const isHighlighted = effectiveIdx === idx;
+            const isDimmed = hoveredIdx !== null && hoveredIdx !== idx;
 
             return (
               <g
                 key={`${item.label}-${idx}`}
-                className="cursor-pointer transition-opacity duration-200"
+                className="cursor-pointer transition-opacity duration-300"
                 style={{ opacity: isDimmed ? 0.35 : 1 }}
                 onMouseEnter={() => setHoveredIdx(idx)}
                 onMouseLeave={() => setHoveredIdx(null)}
               >
-                <path
-                  d={arcPath(startA, endA, innerR, rOut)}
-                  fill={item.color}
-                  stroke="#FFFFFF"
-                  strokeWidth={2}
+                <g
+                  className="sigre-slice-alive"
                   style={{
-                    transform: isHovered ? 'translateY(-3px)' : 'translateY(0)',
-                    transition: 'transform 180ms ease-out',
+                    animationDelay: `${idx * 100}ms, ${idx * 700}ms`,
                   }}
-                />
-                {item.pct >= 6 && (
-                  <>
-                    <polyline
-                      points={`${lx1.toFixed(1)},${ly1.toFixed(1)} ${lx2.toFixed(1)},${ly2.toFixed(1)} ${lx3.toFixed(1)},${ly2.toFixed(1)}`}
-                      fill="none"
-                      stroke="rgba(56, 59, 66, 0.35)"
-                      strokeWidth={1}
-                    />
-                    <circle cx={lx1} cy={ly1} r={2} fill="#383B42" />
-                    <text
-                      x={isRight ? lx3 + 4 : lx3 - 4}
-                      y={ly2 + 4}
-                      textAnchor={isRight ? 'start' : 'end'}
-                      fontSize="12"
-                      fontWeight="600"
-                      fill="#232529"
-                      style={{ fontVariantNumeric: 'tabular-nums' }}
-                    >
-                      {Math.round(item.pct)}%
-                    </text>
-                  </>
-                )}
+                >
+                  <path
+                    d={arcPath(startA, endA, innerR, rOut)}
+                    fill={item.color}
+                    stroke="#FFFFFF"
+                    strokeWidth={2}
+                    style={{
+                      transform: isHighlighted ? 'translateY(-4px)' : 'translateY(0)',
+                      transition: 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1)',
+                    }}
+                  />
+                  {item.pct >= 6 && (
+                    <>
+                      <polyline
+                        points={`${lx1.toFixed(1)},${ly1.toFixed(1)} ${lx2.toFixed(1)},${ly2.toFixed(1)} ${lx3.toFixed(1)},${ly2.toFixed(1)}`}
+                        fill="none"
+                        stroke="rgba(56, 59, 66, 0.35)"
+                        strokeWidth={1}
+                      />
+                      <circle cx={lx1} cy={ly1} r={2} fill="#383B42" />
+                      <text
+                        x={isRight ? lx3 + 4 : lx3 - 4}
+                        y={ly2 + 4}
+                        textAnchor={isRight ? 'start' : 'end'}
+                        fontSize="12"
+                        fontWeight="600"
+                        fill="#232529"
+                        style={{ fontVariantNumeric: 'tabular-nums' }}
+                      >
+                        {Math.round(item.pct)}%
+                      </text>
+                    </>
+                  )}
+                </g>
               </g>
             );
           })}
@@ -645,7 +794,7 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
           </text>
         </svg>
 
-        {activeSlice && (
+        {hoveredIdx !== null && activeSlice && (
           <div className="pointer-events-none absolute top-1 left-1/2 -translate-x-1/2 z-20 rounded-[14px] bg-white px-3 py-1.5 shadow-[var(--shadow-soft-hover)] ring-1 ring-[#232529]/[0.04] whitespace-nowrap">
             <span className="text-[12px] font-semibold text-[#232529]">{activeSlice.item.label}</span>
             <span className="ml-2 text-[11px] font-medium text-[#6E6E73] tabular-nums">
@@ -657,21 +806,34 @@ export const VariableRadiusSemiDonut: React.FC<VariableRadiusSemiDonutProps> = (
 
       {/* Legenda */}
       <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
-        {normalized.items.map((item, idx) => (
-          <button
-            key={`sd-leg-${item.label}-${idx}`}
-            type="button"
-            onMouseEnter={() => setHoveredIdx(idx)}
-            onMouseLeave={() => setHoveredIdx(null)}
-            className="inline-flex items-center gap-1.5 text-[12px] font-medium cursor-pointer"
-          >
-            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-            <span className="text-[#383B42]">{item.label}</span>
-            <span className="text-[#6E6E73] tabular-nums">
-              {(item.count ?? item.value).toLocaleString('pt-AO')}
-            </span>
-          </button>
-        ))}
+        {normalized.items.map((item, idx) => {
+          const isHighlighted = effectiveIdx === idx;
+          return (
+            <button
+              key={`sd-leg-${item.label}-${idx}`}
+              type="button"
+              onMouseEnter={() => setHoveredIdx(idx)}
+              onMouseLeave={() => setHoveredIdx(null)}
+              className={`inline-flex items-center gap-1.5 text-[12px] font-medium cursor-pointer bg-transparent border-0 p-0.5 transition-opacity ${
+                hoveredIdx !== null && !isHighlighted ? 'opacity-40' : 'opacity-100'
+              }`}
+            >
+              <span
+                className="w-2.5 h-2.5 rounded-full shrink-0 transition-transform duration-200"
+                style={{
+                  backgroundColor: item.color,
+                  transform: isHighlighted ? 'scale(1.25)' : 'scale(1)',
+                }}
+              />
+              <span className={isHighlighted ? 'text-[#232529] font-semibold' : 'text-[#383B42]'}>
+                {item.label}
+              </span>
+              <span className="text-[#6E6E73] tabular-nums">
+                {(item.count ?? item.value).toLocaleString('pt-AO')}
+              </span>
+            </button>
+          );
+        })}
       </div>
     </div>
   );

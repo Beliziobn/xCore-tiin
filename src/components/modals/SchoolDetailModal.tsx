@@ -649,10 +649,12 @@ export const SchoolDetailModal: React.FC<SchoolDetailModalProps> = ({
                     <span className="text-slate-500">Documento de Criação:</span>
                     <strong className="text-slate-900">{data.validacao.documentoCriacaoNumero}</strong>
                   </div>
-                  <div className="flex justify-between py-1 border-b border-slate-100">
-                    <span className="text-slate-500">Data de Homologação:</span>
-                    <strong className="text-slate-900">{data.validacao.dataDocumentoCriacao || 'N/D'}</strong>
-                  </div>
+                  {data.validacao.dataDocumentoCriacao && (
+                    <div className="flex justify-between py-1 border-b border-slate-100">
+                      <span className="text-slate-500">Data de Homologação:</span>
+                      <strong className="text-slate-900">{data.validacao.dataDocumentoCriacao}</strong>
+                    </div>
+                  )}
                   <div className="flex justify-between py-1 border-b border-slate-100 sm:col-span-2">
                     <span className="text-slate-500">Órgão Emissor:</span>
                     <strong className="text-slate-900">{data.validacao.orgaoEmissor || 'Governo Provincial de Malanje'}</strong>

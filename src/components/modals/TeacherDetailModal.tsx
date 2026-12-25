@@ -173,10 +173,12 @@ export const TeacherDetailModal: React.FC<TeacherDetailModalProps> = ({
                     <span className="text-slate-400 block text-[11px]">Telefone</span>
                     <span className="font-mono font-medium text-slate-800">{teacher.telefone}</span>
                   </div>
-                  <div>
-                    <span className="text-slate-400 block text-[11px]">E-mail</span>
-                    <span className="font-medium text-slate-800">{teacher.email || 'Não informado'}</span>
-                  </div>
+                  {teacher.email && (
+                    <div>
+                      <span className="text-[#6E6E73] block text-[11px]">E-mail</span>
+                      <span className="font-medium text-[#232529]">{teacher.email}</span>
+                    </div>
+                  )}
                   <div className="sm:col-span-2">
                     <span className="text-slate-400 block text-[11px]">Morada e Residência</span>
                     <span className="font-medium text-slate-800">

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Mail, Lock, User, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft, ChevronRight, ShieldCheck, Building2, GraduationCap, Loader2, BookOpen, FileText, Landmark, Award, BarChart3, Settings, School, Briefcase, Check, Sparkles, Phone, MapPin, Users, Layers, ArrowRight, ChevronDown, ClipboardList, LayoutGrid, CreditCard, Search } from 'lucide-react';
+import { Mail, Lock, User, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowLeft, ChevronRight, ShieldCheck, Building2, GraduationCap, Loader2, BookOpen, FileText, Landmark, Award, BarChart3, Settings, School, Briefcase, Check, Phone, MapPin, Users, Layers, ArrowRight, ChevronDown, ClipboardList, LayoutGrid, CreditCard, Search } from 'lucide-react';
 import teacherImg from '../../assets/images/teacher_classroom.webp';
 import { verifyPassword, updatePassword, encodePasswordVerifier, hasRegisteredPassword } from '../../utils/passwordService';
 import type { UserAccount, SchoolStaffRole, AdminStaffRole, AdminSchool } from '../../types';
@@ -356,6 +356,15 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   const [selectedSubject, setSelectedSubject] = useState<string>(UCORE_DISCIPLINAS[0]);
   const [selectedGradeClass, setSelectedGradeClass] = useState<string>('');
   const [preRegResult, setPreRegResult] = useState<{ found: boolean; details?: string; teacherName?: string; directorName?: string } | null>(null);
+  const [linkableTeacher, setLinkableTeacher] = useState<{
+    id: string;
+    name: string;
+    schoolId?: string;
+    schoolName?: string;
+    biNif?: string;
+    numeroAgente?: string;
+  } | null>(null);
+  const [requestTeacherLink, setRequestTeacherLink] = useState<boolean>(false);
 
   const [loginPresetTab, setLoginPresetTab] = useState<'escola' | 'administracao'>('escola');
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
@@ -419,6 +428,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({
   useEffect(() => {
     if (mode !== 'register') {
       setPreRegResult(null);
+      setLinkableTeacher(null);
+      setRequestTeacherLink(false);
       return;
     }
     const currentSchool = registeredSchools.find((s) => s.id === selectedSchoolId)?.name || registeredSchools[0]?.name || '';
@@ -428,15 +439,38 @@ export const AuthPage: React.FC<AuthPageProps> = ({
       if (schoolRole === 'professor') {
         const res = searchPreRegisteredTeacher(email, biNumber, fullName, currentSchool);
         setPreRegResult(res.found ? res : null);
+        if (biNumber.trim().length >= 5) {
+          const dupRes = checkDuplicateRegistration(email.trim(), biNumber.trim());
+          if (dupRes.canLinkExistingTeacher && dupRes.matchedTeacher) {
+            setLinkableTeacher((prev) => {
+              if (prev?.id !== dupRes.matchedTeacher?.id) {
+                setRequestTeacherLink(false);
+              }
+              return dupRes.matchedTeacher || null;
+            });
+          } else {
+            setLinkableTeacher(null);
+            setRequestTeacherLink(false);
+          }
+        } else {
+          setLinkableTeacher(null);
+          setRequestTeacherLink(false);
+        }
       } else if (schoolRole.includes('diretor')) {
         const res = searchPreRegisteredDirector(email, biNumber, fullName, currentSchool);
         setPreRegResult(res.found ? res : null);
+        setLinkableTeacher(null);
+        setRequestTeacherLink(false);
       } else {
         setPreRegResult(null);
+        setLinkableTeacher(null);
+        setRequestTeacherLink(false);
       }
     } else {
       // Pessoal da Direcção Municipal (DME) nunca deve ser vinculado como Director de Escola
       setPreRegResult(null);
+      setLinkableTeacher(null);
+      setRequestTeacherLink(false);
     }
   }, [mode, email, biNumber, firstName, lastName, selectedSchoolId, selectedMunicipality, schoolRole, institutionalScope, registeredSchools]);
 
@@ -1572,11 +1606,26 @@ export const AuthPage: React.FC<AuthPageProps> = ({
         // Trigger background cloud sync without blocking the user interface
         syncApplicationsFromServer().catch(() => {});
 
-        // 1. Block duplicate registration of an existing email or BI immediately (0ms)
+        // 1. Block duplicate registration of an existing email or BI — except when requesting a verified link to an unlinked teacher dossier
         const dupCheck = checkDuplicateRegistration(email.trim(), biNumber.trim());
-        if (dupCheck.duplicate) {
+        const isTeacherLinkFlow = Boolean(
+          dupCheck.canLinkExistingTeacher &&
+            dupCheck.matchedTeacher &&
+            institutionalScope === 'escola' &&
+            schoolRole === 'professor'
+        );
+        const approvedLinkTarget = isTeacherLinkFlow && requestTeacherLink ? dupCheck.matchedTeacher : null;
+
+        if (dupCheck.duplicate && !approvedLinkTarget) {
           setLoading(false);
           onAuthLoadingChange?.(false);
+          if (isTeacherLinkFlow && dupCheck.matchedTeacher) {
+            setLinkableTeacher(dupCheck.matchedTeacher);
+            const promptMsg = `Encontrámos a ficha docente de ${dupCheck.matchedTeacher.name} (${dupCheck.matchedTeacher.schoolName || 'Escola'}). Volte ao passo anterior e confirme "Sim, é a minha ficha — vincular conta" para enviar o pedido sem duplicação.`;
+            setErrorMsg(promptMsg);
+            setStepErrors((prev) => ({ ...prev, 2: promptMsg, 3: promptMsg }));
+            return;
+          }
           const msg = dupCheck.reason || 'Este e-mail ou BI já pertence a outro utilizador registado.';
           setErrorMsg(msg);
           setStepErrors((prev) => ({ ...prev, 3: msg }));
@@ -1610,10 +1659,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({
           ? (registeredSchools.find((s) => s.id === selectedSchoolId) || registeredSchools[0])
           : null;
         const resolvedSchoolName = institutionalScope === 'escola'
-          ? (matchedSchool?.name || schoolOrUnitName || 'Escola Primária n.º 12 do Quêssua')
+          ? (approvedLinkTarget?.schoolName || matchedSchool?.name || schoolOrUnitName || 'Escola Primária n.º 12 do Quêssua')
           : 'Direcção Municipal da Educação de Quêssua';
         const resolvedSchoolId = institutionalScope === 'escola'
-          ? (matchedSchool?.id || selectedSchoolId || 'SIGE-102012')
+          ? (approvedLinkTarget?.schoolId || matchedSchool?.id || selectedSchoolId || 'SIGE-102012')
           : undefined;
 
         const isPending = true;
@@ -1694,13 +1743,23 @@ export const AuthPage: React.FC<AuthPageProps> = ({
             subject: institutionalScope === 'escola' && schoolRole === 'professor' ? selectedSubject : undefined,
             gradeClass: undefined,
             status: 'pendente' as const,
-            isPreRegistered: institutionalScope === 'escola' ? Boolean(preRegResult?.found) : false,
-            preRegisteredDetails: institutionalScope === 'escola' ? preRegResult?.details : undefined,
+            isPreRegistered: institutionalScope === 'escola' ? Boolean(preRegResult?.found || approvedLinkTarget) : false,
+            preRegisteredDetails:
+              institutionalScope === 'escola'
+                ? (approvedLinkTarget
+                    ? `Pedido de vínculo à ficha docente existente (${approvedLinkTarget.name} • ${approvedLinkTarget.schoolName || resolvedSchoolName})`
+                    : preRegResult?.details)
+                : undefined,
+            linkedTeacherId: approvedLinkTarget?.id,
+            isLinkRequest: Boolean(approvedLinkTarget),
+            numeroAgente: approvedLinkTarget?.numeroAgente,
             createdAt: new Date().toLocaleString('pt-AO'),
             passwordVerifier,
             notes:
               institutionalScope === 'administracao'
                 ? `Inscrição para o cargo de ${cargoTitle} no quadro da Direcção Municipal da Educação de Quêssua. Enviada ao Administrador Central (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`
+                : approvedLinkTarget
+                ? `Pedido de vínculo de conta à ficha docente existente de "${approvedLinkTarget.name}" (${approvedLinkTarget.schoolName || resolvedSchoolName}). Ao homologar, os dados oficiais já registados serão mantidos sem duplicação.`
                 : preRegResult?.found
                 ? `Registo pré-existente localizado para "${resolvedSchoolName}". Enviado directamente à conta central da Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`
                 : `Inscrição de ${cargoTitle} (${resolvedSchoolName}) enviada directamente à conta central da Direcção Municipal da Educação (${OFFICIAL_DME_ADMIN_EMAIL}) para homologação.`,
@@ -2825,7 +2884,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
               {googleNotice && !registrationSubmitted && (
                 <div className="notice" style={{ marginBottom: 20, marginTop: 0 }}>
-                  <Sparkles />
+                  <ShieldCheck />
                   <div>
                     <strong>Conta Google verificada ({email})</strong>
                     <span>{googleNotice}</span>
@@ -3350,6 +3409,34 @@ export const AuthPage: React.FC<AuthPageProps> = ({
 
                           <small className="field-message">{fieldErrors.bi}</small>
                         </div>
+
+                        {institutionalScope === 'escola' && schoolRole === 'professor' && linkableTeacher && (
+                          <div className="col-span-full rounded-[16px] border border-[#E8E8ED] bg-[#FBFBFD] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="min-w-0 space-y-1">
+                              <p className="text-xs font-semibold text-[#f75142]">
+                                Ficha docente encontrada (sem conta de acesso)
+                              </p>
+                              <p className="text-sm font-semibold text-[#232529]">
+                                {linkableTeacher.name}
+                                {linkableTeacher.schoolName ? ` — ${linkableTeacher.schoolName}` : ''}
+                              </p>
+                              <p className="text-xs text-[#6E6E73]">
+                                Este BI já foi registado pela escola sem login. Confirme abaixo para vincular a sua nova conta à mesma ficha (sem duplicar dados), sujeito a aprovação da Direcção.
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setRequestTeacherLink((prev) => !prev)}
+                              className={`shrink-0 px-4 py-2 rounded-[12px] text-xs font-semibold transition-all cursor-pointer ${
+                                requestTeacherLink
+                                  ? 'bg-[#f75142] text-white hover:brightness-95 active:scale-[0.97]'
+                                  : 'bg-[#F2F2F7] text-[#232529] border border-[#E8E8ED] hover:bg-[#E8E8ED]'
+                              }`}
+                            >
+                              {requestTeacherLink ? '✓ Vínculo solicitado' : 'Sim, é a minha ficha — vincular conta'}
+                            </button>
+                          </div>
+                        )}
 
                         <div className={`field ${fieldErrors.phone ? 'has-error' : ''}`}>
                           <label className="field-label" htmlFor="phone">

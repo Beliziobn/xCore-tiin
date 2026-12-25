@@ -211,6 +211,10 @@ export interface PendingApplication {
   assignedRoom?: string;
   assignedTurma?: string;
   assignedShift?: string;
+  // Account-to-dossier linking metadata (Phase 1)
+  linkedTeacherId?: string;
+  isLinkRequest?: boolean;
+  numeroAgente?: string;
 }
 
 export type DirectorPageType = 
@@ -252,6 +256,11 @@ export interface DirectorTeacher {
   _assignmentsUpdatedAt?: number;
   _clearAssignments?: boolean;
   _updatedAt?: number;
+  userId?: string;
+  hasAccount?: boolean;
+  numeroAgente?: string;
+  profileStatus?: TeacherProfileStatus;
+  profileCompleteness?: number;
   registrationData?: TeacherRegistrationData;
   schedule: {
     day: string;
@@ -641,6 +650,11 @@ export interface AdminTeacher {
   _assignmentsUpdatedAt?: number;
   _clearAssignments?: boolean;
   _updatedAt?: number;
+  userId?: string;
+  hasAccount?: boolean;
+  numeroAgente?: string;
+  profileStatus?: TeacherProfileStatus;
+  profileCompleteness?: number;
   registrationData?: TeacherRegistrationData;
 }
 
@@ -1019,12 +1033,19 @@ export interface TeacherRegistrationData {
   primaryRoom?: string;
   primaryShift?: 'Manhã' | 'Tarde' | 'Integral';
   status?: string;
+  userId?: string;
+  hasAccount?: boolean;
+  numeroAgente?: string;
+  profileStatus?: TeacherProfileStatus;
+  profileCompleteness?: number;
 
   // Auditoria
   historicoAlteracoes: TeacherAuditLog[];
   criadoEm: string;
   atualizadoEm: string;
 }
+
+export type TeacherProfileStatus = 'parcial' | 'completa';
 
 // ============================================================================
 // RAG INTELIGENTE: ESTRUTURA DE DADOS VETORIAIS E GERAÇÃO AUMENTADA

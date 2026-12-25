@@ -10,6 +10,7 @@ export default defineConfig(() => {
       dedupe: ['react', 'react-dom'],
       alias: {
         '@': path.resolve(__dirname, './src'),
+        'lucide-react': path.resolve(__dirname, './src/components/ui/googleIconsCompat.tsx'),
       },
     },
     optimizeDeps: {
@@ -34,7 +35,7 @@ export default defineConfig(() => {
             if (id.includes('recharts') || id.includes('d3-')) return 'vendor-charts';
             if (id.includes('jspdf') || id.includes('html-to-image') || id.includes('html2canvas')) return 'vendor-pdf';
             if (id.includes('exceljs') || id.includes('xlsx')) return 'vendor-excel';
-            if (id.includes('lucide-react')) return 'vendor-icons';
+            if (id.includes('material-symbols') || id.includes('googleIconsCompat')) return 'vendor-icons';
             if (id.includes('framer-motion') || id.includes('/motion/')) return 'vendor-motion';
             if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
           },

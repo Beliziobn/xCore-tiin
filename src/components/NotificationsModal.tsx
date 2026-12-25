@@ -8,7 +8,6 @@ import {
   GraduationCap,
   MessageSquare,
   ShieldAlert,
-  Sparkles,
   Trash2,
   X,
   ArrowRight,
@@ -130,7 +129,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({
           item.read ? 'bg-[#F2F2F7] text-[#6E6E73]' : 'bg-[#F2F2F7] text-[#232529]'
         }`}
       >
-        <Sparkles className="w-[18px] h-[18px]" strokeWidth={2} />
+        <span className="material-symbols-rounded ms-icon text-[18px]">notifications</span>
       </span>
     );
   };

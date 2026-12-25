@@ -1,5 +1,5 @@
 import React, { useState, useRef, useId } from 'react';
-import { X, Upload, Image as ImageIcon, Clock, Sparkles, AlertCircle, CheckCircle2, Trash2, Lock, Eye } from 'lucide-react';
+import { X, Upload, Image as ImageIcon, Clock, Megaphone, Send, AlertCircle, CheckCircle2, Trash2, Lock, Eye } from 'lucide-react';
 import { SchoolAnnouncement, SchoolDemandType } from '../../types';
 import { PRESET_COVER_IMAGES } from '../../utils/announcementStorage';
 import { GoogleAnnouncementCard } from './GoogleAnnouncementCard';
@@ -196,19 +196,14 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fadeIn">
       <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[92vh] flex flex-col">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div className="px-6 py-4 border-b border-[#E8E8ED] flex items-center justify-between bg-[#FFFFFF]">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#f75142] text-white flex items-center justify-center shadow-xs">
-              <Sparkles className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+              <Megaphone className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                {editingAnnouncement ? 'Editar Anúncio / Demanda' : 'Criar Novo Anúncio Oficial para as Escolas'}
-              </h2>
-              <p className="text-xs text-slate-500">
-                Padrão visual Google Ads com capa e bloqueio automático após expiração do prazo
-              </p>
-            </div>
+            <h2 className="text-base sm:text-lg font-bold text-[#232529]">
+              {editingAnnouncement ? 'Editar Anúncio' : 'Novo Anúncio'}
+            </h2>
           </div>
 
           <button
@@ -606,10 +601,10 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
           <button
             type="submit"
             form="form-create-announcement"
-            className="px-6 py-2.5 bg-[#1a73e8] hover:bg-[#1557b0] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-xs hover:shadow transition-all cursor-pointer active:scale-95 flex items-center gap-2"
+            className="px-6 py-2.5 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold rounded-full transition-all cursor-pointer active:scale-95 flex items-center gap-2"
           >
-            <Sparkles className="w-4 h-4" />
-            <span>{editingAnnouncement ? 'Guardar Alterações' : 'Publicar Anúncio no Sistema'}</span>
+            <Send className="w-4 h-4" />
+            <span>{editingAnnouncement ? 'Guardar alterações' : 'Publicar anúncio'}</span>
           </button>
         </div>
       </div>

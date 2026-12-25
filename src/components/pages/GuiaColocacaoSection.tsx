@@ -18,7 +18,6 @@ import {
   School,
   ChevronDown,
   X,
-  Sparkles,
 } from 'lucide-react';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import {
@@ -1013,15 +1012,13 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-4">
-            <p className="text-xs text-slate-600 m-0"> Campo obrigatório
-            </p>
-            {formData.id && (
+          {formData.id && (
+            <div className="flex items-center justify-end gap-4">
               <span className="text-xs font-semibold text-[#232529]">
                 A editar Guia N.º {formData.num || '—'}/{formData.ano}
               </span>
-            )}
-          </div>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} noValidate className="space-y-7">
             {/* SECÇÃO 1: Guia */}
@@ -1303,7 +1300,7 @@ export const GuiaColocacaoSection: React.FC<GuiaColocacaoSectionProps> = ({
                           <div className="p-2.5 mb-1.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs flex items-center justify-between gap-2">
                             <div className="min-w-0">
                               <div className="font-bold text-[#232529] flex items-center gap-1.5 truncate">
-                                <Sparkles className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
+                                <School className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                                 <span className="truncate">Usar «{formData.escola}»</span>
                               </div>
                               <p className="text-[11px] text-[#232529] truncate">

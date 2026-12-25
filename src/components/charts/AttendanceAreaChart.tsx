@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -8,9 +8,8 @@ import {
   CartesianGrid,
   Tooltip,
 } from 'recharts';
-import { motion, AnimatePresence } from 'motion/react';
 import { ChartHeader } from './ChartHeader';
-import { TrendingUp, Play, Pause, ArrowRight } from 'lucide-react';
+import { SigreIcon } from '../ui/SigreIcon';
 
 export interface AttendanceTrendItem {
   year: string;
@@ -30,7 +29,6 @@ interface AttendanceAreaChartProps {
   onOpenDrillDown?: (period: string) => void;
 }
 
-// Conjuntos de dados iniciais zerados (folha em branco)
 const DATA_SEMANAL: AttendanceTrendItem[] = [
   { year: 'Seg', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
   { year: 'Ter', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
@@ -57,123 +55,116 @@ const DATA_ANUAL: AttendanceTrendItem[] = [
   { year: '2026', presencial: 0, ead: 0, totalPresentes: 0, totalFaltas: 0, detalhe: 'Sem registos de presença' },
 ];
 
-const THEME_COLORS = {
-  primary: '#232529',
-  secondary: '#475569',
-  dotStroke: '#232529',
-  dotFill: '#ffffff',
-};
-
 export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
   data: externalData,
-  title = 'Progresso de Presença',
-  badgeText = 'Presença',
-  subtitle = 'Frequência escolar e assiduidade contínua',
+  title = 'Assiduidade',
+  subtitle,
   averageRate: initialAvg,
   onOpenDrillDown,
 }) => {
   const [activeRange, setActiveRange] = useState<'Semanal' | 'Mensal' | 'Anual'>('Semanal');
-  const [selectedIndex, setSelectedIndex] = useState<number>(3); // Qui ou pico selecionado inicialmente
-  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [selectedIndex, setSelectedIndex] = useState<number>(0);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
 
-  // Computa o dataset de acordo com o período selecionado
   const currentData = useMemo(() => {
     if (activeRange === 'Semanal') return DATA_SEMANAL;
     if (activeRange === 'Mensal') return DATA_MENSAL;
-    if (externalData && externalData.length > 0 && activeRange === 'Anual') return externalData;
+    if (externalData && externalData.length > 0) return externalData;
     return DATA_ANUAL;
   }, [activeRange, externalData]);
 
-  // Recalcula dinamicamente a taxa média do período selecionado
+  // Autonomous calm highlight glide across points (pauses on hover/interaction)
+  useEffect(() => {
+    if (isPaused || currentData.length < 2) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setSelectedIndex((prev) => (prev + 1) % currentData.length);
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [isPaused, currentData.length]);
+
   const calculatedRate = useMemo(() => {
-    if (!currentData.length) return initialAvg || 96.4;
+    if (!currentData.length) return initialAvg || 0;
     const sum = currentData.reduce((acc, curr) => acc + curr.presencial, 0);
-    return Number((sum / currentData.length).toFixed(1));
+    const avg = sum / currentData.length;
+    if (avg === 0 && typeof initialAvg === 'number' && initialAvg > 0) {
+      return Number(initialAvg.toFixed(1));
+    }
+    return Number(avg.toFixed(1));
   }, [currentData, initialAvg]);
 
-  const selectedItem = currentData[selectedIndex] || currentData[currentData.length - 1];
-  const statusLabel = calculatedRate >= 97 ? 'Excelente' : calculatedRate >= 85 ? 'Bom' : 'Atenção';
+  const safeIndex = Math.min(selectedIndex, Math.max(0, currentData.length - 1));
+  const selectedItem = currentData[safeIndex] || currentData[currentData.length - 1];
+  const statusLabel =
+    calculatedRate === 0
+      ? 'Sem registos'
+      : calculatedRate >= 95
+        ? 'Excelente'
+        : calculatedRate >= 85
+          ? 'Bom'
+          : 'Atenção';
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-      className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100/90 shadow-[0_10px_30px_rgba(3,31,48,0.04)] hover:shadow-[0_16px_40px_rgba(3,31,48,0.08)] flex flex-col justify-between transition-all duration-300 relative"
+    <div
+      className="bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between h-full"
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
     >
       <ChartHeader
         title={title}
-        badgeText={badgeText}
         subtitle={subtitle}
         highlightMetric={{
           value: `${calculatedRate}%`,
           status: statusLabel,
-          trend: 'good',
+          trend: calculatedRate > 0 && calculatedRate < 85 ? 'down' : 'neutral',
         }}
         segmentedControl={{
           options: ['Semanal', 'Mensal', 'Anual'],
           selected: activeRange,
           onChange: (val) => {
-            setActiveRange(val as any);
-            setSelectedIndex(val === 'Semanal' ? 3 : 2);
+            setActiveRange(val as 'Semanal' | 'Mensal' | 'Anual');
+            setSelectedIndex(0);
           },
         }}
       />
 
-      {/* Action Subheader: Play/Pause timeline animation + selected point indicator */}
-      <div className="flex items-center justify-between gap-2 px-1 mb-1 text-xs">
-        <button
-          type="button"
-          onClick={() => setIsPlaying(!isPlaying)}
-          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            isPlaying
-              ? 'bg-[#f75142] text-white shadow-xs'
-              : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-          }`}
-          title="Animar linha do tempo ponto a ponto"
-        >
-          {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-          <span>{isPlaying ? 'Pausar Animação' : 'Reproduzir Linha do Tempo'}</span>
-        </button>
-      </div>
-
-      {/* Spline Area Chart with Hollow Point Nodes */}
-      <div className="relative h-60 w-full flex items-center justify-center my-2">
-        <ResponsiveContainer width="100%" height="100%">
+      <div className="relative h-44 w-full flex items-center justify-center my-1">
+        <ResponsiveContainer key={activeRange} width="100%" height="100%">
           <AreaChart
             data={currentData}
-            margin={{ top: 24, right: 14, left: -24, bottom: 0 }}
+            margin={{ top: 14, right: 12, left: -26, bottom: 0 }}
             onClick={(state) => {
-              if (state && state.activeTooltipIndex !== undefined) {
+              if (state && typeof state.activeTooltipIndex === 'number') {
                 setSelectedIndex(state.activeTooltipIndex);
-                setIsPlaying(false);
+                setIsPaused(true);
               }
             }}
           >
             <defs>
               <linearGradient id="attendanceAreaFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#232529" stopOpacity={0.22} />
-                <stop offset="70%" stopColor="#334155" stopOpacity={0.07} />
-                <stop offset="100%" stopColor="#94a3b8" stopOpacity={0.0} />
+                <stop offset="0%" stopColor="#232529" stopOpacity={0.14} />
+                <stop offset="100%" stopColor="#232529" stopOpacity={0.0} />
               </linearGradient>
             </defs>
 
-            <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#f1f5f9" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E8ED" />
 
             <XAxis
               dataKey="year"
               tick={({ x, y, payload, index }) => {
-                const isSelected = selectedIndex === index;
+                const isSelected = safeIndex === index;
                 return (
                   <text
                     x={x}
                     y={y + 12}
                     textAnchor="middle"
-                    fill={isSelected ? '#232529' : '#64748b'}
+                    fill={isSelected ? '#232529' : '#6E6E73'}
                     fontSize={11}
-                    fontWeight={isSelected ? 800 : 500}
-                    fontFamily="inherit"
-                    className="cursor-pointer"
+                    fontWeight={isSelected ? 600 : 400}
+                    fontFamily="'Google Sans', ui-sans-serif, system-ui, sans-serif"
+                    className="cursor-pointer transition-colors"
                   >
                     {payload.value}
                   </text>
@@ -184,142 +175,107 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
             />
 
             <YAxis
-              domain={[50, 100]}
-              ticks={[50, 65, 80, 95, 100]}
-              tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 500 }}
+              domain={[0, 100]}
+              ticks={[0, 50, 100]}
+              tick={{
+                fontSize: 10,
+                fill: '#6E6E73',
+                fontWeight: 400,
+                fontFamily: "'Google Sans', ui-sans-serif, system-ui, sans-serif",
+              }}
               axisLine={false}
               tickLine={false}
               unit="%"
             />
 
-            {/* Custom Floating Tooltip */}
             <Tooltip
-              cursor={{
-                stroke: '#232529',
-                strokeWidth: 1.5,
-                strokeDasharray: '3 3',
-                strokeOpacity: 0.5,
-              }}
+              cursor={{ stroke: '#E8E8ED', strokeWidth: 1 }}
               content={({ active, payload, label }) => {
-                if (active && payload && payload.length) {
-                  const pres = payload.find((p) => p.dataKey === 'presencial')?.value;
-
-                  return (
-                    <div className="relative pointer-events-none">
-                      <div className="bg-[#f75142] text-white px-3.5 py-1.5 rounded-lg shadow-lg text-xs font-bold flex items-center gap-2 border border-slate-700 animate-in fade-in zoom-in-90 duration-150">
-                        <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                        <span>{label}:</span>
-                        <span className="text-white font-bold font-mono">{pres}%</span>
-                      </div>
-                    </div>
-                  );
-                }
-                return null;
+                if (!active || !payload || !payload.length) return null;
+                const pres = payload.find((p) => p.dataKey === 'presencial')?.value;
+                return (
+                  <div className="bg-[#232529] text-white px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 shadow-[var(--shadow-soft-card)] tabular-nums">
+                    <span>{label}</span>
+                    <span className="text-[#E8E8ED]">·</span>
+                    <span className="font-semibold">{pres}%</span>
+                  </div>
+                );
               }}
             />
 
-            {/* Assiduidade Spline Wave Area */}
             <Area
               type="monotone"
               dataKey="presencial"
               name="Assiduidade"
-              stroke={THEME_COLORS.primary}
-              strokeWidth={3}
+              stroke="#232529"
+              strokeWidth={2}
               strokeLinecap="round"
               fillOpacity={1}
               fill="url(#attendanceAreaFill)"
               dot={({ cx, cy, index }) => {
-                const isSelected = selectedIndex === index;
+                if (typeof cx !== 'number' || typeof cy !== 'number') return <g key={`dot-e-${index}`} />;
+                const isSelected = safeIndex === index;
                 return (
-                  <circle
+                  <g
                     key={`dot-p-${index}`}
-                    cx={cx}
-                    cy={cy}
-                    r={isSelected ? 6.5 : 4.5}
-                    fill={THEME_COLORS.dotFill}
-                    stroke={isSelected ? '#f75142' : THEME_COLORS.primary}
-                    strokeWidth={isSelected ? 3.5 : 2.5}
-                    className="cursor-pointer transition-all duration-200 hover:scale-125"
+                    className="cursor-pointer"
                     onClick={() => {
                       setSelectedIndex(index);
-                      setIsPlaying(false);
+                      setIsPaused(true);
                     }}
-                  />
+                  >
+                    {isSelected && (
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={5}
+                        fill="rgba(247, 81, 66, 0.25)"
+                        stroke="none"
+                        className="sigre-dot-halo"
+                      />
+                    )}
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={isSelected ? 5 : 3}
+                      fill="#FFFFFF"
+                      stroke={isSelected ? '#f75142' : '#232529'}
+                      strokeWidth={isSelected ? 2.5 : 1.75}
+                      style={{ transition: 'all 280ms cubic-bezier(0.22, 1, 0.36, 1)' }}
+                    />
+                  </g>
                 );
               }}
               activeDot={{
-                r: 7.5,
-                fill: THEME_COLORS.dotFill,
-                stroke: THEME_COLORS.primary,
-                strokeWidth: 3.5,
-                className: 'drop-shadow-md cursor-pointer',
+                r: 6,
+                fill: '#FFFFFF',
+                stroke: '#f75142',
+                strokeWidth: 2.5,
+                className: 'cursor-pointer',
               }}
               isAnimationActive={true}
-              animationDuration={900}
+              animationDuration={850}
               animationEasing="ease-out"
             />
           </AreaChart>
         </ResponsiveContainer>
       </div>
 
-      {/* Interactive Selected Point Inspector Panel (Dynamic Real Breakdown) */}
-      {selectedItem && (
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={`${activeRange}-${selectedItem.year}`}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2 }}
-            className="my-3 p-3.5 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs overflow-hidden"
+      <div className="pt-3 mt-1 border-t border-[#E8E8ED] flex items-center justify-between gap-3 text-xs">
+        <span className="text-[#6E6E73] truncate tabular-nums">
+          {selectedItem ? `${selectedItem.year} · ${selectedItem.presencial}% · Meta 95%` : 'Meta 95%'}
+        </span>
+        {onOpenDrillDown && selectedItem && (
+          <button
+            type="button"
+            onClick={() => onOpenDrillDown(selectedItem.year)}
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#232529] hover:text-[#f75142] transition-colors cursor-pointer whitespace-nowrap shrink-0 bg-transparent border-0 p-0"
           >
-            <div className="flex items-center gap-3 min-w-0 flex-1">
-              <div className="w-9 h-9 rounded-[12px] bg-[#f75142] text-white font-bold flex items-center justify-center shrink-0">
-                {selectedItem.year}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-bold text-[#232529]">
-                    Registo de {activeRange === 'Semanal' ? `Dia (${selectedItem.year})` : selectedItem.year}
-                  </span>
-                  <span className="text-[11px] font-semibold text-[#232529] bg-[#F2F2F7] px-2.5 py-0.5 rounded-full tabular-nums">
-                    {selectedItem.presencial}% Assiduidade
-                  </span>
-                </div>
-                <p className="text-[#6E6E73] text-[11px] mt-0.5 truncate">
-                  {selectedItem.detalhe || `${selectedItem.totalPresentes || 45} alunos presentes nesta etapa.`}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onOpenDrillDown?.(selectedItem.year)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-[#F2F2F7] text-[#232529] font-semibold rounded-full ring-1 ring-[#E8E8ED] transition-colors self-start sm:self-center cursor-pointer shrink-0 whitespace-nowrap"
-            >
-              <span>Ver Detalhes da Turma</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </motion.div>
-        </AnimatePresence>
-      )}
-
-      {/* Modern Legend Footer */}
-      <div className="pt-3 border-t border-slate-100/90 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-[#232529] border border-slate-200">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#f75142] shrink-0" />
-            <span>Frequência Escolar</span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 bg-slate-50 px-3 py-1 rounded-md border border-slate-200">
-          <TrendingUp className="w-3.5 h-3.5 text-[#232529]" />
-          <span>Meta: <strong className="text-slate-900 font-mono">95%</strong></span>
-        </div>
+            <span>Detalhes</span>
+            <SigreIcon name="arrow_forward" size={15} />
+          </button>
+        )}
       </div>
-    </motion.div>
+    </div>
   );
 };
-
-

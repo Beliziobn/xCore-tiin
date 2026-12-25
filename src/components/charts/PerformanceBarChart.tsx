@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import {
   ResponsiveContainer,
   BarChart,
@@ -13,7 +13,7 @@ import {
 } from 'recharts';
 import { motion, AnimatePresence } from 'motion/react';
 import { ChartHeader } from './ChartHeader';
-import { Target, ArrowRight } from 'lucide-react';
+import { SigreIcon } from '../ui/SigreIcon';
 
 export interface PerformanceDataItem {
   period: string;
@@ -71,10 +71,10 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
 }) => {
   const [activeRange, setActiveRange] = useState<'Semestres' | 'Anual' | 'Disciplinas'>('Semestres');
   const [targetRate, setTargetRate] = useState<number>(initialTarget);
-  const [selectedIndex, setSelectedIndex] = useState<number>(4); // Seleciona o 5º período como foco inicial
+  const [selectedIndex, setSelectedIndex] = useState<number>(0);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
 
-  // Computa o dataset dinâmico baseado na seleção do usuário
   const currentData = useMemo(() => {
     if (activeRange === 'Disciplinas') return DATA_DISCIPLINAS;
     if (activeRange === 'Anual') return DATA_ANUAL;
@@ -82,46 +82,56 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
     return DATA_SEMESTRES;
   }, [activeRange, externalData]);
 
+  // Autonomous calm bar highlight cycle (pauses on hover/click)
+  useEffect(() => {
+    if (isPaused || currentData.length < 2) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setSelectedIndex((prev) => (prev + 1) % currentData.length);
+    }, 3400);
+    return () => window.clearInterval(timer);
+  }, [isPaused, currentData.length]);
+
   const averageApproval = useMemo(() => {
     if (!currentData.length) return 0;
     const sum = currentData.reduce((acc, curr) => acc + curr.aprovacao, 0);
     return Math.round(sum / currentData.length);
   }, [currentData]);
 
-  const selectedItem = currentData[selectedIndex] || currentData[currentData.length - 1];
+  const safeIndex = Math.min(selectedIndex, Math.max(0, currentData.length - 1));
+  const selectedItem = currentData[safeIndex] || currentData[currentData.length - 1];
 
-  // Renderizador de balão flutuante estilizado (Pill Bubble como em Screenshot 3)
   const renderFloatingPill = (props: any) => {
     const { x, y, width, value, index } = props;
-    const isTarget = hoveredIndex !== null ? hoveredIndex === index : index === selectedIndex;
+    const isTarget = hoveredIndex !== null ? hoveredIndex === index : index === safeIndex;
     if (!isTarget) return null;
 
-    const pillWidth = 54;
-    const pillHeight = 24;
+    const pillWidth = 48;
+    const pillHeight = 22;
     const pillX = x + width / 2 - pillWidth / 2;
     const pillY = Math.max(2, y - pillHeight - 8);
 
     return (
-      <g className="transition-all duration-200 pointer-events-none">
+      <g className="pointer-events-none">
         <rect
           x={pillX}
           y={pillY}
           width={pillWidth}
           height={pillHeight}
-          rx={12}
-          fill="#ffffff"
-          stroke="#e2e8f0"
-          strokeWidth={1}
-          style={{ filter: 'drop-shadow(0 4px 10px rgba(0,0,0,0.12))' }}
+          rx={11}
+          fill="#232529"
         />
         <text
           x={pillX + pillWidth / 2}
-          y={pillY + 16}
+          y={pillY + 14.5}
           textAnchor="middle"
-          fill="#0f172a"
-          fontSize={11}
-          fontWeight={800}
-          fontFamily="inherit"
+          fill="#FFFFFF"
+          fontSize={10.5}
+          fontWeight={600}
+          fontFamily="'Google Sans', ui-sans-serif, system-ui, sans-serif"
+          style={{ fontVariantNumeric: 'tabular-nums' }}
         >
           {value}%
         </text>
@@ -131,10 +141,12 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 16 }}
+      initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: 0.05 }}
-      className="bg-white rounded-3xl p-5 sm:p-6 border border-slate-100/90 shadow-[0_10px_30px_rgba(3,31,48,0.04)] hover:shadow-[0_16px_40px_rgba(3,31,48,0.08)] flex flex-col justify-between transition-all duration-300 relative"
+      transition={{ duration: 0.45, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
+      className="bg-white rounded-[28px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between relative"
+      onMouseEnter={() => setIsPaused(true)}
+      onMouseLeave={() => setIsPaused(false)}
     >
       <ChartHeader
         title={title}
@@ -142,32 +154,32 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
         subtitle={subtitle}
         highlightMetric={{
           value: `${averageApproval}%`,
-          status: averageApproval >= targetRate ? 'Meta Superada' : 'Abaixo da Meta',
+          status: averageApproval >= targetRate ? 'Meta superada' : 'Abaixo da meta',
           trend: averageApproval >= targetRate ? 'good' : 'down',
         }}
         segmentedControl={{
           options: ['Semestres', 'Anual', 'Disciplinas'],
           selected: activeRange,
           onChange: (val) => {
-            setActiveRange(val as any);
+            setActiveRange(val as 'Semestres' | 'Anual' | 'Disciplinas');
             setSelectedIndex(0);
           },
         }}
       />
 
-      {/* Target Adjuster Toolbar */}
+      {/* Target Adjuster */}
       <div className="flex items-center justify-between gap-2 px-1 mb-1 text-xs">
         <div className="flex items-center gap-1.5">
-          <span className="text-slate-400 font-medium">Meta:</span>
+          <span className="text-[#6E6E73] font-medium">Meta:</span>
           {[75, 80, 85, 90].map((rate) => (
             <button
               key={rate}
               type="button"
               onClick={() => setTargetRate(rate)}
-              className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-medium border-0 transition-colors cursor-pointer tabular-nums ${
                 targetRate === rate
-                  ? 'bg-[#f75142] text-white shadow-2xs'
-                  : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                  ? 'bg-[#f75142] text-white'
+                  : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42]'
               }`}
             >
               {rate}%
@@ -176,36 +188,37 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
         </div>
       </div>
 
-      {/* Capsule Bar Chart */}
+      {/* Bar Chart */}
       <div className="relative h-60 w-full flex items-center justify-center my-2">
-        <ResponsiveContainer width="100%" height="100%">
+        <ResponsiveContainer key={activeRange} width="100%" height="100%">
           <BarChart
             data={currentData}
-            margin={{ top: 32, right: 14, left: -24, bottom: 0 }}
+            margin={{ top: 32, right: 12, left: -24, bottom: 0 }}
             barGap={6}
             onClick={(state) => {
-              if (state && state.activeTooltipIndex !== undefined) {
+              if (state && typeof state.activeTooltipIndex === 'number') {
                 setSelectedIndex(state.activeTooltipIndex);
+                setIsPaused(true);
               }
             }}
             onMouseLeave={() => setHoveredIndex(null)}
           >
-            <CartesianGrid strokeDasharray="4 4" vertical={false} stroke="#f1f5f9" />
+            <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E8ED" />
 
             <XAxis
               dataKey="period"
               tick={({ x, y, payload, index }) => {
-                const isSelected = selectedIndex === index;
+                const isSelected = safeIndex === index;
                 return (
                   <text
                     x={x}
                     y={y + 12}
                     textAnchor="middle"
-                    fill={isSelected ? '#232529' : '#64748b'}
+                    fill={isSelected ? '#232529' : '#6E6E73'}
                     fontSize={11}
-                    fontWeight={isSelected ? 800 : 500}
-                    fontFamily="inherit"
-                    className="cursor-pointer"
+                    fontWeight={isSelected ? 600 : 400}
+                    fontFamily="'Google Sans', ui-sans-serif, system-ui, sans-serif"
+                    className="cursor-pointer transition-colors"
                   >
                     {payload.value}
                   </text>
@@ -218,35 +231,39 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
             <YAxis
               domain={[0, 100]}
               ticks={[0, 25, 50, 75, 100]}
-              tick={{ fontSize: 10, fill: '#94a3b8', fontWeight: 500 }}
+              tick={{
+                fontSize: 10,
+                fill: '#6E6E73',
+                fontWeight: 400,
+                fontFamily: "'Google Sans', ui-sans-serif, system-ui, sans-serif",
+              }}
               axisLine={false}
               tickLine={false}
               unit="%"
             />
 
             <Tooltip
-              cursor={{ fill: 'rgba(241, 245, 249, 0.5)', radius: 12 }}
+              cursor={{ fill: 'rgba(242, 242, 247, 0.7)', radius: 12 }}
               content={({ active, payload, label }) => {
                 if (active && payload && payload.length) {
                   const ap = payload.find((p) => p.dataKey === 'aprovacao')?.value;
                   const rep = payload.find((p) => p.dataKey === 'reprovacao')?.value;
-
                   return (
-                    <div className="bg-[#f75142] text-white p-3 rounded-xl shadow-xl text-xs border border-slate-700">
-                      <div className="flex items-center justify-between gap-4 mb-2 pb-1.5 border-b border-slate-700">
-                        <span className="font-bold text-slate-200">{label}</span>
-                        <span className="text-[10px] bg-slate-800 text-slate-200 font-bold px-2 py-0.5 rounded-md border border-slate-600">
-                          Meta: {targetRate}%
+                    <div className="bg-[#232529] text-white p-3 rounded-[16px] shadow-[var(--shadow-soft-hover)] text-xs min-w-[160px]">
+                      <div className="flex items-center justify-between gap-3 mb-2 pb-1.5 border-b border-white/10">
+                        <span className="font-semibold text-white">{label}</span>
+                        <span className="text-[10px] text-[#E8E8ED] tabular-nums">
+                          Meta {targetRate}%
                         </span>
                       </div>
-                      <div className="space-y-1.5">
-                        <div className="flex items-center justify-between gap-4 font-bold text-slate-100">
-                          <span>Aprovação:</span>
-                          <span className="font-mono text-sm text-white">{ap}%</span>
+                      <div className="space-y-1 tabular-nums">
+                        <div className="flex items-center justify-between gap-4">
+                          <span className="text-[#E8E8ED]">Aprovação</span>
+                          <span className="font-semibold text-white">{ap}%</span>
                         </div>
-                        <div className="flex items-center justify-between gap-4 text-slate-300 font-medium">
-                          <span>Reprovação:</span>
-                          <span className="font-mono text-sm">{rep}%</span>
+                        <div className="flex items-center justify-between gap-4">
+                          <span className="text-[#E8E8ED]">Reprovação</span>
+                          <span className="font-semibold text-[#f75142]">{rep}%</span>
                         </div>
                       </div>
                     </div>
@@ -256,41 +273,42 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
               }}
             />
 
-            {/* Target line for educational goal */}
             <ReferenceLine
               y={targetRate}
-              stroke="#475569"
+              stroke="#6E6E73"
               strokeDasharray="4 4"
-              strokeWidth={1.5}
-              strokeOpacity={0.8}
+              strokeWidth={1.25}
+              strokeOpacity={0.75}
             />
 
-            {/* Primary Bars (Aprovação) */}
             <Bar
               name="% Aprovação"
               dataKey="aprovacao"
               radius={[10, 10, 4, 4]}
               maxBarSize={32}
               isAnimationActive={true}
-              animationDuration={900}
+              animationDuration={850}
               animationEasing="ease-out"
               onMouseEnter={(_, idx) => setHoveredIndex(idx)}
-              onClick={(_, idx) => setSelectedIndex(idx)}
+              onClick={(_, idx) => {
+                setSelectedIndex(idx);
+                setIsPaused(true);
+              }}
             >
               <LabelList dataKey="aprovacao" content={renderFloatingPill} />
               {currentData.map((_, idx) => {
-                const isSelected = selectedIndex === idx;
+                const isSelected = safeIndex === idx;
                 return (
                   <Cell
                     key={`approval-cell-${idx}`}
-                    fill={isSelected ? '#232529' : '#334155'}
-                    className="transition-all duration-200 cursor-pointer"
+                    fill={isSelected ? '#232529' : '#383B42'}
+                    className="transition-all duration-300 cursor-pointer"
+                    style={{ opacity: isSelected ? 1 : 0.72 }}
                   />
                 );
               })}
             </Bar>
 
-            {/* Secondary Bars (Reprovação) */}
             <Bar
               name="% Reprovação"
               dataKey="reprovacao"
@@ -298,75 +316,72 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
               radius={[10, 10, 4, 4]}
               maxBarSize={24}
               isAnimationActive={true}
-              animationDuration={900}
+              animationDuration={950}
               animationEasing="ease-out"
               onMouseEnter={(_, idx) => setHoveredIndex(idx)}
-              onClick={(_, idx) => setSelectedIndex(idx)}
+              onClick={(_, idx) => {
+                setSelectedIndex(idx);
+                setIsPaused(true);
+              }}
             />
           </BarChart>
         </ResponsiveContainer>
       </div>
 
-      {/* Interactive Selected Bar Inspector Panel */}
+      {/* Selected Period Summary */}
       {selectedItem && (
         <AnimatePresence mode="wait">
           <motion.div
             key={`${activeRange}-${selectedItem.period}`}
-            initial={{ opacity: 0, y: 6 }}
+            initial={{ opacity: 0, y: 4 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.2 }}
-            className="my-3 p-3.5 rounded-[16px] bg-[#FBFBFD] border border-[#E8E8ED] flex flex-col gap-2.5 text-xs"
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.22 }}
+            className="my-3 p-3.5 rounded-[18px] bg-[#FBFBFD] flex flex-col gap-2 text-xs"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
-                <span className="font-bold text-[#232529]">{selectedItem.period}</span>
-                <span
-                  className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
-                    selectedItem.aprovacao >= targetRate
-                      ? 'bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/20'
-                      : 'bg-[#F2F2F7] text-[#383B42] border border-[#E8E8ED]'
-                  }`}
-                >
-                  {selectedItem.aprovacao}% Aproveitamento ({selectedItem.aprovacao >= targetRate ? 'Acima da Meta' : 'Abaixo da Meta'})
+                <span className="font-semibold text-[#232529]">{selectedItem.period}</span>
+                <span className="text-[11px] font-medium text-[#6E6E73] tabular-nums">
+                  {selectedItem.aprovacao}% · {selectedItem.aprovacao >= targetRate ? 'Acima da meta' : 'Abaixo da meta'}
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onOpenDrillDown?.(selectedItem.period)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white hover:bg-[#F2F2F7] text-[#232529] font-semibold rounded-full border border-[#E8E8ED] transition-colors cursor-pointer shrink-0"
-              >
-                <span>Filtrar Alunos</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#f75142]" />
-              </button>
+              {onOpenDrillDown && (
+                <button
+                  type="button"
+                  onClick={() => onOpenDrillDown(selectedItem.period)}
+                  className="inline-flex items-center gap-1 h-7 px-3 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-medium rounded-full border-0 transition-colors cursor-pointer shrink-0"
+                >
+                  <span>Filtrar alunos</span>
+                  <SigreIcon name="arrow_forward" size={14} />
+                </button>
+              )}
             </div>
-            <div className="text-[#6E6E73] text-[11px] flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span>Distinção: <strong className="text-[#232529] tabular-nums">{selectedItem.distincao ?? 0}</strong></span>
-              <span>Regular: <strong className="text-[#383B42] tabular-nums">{selectedItem.regular ?? 0}</strong></span>
-              <span>Recuperação: <strong className="text-[#f75142] tabular-nums">{selectedItem.recuperacao ?? 0}</strong></span>
+            <div className="text-[#6E6E73] text-[11px] flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums">
+              <span>Distinção: <strong className="text-[#232529] font-medium">{selectedItem.distincao ?? 0}</strong></span>
+              <span>Regular: <strong className="text-[#383B42] font-medium">{selectedItem.regular ?? 0}</strong></span>
+              <span>Recuperação: <strong className="text-[#f75142] font-medium">{selectedItem.recuperacao ?? 0}</strong></span>
             </div>
           </motion.div>
         </AnimatePresence>
       )}
 
-      {/* Structured Legend & Status Footer */}
+      {/* Legend Footer */}
       <div className="pt-3 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-4">
-          <div className="flex items-center gap-1.5 font-semibold text-[#232529]">
+          <div className="flex items-center gap-1.5 font-medium text-[#232529]">
             <span className="w-2.5 h-2.5 rounded-full bg-[#232529] shrink-0" />
             <span>Aprovação</span>
           </div>
-
           <div className="flex items-center gap-1.5 font-medium text-[#383B42]">
             <span className="w-2.5 h-2.5 rounded-full bg-[#f75142] shrink-0" />
             <span>Reprovação</span>
           </div>
         </div>
-
-        <div className="flex items-center gap-2 text-[11px] font-semibold text-[#383B42] bg-[#F2F2F7] px-3 py-1 rounded-full border border-[#E8E8ED]">
-          <Target className="w-3.5 h-3.5 text-[#f75142]" />
-          <span>Meta: <strong className="text-[#232529] font-mono">{targetRate}%</strong></span>
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#383B42] tabular-nums">
+          <SigreIcon name="target" size={15} className="text-[#f75142]" />
+          <span>Meta <strong className="text-[#232529] font-semibold">{targetRate}%</strong></span>
         </div>
       </div>
     </motion.div>

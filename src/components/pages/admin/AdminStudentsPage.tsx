@@ -407,8 +407,8 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                 Nenhuma unidade escolar encontrada para a pesquisa.
               </div>
             ) : (
-              <div className="overflow-x-auto px-2 sm:px-3 pb-3">
-                <table className="soft-table w-full min-w-[780px] border-collapse text-xs">
+              <div className="w-full overflow-x-clip px-2 sm:px-3 pb-3">
+                <table className="soft-table w-full border-collapse text-xs">
                   <thead>
                     <tr>
                       <th className="text-left">Unidade Escolar</th>
@@ -560,14 +560,14 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                 )}
               </div>
 
-              <div className="overflow-x-auto px-2 sm:px-3 pb-3">
-                <table className="soft-table w-full min-w-[1180px] text-left text-xs">
+              <div className="w-full overflow-x-clip px-2 sm:px-3 pb-3">
+                <table className="soft-table w-full text-left text-xs">
                   <thead>
                     <tr>
                       <th className="text-left">Aluno</th>
                       <th className="text-left">Género</th>
-                      <th className="text-left">Albinismo</th>
-                      <th className="text-left min-w-[200px]">Escola</th>
+                      <th className="text-left hidden xl:table-cell">Albinismo</th>
+                      <th className="text-left">Escola</th>
                       <th className="text-left">Classe</th>
                       <th className="text-left">Sala e Turma</th>
                       <th className="text-left">Encarregado</th>
@@ -605,7 +605,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                             <td className="text-[#383B42] font-medium whitespace-nowrap">
                               {st.gender === 'F' ? 'Feminino' : 'Masculino'}
                             </td>
-                            <td>
+                            <td className="hidden xl:table-cell">
                               <span
                                 className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold ${
                                   isAlbino
@@ -616,7 +616,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
                                 {isAlbino ? 'Sim' : 'Não'}
                               </span>
                             </td>
-                            <td className="text-[#232529] font-medium min-w-[200px]">{st.schoolName}</td>
+                            <td className="text-[#232529] font-medium max-w-[220px] break-words">{st.schoolName}</td>
                             <td className="font-semibold text-[#232529] whitespace-nowrap">{st.gradeClass}</td>
                             <td className="text-[#383B42] whitespace-nowrap">
                               <span className="block">{st.room}</span>
@@ -854,7 +854,7 @@ export const AdminStudentsPage: React.FC<AdminStudentsPageProps> = ({
               gradeClass: studentData.classeEtapaModulo || studentData.classe || '1ª Classe',
               room: studentData.sala || 'Sala 1',
               turma: studentData.turma || 'Turma A',
-              guardianName: studentData.encarregado || 'Não informado',
+              guardianName: studentData.encarregado || '—',
               location: studentData.endereco || 'Quêssua, Malanje',
               presenceRate: 97.0,
               hasDocuments: hasDocs,

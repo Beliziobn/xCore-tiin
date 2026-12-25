@@ -372,7 +372,7 @@ export const EditQuickRequestModal: React.FC<EditQuickRequestModalProps> = ({
                 </select>
               </div>
               <div>
-                <label className={labelClass}>Nome do Requerente *</label>
+                <label className={labelClass}>Nome do Requerente</label>
                 <input
                   type="text"
                   required

@@ -445,7 +445,7 @@ export const ActionProgressButton: React.FC<ActionProgressButtonProps> = ({
     primary: 'bg-[#f75142] text-white hover:brightness-95 active:scale-[0.97] shadow-[0_4px_14px_rgba(247,81,66,0.22)]',
     secondary: 'bg-[#F2F2F7] text-[#232529] hover:bg-[#E8E8ED]',
     ghost: 'bg-white text-[#383B42] ring-1 ring-[#E8E8ED] hover:bg-[#F2F2F7]',
-    danger: 'bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142] hover:text-white',
+    danger: 'bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142]/15',
   };
 
   const sizeClasses: Record<NonNullable<ActionProgressButtonProps['size']>, string> = {

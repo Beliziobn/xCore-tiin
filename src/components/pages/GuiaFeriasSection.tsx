@@ -1067,15 +1067,13 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-4">
-            <p className="text-xs text-slate-600 m-0"> Campo obrigatório
-            </p>
-            {formData.id && (
+          {formData.id && (
+            <div className="flex items-center justify-end gap-4">
               <span className="text-xs font-semibold text-[#232529]">
                 A editar Guia N.º {formData.ng}/{formData.ang}
               </span>
-            )}
-          </div>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit} noValidate className="space-y-7">
             {/* SECÇÃO 1: Dados do funcionário */}

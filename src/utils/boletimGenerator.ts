@@ -503,7 +503,7 @@ export function generateBoletimHTML(
       </div>
       <div class="info-item">
         <span class="info-label">Doc. de Identificação</span>
-        <div class="info-value">${student.tipoDocumento || 'B.I.'}: ${student.numeroDocumento || 'Não informado'}</div>
+        <div class="info-value">${student.tipoDocumento || 'B.I.'}: ${student.numeroDocumento || '—'}</div>
       </div>
       <div class="info-item" style="grid-column: span 2;">
         <span class="info-label">Residência / Endereço</span>
@@ -549,7 +549,7 @@ export function generateBoletimHTML(
     <div class="info-grid">
       <div class="info-item" style="grid-column: span 2;">
         <span class="info-label">Nome do Encarregado de Educação</span>
-        <div class="info-value">${student.encarregado || 'Não informado'}</div>
+        <div class="info-value">${student.encarregado || '—'}</div>
       </div>
       <div class="info-item">
         <span class="info-label">Grau de Parentesco</span>
@@ -557,7 +557,7 @@ export function generateBoletimHTML(
       </div>
       <div class="info-item">
         <span class="info-label">Telefone Principal</span>
-        <div class="info-value">${student.telefone || 'Não informado'}</div>
+        <div class="info-value">${student.telefone || '—'}</div>
       </div>
       <div class="info-item">
         <span class="info-label">Telefone Alternativo</span>

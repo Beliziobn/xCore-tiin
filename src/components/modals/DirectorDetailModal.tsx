@@ -176,7 +176,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                   </div>
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">E-mail Pessoal</span>
-                    <span className="font-medium text-slate-800 truncate block">{director.emailPessoal || 'Não informado'}</span>
+                    <span className="font-medium text-slate-800 truncate block">{director.emailPessoal || '—'}</span>
                   </div>
                   <div className="col-span-2">
                     <span className="text-[10px] uppercase font-bold text-slate-400 block">Residência Actual</span>

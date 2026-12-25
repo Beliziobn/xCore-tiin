@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
-import { FileText, Printer, FileDown, RotateCcw, Search, Plus, Trash2, Edit, Users, Check, Building2, AlertTriangle, ShieldCheck, ArrowLeft, Eye, Archive, Lock, Landmark, Database, ChevronDown, School, X, Sparkles, CalendarRange, MapPin, ClipboardCheck, Zap, UserPlus, RefreshCw, Loader2 } from 'lucide-react';
+import { FileText, Printer, FileDown, RotateCcw, Search, Plus, Trash2, Edit, Users, Check, Building2, AlertTriangle, ShieldCheck, ArrowLeft, Eye, Archive, Lock, Landmark, Database, ChevronDown, School, X, CalendarRange, MapPin, ClipboardCheck, Zap, UserPlus, RefreshCw, Loader2 } from 'lucide-react';
 import { Hero } from '../Hero';
 import emblemAngolaImg from '../../assets/images/Emblem_of_Angola.svg.webp';
 import directorSignatureImg from '../../assets/images/assinatura_director_black.webp';
@@ -2187,15 +2187,13 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between gap-4">
-                    <p className="text-xs text-slate-600 m-0"> Campo obrigatório
-                    </p>
-                    {formData.id && (
+                  {formData.id && (
+                    <div className="flex items-center justify-end gap-4">
                       <span className="text-xs font-semibold text-[#232529]">
                         Modo de edição activo
                       </span>
-                    )}
-                  </div>
+                    </div>
+                  )}
 
                   <form onSubmit={handleSubmitForm} className="space-y-7">
                     {/* 1. Identificação pessoal */}
@@ -2589,7 +2587,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                                   <div className="p-2.5 mb-1.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs flex items-center justify-between gap-2">
                                     <div className="min-w-0">
                                       <div className="font-bold text-[#232529] flex items-center gap-1.5 truncate">
-                                        <Sparkles className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
+                                        <School className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                                         <span className="truncate">Usar «{formData.escola}»</span>
                                       </div>
                                       <p className="text-[11px] text-[#232529] truncate">
@@ -2608,7 +2606,7 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
 
                                 {schoolSuggestions.length === 0 ? (
                                   <div className="p-4 text-center text-xs text-slate-500">
-                                    Nenhuma escola cadastrada coincide com «
+                                    Nenhuma escola registada coincide com «
                                     <strong className="text-slate-800">{formData.escola}</strong>».
                                     <div className="text-[11px] text-[#232529] font-medium mt-1">
                                       O nome que escreveu será utilizado diretamente na emissão da declaração.
@@ -2671,26 +2669,24 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                           </div>
 
                           {/* Dica contextual sobre a escola digitada */}
-                          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                            {isExactRegisteredSchool ? (
-                              <span className="text-[#232529] font-medium inline-flex items-center gap-1">
-                                <Check className="w-3.5 h-3.5 text-[#232529]" />
-                                Escola oficial cadastrada no Município de Quêssua
+                          {(isExactRegisteredSchool || formData.escola.trim()) && (
+                            <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                              {isExactRegisteredSchool ? (
+                                <span className="text-[#232529] font-medium inline-flex items-center gap-1">
+                                  <Check className="w-3.5 h-3.5 text-[#232529]" />
+                                  Escola oficial registada no Município de Quêssua
+                                </span>
+                              ) : (
+                                <span className="text-[#232529] font-medium inline-flex items-center gap-1">
+                                  <School className="w-3.5 h-3.5 text-[#232529]" />
+                                  Escola personalizada
+                                </span>
+                              )}
+                              <span className="text-[#6E6E73]">
+                                {allAvailableSchools.length} opções
                               </span>
-                            ) : formData.escola.trim() ? (
-                              <span className="text-[#232529] font-medium inline-flex items-center gap-1">
-                                <Sparkles className="w-3.5 h-3.5 text-[#232529]" />
-                                Escola personalizada indicada (não cadastrada previamente)
-                              </span>
-                            ) : (
-                              <span className="text-slate-400">
-                                Digite o nome da escola ou clique na seta para ver as opções
-                              </span>
-                            )}
-                            <span className="text-slate-400">
-                              Total de opções: {allAvailableSchools.length}
-                            </span>
-                          </div>
+                            </div>
+                          )}
 
                           {formErrors.escola && (
                             <p className="text-[#d92d20] text-xs mt-1 font-medium">

@@ -20,6 +20,12 @@ import {
   resolveCanonicalSchool,
 } from '../../../utils/schoolMatcher';
 import { CapsulePillBarChart } from '../../charts/SigreCharts';
+import {
+  TeacherAccountStatusBadge,
+  getTeacherAccountStatusMeta,
+  type TeacherAccountStatusKey,
+} from '../../teacher/TeacherAccountStatusBadge';
+import { DuplicateTeachersBanner } from '../../teacher/DuplicateTeachersBanner';
 
 interface AdminTeachersPageProps {
   onOpenGetStarted: () => void;
@@ -43,6 +49,7 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
   const [naturezaFilter, setNaturezaFilter] = useState('all');
   const [formacaoFilter, setFormacaoFilter] = useState('all');
   const [roleViewFilter, setRoleViewFilter] = useState<'docentes' | 'nao_docentes'>('docentes');
+  const [accountFilter, setAccountFilter] = useState<'all' | TeacherAccountStatusKey>('all');
 
   // Stored detailed teachers state
   const [detailedTeachers, setDetailedTeachers] = useState<TeacherRegistrationData[]>(() => {
@@ -149,17 +156,19 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
         areSameCanonicalSchool({ name: t.nomeEscola, id: t.escolaId }, { name: schoolFilter });
       const matchesNatureza = naturezaFilter === 'all' || t.naturezaEscola === naturezaFilter;
       const matchesFormacao = formacaoFilter === 'all' || t.classificacaoPedagogica === formacaoFilter;
+      const matchesAccount =
+        accountFilter === 'all' || getTeacherAccountStatusMeta(t).key === accountFilter;
 
-      return matchesSearch && matchesSchool && matchesNatureza && matchesFormacao;
+      return matchesSearch && matchesSchool && matchesNatureza && matchesFormacao && matchesAccount;
     });
-  }, [detailedTeachers, searchTerm, schoolFilter, naturezaFilter, formacaoFilter, roleViewFilter]);
+  }, [detailedTeachers, searchTerm, schoolFilter, naturezaFilter, formacaoFilter, roleViewFilter, accountFilter]);
 
   const PAGE_SIZE = 25;
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm, schoolFilter, naturezaFilter, formacaoFilter, roleViewFilter]);
+  }, [searchTerm, schoolFilter, naturezaFilter, formacaoFilter, roleViewFilter, accountFilter]);
 
   const paginatedTeachers = useMemo(() => {
     const totalPages = Math.max(1, Math.ceil(filteredTeachers.length / PAGE_SIZE));
@@ -395,6 +404,17 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
         </div>
         )}
 
+        {/* Duplicate Reconciliation Banner */}
+        <DuplicateTeachersBanner
+          teachers={detailedTeachers}
+          actorName="Administrador Geral"
+          onMerged={(msg) => {
+            setDetailedTeachers(getStoredTeachers());
+            setDeleteToast(msg);
+            setTimeout(() => setDeleteToast(null), 5000);
+          }}
+        />
+
         {/* Soft Filter and Search Toolbar */}
         <div className="flex flex-col gap-3 bg-white p-4 sm:p-5 rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5">
@@ -453,6 +473,17 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
               <option value="docentes">Quadro Docente</option>
               <option value="nao_docentes">Subdirectores (Não-Docentes)</option>
             </select>
+
+            <select
+              value={accountFilter}
+              onChange={(e) => setAccountFilter(e.target.value as 'all' | TeacherAccountStatusKey)}
+              className="w-full lg:w-auto lg:max-w-[195px] soft-toolbar-select truncate"
+            >
+              <option value="all">Todas as contas</option>
+              <option value="sem_conta">Sem conta</option>
+              <option value="parcial">Conta ligada · Parcial</option>
+              <option value="completa">Conta ligada · Completa</option>
+            </select>
           </div>
         </div>
 
@@ -467,10 +498,11 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                 <h3 className="text-sm font-bold text-[#232529] truncate">
                   {activeTeacher.nomeCompleto}
                 </h3>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#6E6E73] min-w-0">
+                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#6E6E73] min-w-0 mt-0.5">
                   <span className="truncate">{activeTeacher.funcaoCategoria}</span>
                   <span className="truncate">{activeTeacher.nomeEscola}</span>
                   <span className="font-mono text-[#6E6E73]">{activeTeacher.biNif}</span>
+                  <TeacherAccountStatusBadge teacher={activeTeacher} showPercent />
                 </div>
               </div>
             </div>
@@ -511,8 +543,8 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
             </span>
           </div>
 
-          <div className="overflow-x-auto px-2 sm:px-3 pb-3">
-            <table className="soft-table min-w-[1060px] text-left text-xs">
+          <div className="w-full overflow-x-clip px-2 sm:px-3 pb-3">
+            <table className="soft-table w-full text-left text-xs">
               <thead>
                 <tr>
                   <th>Docente e BI/NIF</th>
@@ -544,9 +576,12 @@ export const AdminTeachersPage: React.FC<AdminTeachersPageProps> = ({
                           }`}>
                             <UserIcon className="w-3.5 h-3.5" />
                           </div>
-                          <div>
+                          <div className="space-y-0.5">
                             <span className="block text-[#232529] font-semibold">{t.nomeCompleto}</span>
-                            <span className="text-[11px] font-mono text-[#6E6E73]">{t.biNif}</span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[11px] font-mono text-[#6E6E73]">{t.biNif}</span>
+                              <TeacherAccountStatusBadge teacher={t} compact />
+                            </div>
                           </div>
                         </div>
                       </td>

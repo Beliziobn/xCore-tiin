@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, CheckCircle2, Sparkles, Send, ShieldCheck, GraduationCap, Phone, Mail, User, ArrowRight, School } from 'lucide-react';
+import { X, CheckCircle2, Send, ShieldCheck, GraduationCap, Phone, Mail, User, ArrowRight, School } from 'lucide-react';
 import { saveQuickRequestToFirestore } from '../../utils/firestoreSync';
 
 interface DemoRequestModalProps {
@@ -95,16 +95,11 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
 
         {!submitted ? (
           <div className="p-5 sm:p-8">
-            <div className="flex items-center gap-2 px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 text-xs font-semibold w-fit mb-3 border border-slate-200/80">
-              <Sparkles className="w-3.5 h-3.5 text-slate-500" />
-              <span>Agendamento Pedagógico Especializado</span>
-            </div>
-
-            <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-              Solicitar Demonstração Gratuita
+            <h2 className="text-2xl font-bold text-[#232529] tracking-tight">
+              Solicitar demonstração
             </h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed">
-              Descubra como o <strong className="text-slate-700">Central Sigre</strong> unifica a secretaria, o livro de ponto, as turmas e a conformidade do Censo Escolar em uma única experiência inteligente.
+            <p className="text-xs sm:text-sm text-[#6E6E73] mt-1.5 leading-relaxed">
+              Gestão escolar, livro de ponto, turmas e Censo Escolar num único sistema.
             </p>
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-4">

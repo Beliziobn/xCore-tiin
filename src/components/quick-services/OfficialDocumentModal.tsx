@@ -905,7 +905,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   label: 'N.º de Matrícula / B.I.',
                   value: enrollmentCheck.isEnrolled
                     ? enrollmentCheck.codigoMatricula || details.studentBiOrProcesso || 'Confirmado'
-                    : details.studentBiOrProcesso || 'Não informado',
+                    : details.studentBiOrProcesso || '—',
                   tone: 'bold',
                 });
                 reqRows.push({
