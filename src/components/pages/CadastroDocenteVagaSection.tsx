@@ -1080,14 +1080,9 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
               <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700">
                 <Database className="w-4 h-4" />
               </div>
-              <div>
-                <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                  Base de Dados — Cadastro Docente ({records.length})
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Selecione qualquer docente registado para pré-visualizar, baixar em PDF, editar ou emitir parecer
-                </p>
-              </div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                Registos ({records.length})
+              </h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -1281,17 +1276,11 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700">
               <FileText className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                  Pré-visualização em Tempo Real — Cadastro Docente
-                </h2>
-                <span className="text-xs font-bold text-[#c00000]">, {livePreviewRecord.nome}
-                </span>
-              </div>
-              <p className="text-xs text-slate-500">
-                Folha A4 oficial preenchida automaticamente enquanto preenche os dados
-              </p>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                Pré-visualização A4
+              </h2>
+              <span className="text-xs font-bold text-[#c00000]">— {livePreviewRecord.nome}</span>
             </div>
           </div>
 

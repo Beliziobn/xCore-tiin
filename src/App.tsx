@@ -4484,13 +4484,8 @@ export default function App() {
         <div className="w-full">
           <Hero
             onOpenGetStarted={() => handleOpenAuth('login')}
-            customTitle="Analisa as suas estatísticas"
-            customSubtitle={
-              assignedLabel
-                ? `Desempenho acadêmico, assiduidade e notas dos alunos (${assignedLabel}).`
-                : 'Nenhuma turma atribuída no momento — aguarde a distribuição pela Direção da Escola.'
-            }
-            badge="Corpo Docente"
+            customTitle="Estatísticas da Turma"
+            customSubtitle={assignedLabel || 'Sem turma atribuída'}
             breadcrumbs={[
               { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
               { label: 'Estatísticas' },
@@ -4531,12 +4526,7 @@ export default function App() {
           <Hero
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Minha Turma"
-            customSubtitle={
-              assignedLabel
-                ? `Gestão acadêmica, fichas cadastrais e acompanhamento pedagógico (${assignedLabel}).`
-                : 'Nenhuma turma atribuída no momento — aguarde a distribuição pela Direção da Escola.'
-            }
-            badge="Corpo Docente"
+            customSubtitle={assignedLabel || 'Sem turma atribuída'}
             breadcrumbs={[
               { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
               { label: 'Estatísticas', onClick: () => { setCurrentView('professor-estatisticas'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
@@ -4740,8 +4730,6 @@ export default function App() {
           <Hero
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Presença dos Alunos"
-            customSubtitle="Chamada eletrônica diária com validação biométrica e controle de faltas da turma."
-            badge="Corpo Docente"
             breadcrumbs={[
               { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
               { label: 'Minha Turma', onClick: () => { setCurrentView('professor-turma'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
@@ -4776,8 +4764,6 @@ export default function App() {
           <Hero
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Perfil do Professor"
-            customSubtitle="Identificação profissional, turma atribuída, horário lectivo e definições de conta."
-            badge="Corpo Docente"
             breadcrumbs={[
               { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
               { label: 'Estatísticas', onClick: () => { setCurrentView('professor-estatisticas'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
@@ -4858,9 +4844,7 @@ export default function App() {
           <Hero
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Perfil do Aluno"
-            customSubtitle="Identificação cadastral, indicadores acadêmicos e pauta curricular."
             compact="ultra"
-            badge="Ficha do Aluno"
             breadcrumbs={[
               { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
               { label: 'Minha Turma', onClick: () => { setCurrentView('professor-turma'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
@@ -5090,12 +5074,10 @@ export default function App() {
         <div className="w-full">
           <Hero
             onOpenGetStarted={() => handleOpenAuth('login')}
-            customTitle="Sobre a Plataforma Sigre"
-            customSubtitle="Inovação e modernização da gestão escolar em Angola, unificando directores, docentes e alunos."
-            badge="Institucional"
+            customTitle="Sobre o SIGRE"
             breadcrumbs={[
               { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
-              { label: 'Sobre a Plataforma' },
+              { label: 'Sobre' },
             ]}
             isLoggedIn={isSessionStarted}
           />
@@ -5118,8 +5100,6 @@ export default function App() {
           <Hero
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Termos de Utilização"
-            customSubtitle="Normas legais de uso institucional, sigilo de credenciais e validade do Livro de Ponto eletrónico."
-            badge="Regulamentar"
             breadcrumbs={[
               { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
               { label: 'Termos de Utilização' },
@@ -5143,8 +5123,6 @@ export default function App() {
           <Hero
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Política de Privacidade"
-            customSubtitle="Protecção integral dos dados pessoais e académicos de menores e docentes conforme a Lei 22/11 da APD Angola."
-            badge="Privacidade"
             breadcrumbs={[
               { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
               { label: 'Política de Privacidade' },
@@ -5168,11 +5146,9 @@ export default function App() {
           <Hero
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Segurança e Protecção de Dados"
-            customSubtitle="Criptografia AES-256, isolamento de permissões (RBAC) e auditoria digital."
-            badge="Cibersegurança"
             breadcrumbs={[
               { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
-              { label: 'Segurança e Protecção' },
+              { label: 'Segurança' },
             ]}
             isLoggedIn={isSessionStarted}
           />

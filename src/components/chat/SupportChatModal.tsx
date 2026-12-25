@@ -131,12 +131,11 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
     schoolChannels[0]?.id || 'emc-mural-interno'
   );
 
-  // Sender selection inside the school (for testing real-time interaction between members of the same school)
   const defaultSenderName = currentUser
     ? `${currentUser.firstName} ${currentUser.lastName}`.trim()
-    : activeRole === 'admin' ? 'Admin. Fred'
-    : activeRole === 'diretor' ? 'Director Fert Horlan'
-    : 'Prof. João Silva';
+    : activeRole === 'admin' ? 'Administrador DME'
+    : activeRole === 'diretor' ? 'Direcção Escolar'
+    : 'Docente';
 
   const defaultSenderRole: ChatRole = 
     currentUser?.role === 'admin' ? 'admin' :
@@ -400,11 +399,8 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
 
   const messengerEmojis = ['❤️', '👍', '😆', '😮', '😢', '🙏', '👏', '🔥'];
 
-  // List of members in this school for switching sender (facilitates real-time testing on a single machine)
   const schoolMembers = activeChannel.members || [
-    { id: 'dir-fert', name: 'Director Fert Horlan', role: 'Director Geral', online: true },
-    { id: 'prof-joao', name: 'Prof. João Silva', role: '4ª Classe', online: true },
-    { id: 'prof-ana', name: 'Prof.ª Ana Sousa', role: 'Língua Portuguesa', online: true },
+    { id: currentUser?.id || 'current-user', name: defaultSenderName, role: defaultSenderRole, online: true },
   ];
 
   if (!isOpen) return null;
@@ -665,11 +661,8 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                   <h3 className="text-sm font-bold text-slate-950 truncate flex items-center gap-1.5">
                     {activeChannel.name}
                   </h3>
-                  <p className="text-[11px] text-slate-500 truncate flex items-center gap-1.5">
-                    <span className="text-[#232529] font-semibold flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#f75142] animate-pulse" />
-                      Em tempo real
-                    </span> <span>{userSchoolName}</span>
+                  <p className="text-[11px] text-slate-500 truncate">
+                    {userSchoolName}
                   </p>
                 </div>
               </div>
@@ -1130,21 +1123,10 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                 </div>
                 <h4 className="text-sm font-bold text-slate-900">{userSchoolName}</h4>
                 <p className="text-xs text-slate-500 mt-0.5">{activeChannel.name}</p>
-                <span className="inline-block mt-2 bg-slate-100 text-[#232529] border border-slate-200 text-[10px] font-bold px-2 py-0.5 rounded-md">, Isolamento Institucional Ativo
-                </span>
               </div>
 
               {/* Information */}
               <div className="p-4 space-y-4 text-xs">
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
-                    Política de Privacidade Escolar
-                  </span>
-                  <p className="text-slate-600 leading-relaxed text-[11px]">
-                    Nenhum utilizador de outra escola pode visualizar mensagens, documentos ou participantes deste canal. Toda comunicação é estritamente confinada à {userSchoolName}.
-                  </p>
-                </div>
-
                 <div>
                   <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1.5">
                     Membros Autorizados

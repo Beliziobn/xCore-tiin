@@ -1019,15 +1019,12 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                       <Briefcase className="w-4 h-4 text-[#232529]" />
-                      Enquadramento Diretivo / Administrativo (Sem Atribuição de Turma)
+                      Enquadramento Diretivo / Administrativo
                     </span>
                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-200 text-slate-800 border border-slate-300">
                       {appToApprove.roleRequested || 'Subdirecção / Secretaria'}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Os Subdirectores de Escola (Subdirector Pedagógico e Subdirector Administrativo) e o Pessoal de Secretaria exercem funções diretivas e técnico-administrativas, pelo que <strong>não lhes é atribuída regência de turma</strong>.
-                  </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <div>
                       <label className="block text-[11px] font-bold text-slate-700 mb-1">
@@ -1074,10 +1071,7 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
                     <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                       <BookOpen className="w-4 h-4 text-[#f75142]" />
-                      Escolher Turma, Sala e Turno
-                    </span>
-                    <span className="text-[11px] text-slate-500 font-medium">
-                      Escolha nas listas (não precisa digitar)
+                      Turma, Sala e Turno
                     </span>
                   </div>
 
@@ -1143,15 +1137,9 @@ export const DirectorApprovalsPage: React.FC<DirectorApprovalsPageProps> = ({
                       <GraduationCap className="w-4 h-4" />
                     </span>
                     <div>
-                      <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
-                        Dados Complementares de Enquadramento
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200">
-                          Documentos em mãos
-                        </span>
+                      <h4 className="text-xs font-bold text-slate-900">
+                        Dados Complementares (Opcional)
                       </h4>
-                      <p className="text-[11px] text-slate-500">
-                        O Director pode preencher nível académico, tempo de serviço e dados contratuais se já tiver os documentos em mãos.
-                      </p>
                     </div>
                   </div>
                 </div>

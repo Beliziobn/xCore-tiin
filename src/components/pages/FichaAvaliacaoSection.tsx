@@ -726,14 +726,9 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
               <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700">
                 <Database className="w-4 h-4" />
               </div>
-              <div>
-                <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                  Base de Dados — Fichas de Avaliação Docente ({filteredRecords.length})
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Consulte, edite ou imprima qualquer ficha de avaliação de desempenho docente cadastrada
-                </p>
-              </div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                Registos ({filteredRecords.length})
+              </h2>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -903,18 +898,13 @@ export const FichaAvaliacaoSection: React.FC<FichaAvaliacaoSectionProps> = ({
             <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700">
               <FileText className="w-4 h-4" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                  Pré-visualização Oficial A4 — Ficha de Avaliação de Desempenho Docente
-                </h2>
-                {livePreviewRecord.nome && (
-                  <span className="text-xs font-bold text-[#c00000]"> {livePreviewRecord.nome}</span>
-                )}
-              </div>
-              <p className="text-xs text-slate-500">
-                Anexo III (Diário da República, I Série — N.º 18, de 27 de Janeiro de 2022), Fonte Century Gothic (Títulos 10pt, Texto 8pt)
-              </p>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                Pré-visualização A4
+              </h2>
+              {livePreviewRecord.nome && (
+                <span className="text-xs font-bold text-[#c00000]">— {livePreviewRecord.nome}</span>
+              )}
             </div>
           </div>
 

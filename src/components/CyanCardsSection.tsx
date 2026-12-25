@@ -154,19 +154,10 @@ export const CyanCardsSection: React.FC<CyanCardsSectionProps> = ({
           >
             {module.title}
           </h3>
-
           {isPrimary && (
-            <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {module.features.map((feat) => (
-                <div
-                  key={feat}
-                  className="flex items-center gap-2 rounded-[14px] bg-[#FBFBFD] px-3 py-2 text-xs font-medium text-[#383B42]"
-                >
-                  <SigreIcon name="check_circle" size={15} className="text-[#f75142] shrink-0" />
-                  <span className="leading-snug">{feat}</span>
-                </div>
-              ))}
-            </div>
+            <p className="mt-2 text-xs sm:text-sm text-[#6E6E73] leading-relaxed">
+              {module.description}
+            </p>
           )}
         </div>
 

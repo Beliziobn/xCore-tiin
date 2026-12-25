@@ -1739,11 +1739,8 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                 </div>
                 <div>
                   <h3 className="text-base font-bold text-slate-900">
-                    Comunicados & Editais da Escola
+                    Comunicados da Escola
                   </h3>
-                  <p className="text-xs text-slate-500">
-                    Orientações da direção pedagógica e prazos administrativos
-                  </p>
                 </div>
               </div>
               <button

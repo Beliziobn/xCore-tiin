@@ -143,9 +143,6 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
               Reuniões e Salas Virtuais
             </h1>
-            <p className="text-xs sm:text-sm font-medium text-white/95 mt-1">
-              Inicie uma sessão imediata, prepare uma sala pedagógica ou entre com o código da reunião.
-            </p>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
@@ -182,9 +179,6 @@ export const MeetingsHubPage: React.FC<MeetingsHubPageProps> = ({
               <h2 className="text-sm font-bold text-[#232529]">
                 Entrar com Código da Sala
               </h2>
-              <p className="text-xs text-[#6E6E73] mt-0.5">
-                Insira o código partilhado pela direcção ou coordenação para aceder directamente à reunião.
-              </p>
             </div>
 
             <div className="flex items-center gap-2 w-full sm:w-auto">

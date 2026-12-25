@@ -170,32 +170,20 @@ export const FAQPage: React.FC<FAQPageProps> = ({
     <div className="min-h-screen bg-[#F2F2F7] text-[#232529] pb-20 pt-8 sm:pt-12">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Top bar */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <button
             onClick={onNavigateHome}
             className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#383B42] hover:text-[#f75142] transition-colors cursor-pointer bg-white px-4 py-2 rounded-full border border-[#E8E8ED] shadow-xs"
           >
-            <span>&larr; Voltar à Página Inicial</span>
+            <span>&larr; Voltar</span>
           </button>
-
-          <div className="inline-flex items-center gap-2 text-xs text-[#6E6E73] font-medium">
-            <HelpCircle className="w-4 h-4 text-[#f75142]" />
-            <span>Central de Ajuda e Perguntas Frequentes</span>
-          </div>
         </div>
 
         {/* Header */}
-        <div className="max-w-3xl mb-10 text-left">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/20 text-xs font-semibold mb-4">
-            <HelpCircle className="w-3.5 h-3.5" />
-            <span>Perguntas Frequentes</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[#232529] tracking-tight leading-tight mb-3">
-            Esclarecimento Directo sobre o <span className="text-[#f75142]">Sigre Quêssua</span>
+        <div className="max-w-3xl mb-8 text-left">
+          <h1 className="text-2xl sm:text-3xl font-bold text-[#232529] tracking-tight leading-tight mb-2">
+            Perguntas Frequentes
           </h1>
-          <p className="text-sm sm:text-base text-[#383B42] leading-relaxed">
-            Consulte as principais dúvidas operacionais e pedagógicas sobre o funcionamento da plataforma, cálculo de médias do MED, conectividade na rede municipal e homologação institucional.
-          </p>
 
           {/* Search Box */}
           <div className="mt-6 relative max-w-xl">
@@ -249,13 +237,10 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                     aria-expanded={isOpen}
                   >
                     <div className="space-y-1.5 flex-1 pr-2">
-                      <div className="flex items-center gap-3 flex-wrap">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#F2F2F7] text-[#383B42] text-[11px] font-semibold">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#6E6E73]">
                           {item.categoryIcon}
                           <span>{item.category}</span>
-                        </span>
-                        <span className="text-[11px] font-medium text-[#6E6E73]">
-                          Pergunta {index + 1} de {FAQ_QUESTIONS.length}
                         </span>
                       </div>
 
@@ -345,17 +330,10 @@ export const FAQPage: React.FC<FAQPageProps> = ({
         {/* Bottom Institutional Contact Card (Light Unified Surface) */}
         <div className="mt-10 bg-white rounded-[24px] p-6 sm:p-8 border border-[#E8E8ED] shadow-xs">
           <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-            <div className="space-y-2 text-left">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] text-xs font-semibold">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#f75142]" />
-                <span>Apoio Institucional — Município do Quêssua</span>
-              </div>
-              <h3 className="text-xl sm:text-2xl font-bold text-[#232529] tracking-tight">
-                A sua escola precisa de apoio técnico ou pedagógico?
+            <div className="space-y-1 text-left">
+              <h3 className="text-lg font-bold text-[#232529] tracking-tight">
+                Precisa de apoio?
               </h3>
-              <p className="text-xs sm:text-sm text-[#383B42] max-w-xl leading-relaxed">
-                A equipa da Direcção Municipal da Educação do Quêssua está disponível para apoiar directores, secretários escolares e professores na utilização da plataforma Sigre.
-              </p>
             </div>
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto shrink-0">

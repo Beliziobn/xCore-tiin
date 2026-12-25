@@ -223,30 +223,13 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
         {/* Top Header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-linear-to-r from-slate-900 via-[#232529] to-slate-900 text-white shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-slate-500/20 border border-slate-400/30 flex items-center justify-center text-slate-300 shadow-inner">
-              <Sparkles className="w-5 h-5 animate-pulse" />
+            <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-white">
+              <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-bold tracking-tight text-white">
-                  Base Inteligente de Legislação e Normas
-                </h2>
-                <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#f75142] text-white rounded-full">
-                  MED Angola
-                </span>
-                {stats?.geminiConfigured ? (
-                  <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-slate-500/20 text-slate-200 border border-[#E8E8ED] rounded-full">
-                    <CheckCircle2 className="w-3 h-3" /> Consulta Assistida Ativa
-                  </span>
-                ) : (
-                  <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold bg-slate-500/20 text-slate-200 border border-slate-400/30 rounded-full">
-                    <Database className="w-3 h-3" /> Pesquisa Rápida Local
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-slate-300 mt-0.5 line-clamp-1">
-                Consulta rápida de Decretos, Regulamentos de Avaliação do MED Angola e Circulares Escolares
-              </p>
+              <h2 className="text-base sm:text-lg font-bold tracking-tight text-white">
+                Legislação e Normas Escolares
+              </h2>
             </div>
           </div>
 
@@ -415,16 +398,9 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
 
               {/* RAG Loading state */}
               {isLoading && (
-                <div className="bg-white p-8 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-xs flex flex-col items-center justify-center text-center space-y-3">
-                  <div className="w-12 h-12 rounded-full bg-slate-50 text-[#232529] flex items-center justify-center animate-bounce">
-                    <Cpu className="w-6 h-6 animate-pulse" />
-                  </div>
-                  <div>
-                    <h4 className="text-sm font-bold text-slate-800">Motor RAG em Execução</h4>
-                    <p className="text-xs text-slate-500 mt-1 max-w-md">
-                      Recuperando chunks relevantes na base vetorial oficial do MED Angola e gerando síntese jurídica com fundamentação oficial...
-                    </p>
-                  </div>
+                <div className="bg-white p-8 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex flex-col items-center justify-center text-center space-y-3">
+                  <Cpu className="w-6 h-6 text-[#f75142]" />
+                  <h4 className="text-sm font-bold text-slate-800">A pesquisar normas...</h4>
                   <div className="w-48 h-1.5 bg-slate-100 rounded-full overflow-hidden">
                     <div className="w-full h-full bg-[#f75142] animate-indeterminate" />
                   </div>
@@ -889,11 +865,7 @@ export const RagIntelligenceModal: React.FC<RagIntelligenceModalProps> = ({
         </div>
 
         {/* Modal Bottom Footer */}
-        <div className="px-5 py-3 border-t border-slate-200 bg-white flex items-center justify-between shrink-0 text-xs text-slate-500">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#f75142] animate-pulse" />
-            <span className="font-medium">Base de Normas e Legislação SIGRE Ativa</span>
-          </div>
+        <div className="px-5 py-3 border-t border-slate-200 bg-white flex items-center justify-end shrink-0 text-xs text-slate-500">
           <button
             onClick={onClose}
             className="px-4 py-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"

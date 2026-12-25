@@ -976,18 +976,18 @@ export const MapsRoutesPage: React.FC<MapsRoutesPageProps> = ({
                   </APIProvider>
                 ) : (
                   <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center bg-[#F2F2F7] text-[#232529]">
-                    <MapPin className="w-10 h-10 text-[#f75142] mb-3" />
-                    <h3 className="text-base font-bold mb-1">Chave Google Maps não configurada neste ambiente</h3>
-                    <p className="text-xs text-slate-300 max-w-md mb-4">
-                      Defina a variável <code className="bg-white/10 px-1.5 py-0.5 rounded">VITE_GOOGLE_MAPS_API_KEY</code> nas configurações do projeto (Cloudflare Workers / ambiente local) para ativar o mapa interativo ao vivo.
+                    <MapPin className="w-9 h-9 text-[#f75142] mb-2.5" />
+                    <h3 className="text-base font-bold mb-1">Mapa indisponível</h3>
+                    <p className="text-xs text-[#6E6E73] max-w-sm mb-4">
+                      Abra a localização directamente no Google Maps.
                     </p>
                     <a
                       href={calculatedRoute.googleMapsUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#f75142] text-white font-bold text-xs hover:bg-[#d4382a] transition-colors"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#f75142] text-white font-semibold text-xs hover:brightness-95 transition-all"
                     >
-                      <span>Abrir Rota no Google Maps</span>
+                      <span>Abrir no Google Maps</span>
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
                   </div>

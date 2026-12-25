@@ -434,16 +434,6 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
       {/* Main Content Area com orquestração temporal de entrada */}
       <main className="flex-1 w-full max-w-2xl mx-auto px-4 sm:px-8 py-8 sm:py-12 flex flex-col items-center relative z-10">
         
-        {/* Indicador de Ambiente */}
-        <div className="w-full flex items-center justify-center mb-5 px-1 stagger-1">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-white border border-slate-200 shadow-xs">
-            <span className="w-2 h-2 rounded-full bg-[#f75142] animate-pulse" />
-            <span className="text-[11px] font-semibold tracking-wide uppercase text-slate-700">
-              Ambiente de Homologação Sigre
-            </span>
-          </div>
-        </div>
-
         {/* Top Hero & Animated Clock */}
         <div className="text-center flex flex-col items-center w-full mb-8 stagger-1">
           {/* Animated Clock Icon */}
@@ -510,18 +500,12 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
             </div>
           </div>
 
-          {/* Badge: Aguardando Homologação */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-md bg-slate-100 text-[#232529] border border-slate-300 text-xs font-semibold shadow-2xs mb-3.5 stagger-2">
-            <span className="w-2 h-2 rounded-full bg-[#f75142] animate-pulse" />
-            <span>Aguardando Homologação</span>
-          </div>
-
           {/* Strong Title & Subtitle */}
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-900 tracking-tight stagger-2">
-            Conta criada com sucesso
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight stagger-2">
+            Aguardando homologação
           </h1>
-          <p className="text-sm sm:text-base text-slate-500 mt-1.5 max-w-lg font-normal leading-relaxed stagger-2">
-            A aguardar validação pela Direcção Municipal.
+          <p className="text-sm text-slate-500 mt-1 max-w-lg font-normal stagger-2">
+            A sua conta será activada após validação da Direcção Municipal.
           </p>
         </div>
 
@@ -569,10 +553,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               </div>
 
               <span className="text-xs font-bold text-slate-900 mt-2">2. Validação</span>
-              <span className="text-[11px] text-[#232529] font-bold flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#f75142] animate-pulse" />
-                <span>em análise</span>
-              </span>
+              <span className="text-[11px] text-[#232529] font-semibold">em análise</span>
             </div>
 
             {/* Passo 3: Acesso */}
@@ -669,7 +650,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                 Bilhete de Identidade (BI)
               </span>
               <span className="font-mono font-bold text-slate-800 mt-1 text-sm block">
-                {currentUser.biNumber || '008921045LA044'}
+                {currentUser.biNumber || '—'}
               </span>
             </div>
 
@@ -713,12 +694,6 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                 </>
               )}
             </button>
-          </div>
-
-          {/* Sincronização ativa */}
-          <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500 pt-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#f75142] animate-pulse" />
-            <span>Sincronização ativa, Última consulta {lastCheckedTime}</span>
           </div>
         </div>
 

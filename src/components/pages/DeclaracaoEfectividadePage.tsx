@@ -2122,17 +2122,11 @@ export const DeclaracaoEfectividadePage: React.FC<DeclaracaoEfectividadePageProp
                       <div className="w-8 h-8 rounded-full bg-[#f2f4f7] flex items-center justify-center text-slate-700 shrink-0">
                         <FileText className="w-4 h-4" />
                       </div>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <h2 className="text-sm sm:text-base font-bold text-slate-900">
-                            Pré-visualização em Tempo Real — Declaração de Efectividade
-                          </h2>
-                          <span className="text-xs font-bold text-[#c00000] break-words">, {liveEfectividadeRecord.nome}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-500">
-                          Folha A4 oficial preenchida automaticamente com os dados do formulário
-                        </p>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                        <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                          Pré-visualização A4
+                        </h2>
+                        <span className="text-xs font-bold text-[#c00000] break-words">— {liveEfectividadeRecord.nome}</span>
                       </div>
                     </div>
 
