@@ -811,13 +811,17 @@ export function getActiveDirectorSchool(
  */
 export function getSchoolStudentQuotaStatus(
   school: AdminSchool,
-  extraStudents?: Array<AdminStudent | StudentRegistrationData>
+  extraStudents?: Array<AdminStudent | StudentRegistrationData>,
+  preloaded?: {
+    allSchools?: AdminSchool[];
+    storedDetailed?: StudentRegistrationData[];
+  }
 ): SchoolStudentQuotaStatus {
   const norm = (str?: string) => (str || '').trim().toLowerCase();
   const schoolNameNorm = norm(school.name);
-  const allSchools = getRegisteredSchoolsFromStorage();
+  const allSchools = preloaded?.allSchools ?? getRegisteredSchoolsFromStorage();
 
-  const storedDetailed = getStoredStudents();
+  const storedDetailed = preloaded?.storedDetailed ?? getStoredStudents();
 
   // Match detailed students belonging strictly to this school
   const matchedDetailed = storedDetailed.filter((s) =>
@@ -825,9 +829,12 @@ export function getSchoolStudentQuotaStatus(
   );
 
   const combinedMap = new Map<string, StudentRegistrationData>();
+  const seenNames = new Set<string>();
   matchedDetailed.forEach((s) => {
     const key = s.id || `${norm(s.nomeCompleto || s.name)}::${school.id}`;
     combinedMap.set(key, s);
+    const n = norm(s.nomeCompleto || s.name);
+    if (n) seenNames.add(n);
   });
 
   if (extraStudents && extraStudents.length > 0) {
@@ -836,12 +843,12 @@ export function getSchoolStudentQuotaStatus(
       if (isDetailedItem) {
         const s = item as StudentRegistrationData;
         if (doesStudentBelongToSchool(s, school, allSchools)) {
-          const alreadyById = s.id && combinedMap.has(s.id);
-          const alreadyByName = Array.from(combinedMap.values()).some(
-            (existing) => norm(existing.nomeCompleto || existing.name) === norm(s.nomeCompleto || s.name)
-          );
+          const itemNormName = norm(s.nomeCompleto || s.name);
+          const alreadyById = Boolean(s.id && combinedMap.has(s.id));
+          const alreadyByName = Boolean(itemNormName && seenNames.has(itemNormName));
           if (!alreadyById && !alreadyByName) {
-            combinedMap.set(s.id || `${norm(s.nomeCompleto || s.name)}::${school.id}`, s);
+            combinedMap.set(s.id || `${itemNormName}::${school.id}`, s);
+            if (itemNormName) seenNames.add(itemNormName);
           }
         }
         return;
@@ -851,10 +858,9 @@ export function getSchoolStudentQuotaStatus(
       const d = ast.registrationData;
 
       if (doesStudentBelongToSchool(ast, school, allSchools)) {
-        const alreadyById = ast.id && combinedMap.has(ast.id);
-        const alreadyByName = Array.from(combinedMap.values()).some(
-          (existing) => norm(existing.nomeCompleto || existing.name) === norm(ast.name)
-        );
+        const itemNormName = norm(ast.name);
+        const alreadyById = Boolean(ast.id && combinedMap.has(ast.id));
+        const alreadyByName = Boolean(itemNormName && seenNames.has(itemNormName));
         if (!alreadyById && !alreadyByName) {
           const fallbackReg: StudentRegistrationData = d
             ? {
@@ -883,9 +889,10 @@ export function getSchoolStudentQuotaStatus(
                 condicaoMatricula: ast.condicaoMatricula || 'primeira_vez',
                 alunoRepetente: ast.condicaoMatricula === 'repetente',
                 encarregado: ast.guardianName || 'Encarregado de Educação',
-                telefone: '+244 923 000 000',
+                telefone: '',
               };
-          combinedMap.set(ast.id || `${norm(ast.name)}::${schoolNameNorm}`, fallbackReg);
+          combinedMap.set(ast.id || `${itemNormName}::${schoolNameNorm}`, fallbackReg);
+          if (itemNormName) seenNames.add(itemNormName);
         }
       }
     });
@@ -1364,7 +1371,7 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
         nomeMae: ensuredData.nomeMae,
         encarregado: syncedAdminStudent.guardianName,
         parentescoEncarregado: ensuredData.parentescoEncarregado,
-        telefone: ensuredData.telefone || '+244 923 000 000',
+        telefone: ensuredData.telefone || '',
         telefoneAlternativo: ensuredData.telefoneAlternativo,
         endereco: syncedAdminStudent.location,
         observacoes: ensuredData.observacoes || '',
@@ -1375,7 +1382,7 @@ export function saveStudent(studentData: StudentRegistrationData): StudentRegist
         attendance: syncedAdminStudent.presenceRate,
         status: 'Ativo' as const,
         guardian: syncedAdminStudent.guardianName,
-        phone: ensuredData.telefone || '+244 923 000 000',
+        phone: ensuredData.telefone || '',
         disciplinas: existingEntry?.disciplinas || ['Língua Portuguesa', 'Matemática', 'Estudo do Meio'],
         grades: existingEntry?.grades || [],
         notes: ensuredData.observacoes || '',

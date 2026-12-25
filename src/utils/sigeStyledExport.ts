@@ -20,6 +20,7 @@ import {
   getCachedAngolaEmblemSrc,
   type EmblemPngResult,
 } from './angolaEmblem';
+import { runWithActionProgress } from './actionProgress';
 
 /**
  * ============================================================================
@@ -459,80 +460,83 @@ export async function exportOfficialSigeExcel(
   dataset: SystemDataset,
   customFileName?: string
 ): Promise<void> {
-  const report = aggregateSigeDataset(dataset);
-  const emblemData = await getAngolaEmblemPngDataUrl();
-  const wb = new ExcelJS.Workbook();
-  wb.creator = 'SIGE - Ministério da Educação (GEPE)';
-  wb.lastModifiedBy = 'DME Quêssua';
-  wb.created = new Date();
-  wb.modified = new Date();
+  return runWithActionProgress(
+    {
+      label: 'A exportar Relatório Oficial SIGE (.xlsx)',
+      detail: 'A agregar indicadores estatísticos...',
+      doneDetail: 'Ficheiro SIGE oficial descarregado.',
+      category: 'excel',
+    },
+    async (report) => {
+      report(15, 'A agregar indicadores e carregar insígnia...');
+      const reportData = aggregateSigeDataset(dataset);
+      const emblemData = await getAngolaEmblemPngDataUrl();
+      const wb = new ExcelJS.Workbook();
+      wb.creator = 'SIGE - Ministério da Educação (GEPE)';
+      wb.lastModifiedBy = 'DME Quêssua';
+      wb.created = new Date();
+      wb.modified = new Date();
 
-  // 1. CAPA
-  buildStyledCapaSheet(wb, report, emblemData);
+      report(32, 'A construir Capa, Alunos e Pessoal Docente...');
+      buildStyledCapaSheet(wb, reportData, emblemData);
 
-  // 2. 1 - ALUNOS MATRICULADOS
-  const alunosRows = buildSigeAlunosMatriculadosRows(report);
-  addStyledDataSheet(wb, '1 - ALUNOS MATRICULADOS', alunosRows, SIGE_COLORS.petroleumMedium);
+      const alunosRows = buildSigeAlunosMatriculadosRows(reportData);
+      addStyledDataSheet(wb, '1 - ALUNOS MATRICULADOS', alunosRows, SIGE_COLORS.petroleumMedium);
 
-  // 3. 2 - PESSOAL_DOCENTE
-  const docentesRows = buildSigePessoalDocenteRows(report);
-  addStyledDataSheet(wb, '2 - PESSOAL_DOCENTE', docentesRows, SIGE_COLORS.petroleumMedium);
+      const docentesRows = buildSigePessoalDocenteRows(reportData);
+      addStyledDataSheet(wb, '2 - PESSOAL_DOCENTE', docentesRows, SIGE_COLORS.petroleumMedium);
 
-  // 4. 3 - INFRAESTRUTURAS
-  const infraRows = buildSigeInfraestruturasRows(report);
-  addStyledDataSheet(wb, '3 - INFRAESTRUTURAS', infraRows, SIGE_COLORS.petroleumMedium);
+      report(54, 'A construir Infraestruturas, Aproveitamento e Repetentes...');
+      const infraRows = buildSigeInfraestruturasRows(reportData);
+      addStyledDataSheet(wb, '3 - INFRAESTRUTURAS', infraRows, SIGE_COLORS.petroleumMedium);
 
-  // 5. 4 - APROVEITAMENTO
-  const aprovRows = buildSigeAproveitamentoRows(report);
-  addStyledDataSheet(wb, '4 - APROVEITAMENTO', aprovRows, SIGE_COLORS.cyanAccent);
+      const aprovRows = buildSigeAproveitamentoRows(reportData);
+      addStyledDataSheet(wb, '4 - APROVEITAMENTO', aprovRows, SIGE_COLORS.cyanAccent);
 
-  // 6. 5 - ALUNOS REPETENTES
-  const repRows = buildSigeAlunosRepetentesRows(report);
-  addStyledDataSheet(wb, '5 - ALUNOS REPETENTES', repRows, SIGE_COLORS.petroleumMedium);
+      const repRows = buildSigeAlunosRepetentesRows(reportData);
+      addStyledDataSheet(wb, '5 - ALUNOS REPETENTES', repRows, SIGE_COLORS.petroleumMedium);
 
-  // 7. 6 - NEE
-  const neeRows = buildSigeNeeRows(report);
-  addStyledDataSheet(wb, '6 - NEE', neeRows, SIGE_COLORS.petroleumMedium);
+      report(72, 'A construir NEE, Pessoal Não Docente, Vagas e Consolidado...');
+      const neeRows = buildSigeNeeRows(reportData);
+      addStyledDataSheet(wb, '6 - NEE', neeRows, SIGE_COLORS.petroleumMedium);
 
-  // 8. 7 - PESSOAL_NAO_DOCENTE
-  const naoDocRows = buildSigePessoalNaoDocenteRows(report);
-  addStyledDataSheet(wb, '7 - PESSOAL_NAO_DOCENTE', naoDocRows, SIGE_COLORS.petroleumMedium);
+      const naoDocRows = buildSigePessoalNaoDocenteRows(reportData);
+      addStyledDataSheet(wb, '7 - PESSOAL_NAO_DOCENTE', naoDocRows, SIGE_COLORS.petroleumMedium);
 
-  // 9. 8 - VAGAS_APROVADAS
-  const vagasRows = buildSigeVagasAprovadasRows(dataset);
-  addStyledDataSheet(wb, '8 - VAGAS_APROVADAS', vagasRows, SIGE_COLORS.petroleumMedium);
+      const vagasRows = buildSigeVagasAprovadasRows(dataset);
+      addStyledDataSheet(wb, '8 - VAGAS_APROVADAS', vagasRows, SIGE_COLORS.petroleumMedium);
 
-  // 10. 9 - CONSOLIDADO
-  const consolidadoRows = buildSigeConsolidadoRows(report);
-  addStyledDataSheet(wb, '9 - CONSOLIDADO', consolidadoRows, SIGE_COLORS.petroleumDark);
+      const consolidadoRows = buildSigeConsolidadoRows(reportData);
+      addStyledDataSheet(wb, '9 - CONSOLIDADO', consolidadoRows, SIGE_COLORS.petroleumDark);
 
-  // 11. ESCOLAS SEM DADOS
-  const escolasSemDadosRows = buildSigeEscolasSemDadosRows(dataset);
-  addStyledDataSheet(wb, 'ESCOLAS SEM DADOS', escolasSemDadosRows, SIGE_COLORS.textMuted);
+      const escolasSemDadosRows = buildSigeEscolasSemDadosRows(dataset);
+      addStyledDataSheet(wb, 'ESCOLAS SEM DADOS', escolasSemDadosRows, SIGE_COLORS.textMuted);
 
-  const isSchoolScoped = (dataset.schools?.length || 0) === 1;
-  const filename =
-    customFileName ||
-    getOfficialSigeFileName(dataset, {
-      isSchoolDirector: isSchoolScoped,
-      schoolName: isSchoolScoped ? dataset.schools[0]?.name : undefined,
-      extension: 'xlsx',
-    });
+      const isSchoolScoped = (dataset.schools?.length || 0) === 1;
+      const filename =
+        customFileName ||
+        getOfficialSigeFileName(dataset, {
+          isSchoolDirector: isSchoolScoped,
+          schoolName: isSchoolScoped ? dataset.schools[0]?.name : undefined,
+          extension: 'xlsx',
+        });
 
-  // Gerar Buffer e accionar download no browser
-  const buffer = await wb.xlsx.writeBuffer();
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-  });
+      report(88, 'A compilar folha de cálculo Excel (.xlsx)...');
+      const buffer = await wb.xlsx.writeBuffer();
+      const blob = new Blob([buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+      });
 
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+  );
 }
 
 /**
@@ -546,31 +550,43 @@ export async function exportStandaloneSigeHtml(
   dataset: SystemDataset,
   customFileName?: string
 ): Promise<void> {
-  const report = aggregateSigeDataset(dataset);
-  const emblemData = await getAngolaEmblemPngDataUrl();
-  const isSchoolScoped = (dataset.schools?.length || 0) === 1;
-  const filename =
-    customFileName ||
-    getOfficialSigeFileName(dataset, {
-      isSchoolDirector: isSchoolScoped,
-      schoolName: isSchoolScoped ? dataset.schools[0]?.name : undefined,
-      extension: 'html',
-    });
+  return runWithActionProgress(
+    {
+      label: 'A gerar Relatório Web Interactivo SIGE (.html)',
+      detail: 'A compilar indicadores e abas interactivas...',
+      doneDetail: 'Relatório Web SIGE descarregado.',
+      category: 'excel',
+    },
+    async (report) => {
+      report(30, 'A agregar dados e carregar insígnia oficial...');
+      const reportData = aggregateSigeDataset(dataset);
+      const emblemData = await getAngolaEmblemPngDataUrl();
+      const isSchoolScoped = (dataset.schools?.length || 0) === 1;
+      const filename =
+        customFileName ||
+        getOfficialSigeFileName(dataset, {
+          isSchoolDirector: isSchoolScoped,
+          schoolName: isSchoolScoped ? dataset.schools[0]?.name : undefined,
+          extension: 'html',
+        });
 
-  const htmlContent = generateStandaloneHtmlDocument(
-    report,
-    dataset,
-    emblemData?.dataUrl || getCachedAngolaEmblemSrc()
+      report(72, 'A gerar documento HTML autónomo...');
+      const htmlContent = generateStandaloneHtmlDocument(
+        reportData,
+        dataset,
+        emblemData?.dataUrl || getCachedAngolaEmblemSrc()
+      );
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
   );
-  const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }
 
 /**
@@ -676,7 +692,7 @@ function generateStandaloneHtmlDocument(
     .sige-badge {
       background: rgba(255,255,255,0.15);
       border: 1px solid rgba(255,255,255,0.25);
-      font-weight: 800;
+      font-weight: 700;
       font-size: 15px;
       letter-spacing: 1px;
       padding: 8px 12px;
@@ -768,7 +784,7 @@ function generateStandaloneHtmlDocument(
       flex-direction: column;
       gap: 6px;
     }
-    .kpi-card .num { font-size: 24px; font-weight: 800; color: #0b3d5c; font-variant-numeric: tabular-nums; }
+    .kpi-card .num { font-size: 24px; font-weight: 700; color: #0b3d5c; font-variant-numeric: tabular-nums; }
     .kpi-card .title { font-size: 12px; font-weight: 600; color: var(--muted); }
     .kpi-card .sub { font-size: 11px; color: var(--accent); font-weight: 500; }
     .table-container {
@@ -890,7 +906,7 @@ function generateStandaloneHtmlDocument(
   <main class="main-content">
     <div class="print-official-header">
       <img src="${emblemSrc}" alt="Insígnia da República de Angola" />
-      <div style="font-size:12px;font-weight:800;text-transform:uppercase;color:#0b3d5c;">REPÚBLICA DE ANGOLA</div>
+      <div style="font-size:12px;font-weight: 700;text-transform:uppercase;color:#0b3d5c;">REPÚBLICA DE ANGOLA</div>
       <div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#1e293b;">${report.meta.ministerio} · ${report.meta.direccao}</div>
       <div style="font-size:10px;font-weight:600;color:#475569;">Província de ${report.meta.provincia} · Município de ${report.meta.municipio} · Ano Lectivo ${report.meta.anoLectivo}</div>
     </div>
@@ -902,7 +918,7 @@ function generateStandaloneHtmlDocument(
           <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border);">
             <img src="${emblemSrc}" alt="Insígnia da República de Angola" style="width:50px;height:50px;object-fit:contain;display:block;flex-shrink:0;" />
             <div>
-              <div style="font-size:11px;font-weight:800;letter-spacing:0.06em;text-transform:uppercase;color:#0b3d5c;">República de Angola</div>
+              <div style="font-size:11px;font-weight: 700;letter-spacing:0.06em;text-transform:uppercase;color:#0b3d5c;">República de Angola</div>
               <h2 style="margin:0;">Informação Institucional do Instrumento Complementar</h2>
             </div>
           </div>

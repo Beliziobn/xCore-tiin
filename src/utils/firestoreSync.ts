@@ -54,8 +54,15 @@ import {
   supabaseIncrementDashboardStats,
   supabaseLookupByEmail,
   fetchAllRows,
+  resolveSupabaseTable,
   type SupabaseFilter,
 } from './supabaseSync';
+import {
+  buildSwrKey,
+  swrFetch,
+  invalidateSwrTable,
+  clearAllSwrCache,
+} from './swrCache';
 import {
   syncMiniPautaBundleToSupabase,
   mirrorApplicationToHomologacoes,
@@ -99,6 +106,11 @@ export interface CloudWriteResult {
   ok: boolean;
   id?: string;
   error?: string;
+  code?: string;
+  details?: string;
+  hint?: string;
+  queued?: boolean;
+  offline?: boolean;
 }
 
 export function notifyCloudWriteError(collectionName: string, message: string): void {
@@ -117,15 +129,34 @@ export function notifyCloudWriteError(collectionName: string, message: string): 
 }
 
 function formatCloudWriteError(err: unknown, fallback: string): string {
-  const code = String((err as any)?.code || '').toLowerCase();
+  const code = String((err as any)?.code || '').trim();
   const msg = String((err as any)?.message || err || '').trim();
-  if (code.includes('permission-denied') || msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('row-level security')) {
-    return `Permissão negada pelo Supabase ao gravar os dados (${msg || 'RLS'}). Verifique a sessão ou as políticas RLS.`;
+  const details = String((err as any)?.details || '').trim();
+  const hint = String((err as any)?.hint || '').trim();
+  const lowerCode = code.toLowerCase();
+  const lowerMsg = msg.toLowerCase();
+  const techParts: string[] = [];
+  if (code) techParts.push(`[${code}]`);
+  if (msg) techParts.push(msg);
+  if (details && details !== msg) techParts.push(`Detalhes: ${details}`);
+  if (hint && hint !== msg) techParts.push(`Dica: ${hint}`);
+  const techSummary = techParts.join(' — ');
+
+  if (lowerCode.includes('permission-denied') || lowerCode === '42501' || lowerMsg.includes('permission') || lowerMsg.includes('row-level security')) {
+    return `Permissão negada pelo Supabase ao gravar os dados (${techSummary || 'RLS'}). Verifique a sessão ou as políticas RLS.`;
   }
-  if (msg.toLowerCase().includes('timeout') || code.includes('unavailable')) {
-    return `Tempo limite excedido ao aguardar confirmação do Supabase (${msg || 'timeout'}). Verifique a ligação à internet e tente novamente.`;
+  if (lowerMsg.includes('timeout') || lowerMsg.includes('tempo limite') || lowerCode.includes('unavailable')) {
+    return `Tempo limite excedido ao aguardar confirmação do Supabase (${techSummary || 'timeout'}). Verifique a ligação à internet e tente novamente.`;
   }
-  return msg ? `${fallback} (${msg})` : fallback;
+  return techSummary ? `${fallback} (${techSummary})` : fallback;
+}
+
+function buildTypedCloudError(res: { error?: string; code?: string; details?: string; hint?: string }, fallback: string): Error {
+  const err = new Error(res.error || fallback) as Error & { code?: string; details?: string; hint?: string };
+  if (res.code) err.code = res.code;
+  if (res.details) err.details = res.details;
+  if (res.hint) err.hint = res.hint;
+  return err;
 }
 
 async function strictSupabaseSetDoc(
@@ -136,7 +167,7 @@ async function strictSupabaseSetDoc(
 ): Promise<void> {
   const res = await supabaseSetDocDetailed(colName, docId, payload, merge);
   if (!res.ok) {
-    throw new Error(res.error || `Falha ao gravar em "${colName}/${docId}" no Supabase.`);
+    throw buildTypedCloudError(res, `Falha ao gravar em "${colName}/${docId}" no Supabase.`);
   }
 }
 
@@ -147,11 +178,11 @@ async function strictSupabaseDeleteDoc(
 ): Promise<void> {
   const res = await supabaseDeleteConfirmed(colName, docId, options);
   if (!res.ok) {
-    throw new Error(res.error || `Falha ao eliminar "${colName}/${docId}" no Supabase.`);
+    throw buildTypedCloudError(res, `Falha ao eliminar "${colName}/${docId}" no Supabase.`);
   }
 }
 
-async function awaitCloudWrite<T>(op: Promise<T>, timeoutMs: number = 12000): Promise<T> {
+async function awaitCloudWrite<T>(op: Promise<T>, timeoutMs: number = 25000): Promise<T> {
   return Promise.race([
     op,
     new Promise<never>((_, reject) =>
@@ -357,8 +388,10 @@ function markWrittenDocFingerprint(colName: string, docId: string, payload: Reco
 export function invalidateFirestoreReadCache(colPrefix?: string): void {
   if (!colPrefix) {
     firestoreReadTtlCache.clear();
+    clearAllSwrCache();
     return;
   }
+  invalidateSwrTable(resolveSupabaseTable(colPrefix));
   const needle = `${colPrefix}::`;
   for (const k of Array.from(firestoreReadTtlCache.keys())) {
     if (k.startsWith(needle) || k.startsWith(`count::${colPrefix}`) || k === colPrefix) {
@@ -382,6 +415,7 @@ export function clearFirestoreQuotaCaches(): void {
   firestoreReadTtlCache.clear();
   firestoreInFlightReads.clear();
   lastWrittenDocFingerprint.clear();
+  clearAllSwrCache();
   if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
     try {
       for (let i = sessionStorage.length - 1; i >= 0; i--) {
@@ -499,6 +533,10 @@ export interface SchoolServerCounts {
 }
 
 export async function fetchDashboardStats(): Promise<DashboardStats | null> {
+  const cached = firestoreReadTtlCache.get(`${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`);
+  if (cached && cached.expiresAt > Date.now() && cached.value) {
+    return cached.value as DashboardStats;
+  }
   if (isSupabaseConfigured()) {
     return supabaseGetDoc<DashboardStats>(STATS_COL, DASHBOARD_STATS_DOC_ID);
   }
@@ -676,9 +714,8 @@ export async function refreshDashboardStatsFromServerCounts(force: boolean = fal
       updatedAt: new Date().toISOString(),
     };
 
-    if (isSupabaseConfigured()) {
-      await supabaseSetDoc(STATS_COL, DASHBOARD_STATS_DOC_ID, payload, true).catch(() => {});
-    }
+    // Mantemos os contadores exatos em cache em memória/evento sem gerar escrita redundante
+    // na tabela auxiliar `stats/dashboard` a cada leitura do Dashboard.
     firestoreReadTtlCache.set(`${STATS_COL}::${DASHBOARD_STATS_DOC_ID}`, {
       value: payload,
       expiresAt: Date.now() + COUNT_CACHE_TTL_MS,
@@ -3538,15 +3575,20 @@ function hydrateOnceWithTtl<T>(
   const lastAt = hydratedCollectionAt.get(cacheKey) || 0;
   if (lastAt > 0 && Date.now() - lastAt < ttlMs) return;
   hydratedCollectionAt.set(cacheKey, Date.now());
-  fetcher()
-    .then((data) => {
+  const table = resolveSupabaseTable(colKey);
+  const swrKey = buildSwrKey(table, { scopeTag, hydrate: true });
+  swrFetch<T>({
+    table,
+    key: swrKey,
+    fetcher,
+    onData: (data) => {
       if (data !== undefined && data !== null) {
         onData(data);
       }
-    })
-    .catch(() => {
-      hydratedCollectionAt.delete(cacheKey);
-    });
+    },
+  }).catch(() => {
+    hydratedCollectionAt.delete(cacheKey);
+  });
 }
 
 function ensureLiveSubscription(
@@ -4136,7 +4178,7 @@ export function initViewScopedRealtimeSync(
                   'Língua Portuguesa'
               );
               const gradeClass = String(primaryTurmaEntry?.gradeClass || 'Sem turma atribuída');
-              const phone = String(item.phone || item.telefone || latestReg?.telefone || existingDir?.phone || '+244 923 000 000');
+              const phone = String(item.phone || item.telefone || latestReg?.telefone || existingDir?.phone || '');
               const email = !isGenEmail(item.email)
                 ? String(item.email)
                 : String((existingAdmin as any)?.email || latestReg?.email || existingDir?.email || item.email || '');
@@ -4460,7 +4502,7 @@ export function initViewScopedRealtimeSync(
                 ),
                 encarregado,
                 telefone:
-                  item.telefone || item.registrationData?.telefone || prevReg?.telefone || '+244 923 000 000',
+                  item.telefone || item.registrationData?.telefone || prevReg?.telefone || '',
                 endereco,
                 ...(maxStudentTs > 0 ? ({ _updatedAt: maxStudentTs } as any) : {}),
               };
@@ -4678,7 +4720,7 @@ export function initViewScopedRealtimeSync(
               id: id || existingAdmin?.id || `dir-${Date.now()}`,
               name: name || existingAdmin?.name || '',
               schoolName: schoolName || existingAdmin?.schoolName || 'Unidade Escolar Municipal',
-              phone: item.phone || item.telefone || regData?.telefone || existingAdmin?.phone || '+244 923 000 000',
+              phone: item.phone || item.telefone || regData?.telefone || existingAdmin?.phone || '',
               email: item.email || item.emailInstitucional || item.emailPessoal || regData?.emailPessoal || existingAdmin?.email || '',
               appointmentYear: item.appointmentYear || (regData?.dataNomeacao ? parseInt(regData.dataNomeacao.split('-')[0], 10) : 2026) || 2026,
               status: item.status || (regData?.situacaoMandato === 'Anterior / Histórico' ? 'Anterior' : 'Ativo'),

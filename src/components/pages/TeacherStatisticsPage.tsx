@@ -60,7 +60,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
     : 'Sem turma';
   const headerAssignmentLabel = hasAssignedTurmas
     ? assignedTurmas
-        .map((a) => `${a.gradeClass} • ${a.turma} (${a.room || 'Sala 01'} • ${a.shift || 'Manhã'})`)
+        .map((a) => `${a.gradeClass}, ${a.turma} (${a.room || 'Sala 01'}, ${a.shift || 'Manhã'})`)
         .join(' | ')
     : 'Sem turma atribuída';
 
@@ -85,9 +85,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
             {hasAssignedTurmas ? headerAssignmentLabel : 'Sem turma atribuída'}
           </span>
           {teacher?.escola && (
-            <>
-              <span aria-hidden="true">·</span>
-              <span className="text-slate-500">{teacher.escola}</span>
+            <> <span className="text-slate-500">{teacher.escola}</span>
             </>
           )}
         </div>
@@ -133,7 +131,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
           id="teacher-stat-card-alunos"
           card={{
             id: 'alunos',
-            title: 'Nº Alunos',
+            title: 'N.º Alunos',
             value: String(effectiveStudents.length),
             icon: 'users',
             isClickable: true,
@@ -145,7 +143,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
           id="teacher-stat-card-turmas"
           card={{
             id: 'turmas',
-            title: 'Nº Turmas',
+            title: 'N.º Turmas',
             value: String(assignedTurmas.length),
             icon: 'home',
             isClickable: true,
@@ -183,20 +181,20 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
       <div className="space-y-12">
         {/* Row 1: Alunos + Desempenho dos alunos + Presença */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Chart 1: Alunos (Gênero) */}
+          {/* Chart 1: Alunos (Género) */}
           <GenderDonutChart
             femaleCount={isGlobal ? globalCounts.meninas : classStats.meninas}
             maleCount={isGlobal ? globalCounts.meninos : classStats.meninos}
             totalCount={isGlobal ? globalCounts.total : classStats.total}
             title={isGlobal ? 'Alunos da Rede Escolar' : 'Alunos da Turma'}
             badgeText="Alunos"
-            subtitle={isGlobal ? 'Distribuição global por gênero' : 'Distribuição de alunos da turma por gênero'}
+            subtitle={isGlobal ? 'Distribuição global por género' : 'Distribuição de alunos da turma por género'}
             onSelectGender={(gender) => {
               openFilter({
                 type: 'gender',
                 value: gender,
-                title: `Alunos do Gênero ${gender}`,
-                subtitle: `Visualização individual dos alunos do gênero ${gender.toLowerCase()} com aproveitamento e assiduidade`,
+                title: `Alunos do Género ${gender}`,
+                subtitle: `Visualização individual dos alunos do género ${gender.toLowerCase()} com aproveitamento e assiduidade`,
               });
             }}
           />
@@ -247,13 +245,13 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
                 ]}
                 title="Desempenho Acadêmico"
                 badgeText="Desempenho dos alunos"
-                subtitle="Taxa de aprovação e reprovação por período letivo"
+                subtitle="Taxa de aprovação e reprovação por período lectivo"
                 targetRate={80}
                 onOpenDrillDown={(period) => {
                   openFilter({
                     type: 'performance',
                     value: 'aprovados',
-                    title: `Desempenho Acadêmico • ${period}`,
+                    title: `Desempenho Acadêmico, ${period}`,
                     subtitle: `Alunos da turma avaliados com notas de aproveitamento curricular`,
                   });
                 }}
@@ -285,7 +283,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
               openFilter({
                 type: 'attendance',
                 value: 'alto',
-                title: `Frequência Escolar • ${period}`,
+                title: `Frequência Escolar, ${period}`,
                 subtitle: `Detalhamento de presença e assiduidade dos estudantes`,
               });
             }}
@@ -352,7 +350,7 @@ export const TeacherStatisticsPage: React.FC<TeacherStatisticsPageProps> = ({
 
         <button
           onClick={onNavigateToClass}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-[#f75142] hover:bg-[#e04436] px-5 py-2.5 rounded-xl transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-white bg-[#f75142] hover:bg-[#f75142] px-5 py-2.5 rounded-xl transition-colors cursor-pointer"
         >
           <span>Gerir Alunos da Minha Turma</span>
           <ArrowRight className="w-4 h-4" />

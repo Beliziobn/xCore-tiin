@@ -1,0 +1,221 @@
+# SUPERPROMPT MESTRE — REDESIGN GLOBAL `xCore-tiin`
+# (PALETA OFICIAL FECHADA · BENTO GRIDS · 4 GRÁFICOS · GOOGLE SANS · MATERIAL SYMBOLS · SILÊNCIO TEXTUAL)
+
+## 1. OBJECTIVO E TRAVA ABSOLUTA DE ESCOPO
+Executa a reestruturação visual e estrutural completa de **TODO o site `xCore-tiin`** — área pública, autenticação, páginas legais, painel operacional, balcão de serviços rápidos/RH, administração municipal (DME), direcção escolar, professor, aluno, todos os modais e todos os drawers.
+
+- **Isolamento total:** Este trabalho diz respeito exclusivamente ao repositório `xCore-tiin`. Não copies nem introduzas arquitectura, componentes ou nomes de outro projecto.
+- **Preservação funcional:** Não quebres rotas, lógica de negócio, persistência Supabase, permissões por cargo nem geração/impressão de documentos PDF A4.
+- **Execução completa por lotes:** Trabalha todo o `src/` e `index.html` sem saltar páginas. Se atingires limite de execução antes de fechar todos os lotes, pára num ponto compilável e lista exactamente o que foi concluído e o que falta.
+
+---
+
+## 2. PALETA OFICIAL FECHADA (ZERO CORES NOVAS)
+Utiliza **exclusivamente** os tokens que o sistema já usa, unificando o coral da marca em **`#f75142`**:
+
+- **`#FFFFFF`** — cartões principais, `article`s, contentores de tabela, modais, aba activa em segmented controls e texto/ícones sobre coral ou `#232529`/`#383B42`/`#6E6E73`.
+- **`#FBFBFD`** — sub-cartões e áreas internas suaves dentro de cartões `#FFFFFF`.
+- **`#F2F2F7`** — fundo geral da página (`--surface-page`, cria contraste real contra cartões `#FFFFFF` sem bordas duras), trilhos de gráficos, inputs/selects de formulário, barras de pesquisa, botões neutros e trilhos de tabs.
+- **`#E8E8ED`** — hover de controlos `#F2F2F7`, divisórias leves, bordas subtis pontuais e elementos neutros de gráfico.
+- **`#232529`** — texto principal, títulos, KPIs e segunda série principal nos gráficos.
+- **`#383B42`** — texto secundário e terceira série nos gráficos.
+- **`#6E6E73`** — rótulos, legendas, contadores neutros `0` e quarta série nos gráficos.
+- **`#f75142`** — único coral da marca (unificar `--brand-accent: #f75142` em `src/index.css` para não misturar `#FF5757` e `#f75142`):
+  - **MANTER** `#f75142` no `Navbar` (`header`), nas faixas de título das páginas internas e no `CloudFooter` (`footer`), com pílulas/controlos claros translúcidos e texto branco legível (`font-medium` mínimo, opacidade >= 90%). Remover a linha branca fina visível no canto esquerdo entre `Navbar` e o banner coral.
+  - Nos botões/CTAs primários, indicadores activos, alertas reais `> 0` e série principal dos gráficos.
+  - Hover coral: `hover:brightness-95` ou `hover:opacity-90`. Fundos suaves de alerta/recusa: `bg-[#f75142]/10` (hover `bg-[#f75142]/15`) com texto `#f75142`.
+
+**ESTADOS E BLOQUEIOS:**
+- **ZERO preto ou azul-marinho sólido pesado** (`#232529`, `#002133`, `bg-black`, `bg-zinc-900`) em cabeçalhos de modal, cartões KPI isolados, abas activas (ex.: remover o escuro de `Todas (230)` em `Homologações`), selects, badges de tabela ou botões secundários.
+- **ZERO vermelho/coral em contadores `0` ou `0%`** (ficam sempre neutros em `#232529` ou `#6E6E73`).
+- **PROIBIDO usar hexadecimais fora da paleta:** `#F4F5F7`, `#F1F2F5`, `#E7E9EE`, `#F5F6F8`, `#F6F7F9`, `#F7F8FA`, `#F9FAFB`, `#555B66`, `#8E95A0`, `#CBD0D8`, `#F58F85`, `#EB4435`, `#D9382C`, `#002133`, `#062a3d`, `#173047`, `#071926`, `#111827`, `#1D1D1F`, `#f2593c`, `#f4514a`, `#ff5148`, `#f7f3f3`, `#f2f5f8`.
+
+**Sombras e transparências (derivadas exclusivamente de `#232529` e `#f75142`):**
+- `--shadow-soft-card`: `0 2px 12px rgba(35, 37, 41, 0.04), 0 1px 2px rgba(35, 37, 41, 0.025)`
+- `--shadow-soft-hover`: `0 8px 26px rgba(35, 37, 41, 0.07), 0 2px 6px rgba(35, 37, 41, 0.03)`
+- `--shadow-soft-cta`: `0 6px 18px rgba(247, 81, 66, 0.24)`
+- `--divider-soft`: `rgba(35, 37, 41, 0.06)`
+
+---
+
+## 3. SUPERFÍCIES SUAVES, RAIOS CONCÊNTRICOS, TIPOGRAFIA E ÍCONES
+
+### 3.1. Fim do "Efeito Gaiola" e Geometria Arredondada (`src/index.css`)
+- Fundo da página em `#F2F2F7` + cartões/`article`s/tabelas em `#FFFFFF` com `--shadow-soft-card` e **sem bordas cinzentas triplas aninhadas** (no máximo `ring-1 ring-[#232529]/[0.04]`).
+- **Raios concêntricos obrigatórios (raio interno < raio externo):**
+  - Cartões principais, contentores de tabela e `article`s grandes: **`rounded-[28px]`** (hover clicável: `hover:-translate-y-0.5 hover:shadow-[var(--shadow-soft-hover)] transition-all duration-200 ease-out`).
+  - Sub-cartões, blocos internos e linhas destacadas: **`rounded-[20px]`**.
+  - Inputs e `<select>` de formulários: **`rounded-[14px]`**, `bg-[#F2F2F7]`, `border-0`, `focus:bg-white focus:ring-4 focus:ring-[#232529]/[0.06]`.
+  - Campos de pesquisa e selects em barras de filtro/toolbar: **`rounded-full`**, `h-10`, `bg-[#F2F2F7]`, `border-0`, `appearance-none` + chevron `expand_more` customizado alinhado à direita (eliminar `<select>` nativo quadrado).
+  - **100% dos botões, abas, pills, badges, avatares e paginação:** **`rounded-full`** com feedback táctil `active:scale-[0.97] transition-all duration-150`.
+- **Hierarquia tonal de botões (sem bordas cinzentas duras):**
+  - Primário (CTA único por bloco): `bg-[#f75142] hover:brightness-95 text-white rounded-full px-5 py-2.5 text-sm font-medium shadow-[var(--shadow-soft-cta)]`.
+  - Secundário / Neutro: `bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] border-0 rounded-full px-4 py-2 text-sm font-medium`.
+  - Destrutivo / Recusa: `bg-[#f75142]/10 hover:bg-[#f75142]/15 text-[#f75142] border-0 rounded-full px-4 py-2 text-sm font-medium`.
+  - Segmented Controls: trilho único `inline-flex items-center gap-1 p-1.5 rounded-full bg-[#F2F2F7]` (sem borda); aba activa flutuante em `bg-white text-[#232529] shadow-[0_2px_8px_rgba(35,37,41,0.06)] rounded-full`.
+- **Desintoxicação CSS (garantir que não existem regressões):**
+  - Zero overrides `!important` que apaguem sombras ou convertam `.text-black`/`.text-slate-900` em cores legadas.
+  - Zero animações CSS globais agressivas em `svg.lucide` (tremer, saltar, piscar, rodar).
+
+### 3.2. Tipografia (`Google Sans`)
+- **Fonte principal única:** **`Google Sans`** (pesos carregados `400`, `500`, `600`, `700` apenas — zero faux-bold `800`/`900`; remover qualquer `fontFamily` inline fantasma como `'Manrope'` ou `'Inter'`).
+- Títulos: `tracking-[-0.025em] font-semibold text-[#232529]`.
+- KPIs de destaque (Bloco Âncora): `text-[40px]`–`text-[44px] font-semibold tracking-[-0.03em] tabular-nums`.
+- KPIs operacionais: `text-[28px]`–`text-[32px] font-semibold tracking-[-0.03em] tabular-nums`.
+- Rótulos: `text-[13px] font-medium text-[#6E6E73]`.
+- **`--font-mono`** real (monospace de sistema) exclusivamente para B.I., protocolos, IDs e códigos.
+- **`'Times New Roman', Times, serif`** exclusivamente para pré-visualização e impressão oficial A4.
+
+### 3.3. Ícones Google (`Material Symbols Rounded`) + Animações Calmas no Hover
+- **Criar `src/components/ui/SigreIcon.tsx`:** renderiza `<span className={...} aria-hidden="true">{name}</span>` com `Material Symbols Rounded` (já carregada em `index.html`), aceitando `name`, `size`, `filled`, `hoverEffect?: 'fill' | 'nudge' | 'pop' | 'spin-once'` e `className`.
+- Substituir ícones misturados nas secções principais, navegação, KPIs, botões, tabelas e gráficos.
+- **Regras CSS calmas em `src/index.css` (respeitar `@media (prefers-reduced-motion: reduce)`):**
+  - `.ms-icon`: `font-family: 'Material Symbols Rounded'; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; transition: font-variation-settings 180ms ease-out, transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1), color 160ms ease-out;`
+  - `.group:hover .ms-icon-fill, .ms-icon-active`: `font-variation-settings: 'FILL' 1, 'wght' 550, 'GRAD' 0, 'opsz' 24;`
+  - `.group:hover .ms-icon-nudge`: `transform: translate(2px, -2px);` (setas `arrow_outward`, `arrow_forward`, `chevron_right`)
+  - `.group:hover .ms-icon-pop`: `transform: scale(1.08);` (botões/cartões interactivos)
+  - `.group:hover .ms-icon-spin-once`: `transform: rotate(180deg);` (`sync`, `refresh`; rotação contínua apenas durante carregamento real)
+  - Ícones de eliminação (`delete`): apenas transição tonal para `#f75142` no hover, **zero tremor**.
+
+---
+
+## 4. OS 4 NOVOS GRÁFICOS (`src/components/charts/SigreCharts.tsx`)
+Cria 4 componentes responsivos e interactivos (tooltip discreto `rounded-[14px] bg-white shadow-[var(--shadow-soft-hover)] px-3 py-2 text-[#232529]`), desenhados exclusivamente com a paleta oficial do sistema:
+
+1. **`RadialPetalChart`** (`data: { label: string; value: number; icon: string; color?: string }[]`):
+   - Pétalas em gota arredondada dispostas radialmente em torno de centro oco (suporta 5 a 8 pétalas, padrão 6).
+   - Trilho `#F2F2F7`, contorno `rgba(110, 110, 115, 0.25)`.
+   - Preenchimento interno proporcional ao `value` (0–100%), com sequência fixa: `#f75142` (ícone `#FFFFFF`), `#232529` (ícone `#FFFFFF`), `#383B42` (ícone `#FFFFFF`), `#6E6E73` (ícone `#FFFFFF`), `rgba(247, 81, 66, 0.18)` (ícone `#f75142`), `#E8E8ED` (ícone `#383B42`).
+   - Hover: `scale(1.03)` suave na pétala e actualização da leitura central (`value%` + `label` em `Google Sans`).
+
+2. **`CapsulePillBarChart`** (`data: { label: string; value: number; color?: string; displayValue?: string }[]`, `height?: number`):
+   - Barras verticais em cápsula total (`rounded-full`) dentro de trilhos `#F2F2F7`.
+   - Barra principal/actual `#f75142`, barras restantes `#232529`, `#383B42`, `#6E6E73`.
+   - Valor `%` em `#FFFFFF` dentro da base (`tabular-nums`); se `value < 18`, sobe para cima da tampa em `#232529` para manter contraste e leitura.
+   - Rótulo curto centrado abaixo em `#6E6E73`. Animação suave de crescimento (`cubic-bezier(0.22, 1, 0.36, 1)`).
+
+3. **`ConcentricRingsChart`** (`rings: { label: string; value: number; icon: string; color?: string }[]`, `size?: number`, `centerValue?: string`, `centerLabel?: string`):
+   - 3 anéis concêntricos espessos com `strokeLinecap="round"` sobre trilhos claros **`#F2F2F7`** (zero fundo preto).
+   - Anel externo `#f75142` (Assiduidade), intermédio `#232529` (Aprovação), interno `#6E6E73` (Documentação).
+   - Ícone `Material Symbols Rounded` branco (12px–14px) ancorado na origem (12h) de cada arco.
+   - Hover: atenua os outros anéis (`opacity-30`) e mostra o indicador em foco no centro (`#232529` / `#6E6E73`).
+
+4. **`VariableRadiusSemiDonut`** (`segments: { label: string; value: number; count?: number; color?: string }[]`):
+   - Semicírculo 180° com base plana horizontal.
+   - Cada sector tem **raio externo proporcional** à sua quota (`maxRadius` para o maior).
+   - Cores: `#f75142`, `#232529`, `rgba(110, 110, 115, 0.35)` (ou `#E8E8ED`).
+   - Linhas de chamada em cotovelo de 90° (`rgba(56, 59, 66, 0.35)`) até às percentagens externas em `Google Sans tabular-nums #232529`. Tooltip suave no hover com nome e contagem absoluta.
+
+---
+
+## 5. REGRAS DE SILÊNCIO TEXTUAL, TABELAS MACIAS, ALINHAMENTO E PT-AO
+
+### 5.1. Silêncio Textual e Remoção de Redundâncias
+- **Eliminar descrições redundantes debaixo de títulos claros:** ex. `"Docentes, coordenadores e gestores escolares em exercício no município de Quêssua."`, `"Estrutura & Turmas"`, `"Diário & Planificação"`, `"Acompanhamento Diário"`, repetição de `"Toda a Rede Central"`.
+- **Eliminar textos explicativos/tutoriais ("isto faz", "isto significa", "clique aqui"):** ex. `"Prima Enter ou clique no botão para consultar"`, `"Clique nas barras para detalhar os estudantes"`, `"Clique em qualquer ponto do gráfico para inspeccionar"`, `"O sistema vincula automaticamente o agente à Direcção Municipal de Educação."`, `"(Pode escrever ou escolher das sugestões)"`, `"Registos vinculados ao Sistema Integrado do Sigre Education."`. *(Manter apenas avisos legais, operacionais críticos ou de acção irreversível.)*
+- **Eliminar `Ver mais ↗` repetidos em KPIs:** o cartão inteiro é clicável com `SigreIcon name="arrow_outward" hoverEffect="nudge"` no canto superior direito.
+- **Eliminar asteriscos vermelhos (`*`)** em todos os rótulos de formulário.
+- **Eliminar separadores pontuados (`•`, `·`, ` - `, ` — `)** a colar dados independentes — substituir por `gap`, `justify-between`, quebra de linha com hierarquia de cor ou português natural (`,`, `às`, `()`). Preservar hífens em códigos/palavras compostas e pontos em frases/abreviaturas/ordinais (`N.º`, `10.ª`).
+
+### 5.2. Tabelas Macias e Flutuantes (Todas as Tabelas do Site)
+- Contentor: `bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden`.
+- Wrapper com scroll seguro: `overflow-x-auto px-2 sm:px-3 pb-3` e `min-w` equilibrado para **nenhuma coluna** (como `VALIDAÇÃO`) ficar cortada à direita.
+- Cabeçalho `thead`: `bg-[#F2F2F7] text-[11px] font-semibold tracking-[0.04em] text-[#6E6E73]`, cantos arredondados nas extremidades (`first:rounded-l-[14px] last:rounded-r-[14px]`).
+- **Espelho obrigatório (`th` = `td`):** texto em `text-left`; números/notas/percentagens em `text-right tabular-nums`; acções em `text-right`.
+- Linhas: `py-4 px-4`, divisórias hairline `border-b border-[#232529]/[0.045] last:border-b-0`, hover macio `hover:bg-[#F2F2F7]/60 transition-colors`. Nunca pintar uma linha inteira com rosa agressivo (usar indicador circular discreto ou `bg-[#f75142]/[0.05]`).
+- Badges de classificação longos: quebrar de forma limpa em `rounded-[14px] bg-[#F2F2F7] text-[#383B42]` (zero blocos escuros `#002133` gigantes).
+- Paginação: `Anterior`, números e `Seguinte` **todos `rounded-full`** (`h-9 min-w-[36px]`), sem bordas cinzentas; página activa `bg-[#f75142] text-white shadow-[0_4px_12px_rgba(247,81,66,0.22)]`.
+
+### 5.3. Alinhamento e Proximidade
+- Eixo operacional padrão **`text-left`** em todo o site (proibido misturar blocos `max-w-7xl` à esquerda com blocos centrados `max-w-4xl` no mesmo fluxo).
+- Em cartões/painéis largos (`> 380px`), nunca separar rótulo e valor por um abismo horizontal: empilhar `Rótulo` acima de `Valor` ou usar grelha curta (`grid-cols-[190px_1fr] gap-4`), ambos em `text-left`.
+
+### 5.4. PT-AO Rigoroso, Higiene de Marca e Verdade Funcional
+- **PT-AO *case-insensitive* em 100% do texto visível de `src/` e `index.html`:**
+  - `Diretor/Diretores` → **`Director/Directores`**
+  - `Letivo` → **`Lectivo`**
+  - `Ativo/Ativa/Ativos` → **`Activo/Activa/Activos`**
+  - `Atual/Atualizado/Atualizar` → **`Actual/Actualizado/Actualizar`**
+  - `Cadastro/Cadastrar/Cadastrados/Cadastramento` → **`Registo/Registar/Registados`**
+  - `Registro/Registros/Registrados` → **`Registo/Registos/Registados`**
+  - `Usuário/Usuários` → **`Utilizador/Utilizadores`**
+  - `Gênero` → **`Género`**, `Contato` → **`Contacto`**, `Salvar` → **`Guardar`**
+  - `notas bimestrais` → **`notas trimestrais`**, `login` → **`início de sessão`**, `troca de senha` → **`alteração de palavra-passe`**
+  - `Nº` → **`N.º`**, `Quessua` → **`Quêssua`**, `ENCARREGADO(S)` → **`ENCARREGADO`**, plurais naturais (zero `aluno(s)`/`registo(s)`), datas sempre **`DD/MM/YYYY`**.
+  - Tratamento formal coerente em toda a jornada (ex.: `Estatísticas da Rede`, `Meus Alunos`, `Entrar no Portal`).
+- **Limpeza de marca antiga e placeholders:** remover `privacidade@ucore.ao`, `+244 923 000 000`, `ucore-conselho`, menções visíveis a `Sigre Education` e IDs DOM `#ucore-*` (preservando chaves `localStorage` vivas caso necessário para não quebrar sessões existentes); alinhar metadados geográficos (`Malanje` / `Quêssua`); traduzir qualquer banner técnico em inglês (ex.: quota do Google Maps).
+- **Verdade funcional:**
+  - Remover `+2.5k Alunos ativos`, `98% Satisfação`, texto sobreposto no Hero, `setTimeout` falsos de diagnóstico (`SecurityDataProtectionPage`) ou actualização (`OperationalOverviewDashboard`), alegações de biometria/offline inexistentes e `CasesPage` oca a zeros (exibir estado honesto ou ocultar links para páginas ocas).
+  - Unificar contagens canónicas (`Escolas`, `Directores`, `Alunos`, `Homologações` — alinhar badge `9` vs `Pendentes (7)`).
+  - Sincronizar navegação com o URL (`window.location.hash` ou History API).
+  - Proteger todas as acções destrutivas (`Apagar`, `Apagar Todos os Alunos`, `Apagar Homologados`, `Zerar Pedidos`) com passo explícito de confirmação.
+  - Em mobile (`< md`): eliminar colisões entre `MobileFloatingNav`, toasts e popovers; remover `+` (`fab-register`) para visitantes sem sessão.
+
+---
+
+## 6. COMPOSIÇÕES EXACTAS DE BENTO GRID (TODOS OS LOTES)
+
+Todas as páginas usam **`grid-cols-12 gap-5 max-w-7xl mx-auto`**.
+
+### Lote A — Público, Entrada, Home e Legais
+1. **Home Autenticada (`Hero.tsx`, `StatCards.tsx`, `CyanCardsSection.tsx`, `SchoolTeamSection.tsx`, `App.tsx`):**
+   - Remover a ilustração SVG gigante, os `Ver mais ↗` repetidos, a faixa duplicada de 12 pílulas `Titular DME`, o atalho técnico `Supabase` e o texto `"Prima Enter..."` / `"Docentes, coordenadores..."`.
+   - Saudação compacta à esquerda: `Olá, Dr. Director Municipal` + chip `Quêssua`.
+   - **Linha 1:** `lg:col-span-5` **Saúde da Rede** (`ConcentricRingsChart` real) | `lg:col-span-7` sub-grelha `2×2` (`Escolas`, `Directores`, `Professores`, `Alunos`) + faixa compacta inferior (`Turmas`, `Homologações`, `Alertas` neutro se `0%`).
+   - **Linha 2:** `lg:col-span-7` **Central de Pareceres** (pílula composer `#F2F2F7` com input visível `placeholder="Escreva uma pergunta sobre a rede..."` + botão circular envio `#f75142` integrado à direita — zero `↗` solto — e 3 chips rápidos) | `lg:col-span-5` **Acesso Rápido** (`2×3`: Homologações, Declarações, Escolas, Professores, Estatísticas, Editais).
+   - **Linha 3 (assimétrica):** `lg:col-span-5` `Gestão Escolar` (alto, contadores reais) | `lg:col-span-4` pilha (`Professores & Aulas`, `Notas & Presença`) | `lg:col-span-3` pilha (`Alunos & Família`, `Relatórios & BI`) — títulos + contadores reais apenas.
+   - **Linha 4:** `Professores Registados` (carrossel com `scrollLeft` inicial `0`, sem cortar cartão à esquerda).
+2. **Área Pública (`PublicLandingPage.tsx`):** Bento `7 / 5` acima da dobra — proposta directa à esquerda (`Entrar no Portal` + `Serviços Rápidos`) e prévia visual à direita com `ConcentricRingsChart` + `CapsulePillBarChart` (dados reais agregados ou claramente identificados).
+3. **Operacional (`OperationalOverviewDashboard.tsx`):** Bento `6 / 6` + `4 / 4 / 4` com os 4 novos gráficos e actualização real ligada à BD.
+4. **Globais e Legais:** `index.html`, `Navbar.tsx` (sem seam branco esquerdo), `CloudFooter.tsx`, `MobileFloatingNav.tsx`, `CasesPage.tsx`, `FAQPage.tsx`, `AboutPlatformPage.tsx`, `PrivacyPolicyPage.tsx`, `SecurityDataProtectionPage.tsx`, `TermsOfUsePage.tsx`, `ThankYouPage.tsx`, `NotFoundPage.tsx`.
+
+### Lote B — Administração Municipal (DME)
+1. **Estatísticas (`AdminStatisticsPage.tsx`):**
+   - Toolbar única `rounded-[28px]` sem bordas empilhadas.
+   - **Linha 1:** `lg:col-span-5` `RadialPetalChart` (6 dimensões reais) | `lg:col-span-7` `CapsulePillBarChart` (desempenho por trimestre/semestre — sem botão `Filtrar Alunos →` a sair do cartão).
+   - **Linha 2:** `lg:col-span-4` `VariableRadiusSemiDonut` (1 único gráfico de Documentação — funde os 2 donuts redundantes `38%`/`62%`) | `lg:col-span-4` gráfico suave Recharts de Frequência em `#f75142` | `lg:col-span-4` grelha `2×2` de KPIs.
+   - **Linha 3:** `lg:col-span-12` `Quadro Estatístico Comparativo` em tabela flutuante `rounded-[28px]` paginada (10–15 linhas, sem 59 pills vermelhos `0%`).
+2. **Minhas Escolas (`AdminSchoolsPage.tsx`):**
+   - Toolbar única (`Filtros avançados` | `Tipo` | pesquisa `rounded-full` | `+ Nova Escola`).
+   - **Linha 1:** `lg:col-span-8` Mapa Municipal em `rounded-[28px]` | `lg:col-span-4` pilha vertical (`Toda a Rede Central` sem duplicação + `Escolas`/`Directores` alinhados + pills de zona; abaixo, `VariableRadiusSemiDonut` de natureza Pública/Privada/Público-Privada).
+   - Abaixo: 6 tiles tonais (`SEM DOCS: 0` neutro), grelha 3 cols `rounded-[24px]`, paginação `rounded-full` e confirmação em `Apagar`.
+3. **Páginas de Gestão (`AdminApprovalsPage`, `AdminDirectorsPage`, `AdminTeachersPage`, `AdminStudentsPage`, `AdminAnnouncementsPage`):**
+   - Topo Bento em todas: `lg:col-span-8` KPIs `tabular-nums` + segmented tabs `rounded-full` suaves | `lg:col-span-4` mini-gráfico contextual (`CapsulePillBarChart` ou `VariableRadiusSemiDonut`).
+   - `Homologações`: remover preto sólido de `Todas (230)`, avatares circulares `rounded-full`, botões tonais `rounded-full`, placeholder sem corte (`Pesquisar nome, escola ou B.I.`), alinhar badge `9` vs `Pendentes (7)`.
+   - `Meus Professores`: meter a lupa `search` **dentro** da toolbar, impedir quebra em 2 linhas, garantir `overflow-x-auto` sem cortar `VALIDAÇÃO`, corrigir `Corpo Docente Registado`.
+   - `Meus Directores`: 100% botões/paginação `rounded-full`, selects customizados, clarificar ou neutralizar cor coral em `Pedro Muzengo`, limpar qualquer `cadastro`/`DIRETOR`/`Ativo`.
+   - `Gestão de Alunos`: corrigir `Alunos Registados` e `ENCARREGADO`, abrir aba `Alunos Registados` primeiro e `Quotas por Escola` em segundo, 6 KPIs em grelha respirável (`grid-cols-2 md:grid-cols-6 gap-3`), proteger `Apagar Todos`.
+   - `Editais`: alinhar contagem de escolas à fonte canónica, filtros suaves `rounded-full`.
+4. **Perfil DME (`AdminProfilePage.tsx`):**
+   - **Linha 1:** `lg:col-span-8` Identidade (avatar circular suave `#F2F2F7`, `B.I.` movido para cá em `--font-mono`, `Quêssua`) | `lg:col-span-4` `ConcentricRingsChart` compacto.
+   - **Linha 2:** `lg:col-span-7` `Dados Institucionais` (`text-left` próximo, sem abismo horizontal) | `lg:col-span-5` `Conta e Definições` (lista com `SigreIcon` animado no hover).
+5. **Auxiliares e Técnico:** `AdminSupabasePage.tsx`, `AdminAdvancedFilter.tsx`, `AdminAuditLogsModal.tsx`, `AdminRegistrationModal.tsx`, `LuandaMunicipalitiesMap.tsx`, `QuessuaMunicipalitiesMap.tsx`, `SchoolAdvancedFilterDrawer.tsx`.
+
+### Lote C — Serviços Rápidos, RH, Mapas e Reuniões
+- `QuickServicesPage.tsx`, `DeclaracaoEfectividadePage.tsx` e 5 `*Section.tsx`: layout `lg:col-span-3` menu lateral suave (sem truncar `Declaração de Efectividade`) | `lg:col-span-9` KPIs tonais (sem bloco escuro isolado), tabs sem corte à direita, inputs `rounded-[14px]`, zero `*` vermelhos, confirmar `Zerar Pedidos`.
+- `MapsRoutesPage.tsx` e `MeetingsHubPage.tsx`: superfícies suaves, erros em PT-AO, agendamento coerente.
+
+### Lote D — Autenticação, Portais Escolares e Modais
+- `AuthPage.tsx` (remover cores inline legadas e faux-bold `800`/`900`, inputs `rounded-[14px]`, botões `rounded-full`), `PendingApprovalPage.tsx`.
+- Todas as páginas `Director*` (incluindo `DirectorStatisticsPage` com os novos gráficos e `DirectorProfilePage` em Bento 8/4 + 7/5), `Teacher*` e `StudentProfilePage`.
+- **Todos os modais e drawers** (incluindo `Notificações` e `Informações Pessoais e Registo`): cabeçalho claro `bg-white border-b border-[#E8E8ED]` (zero `#002133`), ícone `SigreIcon` em badge `bg-[#f75142]/10 text-[#f75142]`, fechar circular `rounded-full bg-[#F2F2F7]`, botões `rounded-full`, inputs `rounded-[14px]`.
+
+---
+
+## 7. VERIFICAÇÃO FINAL E AUDITORIA REPO-WIDE (OBRIGATÓRIA)
+1. Executa `tsc --noEmit` e `npm run build` sem erros.
+2. Executa varreduras em `src/` e `index.html` e reporta as contagens exactas:
+   - Cores proibidas (`#F4F5F7|#F1F2F5|#E7E9EE|#F5F6F8|#F6F7F9|#F7F8FA|#F9FAFB|#555B66|#8E95A0|#CBD0D8|#F58F85|#EB4435|#D9382C|#002133|#062a3d|#173047|#071926|#111827|#1D1D1F|#f2593c|#f4514a|#ff5148|#f7f3f3|#f2f5f8`)
+   - Asteriscos `*` em labels
+   - Separadores `•` e `·` em JSX visível
+   - PT-BR residual *case-insensitive* no texto visível (`Registrados`, `cadastro`, `cadastrad`, `diretor`, `ativo`, `letivo`, `usuários`, `gênero`, `contato`, `salvar`, `bimestrais`, `quessua`, `ENCARREGADO(S)`, `Sigre Education`)
+   - Fachadas (`+2.5k`, `98%`, `923 000 000`, `privacidade@ucore.ao`)
+3. Confirma (SIM / NÃO + evidência real):
+   - [ ] `SigreIcon.tsx` (`Material Symbols Rounded` com animações calmas `fill`/`nudge`/`pop`/`spin-once`) e `SigreCharts.tsx` (`RadialPetalChart`, `CapsulePillBarChart`, `ConcentricRingsChart`, `VariableRadiusSemiDonut`) criados e ligados às páginas reais?
+   - [ ] Apenas a paleta oficial (`#FFFFFF`, `#FBFBFD`, `#F2F2F7`, `#E8E8ED`, `#232529`, `#383B42`, `#6E6E73`, `#f75142`) está em uso, com `#f75142` preservado no `Navbar`, banners de título e `CloudFooter` (sem seam branco esquerdo)?
+   - [ ] `Google Sans` (sem `800`/`900` falsos), `--font-mono` real e `Times New Roman` no A4 activos?
+   - [ ] Fundo `#F2F2F7`, cartões/`article`s/tabelas `#FFFFFF rounded-[28px]` sem efeito gaiola, 100% botões/tabs/badges/avatares/paginação `rounded-full` e zero botão escuro `Todas (230)`?
+   - [ ] Lupa de `Meus Professores` integrada, `VALIDAÇÃO` sem corte, 2 donuts de `Estatísticas` fundidos num único `VariableRadiusSemiDonut`, `Central de Pareceres` com input visível e carrossel alinhado em `scrollLeft 0`?
+   - [ ] Descrições redundantes e frases tutoriais removidas?
+   - [ ] `tsc --noEmit` e `npm run build` passaram com 0 erros?
+4. Lista os ficheiros alterados organizados por lote (**A, B, C, D**) e resume a causa/alinhamento das contagens canónicas (`Escolas`, `Directores`, `Alunos`, `Homologações`).

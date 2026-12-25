@@ -607,13 +607,13 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
         <div className="px-6 sm:px-8 pt-7 pb-5 bg-white border-b border-slate-100 flex items-start justify-between gap-4 shrink-0">
           <div className="flex items-start gap-4">
             {/* Dark Rounded Squircle Icon (Matches Image) */}
-            <div className="w-12 h-12 rounded-2xl bg-zinc-900 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <div className="w-12 h-12 rounded-[18px] bg-[#F2F2F7] text-[#f75142] flex items-center justify-center shrink-0 shadow-xs">
               <School className="w-6 h-6" />
             </div>
 
             <div>
-              <h2 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
-                {initialData ? 'Atualizar Cadastro da Escola' : 'Cadastrar Nova Escola'}
+              <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+                {initialData ? 'Actualizar Cadastro da Escola' : 'Cadastrar Nova Escola'}
               </h2>
               <p className="text-xs sm:text-sm text-slate-500 mt-1 leading-relaxed max-w-xl">
                 Preencha as informações da escola passo a passo de forma simples e intuitiva — o Sigre organiza as turmas, professores e localização automaticamente.
@@ -656,7 +656,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                   onClick={() => setActiveTab(step.id as any)}
                   className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     isActive
-                      ? 'bg-white text-zinc-900 shadow-xs border border-slate-200/80 font-black'
+                      ? 'bg-white text-zinc-900 shadow-xs border border-slate-200/80 font-bold'
                       : 'text-slate-600 hover:text-slate-900 font-medium'
                   }`}
                 >
@@ -699,7 +699,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
               {/* Nome Oficial da Escola com Quick Chips */}
               <div>
                 <label className="block text-xs sm:text-sm font-bold text-slate-800 tracking-tight mb-1.5">
-                  Nome Oficial da Escola <span className="text-red-500">*</span>
+                  Nome Oficial da Escola
                 </label>
                 <input
                   type="text"
@@ -800,7 +800,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       value={comuna}
                       onChange={(e) => setComuna(e.target.value)}
                       placeholder="Quêssua Sede"
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium"
+                      className="w-full px-3.5 py-2.5 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs font-medium"
                     />
                   </div>
 
@@ -811,7 +811,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       value={bairro}
                       onChange={(e) => setBairro(e.target.value)}
                       placeholder="Bairro Central"
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium"
+                      className="w-full px-3.5 py-2.5 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs font-medium"
                     />
                   </div>
 
@@ -824,7 +824,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       value={rua}
                       onChange={(e) => setRua(e.target.value)}
                       placeholder="Ex: Estrada Principal junto ao Centro Médico da Missão"
-                      className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs font-medium"
+                      className="w-full px-3.5 py-2.5 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs font-medium"
                     />
                   </div>
                 </div>
@@ -859,14 +859,14 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                 <div className="flex items-center gap-2">
                   <User className="w-4 h-4 text-[#f75142]" />
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    Diretor(a) Responsável da Escola
+                    Director(a) Responsável da Escola
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Nome do Diretor(a) <span className="text-red-500">*</span>
+                      Nome do Director(a)
                     </label>
                     <input
                       type="text"
@@ -886,7 +886,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       type="tel"
                       value={directorContacto}
                       onChange={(e) => setDirectorContacto(e.target.value)}
-                      placeholder="+244 923 000 000"
+                      placeholder="9XX XXX XXX"
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium focus:bg-white"
                     />
                   </div>
@@ -957,14 +957,14 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                         isLocked
                           ? 'opacity-40 cursor-not-allowed bg-slate-100 border-slate-200'
                           : isSelected
-                          ? 'bg-zinc-900 text-white border-zinc-900 shadow-md'
+                          ? 'bg-[#f75142] text-white shadow-[var(--shadow-soft-cta)]'
                           : 'bg-white hover:bg-slate-50 border-slate-200'
                       }`}
                     >
                       <div>
                         <div className="flex items-center justify-between mb-3">
                           <span
-                            className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md ${
+                            className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md ${
                               isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
                             }`}
                           >
@@ -979,7 +979,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                           </div>
                         </div>
 
-                        <h4 className="text-base font-black tracking-tight">{item.title}</h4>
+                        <h4 className="text-base font-bold tracking-tight">{item.title}</h4>
                         <p className={`text-xs mt-0.5 ${isSelected ? 'text-slate-300' : 'text-slate-500'}`}>
                           {item.subtitle}
                         </p>
@@ -1009,7 +1009,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     onClick={() => setNatureza(nat)}
                     className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                       natureza === nat
-                        ? 'bg-zinc-900 text-white border-zinc-900'
+                        ? 'bg-[#f75142] text-white shadow-[var(--shadow-soft-cta)]'
                         : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
                     }`}
                   >
@@ -1052,10 +1052,10 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
               </div>
 
               {/* CARD 1: Pré-Escolar */}
-              <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+              <div className="p-4 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] bg-slate-50/70 space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
                       Educação Pré-Escolar
                     </h4>
                     <p className="text-xs text-slate-500">Creche, Jardins e Classe de Iniciação</p>
@@ -1090,7 +1090,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     ].map((opt) => (
                       <label
                         key={opt.key}
-                        className="flex items-center gap-2 p-2 bg-white rounded-xl border border-slate-200 cursor-pointer text-xs"
+                        className="flex items-center gap-2 p-2 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] cursor-pointer text-xs"
                       >
                         <input
                           type="checkbox"
@@ -1114,10 +1114,10 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
               </div>
 
               {/* CARD 2: Ensino Primário */}
-              <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-3 shadow-xs">
+              <div className="p-4 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] bg-white space-y-3 shadow-xs">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
                       Ensino Primário (1ª à 6ª Classe)
                     </h4>
                     <p className="text-xs text-slate-500">Ensino regular da base obrigatória do sistema angolano</p>
@@ -1157,10 +1157,10 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
               </div>
 
               {/* CARD 3: Ensino Secundário */}
-              <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+              <div className="p-4 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] bg-slate-50/70 space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
-                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-800">
                       Ensino Secundário (I e II Ciclo)
                     </h4>
                     <p className="text-xs text-slate-500">7ª à 9ª classe (I Ciclo) e 10ª à 12ª/13ª classe (II Ciclo)</p>
@@ -1195,7 +1195,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     ].map((opt) => (
                       <label
                         key={opt.key}
-                        className="flex items-center gap-2 p-2 bg-white rounded-xl border border-slate-200 cursor-pointer text-xs"
+                        className="flex items-center gap-2 p-2 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] cursor-pointer text-xs"
                       >
                         <input
                           type="checkbox"
@@ -1228,7 +1228,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
               >
                 <div className="flex items-center justify-between mb-3">
                   <div>
-                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900">
                       Educação Especial & Inclusiva
                     </h4>
                     <p className="text-xs text-slate-500">
@@ -1240,7 +1240,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       type="checkbox"
                       checked={oferta.ensinoEspecial.activo}
                       onChange={(e) => handleToggleSpecialEducation(e.target.checked)}
-                      className="w-4 h-4 text-[#002133] rounded-md focus:ring-[#f75142]"
+                      className="w-4 h-4 text-[#232529] rounded-md focus:ring-[#f75142]"
                     />
                     <span className="text-xs font-bold text-slate-900">Tem Ensino Especial</span>
                   </label>
@@ -1261,7 +1261,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                             onClick={() => handleToggleDeficiencia(defItem.id)}
                             className={`px-3 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                               isChecked
-                                ? 'bg-[#002133] text-white border-[#002133] shadow-xs'
+                                ? 'bg-[#f75142] text-white border-[#232529] shadow-xs'
                                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                             }`}
                           >
@@ -1296,7 +1296,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     min={0}
                     value={salasDefinitivas}
                     onChange={(e) => setSalasDefinitivas(parseInt(e.target.value, 10) || 0)}
-                    className="w-full text-lg font-black text-slate-900 px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white"
+                    className="w-full text-lg font-bold text-slate-900 px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white"
                   />
                   <span className="text-[10px] text-slate-400 mt-1 block">Alvenaria / Cimento</span>
                 </div>
@@ -1308,7 +1308,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     min={0}
                     value={salasProvisorias}
                     onChange={(e) => setSalasProvisorias(parseInt(e.target.value, 10) || 0)}
-                    className="w-full text-lg font-black text-slate-900 px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white"
+                    className="w-full text-lg font-bold text-slate-900 px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white"
                   />
                   <span className="text-[10px] text-slate-400 mt-1 block">Tendas ou Chapas</span>
                 </div>
@@ -1320,7 +1320,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     min={0}
                     value={salasImprovisadas}
                     onChange={(e) => setSalasImprovisadas(parseInt(e.target.value, 10) || 0)}
-                    className="w-full text-lg font-black text-slate-900 px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white"
+                    className="w-full text-lg font-bold text-slate-900 px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white"
                   />
                   <span className="text-[10px] text-slate-400 mt-1 block">Capelas ou Varandas</span>
                 </div>
@@ -1332,7 +1332,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     min={0}
                     value={salasAoArLivre}
                     onChange={(e) => setSalasAoArLivre(parseInt(e.target.value, 10) || 0)}
-                    className="w-full text-lg font-black text-slate-900 px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white"
+                    className="w-full text-lg font-bold text-slate-900 px-3 py-2 bg-slate-50 rounded-xl border border-slate-200 focus:bg-white"
                   />
                   <span className="text-[10px] text-slate-400 mt-1 block">Debaixo de Árvore</span>
                 </div>
@@ -1344,15 +1344,15 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                 <div className="p-5 rounded-2xl bg-slate-50/80 border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Droplets className="w-4 h-4 text-[#002133]" />
+                      <Droplets className="w-4 h-4 text-[#232529]" />
                       <span className="text-xs font-bold text-slate-800">Abastecimento de Água</span>
                     </div>
-                    <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200">
+                    <div className="flex items-center gap-1 bg-white p-1 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                       <button
                         type="button"
                         onClick={() => setTemAguaPotavel(true)}
                         className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                          temAguaPotavel ? 'bg-[#002133] text-white shadow-xs' : 'text-slate-600'
+                          temAguaPotavel ? 'bg-[#f75142] text-white shadow-xs' : 'text-slate-600'
                         }`}
                       >
                         Sim
@@ -1379,7 +1379,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                         value={tipoAgua}
                         onChange={(e) => setTipoAgua(e.target.value)}
                         placeholder="Furo Artesiano e Rede Pública"
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium"
+                        className="w-full px-3 py-2 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs font-medium"
                       />
                     </div>
                   )}
@@ -1389,15 +1389,15 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                 <div className="p-5 rounded-2xl bg-slate-50/80 border border-slate-200 space-y-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <Zap className="w-4 h-4 text-[#002133]" />
+                      <Zap className="w-4 h-4 text-[#232529]" />
                       <span className="text-xs font-bold text-slate-800">Fornecimento de Energia</span>
                     </div>
-                    <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200">
+                    <div className="flex items-center gap-1 bg-white p-1 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                       <button
                         type="button"
                         onClick={() => setTemElectricidade(true)}
                         className={`px-3 py-1 rounded-lg text-xs font-bold transition-all ${
-                          temElectricidade ? 'bg-[#002133] text-white shadow-xs' : 'text-slate-600'
+                          temElectricidade ? 'bg-[#f75142] text-white shadow-xs' : 'text-slate-600'
                         }`}
                       >
                         Sim
@@ -1424,7 +1424,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                         value={tipoElectricidade}
                         onChange={(e) => setTipoElectricidade(e.target.value)}
                         placeholder="Rede Nacional e Gerador Auxiliar"
-                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium"
+                        className="w-full px-3 py-2 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs font-medium"
                       />
                     </div>
                   )}
@@ -1433,7 +1433,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
 
               {/* Serviços Complementares (Cantina, Biblioteca, Acessibilidade) */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="flex items-center gap-3 p-3.5 bg-white border border-slate-200 rounded-2xl cursor-pointer hover:border-slate-300">
+                <label className="flex items-center gap-3 p-3.5 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] cursor-pointer hover:border-slate-300">
                   <input
                     type="checkbox"
                     checked={temCantinaRefeitorio}
@@ -1446,7 +1446,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                   </div>
                 </label>
 
-                <label className="flex items-center gap-3 p-3.5 bg-white border border-slate-200 rounded-2xl cursor-pointer hover:border-slate-300">
+                <label className="flex items-center gap-3 p-3.5 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] cursor-pointer hover:border-slate-300">
                   <input
                     type="checkbox"
                     checked={temBiblioteca}
@@ -1459,7 +1459,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                   </div>
                 </label>
 
-                <label className="flex items-center gap-3 p-3.5 bg-white border border-slate-200 rounded-2xl cursor-pointer hover:border-slate-300">
+                <label className="flex items-center gap-3 p-3.5 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] cursor-pointer hover:border-slate-300">
                   <input
                     type="checkbox"
                     checked={acessibilidadeDeficiencia}
@@ -1489,7 +1489,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
               <div className="p-5 rounded-2xl bg-white border border-slate-200 space-y-4">
                 <div>
                   <label className="block text-xs sm:text-sm font-bold text-slate-800 tracking-tight">
-                    Quantos alunos esta escola possui no total? (Quota de Alunos Declarada pelo Diretor)
+                    Quantos alunos esta escola possui no total? (Quota de Alunos Declarada pelo Director)
                   </label>
                   <p className="text-xs text-slate-500 mt-0.5">
                     O total de alunos informado (ex: <strong>567 alunos</strong>) não entra directamente na planilha: fica como <strong>Pendente</strong> e vai diminuindo à medida que cada aluno é cadastrado (ex: cadastrou 546, ficam pendentes 21).
@@ -1501,7 +1501,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     min={0}
                     value={totalAlunosDeclarados}
                     onChange={(e) => setTotalAlunosDeclarados(parseInt(e.target.value, 10) || 0)}
-                    className="w-36 text-xl font-black text-slate-900 px-4 py-3 bg-slate-50 rounded-2xl border border-slate-200 focus:bg-white"
+                    className="w-36 text-xl font-bold text-slate-900 px-4 py-3 bg-slate-50 rounded-2xl border border-slate-200 focus:bg-white"
                   />
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[120, 250, 400, 567, 800].map((count) => (
@@ -1511,7 +1511,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                         onClick={() => setTotalAlunosDeclarados(count)}
                         className={`px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
                           totalAlunosDeclarados === count
-                            ? 'bg-zinc-900 text-white border-zinc-900'
+                            ? 'bg-[#f75142] text-white shadow-[var(--shadow-soft-cta)]'
                             : 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700'
                         }`}
                       >
@@ -1540,8 +1540,8 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                   return (
                     <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-black uppercase tracking-wider text-[#002133] flex items-center gap-1.5">
-                          <GraduationCap className="w-4 h-4 text-[#002133] shrink-0" />
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#232529] flex items-center gap-1.5">
+                          <GraduationCap className="w-4 h-4 text-[#232529] shrink-0" />
                           <span>Reconciliação de Alunos no Instrumento Complementar 2026/2027</span>
                         </span>
                         <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-slate-200 text-slate-900">
@@ -1553,7 +1553,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                           <span className="block text-[10px] font-bold uppercase text-slate-500">
                             Alunos Declarados
                           </span>
-                          <span className="text-lg font-black text-slate-900">
+                          <span className="text-lg font-bold text-slate-900">
                             {totalAlunosDeclarados}
                           </span>
                         </div>
@@ -1561,7 +1561,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                           <span className="block text-[10px] font-bold uppercase text-slate-600">
                             Já Cadastrados (Na Planilha)
                           </span>
-                          <span className="text-lg font-black text-[#002133]">
+                          <span className="text-lg font-bold text-[#232529]">
                             {registeredStudentsForThisSchool}
                           </span>
                         </div>
@@ -1569,7 +1569,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                           <span className="block text-[10px] font-bold uppercase text-slate-700">
                             Ficam Pendentes
                           </span>
-                          <span className="text-lg font-black text-slate-900">
+                          <span className="text-lg font-bold text-slate-900">
                             {pendingStudentsForThisSchool}
                           </span>
                         </div>
@@ -1603,7 +1603,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                       setDocentesComFormacao(Math.round(val * 0.8));
                       setDocentesSemFormacao(Math.max(0, val - Math.round(val * 0.8)));
                     }}
-                    className="w-36 text-xl font-black text-slate-900 px-4 py-3 bg-slate-50 rounded-2xl border border-slate-200 focus:bg-white"
+                    className="w-36 text-xl font-bold text-slate-900 px-4 py-3 bg-slate-50 rounded-2xl border border-slate-200 focus:bg-white"
                   />
                   <div className="flex flex-wrap items-center gap-1.5">
                     {[8, 16, 24, 32, 40].map((count) => (
@@ -1615,7 +1615,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                           setDocentesComFormacao(Math.round(count * 0.8));
                           setDocentesSemFormacao(Math.max(0, count - Math.round(count * 0.8)));
                         }}
-                        className="px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-all cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 transition-all cursor-pointer"
                       >
                         {count} profs
                       </button>
@@ -1638,8 +1638,8 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                   return (
                     <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="text-xs font-black uppercase tracking-wider text-[#002133] flex items-center gap-1.5">
-                          <Clock className="w-4 h-4 text-[#002133] shrink-0" />
+                        <span className="text-xs font-bold uppercase tracking-wider text-[#232529] flex items-center gap-1.5">
+                          <Clock className="w-4 h-4 text-[#232529] shrink-0" />
                           <span>Reconciliação com o Instrumento Complementar 2026/2027</span>
                         </span>
                         <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-md bg-slate-200 text-slate-900">
@@ -1651,7 +1651,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                           <span className="block text-[10px] font-bold uppercase text-slate-500">
                             Quota Declarada
                           </span>
-                          <span className="text-lg font-black text-slate-900">
+                          <span className="text-lg font-bold text-slate-900">
                             {totalDocentesProfessores}
                           </span>
                         </div>
@@ -1659,7 +1659,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                           <span className="block text-[10px] font-bold uppercase text-slate-600">
                             Já Cadastrados (Na Planilha)
                           </span>
-                          <span className="text-lg font-black text-[#002133]">
+                          <span className="text-lg font-bold text-[#232529]">
                             {registeredForThisSchool}
                           </span>
                         </div>
@@ -1667,7 +1667,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                           <span className="block text-[10px] font-bold uppercase text-slate-700">
                             Ficam Pendentes
                           </span>
-                          <span className="text-lg font-black text-slate-900">
+                          <span className="text-lg font-bold text-slate-900">
                             {pendingForThisSchool}
                           </span>
                         </div>
@@ -1692,7 +1692,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     max={totalDocentesProfessores}
                     value={docentesComFormacao}
                     onChange={(e) => setDocentesComFormacao(parseInt(e.target.value, 10) || 0)}
-                    className="w-full text-lg font-black text-slate-900 px-3 py-2 bg-white rounded-xl border border-slate-300"
+                    className="w-full text-lg font-bold text-slate-900 px-3 py-2 bg-white rounded-xl border border-slate-300"
                   />
                   <span className="text-[11px] text-slate-600 mt-1 block">
                     Professores diplomados pelo Magistério, IMNE ou ISCED.
@@ -1709,7 +1709,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     max={totalDocentesProfessores}
                     value={docentesSemFormacao}
                     onChange={(e) => setDocentesSemFormacao(parseInt(e.target.value, 10) || 0)}
-                    className="w-full text-lg font-black text-slate-900 px-3 py-2 bg-white rounded-xl border border-slate-200"
+                    className="w-full text-lg font-bold text-slate-900 px-3 py-2 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]"
                   />
                   <span className="text-[11px] text-slate-500 mt-1 block">
                     Docentes com formação geral ou colaboradores comunitários.
@@ -1728,7 +1728,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     min={0}
                     value={totalPessoalNaoDocente}
                     onChange={(e) => setTotalPessoalNaoDocente(parseInt(e.target.value, 10) || 0)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-sm font-semibold"
                   />
                 </div>
 
@@ -1741,7 +1741,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     min={0}
                     value={totalEducadoresInfancia}
                     onChange={(e) => setTotalEducadoresInfancia(parseInt(e.target.value, 10) || 0)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-sm font-semibold"
                   />
                 </div>
               </div>
@@ -1778,7 +1778,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                         onClick={() => handleToggleTurno(t.id as any)}
                         className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl border text-xs font-bold transition-all cursor-pointer ${
                           isSelected
-                            ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs'
+                            ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                             : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                         }`}
                       >
@@ -1801,25 +1801,25 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                   min={1}
                   value={turmasFuncionamento}
                   onChange={(e) => setTurmasFuncionamento(parseInt(e.target.value, 10) || 1)}
-                  className="w-44 px-4 py-3 bg-white border border-slate-200 rounded-2xl text-base font-black text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+                  className="w-44 px-4 py-3 bg-white border border-slate-200 rounded-2xl text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
                 />
               </div>
 
-              {/* Situação Atual da Escola */}
+              {/* Situação Actual da Escola */}
               <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
                 <span className="text-xs font-bold text-slate-800 block">Situação Operacional:</span>
                 <div className="flex items-center gap-3 flex-wrap">
-                  <label className="flex items-center gap-2 cursor-pointer bg-white px-3 py-2 rounded-xl border border-slate-200">
+                  <label className="flex items-center gap-2 cursor-pointer bg-white px-3 py-2 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                     <input
                       type="checkbox"
                       checked={emPlenoFuncionamento}
                       onChange={(e) => setEmPlenoFuncionamento(e.target.checked)}
-                      className="w-4 h-4 text-[#002133] rounded-md focus:ring-[#f75142]"
+                      className="w-4 h-4 text-[#232529] rounded-md focus:ring-[#f75142]"
                     />
                     <span className="text-xs font-bold text-slate-800">Em Pleno Funcionamento</span>
                   </label>
 
-                  <label className="flex items-center gap-2 cursor-pointer bg-white px-3 py-2 rounded-xl border border-slate-200">
+                  <label className="flex items-center gap-2 cursor-pointer bg-white px-3 py-2 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                     <input
                       type="checkbox"
                       checked={regimeComplexoEscolar}
@@ -1858,16 +1858,16 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
               </div>
 
               {/* Resumo Visual Card */}
-              <div className="p-5 rounded-2xl bg-slate-900 text-white space-y-4 shadow-md">
+              <div className="p-5 rounded-2xl bg-[#F2F2F7] text-[#232529] space-y-4 shadow-md">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-800">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center font-black">
+                    <div className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center font-bold">
                       <School className="w-5 h-5 text-white" />
                     </div>
                     <div>
-                      <h4 className="text-base font-black text-white">{nomeOficial || 'Nome da Escola'}</h4>
+                      <h4 className="text-base font-bold text-white">{nomeOficial || 'Nome da Escola'}</h4>
                       <p className="text-xs text-slate-400 font-mono">
-                        {codigoSIGE || 'SIGE Provisório'} • {comuna}, {municipio}
+                        {codigoSIGE || 'SIGE Provisório'}, {comuna}, {municipio}
                       </p>
                     </div>
                   </div>
@@ -1878,7 +1878,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs pt-1">
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Diretor</span>
+                    <span className="text-[10px] uppercase font-bold text-slate-400 block">Director</span>
                     <span className="font-bold text-white">{directorNome || 'Não informado'}</span>
                   </div>
                   <div>
@@ -1906,7 +1906,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     type="text"
                     value={responsavelNome}
                     onChange={(e) => setResponsavelNome(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs font-semibold"
                   />
                 </div>
 
@@ -1918,7 +1918,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                     type="text"
                     value={documentoCriacaoNumero}
                     onChange={(e) => setDocumentoCriacaoNumero(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs font-semibold"
                   />
                 </div>
               </div>
@@ -1962,7 +1962,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
                 <button
                   type="button"
                   onClick={() => setActiveTab((prev) => (prev + 1) as any)}
-                  className="px-5 py-2.5 bg-zinc-900 hover:bg-black text-white rounded-2xl text-xs font-bold flex items-center gap-2 shadow-xs transition-all cursor-pointer"
+                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white rounded-full shadow-[var(--shadow-soft-cta)] text-xs font-bold flex items-center gap-2 shadow-xs transition-all cursor-pointer"
                 >
                   <span>Continuar</span>
                   <ChevronRight className="w-4 h-4" />
@@ -1970,7 +1970,7 @@ export const SchoolRegistrationModal: React.FC<SchoolRegistrationModalProps> = (
               ) : (
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#f75142] hover:bg-[#e04436] text-white rounded-2xl text-xs font-black uppercase tracking-wider flex items-center gap-2 shadow-md transition-all cursor-pointer"
+                  className="px-6 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white rounded-2xl text-xs font-bold uppercase tracking-wider flex items-center gap-2 shadow-md transition-all cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
                   <span>{initialData ? 'Guardar Escola' : 'Homologar Escola'}</span>

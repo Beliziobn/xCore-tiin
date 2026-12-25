@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getPrefetchHandlers } from '../../utils/routePrefetch';
 import {
   GraduationCap,
   LayoutDashboard,
@@ -138,16 +139,14 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
 
   const handleRefresh = () => {
     setIsRefreshing(true);
-    showToast('Indicadores actualizados.');
-
-    window.setTimeout(() => {
-      setIsRefreshing(false);
-      const now = new Intl.DateTimeFormat('pt-PT', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }).format(new Date());
-      setLastUpdated(`Actualizado às ${now}`);
-    }, 700);
+    window.dispatchEvent(new CustomEvent('sigre-force-refresh'));
+    const now = new Intl.DateTimeFormat('pt-PT', {
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date());
+    setLastUpdated(`Sincronizado às ${now}`);
+    showToast('Sincronização com o servidor iniciada.');
+    window.requestAnimationFrame(() => setIsRefreshing(false));
   };
 
   const handleNavClick = (navId: string, toastMsg?: string, targetView?: string) => {
@@ -159,10 +158,8 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
       showToast(toastMsg);
     }
     if (targetView) {
-      window.setTimeout(() => {
-        onNavigateView(targetView);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }, 280);
+      onNavigateView(targetView);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
@@ -228,47 +225,47 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
     <div className="sigre-overview-root">
       <style>{`
         .sigre-overview-root {
-          --bg: #fafafa;
-          --surface: #ffffff;
-          --surface-muted: #f1f5f9;
-          --surface-hover: #e2e8f0;
+          --bg: #F2F2F7;
+          --surface: #FFFFFF;
+          --surface-muted: #F2F2F7;
+          --surface-hover: #E8E8ED;
 
-          --text: #002133;
-          --text-secondary: #475569;
-          --text-muted: #64748b;
+          --text: #232529;
+          --text-secondary: #383B42;
+          --text-muted: #6E6E73;
 
-          --border: #e2e8f0;
-          --border-strong: #cbd5e1;
+          --border: #E8E8ED;
+          --border-strong: #E8E8ED;
 
-          --brand: #002133;
-          --brand-soft: #0f3247;
+          --brand: #FFFFFF;
+          --brand-soft: #F2F2F7;
 
           --accent: #f75142;
-          --accent-hover: #e04436;
-          --accent-soft: #fef2f1;
+          --accent-hover: #f75142;
+          --accent-soft: #F2F2F7;
 
-          --success: #002133;
-          --success-soft: #f1f5f9;
+          --success: #232529;
+          --success-soft: #F2F2F7;
 
           --warning: #f75142;
-          --warning-soft: #fef2f1;
+          --warning-soft: #F2F2F7;
 
-          --neutral-soft: #f1f5f9;
+          --neutral-soft: #F2F2F7;
 
-          --radius-xl: 22px;
-          --radius-lg: 16px;
-          --radius-md: 12px;
+          --radius-xl: 28px;
+          --radius-lg: 20px;
+          --radius-md: 14px;
           --radius-sm: 10px;
 
           --shadow-xs: none;
           --shadow-sm: none;
-          --shadow-md: 0 8px 24px rgba(0, 33, 51, 0.08);
+          --shadow-md: 0 12px 28px -12px rgba(35, 37, 41, 0.10);
 
           --sidebar-width: 268px;
           --topbar-height: 68px;
           --container: 1260px;
 
-          font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+          font-family: "Google Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
           background: var(--bg);
           color: var(--text);
           line-height: 1.5;
@@ -330,7 +327,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
         .sigre-overview-root .sidebar-overlay {
           position: fixed;
           inset: 0;
-          background: rgba(12, 35, 54, 0.44);
+          background: rgba(35, 37, 41, 0.35);
           backdrop-filter: blur(2px);
           opacity: 0;
           pointer-events: none;
@@ -347,8 +344,9 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
           position: sticky;
           top: 0;
           height: 100vh;
-          background: var(--brand);
-          color: #ffffff;
+          background: #FFFFFF;
+          color: #232529;
+          border-right: 1px solid #E8E8ED;
           padding: 20px 16px;
           display: flex;
           flex-direction: column;
@@ -1590,7 +1588,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
             <div className="workspace-card">
               <span className="workspace-label">Área activa</span>
               <strong>Direcção Municipal</strong>
-              <small>Educação · Quessúa</small>
+              <small>Educação, Quêssua</small>
             </div>
 
             <nav className="sidebar-nav">
@@ -1614,6 +1612,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   href="#modules"
                   className={`nav-link ${activeNav === 'escolas' ? 'active' : ''}`}
                   aria-current={activeNav === 'escolas' ? 'page' : undefined}
+                  {...getPrefetchHandlers(schoolsView)}
                   onClick={(e) => {
                     e.preventDefault();
                     handleNavClick('escolas', 'Secção de escolas seleccionada.', schoolsView);
@@ -1627,6 +1626,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   href="#staff"
                   className={`nav-link ${activeNav === 'professores' ? 'active' : ''}`}
                   aria-current={activeNav === 'professores' ? 'page' : undefined}
+                  {...getPrefetchHandlers(teachersView)}
                   onClick={(e) => {
                     e.preventDefault();
                     handleNavClick('professores', 'Secção de professores seleccionada.', teachersView);
@@ -1641,6 +1641,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   href="#modules"
                   className={`nav-link ${activeNav === 'turmas' ? 'active' : ''}`}
                   aria-current={activeNav === 'turmas' ? 'page' : undefined}
+                  {...getPrefetchHandlers(classesView)}
                   onClick={(e) => {
                     e.preventDefault();
                     handleNavClick('turmas', 'Configuração de turmas pendente.', classesView);
@@ -1654,6 +1655,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   href="#reports"
                   className={`nav-link ${activeNav === 'relatorios' ? 'active' : ''}`}
                   aria-current={activeNav === 'relatorios' ? 'page' : undefined}
+                  {...getPrefetchHandlers(reportsView)}
                   onClick={(e) => {
                     e.preventDefault();
                     handleNavClick('relatorios', 'Secção de relatórios seleccionada.', reportsView);
@@ -1888,6 +1890,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                     <button
                       className="button button-primary"
                       type="button"
+                      {...getPrefetchHandlers(studentsView)}
                       onClick={() => onNavigateView(studentsView)}
                     >
                       Matricular aluno
@@ -1898,6 +1901,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <button
                     className={activeRole === 'professor' ? 'button button-primary' : 'button button-ghost'}
                     type="button"
+                    {...getPrefetchHandlers(classesView)}
                     onClick={() => onNavigateView(classesView)}
                   >
                     Configurar turmas
@@ -1907,6 +1911,7 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
                   <button
                     className="button button-ghost"
                     type="button"
+                    {...getPrefetchHandlers(approvalsView)}
                     onClick={() => {
                       onNavigateView(approvalsView);
                     }}
@@ -2254,98 +2259,102 @@ export const OperationalOverviewDashboard: React.FC<OperationalOverviewDashboard
 
                   <span className="state-badge success module-status">Activo</span>
 
-                  <button
-                    className="module-action"
-                    type="button"
-                    onClick={() => onNavigateView(schoolsView)}
-                  >
-                    Aceder
-                    <ArrowUpRight className="lucide-icon" />
-                  </button>
-                </article>
+                    <button
+                      className="module-action"
+                      type="button"
+                      {...getPrefetchHandlers(schoolsView)}
+                      onClick={() => onNavigateView(schoolsView)}
+                    >
+                      Aceder
+                      <ArrowUpRight className="lucide-icon" />
+                    </button>
+                  </article>
 
-                <article className="module-row">
-                  <span className="module-icon">
-                    <Users className="lucide-icon" />
-                  </span>
+                  <article className="module-row">
+                    <span className="module-icon">
+                      <Users className="lucide-icon" />
+                    </span>
 
-                  <span className="module-copy">
-                    <strong>Professores e aulas</strong>
-                  </span>
+                    <span className="module-copy">
+                      <strong>Professores e aulas</strong>
+                    </span>
 
-                  <span className="state-badge success module-status">Activo</span>
+                    <span className="state-badge success module-status">Activo</span>
 
-                  <button
-                    className="module-action"
-                    type="button"
-                    onClick={() => onNavigateView(teachersView)}
-                  >
-                    Aceder
-                    <ArrowUpRight className="lucide-icon" />
-                  </button>
-                </article>
+                    <button
+                      className="module-action"
+                      type="button"
+                      {...getPrefetchHandlers(teachersView)}
+                      onClick={() => onNavigateView(teachersView)}
+                    >
+                      Aceder
+                      <ArrowUpRight className="lucide-icon" />
+                    </button>
+                  </article>
 
-                <article className="module-row">
-                  <span className="module-icon">
-                    <ClipboardCheck className="lucide-icon" />
-                  </span>
+                  <article className="module-row">
+                    <span className="module-icon">
+                      <ClipboardCheck className="lucide-icon" />
+                    </span>
 
-                  <span className="module-copy">
-                    <strong>Notas e presença</strong>
-                  </span>
+                    <span className="module-copy">
+                      <strong>Notas e presença</strong>
+                    </span>
 
-                  <span className="state-badge neutral module-status">Sem dados</span>
+                    <span className="state-badge neutral module-status">Sem dados</span>
 
-                  <button
-                    className="module-action"
-                    type="button"
-                    onClick={() => onNavigateView(attendanceView)}
-                  >
-                    Aceder
-                    <ArrowUpRight className="lucide-icon" />
-                  </button>
-                </article>
+                    <button
+                      className="module-action"
+                      type="button"
+                      {...getPrefetchHandlers(attendanceView)}
+                      onClick={() => onNavigateView(attendanceView)}
+                    >
+                      Aceder
+                      <ArrowUpRight className="lucide-icon" />
+                    </button>
+                  </article>
 
-                <article className="module-row">
-                  <span className="module-icon">
-                    <MessageSquare className="lucide-icon" />
-                  </span>
+                  <article className="module-row">
+                    <span className="module-icon">
+                      <MessageSquare className="lucide-icon" />
+                    </span>
 
-                  <span className="module-copy">
-                    <strong>Comunicação</strong>
-                  </span>
+                    <span className="module-copy">
+                      <strong>Comunicação</strong>
+                    </span>
 
-                  <span className="state-badge success module-status">Activo</span>
+                    <span className="state-badge success module-status">Activo</span>
 
-                  <button
-                    className="module-action"
-                    type="button"
-                    onClick={() => onOpenChat()}
-                  >
-                    Aceder
-                    <ArrowUpRight className="lucide-icon" />
-                  </button>
-                </article>
+                    <button
+                      className="module-action"
+                      type="button"
+                      onClick={() => onOpenChat()}
+                    >
+                      Aceder
+                      <ArrowUpRight className="lucide-icon" />
+                    </button>
+                  </article>
 
-                <article className="module-row">
-                  <span className="module-icon">
-                    <BarChart3 className="lucide-icon" />
-                  </span>
+                  <article className="module-row">
+                    <span className="module-icon">
+                      <BarChart3 className="lucide-icon" />
+                    </span>
 
-                  <span className="module-copy">
-                    <strong>Relatórios e indicadores</strong>
-                  </span>
+                    <span className="module-copy">
+                      <strong>Relatórios e indicadores</strong>
+                    </span>
 
-                  <span className="state-badge success module-status">Activo</span>
+                    <span className="state-badge success module-status">Activo</span>
 
-                  <button
-                    className="module-action"
-                    type="button"
-                    onClick={() => onNavigateView(reportsView)}
-                  >
-                    Aceder
-                    <ArrowUpRight className="lucide-icon" />
-                  </button>
+                    <button
+                      className="module-action"
+                      type="button"
+                      {...getPrefetchHandlers(reportsView)}
+                      onClick={() => onNavigateView(reportsView)}
+                    >
+                      Aceder
+                      <ArrowUpRight className="lucide-icon" />
+                    </button>
                 </article>
               </div>
             </section>

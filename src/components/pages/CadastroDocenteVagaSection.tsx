@@ -248,7 +248,7 @@ export function formatNotaHeader(notaNumero?: string, notaSufixo?: string): stri
   if (num.toLowerCase().startsWith('nota')) {
     return num;
   }
-  return `Nota Nº ${num}${suf}`;
+  return `Nota N.º ${num}${suf}`;
 }
 
 export function getNotaHeaderParts(
@@ -262,7 +262,7 @@ export function getNotaHeaderParts(
     return { prefix: 'Nota Nº____', numeroPreenchido: '', suffix: suf };
   }
   const cleanNum = num.replace(/^nota\s*n[º°.]?\s*/i, '').trim() || num;
-  return { prefix: 'Nota Nº ', numeroPreenchido: cleanNum, suffix: suf };
+  return { prefix: 'Nota N.º ', numeroPreenchido: cleanNum, suffix: suf };
 }
 
 function getFreshFormState(): CadastroDocenteFormState {
@@ -757,7 +757,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             employeeName: newRecord.nome,
             employeeAgente: newRecord.agente,
             employeeSchoolOrDepartment: `${newRecord.instAct} (${newRecord.munAct})`,
-            employeeCategory: `${newRecord.cat} · ${newRecord.grau}`,
+            employeeCategory: `${newRecord.cat}, ${newRecord.grau}`,
             destinationSchool: `${newRecord.escola} (${newRecord.munDest})`,
             purpose: newRecord.motivo,
             notes: `Código: ${newRecord.id} | Nota: ${formatNotaHeader(newRecord.notaNumero, newRecord.notaSufixo)} | Destinatário: ${newRecord.destinatarioPrep} ${newRecord.destinatario} | Colocação actual: ${newRecord.instAct} (${newRecord.munAct}) | Pretende vaga em: ${newRecord.escola} (${newRecord.munDest}) | Motivo: ${newRecord.motivo}${newRecord.proxRes ? ' (Próximo da residência)' : ''}${newRecord.motivoDet ? ` - ${newRecord.motivoDet}` : ''} | Parecer: ${newRecord.parecer}`,
@@ -971,7 +971,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
     <div id="cadastro-docente-module" className="w-full space-y-6 animate-in fade-in duration-150">
       {/* Toast Feedback */}
       {toastMsg && (
-        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#F2F2F7] text-[#232529] px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
           <Check className="w-4 h-4 text-slate-300 shrink-0" />
           <span className="min-w-0 break-words">{toastMsg}</span>
         </div>
@@ -1004,7 +1004,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
           <button
             type="button"
             onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
-            className="h-10 px-4 rounded-full bg-[#002133] hover:bg-[#002133] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+            className="h-10 px-4 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
           >
             <FileDown className="w-3.5 h-3.5" />
             <span>Baixar PDF</span>
@@ -1012,7 +1012,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
           <button
             type="button"
             onClick={() => printSinglePageA4Clean('cadastro-docente-a4-sheet')}
-            className="h-10 px-4 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+            className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Imprimir A4</span>
@@ -1116,7 +1116,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[460px] overflow-y-auto border border-slate-200 rounded-2xl">
+          <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
             <table className="w-full border-collapse text-xs min-w-[860px]">
               <thead className="sticky top-0 z-10 bg-[#f8f9fa]">
                 <tr>
@@ -1130,7 +1130,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     Categoria & Grau
                   </th>
                   <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
-                    Nº Agente
+                    N.º Agente
                   </th>
                   <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
                     Colocação Actual → Escola Pretendida
@@ -1170,7 +1170,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                         {r.trat} {r.nome}
                       </td>
                       <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700 max-w-[200px] truncate">
-                        {r.cat} · {r.grau}
+                        {r.cat}, {r.grau}
                       </td>
                       <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-slate-700">
                         {r.agente}
@@ -1200,7 +1200,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                           className={`h-7 px-2.5 rounded-full text-[11px] font-bold border outline-none cursor-pointer ${
                             r.parecer === 'Não favorável' || r.parecer === 'Desfavorável'
                               ? 'bg-red-50 text-red-800 border-red-200'
-                              : 'bg-slate-50 text-[#002133] border-slate-200'
+                              : 'bg-slate-50 text-[#232529] border-slate-200'
                           }`}
                         >
                           <option value="Favorável">Favorável</option>
@@ -1218,7 +1218,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                               handleEditRecord(r);
                               setSubView('preview');
                             }}
-                            className="px-2.5 py-1 rounded-full bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1"
+                            className="px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[#232529] text-[11px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer inline-flex items-center gap-1"
                             title="Ver pré-visualização oficial A4"
                           >
                             <Eye className="w-3 h-3" />
@@ -1233,7 +1233,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                                 setSubmittedRecord(null);
                               }, 60);
                             }}
-                            className="px-2.5 py-1 rounded-full bg-[#002133] text-white text-[11px] font-semibold hover:bg-[#002133] cursor-pointer inline-flex items-center gap-1"
+                            className="px-2.5 py-1 rounded-full bg-[#f75142] text-white text-[11px] font-semibold hover:bg-[#f75142] cursor-pointer inline-flex items-center gap-1"
                             title="Baixar PDF (1 Página A4)"
                           >
                             <FileDown className="w-3 h-3" />
@@ -1286,8 +1286,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <h2 className="text-sm sm:text-base font-bold text-slate-900">
                   Pré-visualização em Tempo Real — Cadastro Docente
                 </h2>
-                <span className="text-xs font-bold text-[#c00000]">
-                  · {livePreviewRecord.nome}
+                <span className="text-xs font-bold text-[#c00000]">, {livePreviewRecord.nome}
                 </span>
               </div>
               <p className="text-xs text-slate-500">
@@ -1367,7 +1366,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             <button
               type="button"
               onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
-              className="h-9 px-3.5 rounded-full bg-[#002133] hover:bg-[#002133] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Baixar PDF</span>
@@ -1376,7 +1375,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
             <button
               type="button"
               onClick={() => printSinglePageA4Clean('cadastro-docente-a4-sheet')}
-              className="h-9 px-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimir A4</span>
@@ -1754,7 +1753,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                   <div className="pt-8 mt-8 flex items-end justify-between gap-4">
                     <div
                       className="text-left"
-                      style={{ fontSize: '7.5pt', lineHeight: 1.35, color: '#111827' }}
+                      style={{ fontSize: '7.5pt', lineHeight: 1.35, color: '#232529' }}
                     >
                       <p className="m-0 font-bold" style={{ textIndent: 0 }}>
                         Direcção Municipal da Educação {prepDateMun} {munDest}
@@ -1824,7 +1823,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
 
                       <div className="leading-tight text-left">
                         <div style={{ fontSize: '8.5pt', fontWeight: 800 }}>
-                          <span style={{ color: '#111827' }}>malanje</span>
+                          <span style={{ color: '#232529' }}>malanje</span>
                           <span style={{ color: '#d91c24' }}>.gov.ao</span>
                         </div>
                         <div
@@ -1855,9 +1854,9 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
           {duplicateWarning && (
             <div
               role="alert"
-              className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex items-start gap-3 text-[#002133]"
+              className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex items-start gap-3 text-[#232529]"
             >
-              <AlertTriangle className="w-5 h-5 text-[#e04436] shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-[#f75142] shrink-0 mt-0.5" />
               <div className="text-xs sm:text-sm space-y-1 flex-1">
                 <p className="font-bold">
                   Este docente já possui pedido registado ({duplicateWarning.id})
@@ -1871,7 +1870,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                   <button
                     type="button"
                     onClick={() => handleEditRecord(duplicateWarning)}
-                    className="px-3.5 py-1.5 bg-slate-900 text-white rounded-full text-xs font-semibold cursor-pointer"
+                    className="px-3.5 py-1.5 bg-[#F2F2F7] text-[#232529] rounded-full text-xs font-semibold cursor-pointer"
                   >
                     Carregar Registo Existente
                   </button>
@@ -1881,12 +1880,11 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
           )}
 
           <div className="flex items-center justify-between gap-4">
-            <p className="text-xs text-slate-600 m-0">
-              <span className="text-[#d92d20] font-bold">*</span> Campo obrigatório
+            <p className="text-xs text-slate-600 m-0"> Campo obrigatório
             </p>
             {formData.id && (
-              <span className="text-xs font-semibold text-[#002133]">
-                A editar Ficha Nº {formData.id}
+              <span className="text-xs font-semibold text-[#232529]">
+                A editar Ficha N.º {formData.id}
               </span>
             )}
           </div>
@@ -1907,7 +1905,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     htmlFor="f-cdq-trat"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Tratamento <span className="text-[#d92d20]">*</span>
+                    Tratamento
                   </label>
                   <select
                     id="f-cdq-trat"
@@ -1927,7 +1925,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     htmlFor="f-cdq-agente"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Número de agente <span className="text-[#d92d20]">*</span>
+                    Número de agente
                   </label>
                   <input
                     id="f-cdq-agente"
@@ -1956,7 +1954,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     htmlFor="f-cdq-nome"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Nome completo <span className="text-[#d92d20]">*</span>
+                    Nome completo
                   </label>
                   <input
                     id="f-cdq-nome"
@@ -1978,7 +1976,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     htmlFor="f-cdq-catSel"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Categoria profissional <span className="text-[#d92d20]">*</span>
+                    Categoria profissional
                   </label>
                   <select
                     id="f-cdq-catSel"
@@ -2004,7 +2002,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     htmlFor="f-cdq-grau"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Grau ou classe <span className="text-[#d92d20]">*</span>
+                    Grau ou classe
                   </label>
                   <select
                     id="f-cdq-grau"
@@ -2040,7 +2038,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                       htmlFor="f-cdq-catOutra"
                       className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                     >
-                      Qual categoria? <span className="text-[#d92d20]">*</span>
+                      Qual categoria?
                     </label>
                     <input
                       id="f-cdq-catOutra"
@@ -2074,7 +2072,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     htmlFor="f-cdq-instAct"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Instituição onde trabalha actualmente <span className="text-[#d92d20]">*</span>
+                    Instituição onde trabalha actualmente
                   </label>
                   <input
                     id="f-cdq-instAct"
@@ -2095,7 +2093,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     htmlFor="f-cdq-munAct"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Município actual <span className="text-[#d92d20]">*</span>
+                    Município actual
                   </label>
                   <input
                     id="f-cdq-munAct"
@@ -2134,7 +2132,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     htmlFor="f-cdq-munDest"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Município onde pretende trabalhar <span className="text-[#d92d20]">*</span>
+                    Município onde pretende trabalhar
                   </label>
                   <input
                     id="f-cdq-munDest"
@@ -2157,10 +2155,10 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                       htmlFor="f-cdq-escola"
                       className="block text-[13px] font-semibold text-slate-800"
                     >
-                      Escola com vaga pretendida <span className="text-[#d92d20]">*</span>
+                      Escola com vaga pretendida
                     </label>
                     {isExactRegisteredSchool && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#002133] bg-slate-50 border border-slate-200 px-2.5 py-0.5 rounded-full">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#232529] bg-slate-50 border border-slate-200 px-2.5 py-0.5 rounded-full">
                         <Check className="w-3 h-3" />
                         Escola registada na rede
                       </span>
@@ -2214,7 +2212,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     </div>
 
                     {showSchoolSuggestions && schoolSuggestions.length > 0 && (
-                      <div className="absolute z-30 mt-1.5 w-full bg-white border border-slate-200 rounded-2xl shadow-xl max-h-60 overflow-y-auto py-1.5">
+                      <div className="absolute z-30 mt-1.5 w-full bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-xl max-h-60 overflow-y-auto py-1.5">
                         {schoolSuggestions.map((sc) => (
                           <button
                             key={sc}
@@ -2240,7 +2238,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 </div>
 
                 <div className="md:col-span-2">
-                  <label className="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+                  <label className="flex items-start gap-3 p-3.5 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] bg-slate-50/70 cursor-pointer">
                     <input
                       id="f-cdq-interesse"
                       type="checkbox"
@@ -2251,7 +2249,6 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     <span className="text-xs sm:text-sm text-slate-800">
                       Confirmo que o docente manifesta o interesse em exercer as suas funções no
                       município e na escola indicados acima.{' '}
-                      <span className="text-[#d92d20] font-bold">*</span>
                     </span>
                   </label>
                   {errors.interesse && (
@@ -2276,7 +2273,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                     htmlFor="f-cdq-motivo"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Natureza do motivo <span className="text-[#d92d20]">*</span>
+                    Natureza do motivo
                   </label>
                   <select
                     id="f-cdq-motivo"
@@ -2293,7 +2290,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 </div>
 
                 <div className="flex items-center">
-                  <label className="flex items-start gap-3 p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 cursor-pointer w-full">
+                  <label className="flex items-start gap-3 p-3.5 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] bg-slate-50/70 cursor-pointer w-full">
                     <input
                       type="checkbox"
                       checked={formData.proxRes}
@@ -2335,11 +2332,11 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
               </div>
 
               {/* Atalhos Rápidos de Destinatário: Pela Secretária (À) vs Pelo Gabinete (Ao) */}
-              <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+              <div className="p-4 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] bg-slate-50/70 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-xs font-bold text-slate-900 m-0">
-                      Quadro do Destinatário (Regra Automática: Secretária = &ldquo;À&rdquo; · Gabinete = &ldquo;Ao&rdquo;)
+                      Quadro do Destinatário (Regra Automática: Secretária = &ldquo;À&rdquo;, Gabinete = &ldquo;Ao&rdquo;)
                     </p>
                     <p className="text-[11px] text-slate-500 m-0">
                       Seleccione abaixo ou edite livremente o órgão destinatário; o vocativo ajusta automaticamente entre &ldquo;À&rdquo; e &ldquo;Ao&rdquo;.
@@ -2360,7 +2357,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                         formData.destinatario
                           .toLowerCase()
                           .includes('secret')
-                          ? 'bg-slate-900 text-white border-slate-900'
+                          ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                           : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                       }`}
                     >
@@ -2380,7 +2377,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                         formData.destinatario
                           .toLowerCase()
                           .includes('gabinete provincial')
-                          ? 'bg-slate-900 text-white border-slate-900'
+                          ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                           : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                       }`}
                     >
@@ -2400,7 +2397,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                         formData.destinatario
                           .toLowerCase()
                           .includes('administrador')
-                          ? 'bg-slate-900 text-white border-slate-900'
+                          ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                           : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                       }`}
                     >
@@ -2729,7 +2726,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
                 <button
                   type="button"
                   onClick={() => downloadCadastroDocenteVagaPdf(livePreviewRecord)}
-                  className="h-11 px-5 rounded-full bg-[#002133] hover:bg-[#002133] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors shadow-xs cursor-pointer"
+                  className="h-11 px-5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors shadow-xs cursor-pointer"
                 >
                   <FileDown className="w-4 h-4" />
                   <span>Baixar PDF</span>
@@ -2737,7 +2734,7 @@ export const CadastroDocenteVagaSection: React.FC<CadastroDocenteVagaSectionProp
 
                 <button
                   type="submit"
-                  className="h-11 px-6 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors shadow-xs cursor-pointer"
+                  className="h-11 px-6 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors shadow-xs cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
                   <span>

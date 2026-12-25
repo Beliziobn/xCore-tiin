@@ -242,7 +242,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       condicaoMatricula: st.condicaoMatricula || 'primeira_vez',
       alunoRepetente: st.condicaoMatricula === 'repetente',
       encarregado: st.guardianName || 'Encarregado Institucional',
-      telefone: '+244 923 000 000',
+      telefone: '',
       endereco: st.location || 'Zona Escolar de Quêssua',
       provincia: 'Malanje',
       municipio: 'Quêssua',
@@ -258,16 +258,19 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       }
       map.set(ds.id || `${ds.name}::${ds.numeroDocumento || ds.codigoMatricula || Math.random()}`, ds);
     });
+    const detailedById = new Map<string, StudentRegistrationData>();
+    const detailedByDoc = new Map<string, StudentRegistrationData>();
+    detailedStudents.forEach((d) => {
+      if (d.id) detailedById.set(d.id, d);
+      const normDoc = (d.numeroDocumento || '').trim().toUpperCase();
+      if (normDoc && !detailedByDoc.has(normDoc)) detailedByDoc.set(normDoc, d);
+    });
     students.forEach((st) => {
+      const normDoc = (st.numeroDocumento || '').trim().toUpperCase();
       const reg =
         st.registrationData ||
-        detailedStudents.find(
-          (d) =>
-            d.id === st.id ||
-            (st.numeroDocumento &&
-              d.numeroDocumento &&
-              d.numeroDocumento.trim().toUpperCase() === st.numeroDocumento.trim().toUpperCase())
-        );
+        detailedById.get(st.id) ||
+        (normDoc ? detailedByDoc.get(normDoc) : undefined);
       if (!reg || !doesStudentBelongToSchool(reg, activeDirectorSchool, availableSchools)) {
         return;
       }
@@ -282,41 +285,52 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
   // Check demand status for matriculas
   const demandStatus = useMemo(() => getDemandStatus('matriculas'), []);
 
-  // Merge detailedStudents belonging to this school with director students, strictly isolated to activeDirectorSchool
+  // Merge detailedStudents belonging to this school with director students, strictly isolated to activeDirectorSchool (O(N) using Map + Set)
   const schoolScopedStudents = useMemo(() => {
     if (!activeDirectorSchool) return [];
     const mergedMap = new Map<string, DirectorStudent>();
-    const hasExistingWithSameIdOrDoc = (candidateId: string, candidateDoc?: string) => {
-      if (mergedMap.has(candidateId)) return true;
+    const seenDocs = new Set<string>();
+
+    const normalizeDocKey = (candidateDoc?: string) => {
       const cleanDoc = (candidateDoc || '').replace(/[\s./-]+/g, '').trim().toUpperCase();
       if (!cleanDoc || cleanDoc === 'SEMDOCUMENTO' || cleanDoc === 'NA' || cleanDoc === 'PENDENTE') {
-        return false;
+        return '';
       }
-      return Array.from(mergedMap.values()).some((existing) => {
-        const exDoc = (existing.numeroDocumento || existing.registrationData?.numeroDocumento || '')
-          .replace(/[\s./-]+/g, '')
-          .trim()
-          .toUpperCase();
-        return Boolean(exDoc && exDoc === cleanDoc);
-      });
+      return cleanDoc;
     };
 
+    const registerStudentEntry = (id: string, entry: DirectorStudent) => {
+      mergedMap.set(id, entry);
+      const docKey = normalizeDocKey(entry.numeroDocumento || entry.registrationData?.numeroDocumento);
+      if (docKey) seenDocs.add(docKey);
+    };
+
+    const hasExistingWithSameIdOrDoc = (candidateId: string, candidateDoc?: string) => {
+      if (mergedMap.has(candidateId)) return true;
+      const docKey = normalizeDocKey(candidateDoc);
+      return Boolean(docKey && seenDocs.has(docKey));
+    };
+
+    const detailedById = new Map<string, StudentRegistrationData>();
+    const detailedByDoc = new Map<string, StudentRegistrationData>();
+    detailedStudents.forEach((d) => {
+      if (d.id) detailedById.set(d.id, d);
+      const normDoc = (d.numeroDocumento || '').trim().toUpperCase();
+      if (normDoc && !detailedByDoc.has(normDoc)) detailedByDoc.set(normDoc, d);
+    });
+
     students.forEach((s) => {
+      const normDoc = (s.numeroDocumento || '').trim().toUpperCase();
       const reg =
         s.registrationData ||
-        detailedStudents.find(
-          (d) =>
-            d.id === s.id ||
-            (s.numeroDocumento &&
-              d.numeroDocumento &&
-              d.numeroDocumento.trim().toUpperCase() === s.numeroDocumento.trim().toUpperCase())
-        );
+        detailedById.get(s.id) ||
+        (normDoc ? detailedByDoc.get(normDoc) : undefined);
 
       const candidateForMatch = reg || s;
       if (!doesStudentBelongToSchool(candidateForMatch, activeDirectorSchool, availableSchools)) {
         return;
       }
-      mergedMap.set(s.id, reg ? { ...s, registrationData: reg } : s);
+      registerStudentEntry(s.id, reg ? { ...s, registrationData: reg } : s);
     });
 
     detailedStudents.forEach((ds) => {
@@ -326,7 +340,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       const sId = ds.id || `std-${ds.codigoMatricula || ds.numeroDocumento || ds.nomeCompleto || ds.name}`;
       if (!hasExistingWithSameIdOrDoc(sId, ds.numeroDocumento)) {
         const hasDocs = ds.possuiDocumento ?? (ds.tipoDocumento !== 'sem Documento');
-        mergedMap.set(sId, {
+        registerStudentEntry(sId, {
           id: sId,
           name: ds.nomeCompleto || ds.name || '',
           gradeClass: ds.classeEtapaModulo || ds.classe || '4ª Classe',
@@ -358,7 +372,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       }
       const sId = ast.id || `std-${ast.numeroDocumento || ast.name}`;
       if (!hasExistingWithSameIdOrDoc(sId, ast.numeroDocumento || ast.registrationData?.numeroDocumento)) {
-        mergedMap.set(sId, {
+        registerStudentEntry(sId, {
           id: sId,
           name: ast.name,
           gradeClass: ast.gradeClass || ast.registrationData?.classeEtapaModulo || '4ª Classe',
@@ -388,13 +402,15 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
 
   // Filtered list strictly scoped to activeDirectorSchool
   const filteredStudents = useMemo(() => {
+    const queryLow = searchQuery.toLowerCase();
     return schoolScopedStudents.filter((s) => {
       const matchesSearch =
-        s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.gradeClass.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.room.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.guardianName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.teacherName.toLowerCase().includes(searchQuery.toLowerCase());
+        !queryLow ||
+        s.name.toLowerCase().includes(queryLow) ||
+        s.gradeClass.toLowerCase().includes(queryLow) ||
+        s.room.toLowerCase().includes(queryLow) ||
+        s.guardianName.toLowerCase().includes(queryLow) ||
+        s.teacherName.toLowerCase().includes(queryLow);
 
       const isAlbino = Boolean(s.albinismo || s.registrationData?.albinismo);
       const matchesDoc =
@@ -407,7 +423,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
     });
   }, [schoolScopedStudents, searchQuery, docFilter]);
 
-  const PAGE_SIZE = 35;
+  const PAGE_SIZE = 25;
   const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
@@ -504,7 +520,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
           condicaoMatricula: (newStudent.condicaoMatricula as any) || 'primeira_vez',
           alunoRepetente: newStudent.condicaoMatricula === 'repetente',
           encarregado: studentGuardian,
-          telefone: newStudent.telefone || '+244 923 000 000',
+          telefone: newStudent.telefone || '',
           endereco: studentLocation,
         });
 
@@ -577,7 +593,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
   };
 
   return (
-    <div id="director-students-page" className="w-full min-h-screen bg-[#fafafa]">
+    <div id="director-students-page" className="w-full min-h-screen bg-[#F2F2F7]">
       {/* Hero: "Meus alunos" matching 13.png */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -592,12 +608,12 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
         <SchoolAnnouncementsBanner filterType="matriculas" className="mb-6" />
 
         {/* Controlo de Quota e Identificação Automática da Escola do Director */}
-        <div className="mb-6 bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 overflow-hidden min-w-0 space-y-3">
+        <div className="mb-6 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 overflow-hidden min-w-0 space-y-3">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 min-w-0">
             <div className="space-y-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <School className="w-4 h-4 text-[#0b3d5c] shrink-0" />
-                <h3 className="text-xs sm:text-sm font-black text-slate-900 break-words">
+                <h3 className="text-xs sm:text-sm font-bold text-slate-900 break-words">
                   Direção Escolar Activa: {directorSchoolQuota.schoolName}
                 </h3>
               </div>
@@ -609,28 +625,11 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                   type="button"
                   id="btn-matricular-aluno-topo"
                   onClick={() => setIsModalOpen(true)}
-                  className="w-full sm:w-auto bg-[#f75142] hover:bg-[#e04436] text-white font-black text-xs uppercase tracking-wider px-4 py-2.5 min-h-[42px] rounded-xl transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap"
+                  className="w-full sm:w-auto bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-xs uppercase tracking-wider px-4 py-2.5 min-h-[42px] rounded-xl transition-all duration-200 cursor-pointer active:scale-95 flex items-center justify-center gap-1.5 whitespace-nowrap"
                 >
                   <Plus className="w-4 h-4 shrink-0" />
                   <span>Matricular Aluno</span>
                 </button>
-                {!isSchoolBoundUser && availableSchools.length > 1 && (
-                  <select
-                    value={activeDirectorSchool?.id || ''}
-                    onChange={(e) => {
-                      setSelectedDirectorSchoolId(e.target.value);
-                      setActiveDirectorSchoolId(e.target.value);
-                    }}
-                    className="w-full sm:w-auto max-w-full text-xs font-bold bg-slate-50 border border-slate-200 text-slate-800 rounded-xl px-3 py-2.5 min-h-[42px] focus:outline-none focus:ring-2 focus:ring-[#0b3d5c] cursor-pointer truncate"
-                    title="Alternar escola da Direção Escolar"
-                  >
-                    {availableSchools.map((sc) => (
-                      <option key={sc.id} value={sc.id}>
-                        Escola: {sc.name}
-                      </option>
-                    ))}
-                  </select>
-                )}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto min-w-0">
                 <div className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-center min-w-0 overflow-hidden">
@@ -638,7 +637,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                   <span className="text-sm font-bold text-slate-900 tabular-nums">{directorSchoolQuota.declaredTotal}</span>
                 </div>
                 <div className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-center min-w-0 overflow-hidden">
-                  <span className="block text-[10px] font-semibold uppercase text-slate-500 truncate">Cadastrados</span>
+                  <span className="block text-[10px] font-semibold uppercase text-slate-500 truncate">Registados</span>
                   <span className="text-sm font-bold text-slate-900 tabular-nums">{directorSchoolQuota.registeredCount}</span>
                 </div>
                 <div className="px-2.5 sm:px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-center min-w-0 overflow-hidden">
@@ -663,12 +662,12 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
         </div>
 
         {/* Filter Bar: Filtro: Alunos, Search, PDF A-Z, Matricular Aluno button */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 min-w-0">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] min-w-0">
           {/* Left: Filtro Dropdown */}
           <div className="relative">
             <button
               onClick={() => setFilterDropdownOpen((prev) => !prev)}
-              className="w-full md:w-auto inline-flex items-center justify-between md:justify-start gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
+              className="w-full md:w-auto inline-flex items-center justify-between md:justify-start gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 min-h-[42px] rounded-xl text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 min-w-0">
                 <Filter className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
@@ -754,7 +753,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
 
         {/* Compact Selected Student Action Bar */}
         {currentStudent && (
-          <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] px-4 py-3 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               {currentStudent.foto ? (
                 <img
@@ -763,12 +762,12 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                   className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
                 />
               ) : (
-                <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#002133] flex items-center justify-center shrink-0">
+                <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#232529] flex items-center justify-center shrink-0">
                   <GraduationCap className="w-4 h-4" />
                 </div>
               )}
               <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-[#002133] truncate">
+                <h3 className="text-sm font-semibold text-[#232529] truncate">
                   {currentStudent.name}
                 </h3>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-slate-500 min-w-0">
@@ -784,7 +783,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setIsDetailModalOpen(true)}
-                className="bg-[#002133] hover:bg-slate-800 text-white px-3 py-1.5 min-h-[36px] rounded-lg font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="bg-[#f75142] hover:bg-[#f75142] text-white px-3 py-1.5 min-h-[36px] rounded-lg font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <FileText className="w-3.5 h-3.5 text-[#f75142]" />
                 <span>Ficha</span>
@@ -816,7 +815,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
         {/* Lista Completa de Alunos Matriculados na Escola */}
         <div
           id="director-students-table"
-          className="mt-8 bg-white rounded-2xl border border-slate-200 overflow-hidden"
+          className="mt-8 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden"
         >
           <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50/50">
             <h4 className="text-xs font-bold uppercase tracking-wider text-slate-900 tabular-nums">
@@ -829,7 +828,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
 
           {filteredStudents.length === 0 ? (
             <div className="py-8 px-4 text-center text-slate-500">
-              <p className="text-sm font-semibold text-[#002133]">
+              <p className="text-sm font-semibold text-[#232529]">
                 {schoolScopedStudents.length === 0
                   ? 'Nenhum aluno cadastrado.'
                   : 'Nenhum aluno encontrado.'}
@@ -858,7 +857,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                         key={st.id}
                         onClick={() => setSelectedStudentId(st.id)}
                         className={`cursor-pointer transition-colors ${
-                          isSelected ? 'bg-[#fef2f1]/60' : 'hover:bg-slate-50/80'
+                          isSelected ? 'bg-[#F2F2F7]/60' : 'hover:bg-slate-50/80'
                         }`}
                       >
                         <td className="py-3 px-4">
@@ -870,7 +869,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                                 className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
                               />
                             ) : (
-                              <div className="w-8 h-8 rounded-full bg-[#002133] text-white flex items-center justify-center font-bold text-xs shrink-0">
+                              <div className="w-8 h-8 rounded-full bg-[#f75142] text-white flex items-center justify-center font-bold text-xs shrink-0">
                                 {(st.name || 'A').charAt(0).toUpperCase()}
                               </div>
                             )}
@@ -894,7 +893,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
                               isAlbino
-                                ? 'bg-[#002133] text-white border-[#002133]'
+                                ? 'bg-[#f75142] text-white border-[#232529]'
                                 : 'bg-slate-50 text-slate-600 border-slate-200'
                             }`}
                           >
@@ -908,7 +907,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
                               st.hasDocuments
-                                ? 'bg-slate-100 text-[#002133] border-slate-300'
+                                ? 'bg-slate-100 text-[#232529] border-slate-300'
                                 : 'bg-rose-50 text-rose-700 border-rose-200'
                             }`}
                           >
@@ -923,7 +922,7 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
                                 setSelectedStudentId(st.id);
                                 setIsDetailModalOpen(true);
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition-colors"
+                              className="px-2.5 py-1 rounded-lg bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[11px] font-bold cursor-pointer transition-colors"
                             >
                               Ficha
                             </button>
@@ -989,17 +988,17 @@ export const DirectorStudentsPage: React.FC<DirectorStudentsPageProps> = ({
       {/* Modal de Confirmação para Apagar 1 Aluno */}
       {studentToDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4">
+          <div className="bg-white w-full max-w-md rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-2xl p-6 space-y-4">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
                 <Trash2 className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-base font-black text-slate-900">Apagar Cadastro do Aluno</h3>
+                <h3 className="text-base font-bold text-slate-900">Apagar Registo do Aluno</h3>
                 <p className="text-xs text-slate-500">Esta ação remove o registo do sistema e atualiza as estatísticas da escola.</p>
               </div>
             </div>
-            <p className="text-xs text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <p className="text-xs text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
               Tem a certeza que deseja apagar o cadastro de <strong className="text-slate-900">{studentToDelete.name}</strong>?
             </p>
             <div className="flex items-center justify-end gap-2 pt-2">

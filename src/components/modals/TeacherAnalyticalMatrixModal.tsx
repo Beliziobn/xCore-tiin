@@ -53,37 +53,37 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#232529]/55 backdrop-blur-sm animate-in fade-in duration-200">
       <div
-        className="bg-white w-full max-w-5xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
+        className="bg-white w-full max-w-5xl rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-[#002133] px-6 py-4.5 flex items-center justify-between text-white shrink-0 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#f75142] text-white flex items-center justify-center shadow-xs">
+        <div className="bg-white px-6 py-4.5 flex items-center justify-between gap-3 text-[#232529] shrink-0 border-b border-[#E8E8ED]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
               <Table className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black tracking-tight">
-                  Matriz Analítica & Cruzamento Estatístico
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#232529]">
+                  Matriz Analítica e Cruzamento Estatístico
                 </h2>
-                <span className="text-[10px] bg-white/15 border border-white/20 text-white px-2 py-0.5 rounded-md font-bold uppercase tracking-wider">
+                <span className="text-[11px] bg-[#F2F2F7] text-[#383B42] px-2.5 py-0.5 rounded-full font-semibold">
                   {teachers.length} Professores
                 </span>
               </div>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs text-[#6E6E73]">
                 Natureza × Formação Pedagógica × Nível Académico × Faixa Etária × Nível de Ensino
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleDownloadCSV}
-              className="px-3.5 py-1.5 bg-[#f75142] hover:bg-[#e04436] text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
+              className="px-4 py-2 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               <span>Exportar CSV (Excel)</span>
@@ -91,7 +91,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
             <button
               type="button"
               onClick={handlePrint}
-              className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+              className="px-3.5 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
             >
               <Printer className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Imprimir</span>
@@ -99,9 +99,9 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+              className="w-9 h-9 bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] rounded-full flex items-center justify-center transition-colors cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4.5 h-4.5" />
             </button>
           </div>
         </div>
@@ -113,7 +113,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
             onClick={() => setActiveTab('natureza_formacao')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
               activeTab === 'natureza_formacao'
-                ? 'bg-[#002133] text-white shadow-xs'
+                ? 'bg-[#f75142] text-white shadow-xs'
                 : 'text-slate-600 hover:bg-slate-200/60'
             }`}
           >
@@ -126,7 +126,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
             onClick={() => setActiveTab('idade_academico')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
               activeTab === 'idade_academico'
-                ? 'bg-[#002133] text-white shadow-xs'
+                ? 'bg-[#f75142] text-white shadow-xs'
                 : 'text-slate-600 hover:bg-slate-200/60'
             }`}
           >
@@ -139,7 +139,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
             onClick={() => setActiveTab('modalidades')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
               activeTab === 'modalidades'
-                ? 'bg-[#002133] text-white shadow-xs'
+                ? 'bg-[#f75142] text-white shadow-xs'
                 : 'text-slate-600 hover:bg-slate-200/60'
             }`}
           >
@@ -152,7 +152,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
             onClick={() => setActiveTab('regime')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
               activeTab === 'regime'
-                ? 'bg-[#002133] text-white shadow-xs'
+                ? 'bg-[#f75142] text-white shadow-xs'
                 : 'text-slate-600 hover:bg-slate-200/60'
             }`}
           >
@@ -168,7 +168,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
             <div className="space-y-4 animate-in fade-in duration-150">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">
+                  <h3 className="text-sm font-bold text-slate-900">
                     Tabela de Cruzamento: Natureza da Escola × Formação Pedagógica
                   </h3>
                   <p className="text-xs text-slate-500">
@@ -191,7 +191,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
                       <th className="p-3 text-center bg-slate-100 text-slate-900">
                         Sem Magistério e sem Formação Pedagógica
                       </th>
-                      <th className="p-3 text-center font-black bg-slate-200">Total</th>
+                      <th className="p-3 text-center font-bold bg-slate-200">Total</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -210,12 +210,12 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
                         <td className="p-3 text-center font-mono font-bold text-slate-800">
                           {row.semMagisterioSemFormacao}
                         </td>
-                        <td className="p-3 text-center font-mono font-black text-slate-900 bg-slate-50">
+                        <td className="p-3 text-center font-mono font-bold text-slate-900 bg-slate-50">
                           {row.total}
                         </td>
                       </tr>
                     ))}
-                    <tr className="bg-slate-100/80 font-black border-t-2 border-slate-300">
+                    <tr className="bg-slate-100/80 font-bold border-t-2 border-slate-300">
                       <td className="p-3 text-slate-900">Total do Município</td>
                       <td className="p-3 text-center font-mono text-slate-900">
                         {matrix.byNaturezaAndClassificacao.reduce((acc, r) => acc + r.comMagisterioImne, 0)}
@@ -241,7 +241,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
             <div className="space-y-4 animate-in fade-in duration-150">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">
+                  <h3 className="text-sm font-bold text-slate-900">
                     Tabela de Cruzamento: Faixa Etária × Nível Académico
                   </h3>
                   <p className="text-xs text-slate-500">
@@ -263,7 +263,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
                       <th className="p-2.5 text-center bg-slate-200/70 text-slate-900">Licenciado</th>
                       <th className="p-2.5 text-center bg-slate-200/70 text-slate-900">Pós-Licenciado</th>
                       <th className="p-2.5 text-center">Outro</th>
-                      <th className="p-2.5 text-center font-black bg-slate-200">Total</th>
+                      <th className="p-2.5 text-center font-bold bg-slate-200">Total</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -284,7 +284,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
                           {row.posLicenciado}
                         </td>
                         <td className="p-2.5 text-center font-mono text-slate-600">{row.outro}</td>
-                        <td className="p-2.5 text-center font-mono font-black text-slate-900 bg-slate-50">
+                        <td className="p-2.5 text-center font-mono font-bold text-slate-900 bg-slate-50">
                           {row.total}
                         </td>
                       </tr>
@@ -300,7 +300,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
             <div className="space-y-4 animate-in fade-in duration-150">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">
+                  <h3 className="text-sm font-bold text-slate-900">
                     Distribuição por Nível e Modalidade de Ensino
                   </h3>
                   <p className="text-xs text-slate-500">
@@ -313,10 +313,10 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
                 {matrix.byNivelEnsino.map((item, idx) => (
                   <div
                     key={idx}
-                    className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between"
+                    className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-center justify-between"
                   >
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-lg bg-[#002133] text-white flex items-center justify-center font-bold text-xs">
+                      <div className="w-8 h-8 rounded-lg bg-[#f75142] text-white flex items-center justify-center font-bold text-xs">
                         {idx + 1}
                       </div>
                       <div>
@@ -326,7 +326,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
                         </span>
                       </div>
                     </div>
-                    <span className="text-sm font-black font-mono bg-white px-3 py-1 rounded-lg border border-slate-200 text-slate-900">
+                    <span className="text-sm font-bold font-mono bg-white px-3 py-1 rounded-lg border border-slate-200 text-slate-900">
                       {item.count} doc.
                     </span>
                   </div>
@@ -340,7 +340,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
             <div className="space-y-4 animate-in fade-in duration-150">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">
+                  <h3 className="text-sm font-bold text-slate-900">
                     Regime de Trabalho & Status de Validação Documental
                   </h3>
                   <p className="text-xs text-slate-500">
@@ -351,9 +351,9 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {matrix.byRegimeTrabalho.map((reg) => (
-                  <div key={reg.regime} className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+                  <div key={reg.regime} className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-black text-slate-900">{reg.regime}</span>
+                      <span className="text-xs font-bold text-slate-900">{reg.regime}</span>
                       <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-slate-200 text-slate-800">
                         {reg.count} total
                       </span>
@@ -383,7 +383,7 @@ export const TeacherAnalyticalMatrixModal: React.FC<TeacherAnalyticalMatrixModal
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+            className="px-5 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-xl text-xs font-bold transition-colors cursor-pointer"
           >
             Fechar
           </button>

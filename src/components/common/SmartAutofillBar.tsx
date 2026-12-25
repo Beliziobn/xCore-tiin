@@ -36,12 +36,12 @@ export const SmartAutofillBar: React.FC<SmartAutofillBarProps> = ({
 
   return (
     <div
-      className={`rounded-2xl border border-slate-200 bg-slate-50/70 p-4 transition-all shadow-2xs ${className}`}
+      className={`rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] bg-slate-50/70 p-4 transition-all shadow-2xs ${className}`}
     >
       {/* Header with natural flow */}
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-[#002133] text-white flex items-center justify-center shrink-0 shadow-2xs">
+          <div className="w-8 h-8 rounded-xl bg-[#f75142] text-white flex items-center justify-center shrink-0 shadow-2xs">
             <Sparkles className="w-4 h-4 text-white" />
           </div>
           <div>
@@ -83,7 +83,7 @@ export const SmartAutofillBar: React.FC<SmartAutofillBarProps> = ({
               <select
                 value={selectedId}
                 onChange={(e) => setSelectedId(e.target.value)}
-                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#002133] focus:border-[#002133] shadow-2xs appearance-none cursor-pointer pr-8"
+                className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-medium text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142] shadow-2xs appearance-none cursor-pointer pr-8"
               >
                 {profiles.map((prof) => (
                   <option key={prof.id} value={prof.id}>
@@ -97,7 +97,7 @@ export const SmartAutofillBar: React.FC<SmartAutofillBarProps> = ({
             <button
               type="button"
               onClick={() => selectedProfile && handleApply(selectedProfile)}
-              className="px-4 py-2 bg-[#002133] hover:bg-slate-900 active:bg-black text-white text-xs font-bold rounded-xl transition-all shadow-2xs flex items-center justify-center gap-2 cursor-pointer shrink-0"
+              className="px-4 py-2 bg-[#f75142] hover:bg-[#f75142] active:bg-[#f75142] text-white text-xs font-bold rounded-xl transition-all shadow-2xs flex items-center justify-center gap-2 cursor-pointer shrink-0"
             >
               <Sparkles className="w-3.5 h-3.5 text-white" />
               <span>Preencher com este Perfil</span>
@@ -106,9 +106,9 @@ export const SmartAutofillBar: React.FC<SmartAutofillBarProps> = ({
 
           {/* Quick Preview Chips of Selected Profile */}
           {selectedProfile && (
-            <div className="flex items-center gap-2 flex-wrap text-xs text-slate-600 bg-white p-2.5 rounded-xl border border-slate-200/80">
+            <div className="flex items-center gap-2 flex-wrap text-xs text-slate-600 bg-white p-2.5 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
               <span className="font-semibold text-slate-800 flex items-center gap-1.5 shrink-0 text-[11px] uppercase tracking-wider">
-                <Info className="w-3.5 h-3.5 text-[#002133]" />
+                <Info className="w-3.5 h-3.5 text-[#232529]" />
                 Dados a preencher:
               </span>
               <span className="inline-flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-0.5 rounded-md text-slate-800 font-mono text-[11px]">
@@ -128,7 +128,7 @@ export const SmartAutofillBar: React.FC<SmartAutofillBarProps> = ({
 
           {/* Success Banner */}
           {appliedNotification && (
-            <div className="p-3 bg-slate-900 text-white rounded-xl flex items-center justify-between text-xs font-medium animate-in fade-in slide-in-from-top-1">
+            <div className="p-3 bg-[#F2F2F7] text-[#232529] rounded-[20px] flex items-center justify-between text-xs font-medium animate-in fade-in slide-in-from-top-1">
               <div className="flex items-center gap-2">
                 <Check className="w-4 h-4 text-white shrink-0" />
                 <span>{appliedNotification}</span>

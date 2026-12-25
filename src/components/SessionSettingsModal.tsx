@@ -1,24 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import {
-  X,
-  Settings,
-  ShieldCheck,
-  Check,
-  Bell,
-  RefreshCw,
-  Lock,
-  Eye,
-  EyeOff,
-  Save,
-  Globe,
-  Sun,
-  Moon,
-  Laptop,
-  AlertCircle,
-  CheckCircle2,
-} from 'lucide-react';
 import type { SessionProfile, SessionSettings } from '../types';
 import { verifyPassword, updatePassword, hasRegisteredPassword } from '../utils/passwordService';
+import { SigreIcon } from './ui/SigreIcon';
+import {
+  ModalShell,
+  SoftCard,
+  SoftTabs,
+  StatusPill,
+  ActionProgressButton,
+} from './ui/SigrePrimitives';
 
 interface SessionSettingsModalProps {
   isOpen: boolean;
@@ -41,19 +31,19 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
         ? [
             'Supervisão e auditoria geral da rede escolar',
             'Criação e homologação de unidades e turmas',
-            'Controle de orçamentos e matrículas gerais',
+            'Controlo de orçamentos e matrículas gerais',
             'Emissão de relatórios oficiais para o MED e Censo Escolar',
           ]
         : sess.role === 'diretor'
         ? [
             'Gestão e atribuição de professores às turmas',
-            'Aprovação de pautas e atas de conselho de notas',
+            'Aprovação de pautas e actas de conselho de notas',
             'Acompanhamento do ponto diário dos docentes',
             'Supervisão pedagógica de salas e turmas',
           ]
         : [
             'Lançamento de notas trimestrais e avaliações contínuas',
-            'Registro de presença e chamada em tempo real',
+            'Registo de presença e chamada em tempo real',
             'Elaboração de relatórios diagnósticos de alunos',
             'Comunicação com a coordenação pedagógica',
           ];
@@ -77,7 +67,6 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
   );
   const [settings, setSettings] = useState<SessionSettings>(() => getInitialSettings(session));
 
-  // Password state
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -86,10 +75,8 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [passwordError, setPasswordError] = useState<string | null>(null);
   const [passwordSuccess, setPasswordSuccess] = useState(false);
-
   const [savedFeedback, setSavedFeedback] = useState<string | null>(null);
 
-  // Sync when session ID changes or modal opens
   useEffect(() => {
     if (isOpen) {
       setSettings(getInitialSettings(session));
@@ -117,6 +104,17 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
 
   const pwStrength = calculatePwStrength(newPassword);
 
+  const normalizeQuessua = (val: string) => val.replace(/Quessua/gi, 'Quêssua');
+
+  // Avoid repeating "(Director Municipal da Educação de Quêssua)" twice
+  const cleanName = normalizeQuessua(session.name || '').trim();
+  const cleanTitle = normalizeQuessua(session.title || '').trim();
+  const displayTitular =
+    cleanTitle &&
+    !cleanName.toLowerCase().includes(cleanTitle.toLowerCase())
+      ? `${cleanName} (${cleanTitle})`
+      : cleanName;
+
   const handlePasswordSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordError(null);
@@ -124,12 +122,12 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
     const userEmail = session.email || 'docente@escola.ao';
 
     if (!currentPassword) {
-      setPasswordError('Por favor, informe a sua palavra-passe atual.');
+      setPasswordError('Por favor, informe a sua palavra-passe actual.');
       return;
     }
 
     if (hasRegisteredPassword(userEmail) && !verifyPassword(userEmail, currentPassword)) {
-      setPasswordError('A palavra-passe atual informada está incorreta.');
+      setPasswordError('A palavra-passe actual informada está incorrecta.');
       return;
     }
 
@@ -150,398 +148,342 @@ export const SessionSettingsModal: React.FC<SessionSettingsModalProps> = ({
     }
 
     setPasswordSuccess(true);
-    setSavedFeedback('Palavra-passe atualizada com sucesso no Sigre!');
+    setSavedFeedback('Palavra-passe actualizada com sucesso.');
     setTimeout(() => {
       setPasswordSuccess(false);
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
       setPasswordError(null);
-    }, 2500);
+    }, 2200);
   };
 
-  const handleSaveOperational = () => {
+  const handleSaveOperational = async () => {
     onSaveSettings(settings);
-    setSavedFeedback('Preferências operacionais salvas com sucesso!');
-    setTimeout(() => {
-      setSavedFeedback(null);
-      onClose();
-    }, 1200);
+    setSavedFeedback('Preferências operacionais guardadas com sucesso.');
+    await new Promise((r) => setTimeout(r, 700));
+    setSavedFeedback(null);
+    onClose();
   };
+
+  const roleLabel =
+    session.role === 'admin'
+      ? 'Administração'
+      : session.role === 'diretor'
+      ? 'Direcção'
+      : session.role === 'aluno'
+      ? 'Aluno'
+      : 'Professor';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white text-slate-900 rounded-3xl max-w-2xl w-full shadow-[0_25px_70px_rgba(0,0,0,0.3)] border border-slate-200 overflow-hidden relative max-h-[92dvh] flex flex-col">
-        {/* Header */}
-        <div className="bg-[#f75142] text-white p-4 sm:p-6 relative shrink-0">
-          <button
-            onClick={onClose}
-            className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 p-2 text-white/80 hover:text-white rounded-full hover:bg-white/10 transition-colors cursor-pointer"
-            aria-label="Fechar configurações"
-          >
-            <X className="w-5 h-5" />
-          </button>
-
-          <div className="flex flex-wrap items-center gap-2 mb-1.5 pr-9">
-            <span className="text-[10px] font-black uppercase tracking-[0.25em] bg-white/20 px-2.5 py-0.5 rounded-full">
-              Sessão: {session.role.toUpperCase()}
-            </span>
-            <span className="text-[10px] font-bold bg-white/20 px-2.5 py-0.5 rounded-full text-white">
-              🇦🇴 Padrão Oficial Angola
-            </span>
-          </div>
-
-          <h3 className="text-xl sm:text-2xl font-black uppercase tracking-tight text-white flex items-center gap-2 pr-8">
-            <Settings className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
-            <span>Definições da Sessão</span>
-          </h3>
-          <p className="text-xs text-white/90 mt-1">
-            Gestão de preferências operacionais, palavra-passe e segurança da conta.
-          </p>
-
-          {/* Tab Navigation */}
-          <div className="flex items-center gap-2 mt-4 pt-2 border-t border-white/20 overflow-x-auto pb-0.5 scrollbar-none">
-            <button
-              onClick={() => setActiveTab('preferencias')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'preferencias'
-                  ? 'bg-white text-[#f75142] shadow-sm'
-                  : 'bg-white/15 text-white hover:bg-white/25'
-              }`}
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              Preferências Operacionais
-            </button>
-            <button
-              onClick={() => setActiveTab('seguranca')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer flex items-center gap-1.5 ${
-                activeTab === 'seguranca'
-                  ? 'bg-white text-[#f75142] shadow-sm'
-                  : 'bg-white/15 text-white hover:bg-white/25'
-              }`}
-            >
-              <Lock className="w-3.5 h-3.5" />
-              Palavra-passe & Segurança
-            </button>
-          </div>
-        </div>
-
-        {/* Live Feedback Toast inside modal */}
-        {savedFeedback && (
-          <div className="bg-slate-50 text-[#002133] border-b border-slate-200 px-6 py-2.5 text-xs font-bold flex items-center gap-2 animate-in slide-in-from-top-1">
-            <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0" />
-            <span>{savedFeedback}</span>
-          </div>
-        )}
-
-        {/* Body Content */}
-        <div className="p-6 overflow-y-auto space-y-6 text-slate-700 text-xs sm:text-sm flex-1">
-          {/* TAB 1: PREFERÊNCIAS OPERACIONAIS */}
-          {activeTab === 'preferencias' && (
-            <div className="space-y-6 animate-in fade-in duration-150">
-              {/* User & Unit Summary Card */}
-              <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 flex flex-col gap-2">
-                <div className="flex justify-between items-center pb-2 border-b border-slate-200/60">
-                  <span className="text-[11px] uppercase font-bold text-slate-400 tracking-wider">
-                    Utilizador Titular
-                  </span>
-                  <span className="font-bold text-slate-900">{session.name} ({session.title})</span>
-                </div>
-                <div className="flex justify-between items-center pb-2 border-b border-slate-200/60">
-                  <span className="text-[11px] uppercase font-bold text-slate-400 tracking-wider">
-                    Escopo de Atuação
-                  </span>
-                  <span className="font-bold text-[#f75142]">{session.unit}</span>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-[11px] uppercase font-bold text-slate-400 tracking-wider">
-                    Ano Letivo Vigente
-                  </span>
-                  <span className="font-bold text-slate-900">{session.academicYear}</span>
-                </div>
-              </div>
-
-              {/* Configuration Toggles */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-black uppercase tracking-[0.15em] text-slate-900">
-                  Preferências Operacionais da Interface
-                </h4>
-
-                {/* Toggle 1: Auto Sync */}
-                <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 transition-colors bg-white">
-                  <div className="flex items-start gap-3">
-                    <RefreshCw className="w-4 h-4 text-[#f75142] mt-0.5 shrink-0" />
-                    <div>
-                      <p className="font-bold text-slate-900 text-xs">Sincronização Automática em Tempo Real</p>
-                      <p className="text-[11px] text-slate-500">
-                        Atualiza os cartões de indicadores sem necessidade de recarregar a página.
-                      </p>
-                    </div>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={settings.autoSync}
-                      onChange={(e) => setSettings({ ...settings, autoSync: e.target.checked })}
-                      className="sr-only peer"
-                    />
-                    <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#f75142]"></div>
-                  </label>
-                </div>
-
-                {/* Toggle 2: Email Alerts */}
-                <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 transition-colors bg-white">
-                  <div className="flex items-start gap-3">
-                    <Bell className="w-4 h-4 text-[#f75142] mt-0.5 shrink-0" />
-                    <div>
-                      <p className="font-bold text-slate-900 text-xs">Alertas Críticos por E-mail</p>
-                      <p className="text-[11px] text-slate-500">
-                        Receber notificações imediatas de faltas críticas ou queda de rendimento.
-                      </p>
-                    </div>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={settings.emailAlerts}
-                      onChange={(e) => setSettings({ ...settings, emailAlerts: e.target.checked })}
-                      className="sr-only peer"
-                    />
-                    <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#f75142]"></div>
-                  </label>
-                </div>
-
-                {/* Toggle 3: Percentages */}
-                <div className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 transition-colors bg-white">
-                  <div className="flex items-start gap-3">
-                    <Eye className="w-4 h-4 text-[#f75142] mt-0.5 shrink-0" />
-                    <div>
-                      <p className="font-bold text-slate-900 text-xs">Exibir Indicadores em Percentual</p>
-                      <p className="text-[11px] text-slate-500">
-                        Formatar métricas de desempenho em percentuais (%) nos cartões de frequência e pautas.
-                      </p>
-                    </div>
-                  </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={settings.showPercentages}
-                      onChange={(e) => setSettings({ ...settings, showPercentages: e.target.checked })}
-                      className="sr-only peer"
-                    />
-                    <div className="w-10 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#f75142]"></div>
-                  </label>
-                </div>
-              </div>
-
-              {/* Authorized Actions / Role Scope */}
-              <div className="space-y-3">
-                <h4 className="text-xs font-black uppercase tracking-[0.15em] text-slate-900">
-                  Ações e Permissões Autorizadas nesta Sessão
-                </h4>
-                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-2.5">
-                  {(settings.allowedActions || []).map((action, idx) => (
-                    <div key={idx} className="flex items-center gap-2.5 text-xs text-slate-700">
-                      <ShieldCheck className="w-4 h-4 text-[#002133] shrink-0" />
-                      <span>{action}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* TAB 2: SEGURANÇA & PALAVRA-PASSE */}
-          {activeTab === 'seguranca' && (
-            <div className="space-y-6 animate-in fade-in duration-150">
-              <div>
-                <h4 className="text-sm font-bold text-slate-900">Segurança & Palavra-passe</h4>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Atualize a sua palavra-passe de acesso institucional à plataforma Sigre.
-                </p>
-              </div>
-
-              {passwordSuccess ? (
-                <div className="p-8 text-center space-y-3 bg-slate-50/60 border border-slate-200 rounded-3xl">
-                  <div className="w-14 h-14 bg-slate-50 text-[#002133] rounded-full flex items-center justify-center mx-auto">
-                    <CheckCircle2 className="w-8 h-8" />
-                  </div>
-                  <h5 className="text-base font-bold text-slate-900">Palavra-passe alterada com sucesso!</h5>
-                  <p className="text-xs text-slate-600 max-w-sm mx-auto">
-                    As suas novas credenciais foram registradas com segurança no sistema central.
-                  </p>
-                </div>
-              ) : (
-                <form onSubmit={handlePasswordSubmit} className="space-y-4">
-                  {passwordError && (
-                    <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
-                      <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-                      <span>{passwordError}</span>
-                    </div>
-                  )}
-
-                  {/* Current Password */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Palavra-passe Atual
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showCurrentPw ? 'text' : 'password'}
-                        required
-                        placeholder="••••••••"
-                        value={currentPassword}
-                        onChange={(e) => setCurrentPassword(e.target.value)}
-                        className="w-full text-xs px-3.5 py-2.5 pr-10 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowCurrentPw(!showCurrentPw)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                      >
-                        {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                    <span className="text-[10px] text-slate-400 mt-1 block">
-                      Dica de demonstração: se ainda não personalizou, pode usar &ldquo;professor123&rdquo;, &ldquo;diretor123&rdquo;, &ldquo;admin123&rdquo; ou &ldquo;12345678&rdquo;.
-                    </span>
-                  </div>
-
-                  {/* New Password */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Nova Palavra-passe
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showNewPw ? 'text' : 'password'}
-                        required
-                        placeholder="••••••••"
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        className="w-full text-xs px-3.5 py-2.5 pr-10 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowNewPw(!showNewPw)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                      >
-                        {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-
-                    {/* Password Strength Meter */}
-                    {newPassword && (
-                      <div className="mt-2 space-y-1">
-                        <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                          <div
-                            className={`h-full transition-all duration-300 ${
-                              pwStrength <= 25
-                                ? 'w-1/4 bg-rose-500'
-                                : pwStrength <= 50
-                                ? 'w-2/4 bg-[#f75142]'
-                                : pwStrength <= 75
-                                ? 'w-3/4 bg-[#002133]'
-                                : 'w-full bg-[#002133]'
-                            }`}
-                          />
-                        </div>
-                        <div className="flex justify-between text-[10px] text-slate-400">
-                          <span>Força da palavra-passe:</span>
-                          <span className="font-bold text-slate-700">
-                            {pwStrength <= 25
-                              ? 'Fraca'
-                              : pwStrength <= 50
-                              ? 'Média'
-                              : pwStrength <= 75
-                              ? 'Boa'
-                              : 'Forte e Segura'}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Confirm Password */}
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Confirmar Nova Palavra-passe
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showConfirmPw ? 'text' : 'password'}
-                        required
-                        placeholder="••••••••"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        className="w-full text-xs px-3.5 py-2.5 pr-10 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPw(!showConfirmPw)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                      >
-                        {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Security requirements checklist */}
-                  <div className="p-3.5 bg-slate-50 border border-slate-100 rounded-2xl text-[11px] text-slate-600 space-y-1.5">
-                    <div className="font-bold text-slate-800">Requisitos de Segurança da Senha:</div>
-                    <div className={`flex items-center gap-1.5 ${newPassword.length >= 6 ? 'text-[#002133] font-semibold' : 'text-slate-500'}`}>
-                      <Check className="w-3 h-3" /> Pelo menos 6 caracteres (recomendado 8+)
-                    </div>
-                    <div className={`flex items-center gap-1.5 ${/[0-9]/.test(newPassword) ? 'text-[#002133] font-semibold' : 'text-slate-500'}`}>
-                      <Check className="w-3 h-3" /> Pelo menos um número ou símbolo
-                    </div>
-                  </div>
-
-                  <div className="pt-2 flex justify-end">
-                    <button
-                      type="submit"
-                      className="px-5 py-2.5 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer flex items-center gap-1.5"
-                    >
-                      <Lock className="w-3.5 h-3.5" />
-                      Atualizar Palavra-passe
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* Footer */}
-        <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between shrink-0">
-          <span className="text-[11px] text-slate-500 font-medium">
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Definições da Sessão"
+      subtitle="Preferências operacionais, palavra-passe e segurança da conta"
+      icon="tune"
+      maxWidthClass="max-w-2xl"
+      headerRight={<StatusPill tone="neutral">{roleLabel}</StatusPill>}
+      footer={
+        <>
+          <span className="text-[12px] text-[#6E6E73] font-medium">
             {savedFeedback ? (
-              <span className="text-[#002133] font-bold flex items-center gap-1.5">
-                <Check className="w-4 h-4 text-[#002133]" /> {savedFeedback}
+              <span className="text-[#232529] font-semibold inline-flex items-center gap-1.5">
+                <SigreIcon name="check_circle" size={16} filled className="text-[#f75142]" />
+                {savedFeedback}
               </span>
             ) : (
-              'As alterações operacionais são salvas para a sua sessão.'
+              'As alterações são guardadas na sua sessão.'
             )}
           </span>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-full border border-slate-300 text-slate-700 hover:bg-slate-100 text-xs font-bold transition-colors cursor-pointer"
+              className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
             >
               Fechar
             </button>
             {activeTab === 'preferencias' && (
-              <button
+              <ActionProgressButton
+                variant="primary"
+                icon="save"
+                busyLabel="A guardar..."
+                actionKey="session-settings-save"
                 onClick={handleSaveOperational}
-                className="px-6 py-2 rounded-full bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold shadow transition-all cursor-pointer flex items-center gap-1.5"
               >
-                <Save className="w-3.5 h-3.5" />
-                Salvar Configurações
-              </button>
+                Guardar Definições
+              </ActionProgressButton>
             )}
           </div>
-        </div>
+        </>
+      }
+    >
+      <div className="space-y-6">
+        <SoftTabs
+          activeId={activeTab}
+          onChange={setActiveTab}
+          fullWidth
+          items={[
+            { id: 'preferencias', label: 'Preferências Operacionais', icon: 'sync' },
+            { id: 'seguranca', label: 'Palavra-passe e Segurança', icon: 'lock' },
+          ]}
+        />
+
+        {activeTab === 'preferencias' && (
+          <div className="space-y-5">
+            <SoftCard variant="inset" padding="sm" className="divide-y divide-[#E8E8ED]">
+              <div className="flex justify-between items-center gap-4 py-2.5 first:pt-0.5 last:pb-0.5">
+                <span className="text-[11.5px] font-semibold text-[#6E6E73] shrink-0">
+                  Utilizador titular
+                </span>
+                <span className="text-[13px] font-semibold text-[#232529] text-right">
+                  {displayTitular}
+                </span>
+              </div>
+              <div className="flex justify-between items-center gap-4 py-2.5 first:pt-0.5 last:pb-0.5">
+                <span className="text-[11.5px] font-semibold text-[#6E6E73] shrink-0">
+                  Âmbito de actuação
+                </span>
+                <span className="text-[13px] font-semibold text-[#f75142] text-right">
+                  {normalizeQuessua(session.unit || '')}
+                </span>
+              </div>
+              <div className="flex justify-between items-center gap-4 py-2.5 first:pt-0.5 last:pb-0.5">
+                <span className="text-[11.5px] font-semibold text-[#6E6E73] shrink-0">
+                  Ano lectivo vigente
+                </span>
+                <span className="text-[13px] font-semibold text-[#232529] tabular-nums">
+                  {session.academicYear}
+                </span>
+              </div>
+            </SoftCard>
+
+            <div className="space-y-2.5">
+              <h4 className="text-[12px] font-semibold text-[#6E6E73]">
+                Preferências da interface
+              </h4>
+
+              {[
+                {
+                  key: 'autoSync' as const,
+                  icon: 'sync',
+                  title: 'Sincronização automática em tempo real',
+                  desc: 'Actualiza os indicadores sem recarregar a página.',
+                },
+                {
+                  key: 'emailAlerts' as const,
+                  icon: 'notifications',
+                  title: 'Alertas críticos por e-mail',
+                  desc: 'Receber avisos de faltas críticas ou queda de rendimento.',
+                },
+                {
+                  key: 'showPercentages' as const,
+                  icon: 'percent',
+                  title: 'Mostrar indicadores em percentagem',
+                  desc: 'Apresentar métricas em percentuais (%) nos painéis e pautas.',
+                },
+              ].map((item) => (
+                <div
+                  key={item.key}
+                  className="flex items-center justify-between gap-4 p-4 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04]"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-8 h-8 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0 mt-0.5">
+                      <SigreIcon name={item.icon} size={17} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#232529] text-[13px] leading-snug">
+                        {item.title}
+                      </p>
+                      <p className="text-[12px] text-[#6E6E73] mt-0.5">{item.desc}</p>
+                    </div>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(settings[item.key])}
+                      onChange={(e) =>
+                        setSettings({ ...settings, [item.key]: e.target.checked })
+                      }
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-[#E8E8ED] rounded-full peer peer-checked:bg-[#f75142] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-5" />
+                  </label>
+                </div>
+              ))}
+            </div>
+
+            <div className="space-y-2.5">
+              <h4 className="text-[12px] font-semibold text-[#6E6E73]">
+                Acções e permissões autorizadas
+              </h4>
+              <SoftCard variant="inset" padding="sm" className="space-y-2">
+                {(settings.allowedActions || []).map((action, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center gap-2.5 text-[12.5px] text-[#383B42]"
+                  >
+                    <SigreIcon name="verified_user" size={16} className="text-[#232529] shrink-0" />
+                    <span>{action}</span>
+                  </div>
+                ))}
+              </SoftCard>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'seguranca' && (
+          <div className="space-y-5">
+            {passwordSuccess ? (
+              <SoftCard variant="inset" padding="lg" className="text-center space-y-2.5">
+                <div className="w-12 h-12 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center mx-auto">
+                  <SigreIcon name="check_circle" size={26} filled />
+                </div>
+                <h5 className="text-[15px] font-bold text-[#232529]">
+                  Palavra-passe alterada com sucesso
+                </h5>
+                <p className="text-[12.5px] text-[#6E6E73] max-w-sm mx-auto">
+                  As novas credenciais foram guardadas com segurança.
+                </p>
+              </SoftCard>
+            ) : (
+              <form onSubmit={handlePasswordSubmit} className="space-y-4">
+                {passwordError && (
+                  <div className="p-3.5 rounded-[16px] bg-[#f75142]/10 text-[#f75142] text-[12.5px] font-medium flex items-center gap-2">
+                    <SigreIcon name="error" size={18} />
+                    <span>{passwordError}</span>
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                    Palavra-passe actual
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showCurrentPw ? 'text' : 'password'}
+                      required
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      className="w-full h-11 px-4 pr-11 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCurrentPw(!showCurrentPw)}
+                      aria-label="Mostrar ou ocultar palavra-passe actual"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] cursor-pointer"
+                    >
+                      <SigreIcon name={showCurrentPw ? 'visibility_off' : 'visibility'} size={18} />
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                    Nova palavra-passe
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showNewPw ? 'text' : 'password'}
+                      required
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      className="w-full h-11 px-4 pr-11 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPw(!showNewPw)}
+                      aria-label="Mostrar ou ocultar nova palavra-passe"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] cursor-pointer"
+                    >
+                      <SigreIcon name={showNewPw ? 'visibility_off' : 'visibility'} size={18} />
+                    </button>
+                  </div>
+
+                  {newPassword && (
+                    <div className="mt-2 space-y-1">
+                      <div className="h-1.5 w-full bg-[#F2F2F7] rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#f75142] transition-all duration-300"
+                          style={{ width: `${pwStrength}%` }}
+                        />
+                      </div>
+                      <div className="flex justify-between text-[11px] text-[#6E6E73]">
+                        <span>Força da palavra-passe</span>
+                        <span className="font-semibold text-[#232529]">
+                          {pwStrength <= 25
+                            ? 'Fraca'
+                            : pwStrength <= 50
+                            ? 'Média'
+                            : pwStrength <= 75
+                            ? 'Boa'
+                            : 'Forte e segura'}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                    Confirmar nova palavra-passe
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={showConfirmPw ? 'text' : 'password'}
+                      required
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="w-full h-11 px-4 pr-11 rounded-[14px] bg-[#F2F2F7] border-0 text-[13.5px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPw(!showConfirmPw)}
+                      aria-label="Mostrar ou ocultar confirmação"
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] cursor-pointer"
+                    >
+                      <SigreIcon name={showConfirmPw ? 'visibility_off' : 'visibility'} size={18} />
+                    </button>
+                  </div>
+                </div>
+
+                <SoftCard variant="inset" padding="sm" className="text-[12px] text-[#6E6E73] space-y-1.5">
+                  <div className="font-semibold text-[#232529]">
+                    Requisitos de segurança da palavra-passe
+                  </div>
+                  <div
+                    className={`flex items-center gap-1.5 ${
+                      newPassword.length >= 6 ? 'text-[#232529] font-semibold' : 'text-[#6E6E73]'
+                    }`}
+                  >
+                    <SigreIcon name="check" size={14} /> Pelo menos 6 caracteres (recomendado 8+)
+                  </div>
+                  <div
+                    className={`flex items-center gap-1.5 ${
+                      /[0-9]/.test(newPassword) ? 'text-[#232529] font-semibold' : 'text-[#6E6E73]'
+                    }`}
+                  >
+                    <SigreIcon name="check" size={14} /> Pelo menos um número ou símbolo
+                  </div>
+                </SoftCard>
+
+                <div className="pt-1 flex justify-end">
+                  <ActionProgressButton
+                    type="submit"
+                    variant="primary"
+                    icon="lock"
+                    busyLabel="A actualizar..."
+                  >
+                    Actualizar Palavra-passe
+                  </ActionProgressButton>
+                </div>
+              </form>
+            )}
+          </div>
+        )}
       </div>
-    </div>
+    </ModalShell>
   );
 };
+

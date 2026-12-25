@@ -25,6 +25,8 @@ import {
   ArrowLeft,
   Upload
 } from 'lucide-react';
+import { SigreIcon } from '../ui/SigreIcon';
+import { ModalShell, SoftCard, ActionProgressButton } from '../ui/SigrePrimitives';
 
 export interface UserProfileData {
   name: string;
@@ -361,7 +363,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
     <div className={`w-full max-w-xl mx-auto font-sans ${className}`}>
       {/* Toast feedback */}
       {toastMessage && (
-        <div className="fixed top-5 right-5 z-[9999] bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700/60 flex items-center gap-3 text-xs font-semibold animate-in fade-in slide-in-from-top-4 duration-200 max-w-md">
+        <div className="fixed top-5 right-5 z-[9999] bg-[#F2F2F7] text-[#232529] px-4 py-3 rounded-2xl shadow-2xl border border-slate-700/60 flex items-center gap-3 text-xs font-semibold animate-in fade-in slide-in-from-top-4 duration-200 max-w-md">
           <div className="w-6 h-6 rounded-full bg-slate-500/20 text-slate-300 flex items-center justify-center shrink-0">
             <Check className="w-3.5 h-3.5" />
           </div>
@@ -408,7 +410,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
                 className="w-16 h-16 sm:w-18 sm:h-18 rounded-full object-cover border-2 border-white shadow-xs"
               />
             ) : (
-              <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-tr from-[#f75142] to-[#ff7a6e] text-white font-black text-2xl flex items-center justify-center shadow-xs">
+              <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-full bg-gradient-to-tr from-[#f75142] to-[#ff7a6e] text-white font-bold text-2xl flex items-center justify-center shadow-xs">
                 {(editName || user.name) ? (editName || user.name).charAt(0).toUpperCase() : 'U'}
               </div>
             )}
@@ -429,7 +431,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
               {editEmail || user.email}
             </p>
             {(editRole || user.roleTitle) && (
-              <span className="inline-block mt-1.5 text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#fef2f1] text-[#f75142] border border-[#fee4e2]">
+              <span className="inline-block mt-1.5 text-xs font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#F2F2F7] text-[#f75142] border border-[#E8E8ED]">
                 {editRole || user.roleTitle}
               </span>
             )}
@@ -443,7 +445,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
           <span>Conta & Identificação</span>
           <span className="text-[10px] text-slate-400 font-semibold">Dados Pessoais e Registo</span>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-2xs divide-y divide-slate-100">
+        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden shadow-2xs divide-y divide-slate-100">
           {/* Gerir perfil */}
           <button
             id="btn-gerir-perfil"
@@ -451,7 +453,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
             className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50/80 transition-colors text-left group cursor-pointer"
           >
             <div className="flex items-center gap-3.5 min-w-0 pr-3">
-              <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#fef2f1] group-hover:text-[#f75142] transition-colors shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#F2F2F7] group-hover:text-[#f75142] transition-colors shrink-0">
                 <User className="w-4 h-4 stroke-[2]" />
               </div>
               <div className="min-w-0">
@@ -459,7 +461,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
                   Gerir perfil e contactos
                 </span>
                 <span className="text-xs text-slate-500 block truncate">
-                  {editName || user.name} • {editPhone || user.phone || 'Sem telefone'} • {editRole || user.roleTitle || 'Cargo'}
+                  {editName || user.name}, {editPhone || user.phone || 'Sem telefone'}, {editRole || user.roleTitle || 'Cargo'}
                 </span>
               </div>
             </div>
@@ -473,7 +475,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
             className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50/80 transition-colors text-left group cursor-pointer"
           >
             <div className="flex items-center gap-3.5 min-w-0 pr-3">
-              <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#fef2f1] group-hover:text-[#f75142] transition-colors shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#F2F2F7] group-hover:text-[#f75142] transition-colors shrink-0">
                 <CreditCard className="w-4 h-4 stroke-[2]" />
               </div>
               <div className="min-w-0">
@@ -481,7 +483,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
                   Informações pessoais e registo oficial
                 </span>
                 <span className="text-xs text-slate-500 block truncate">
-                  B.I.: {biNumber || 'Não definido'} {agentNumber ? `• Agente: ${agentNumber}` : ''} • {schoolName || 'Instituição'}
+                  B.I.: {biNumber || 'Não definido'} {agentNumber ? ` Agente: ${agentNumber}` : ''}, {schoolName || 'Instituição'}
                 </span>
               </div>
             </div>
@@ -495,14 +497,14 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
         <div className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2 px-1">
           Preferências
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-2xs divide-y divide-slate-100">
+        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden shadow-2xs divide-y divide-slate-100">
           {/* Notificações */}
           <button
             onClick={() => setActiveModal('notifications')}
             className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50/80 transition-colors text-left group cursor-pointer"
           >
             <div className="flex items-center gap-3.5">
-              <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#fef2f1] group-hover:text-[#f75142] transition-colors">
+              <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#F2F2F7] group-hover:text-[#f75142] transition-colors">
                 <Bell className="w-4 h-4 stroke-[2]" />
               </div>
               <div>
@@ -515,7 +517,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-semibold text-[#002133] bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200">
+              <span className="text-xs font-semibold text-[#232529] bg-slate-50 px-2.5 py-0.5 rounded-full border border-slate-200">
                 Ativo
               </span>
               <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-slate-600 transition-colors" />
@@ -530,7 +532,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
           <span>Segurança & Credenciais</span>
           <span className="text-[10px] text-[#f75142] font-semibold">Palavra-passe</span>
         </div>
-        <div className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden shadow-2xs divide-y divide-slate-100">
+        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden shadow-2xs divide-y divide-slate-100">
           {/* Alterar palavra-passe */}
           <button
             id="btn-alterar-senha"
@@ -538,7 +540,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
             className="w-full px-5 py-4 flex items-center justify-between hover:bg-slate-50/80 transition-colors text-left group cursor-pointer"
           >
             <div className="flex items-center gap-3.5">
-              <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#fef2f1] group-hover:text-[#f75142] transition-colors">
+              <div className="w-9 h-9 rounded-xl bg-slate-100/80 text-slate-700 border border-slate-200/70 flex items-center justify-center group-hover:bg-[#F2F2F7] group-hover:text-[#f75142] transition-colors">
                 <Lock className="w-4 h-4 stroke-[2]" />
               </div>
               <div>
@@ -546,7 +548,7 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
                   Alterar palavra-passe
                 </span>
                 <span className="text-xs text-slate-500 block">
-                  Atualizar credencial de acesso com segurança
+                  Actualizar credencial de acesso com segurança
                 </span>
               </div>
             </div>
@@ -565,723 +567,588 @@ export const ProfileOptionsSection: React.FC<ProfileOptionsSectionProps> = ({
       {/* ========================================================================= */}
       {/* MODAL 1: MANAGE PROFILE                                                   */}
       {/* ========================================================================= */}
-      {activeModal === 'manage-profile' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden relative max-h-[92vh] flex flex-col">
-            <div className="p-5 sm:p-6 bg-slate-900 text-white flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-white/10 text-white flex items-center justify-center">
-                  <User className="w-5 h-5 text-[#f75142]" />
+      <ModalShell
+        isOpen={activeModal === 'manage-profile'}
+        onClose={closeModal}
+        title="Gerir Perfil e Dados de Registo"
+        subtitle="Edite o seu nome, telefone, B.I., cargo e contactos"
+        icon="person"
+        maxWidthClass="max-w-lg"
+      >
+        <form onSubmit={handleSaveManageProfile} className="space-y-4">
+          <div className="flex items-center gap-4 pb-4 border-b border-[#E8E8ED]">
+            <div className="relative shrink-0">
+              {editAvatar ? (
+                <img
+                  src={editAvatar}
+                  alt="Avatar"
+                  className="w-16 h-16 rounded-full object-cover ring-2 ring-[#f75142]/30"
+                />
+              ) : (
+                <div className="w-16 h-16 rounded-full bg-[#F2F2F7] text-[#f75142] font-bold text-2xl flex items-center justify-center ring-1 ring-[#E8E8ED]">
+                  {editName ? editName.charAt(0).toUpperCase() : 'U'}
                 </div>
-                <div>
-                  <h4 className="text-base font-bold text-white leading-tight">Gerir Perfil e Dados de Registo</h4>
-                  <p className="text-xs text-white/70">Edite o seu nome, número de telefone, B.I., cargo e contactos</p>
-                </div>
-              </div>
-              <button
-                onClick={closeModal}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              )}
             </div>
-
-            <form onSubmit={handleSaveManageProfile} className="p-5 sm:p-6 overflow-y-auto space-y-4">
-              {/* Avatar Preview & Upload/URL */}
-              <div className="flex items-center gap-4 pb-4 border-b border-slate-100">
-                <div className="relative shrink-0">
-                  {editAvatar ? (
-                    <img
-                      src={editAvatar}
-                      alt="Avatar"
-                      className="w-16 h-16 rounded-full object-cover border-2 border-[#f75142]"
-                    />
-                  ) : (
-                    <div className="w-16 h-16 rounded-full bg-[#fef2f1] text-[#f75142] font-black text-2xl flex items-center justify-center border-2 border-[#fee4e2]">
-                      {editName ? editName.charAt(0).toUpperCase() : 'U'}
-                    </div>
-                  )}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Foto de Perfil (Carregar Imagem ou Link)
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <input
-                      ref={avatarFileInputRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleAvatarFileChange}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => avatarFileInputRef.current?.click()}
-                      className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
-                    >
-                      <Upload className="w-3.5 h-3.5" />
-                      Carregar
-                    </button>
-                    <input
-                      type="text"
-                      placeholder="Ou cole o link da foto..."
-                      value={editAvatar && editAvatar.startsWith('data:') ? '' : editAvatar || ''}
-                      onChange={(e) => setEditAvatar(e.target.value)}
-                      className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                    />
-                    {editAvatar && (
-                      <button
-                        type="button"
-                        onClick={() => setEditAvatar(null)}
-                        className="p-2 text-rose-500 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
-                        title="Remover foto"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Name */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nome Completo
-                </label>
+            <div className="flex-1 min-w-0">
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                Foto de perfil
+              </label>
+              <div className="flex items-center gap-2">
                 <input
-                  type="text"
-                  required
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  className="w-full text-xs px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
+                  ref={avatarFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleAvatarFileChange}
+                  className="hidden"
                 />
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Email */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Endereço de E-mail
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={editEmail}
-                    onChange={(e) => setEditEmail(e.target.value)}
-                    className="w-full text-xs px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                  />
-                </div>
-
-                {/* Phone */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Número de Telefone / WhatsApp
-                  </label>
-                  <input
-                    type="tel"
-                    placeholder="+244 923 000 000"
-                    value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
-                    className="w-full text-xs px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* BI Number */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nº do Bilhete de Identidade (B.I.)
-                  </label>
-                  <input
-                    type="text"
-                    value={biNumber}
-                    onChange={(e) => setBiNumber(e.target.value.toUpperCase())}
-                    placeholder="000000000LA000"
-                    className="w-full text-xs uppercase font-mono px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                  />
-                </div>
-
-                {/* Agent / Mecanografico Number */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nº de Agente / Nº Mecanográfico
-                  </label>
-                  <input
-                    type="text"
-                    value={agentNumber}
-                    onChange={(e) => setAgentNumber(e.target.value)}
-                    placeholder="Ex: AG-2026-8841"
-                    className="w-full text-xs font-mono px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Role */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Cargo / Função Institucional
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ex: Diretor Geral, Docente de Língua Portuguesa..."
-                  value={editRole}
-                  onChange={(e) => setEditRole(e.target.value)}
-                  className="w-full text-xs px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                />
-              </div>
-
-              {/* School / Institution */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Unidade Escolar / Instituição
-                </label>
-                <input
-                  type="text"
-                  value={schoolName}
-                  onChange={(e) => setSchoolName(e.target.value)}
-                  placeholder="Nome da Escola ou Direcção Municipal"
-                  className="w-full text-xs px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                />
-              </div>
-
-              <div className="pt-4 flex items-center justify-end gap-2 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={closeModal}
-                  className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                  onClick={() => avatarFileInputRef.current?.click()}
+                  className="h-9 px-3.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer"
                 >
-                  Cancelar
+                  <SigreIcon name="upload" size={15} />
+                  Carregar
                 </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer"
-                >
-                  Salvar Alterações
-                </button>
+                <input
+                  type="text"
+                  placeholder="Link da fotografia"
+                  value={editAvatar && editAvatar.startsWith('data:') ? '' : editAvatar || ''}
+                  onChange={(e) => setEditAvatar(e.target.value)}
+                  className="w-full h-9 text-[12.5px] px-3.5 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+                />
+                {editAvatar && (
+                  <button
+                    type="button"
+                    onClick={() => setEditAvatar(null)}
+                    className="w-9 h-9 rounded-full bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142] hover:text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    title="Remover foto"
+                  >
+                    <SigreIcon name="delete" size={16} />
+                  </button>
+                )}
               </div>
-            </form>
+            </div>
           </div>
-        </div>
-      )}
+
+          <div>
+            <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+              Nome completo
+            </label>
+            <input
+              type="text"
+              required
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                Endereço de e-mail
+              </label>
+              <input
+                type="email"
+                required
+                value={editEmail}
+                onChange={(e) => setEditEmail(e.target.value)}
+                className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                Telefone / WhatsApp
+              </label>
+              <input
+                type="tel"
+                placeholder="9XX XXX XXX"
+                value={editPhone}
+                onChange={(e) => setEditPhone(e.target.value)}
+                className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                N.º do Bilhete de Identidade (B.I.)
+              </label>
+              <input
+                type="text"
+                value={biNumber}
+                onChange={(e) => setBiNumber(e.target.value.toUpperCase())}
+                placeholder="000000000LA000"
+                className="w-full h-11 text-[13px] uppercase font-mono px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                N.º de Agente / Mecanográfico
+              </label>
+              <input
+                type="text"
+                value={agentNumber}
+                onChange={(e) => setAgentNumber(e.target.value)}
+                placeholder="AG-2026-8841"
+                className="w-full h-11 text-[13px] font-mono px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+              Cargo / Função institucional
+            </label>
+            <input
+              type="text"
+              placeholder="Director Geral, Docente..."
+              value={editRole}
+              onChange={(e) => setEditRole(e.target.value)}
+              className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+              Unidade escolar / Instituição
+            </label>
+            <input
+              type="text"
+              value={schoolName}
+              onChange={(e) => setSchoolName(e.target.value)}
+              placeholder="Nome da escola ou Direcção Municipal"
+              className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+            />
+          </div>
+
+          <div className="pt-4 flex items-center justify-end gap-2 border-t border-[#E8E8ED]">
+            <button
+              type="button"
+              onClick={closeModal}
+              className="h-10 px-5 text-[13px] font-semibold text-[#383B42] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <ActionProgressButton type="submit" variant="primary" icon="save" busyLabel="A guardar...">
+              Guardar Alterações
+            </ActionProgressButton>
+          </div>
+        </form>
+      </ModalShell>
 
       {/* ========================================================================= */}
       {/* MODAL 2: PERSONAL INFORMATION                                             */}
       {/* ========================================================================= */}
-      {activeModal === 'personal-info' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden relative max-h-[92vh] flex flex-col">
-            <div className="p-5 sm:p-6 bg-slate-900 text-white flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-white/10 text-white flex items-center justify-center">
-                  <CreditCard className="w-5 h-5 text-[#f75142]" />
-                </div>
-                <div>
-                  <h4 className="text-base font-bold text-white leading-tight">Informações Pessoais e Registo</h4>
-                  <p className="text-xs text-white/70">Documentos oficiais e dados de identificação do Sigre</p>
-                </div>
+      <ModalShell
+        isOpen={activeModal === 'personal-info'}
+        onClose={closeModal}
+        title="Informações Pessoais e Registo"
+        subtitle="Documentos oficiais e dados de identificação"
+        icon="badge"
+        maxWidthClass="max-w-lg"
+      >
+        <form onSubmit={handleSavePersonalInfo} className="space-y-4">
+          <SoftCard variant="inset" padding="sm" className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+              <SigreIcon name="verified_user" size={18} filled />
+            </div>
+            <div className="text-[12.5px] text-[#232529]">
+              <span className="font-semibold block">Documentação oficial verificada</span>
+              <span className="text-[#6E6E73]">Registos vinculados ao SIGRE Quêssua.</span>
+            </div>
+          </SoftCard>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                N.º do Bilhete de Identidade (B.I.)
+              </label>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={biNumber}
+                  onChange={(e) => setBiNumber(e.target.value.toUpperCase())}
+                  placeholder="000000000LA000"
+                  className="w-full h-11 text-[13px] uppercase font-mono px-4 pr-10 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+                />
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] flex items-center">
+                  <SigreIcon name="check_circle" size={16} />
+                </span>
               </div>
-              <button
-                onClick={closeModal}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
             </div>
 
-            <form onSubmit={handleSavePersonalInfo} className="p-5 sm:p-6 overflow-y-auto space-y-4">
-              {/* Validation Badge */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl flex items-center gap-3">
-                <ShieldCheck className="w-5 h-5 text-[#002133] shrink-0" />
-                <div className="text-xs text-[#002133]">
-                  <span className="font-bold block">Documentação Oficial Verificada</span>
-                  Registros vinculados ao Sistema Integrado do Sigre Education.
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* BI Number */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nº do Bilhete de Identidade (B.I.)
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={biNumber}
-                      onChange={(e) => setBiNumber(e.target.value.toUpperCase())}
-                      placeholder="000000000LA000"
-                      className="w-full text-xs uppercase font-mono px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                    />
-                    <CheckCircle2 className="w-4 h-4 text-slate-600 absolute right-3 top-1/2 -translate-y-1/2" />
-                  </div>
-                </div>
-
-                {/* Agent Number */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nº de Agente / Nº Mecanográfico
-                  </label>
-                  <input
-                    type="text"
-                    value={agentNumber}
-                    onChange={(e) => setAgentNumber(e.target.value)}
-                    placeholder="Ex: AG-2026-8841"
-                    className="w-full text-xs font-mono px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Birth Date */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Data de Nascimento
-                  </label>
-                  <input
-                    type="date"
-                    value={birthDate}
-                    onChange={(e) => setBirthDate(e.target.value)}
-                    className="w-full text-xs px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                  />
-                </div>
-
-                {/* Gender */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Gênero / Sexo
-                  </label>
-                  <select
-                    value={gender}
-                    onChange={(e) => setGender(e.target.value)}
-                    className="w-full text-xs px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none bg-white"
-                  >
-                    <option value="Masculino">Masculino</option>
-                    <option value="Feminino">Feminino</option>
-                    <option value="Outro">Outro / Não especificado</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Address */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Morada Residencial (Bairro / Município / Província)
-                </label>
-                <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="Ex: Bairro Sede, Quêssua, Malanje"
-                  className="w-full text-xs px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                />
-              </div>
-
-              {/* School Name */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Unidade Escolar / Instituição de Ensino
-                </label>
-                <input
-                  type="text"
-                  value={schoolName}
-                  onChange={(e) => setSchoolName(e.target.value)}
-                  className="w-full text-xs px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                />
-              </div>
-
-              {/* Emergency Contact */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-slate-100">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Contato de Emergência (Nome)
-                  </label>
-                  <input
-                    type="text"
-                    value={emergencyContact}
-                    onChange={(e) => setEmergencyContact(e.target.value)}
-                    placeholder="Nome do parente ou responsável"
-                    className="w-full text-xs px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Telefone de Emergência
-                  </label>
-                  <input
-                    type="tel"
-                    value={emergencyPhone}
-                    onChange={(e) => setEmergencyPhone(e.target.value)}
-                    placeholder="+244 923 000 000"
-                    className="w-full text-xs px-3.5 py-2.5 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="pt-4 flex items-center justify-end gap-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer"
-                >
-                  Salvar Informações
-                </button>
-              </div>
-            </form>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                N.º de Agente / Mecanográfico
+              </label>
+              <input
+                type="text"
+                value={agentNumber}
+                onChange={(e) => setAgentNumber(e.target.value)}
+                placeholder="AG-2026-8841"
+                className="w-full h-11 text-[13px] font-mono px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              />
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                Data de nascimento
+              </label>
+              <input
+                type="date"
+                value={birthDate}
+                onChange={(e) => setBirthDate(e.target.value)}
+                className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                Género
+              </label>
+              <div className="relative">
+                <select
+                  value={gender}
+                  onChange={(e) => setGender(e.target.value)}
+                  className="appearance-none w-full h-11 text-[13.5px] pl-4 pr-9 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30 cursor-pointer"
+                >
+                  <option value="Masculino">Masculino</option>
+                  <option value="Feminino">Feminino</option>
+                  <option value="Outro">Não especificado</option>
+                </select>
+                <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] flex items-center">
+                  <SigreIcon name="expand_more" size={18} />
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+              Morada residencial
+            </label>
+            <input
+              type="text"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="Bairro Sede, Quêssua, Malanje"
+              className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+              Unidade escolar / Instituição
+            </label>
+            <input
+              type="text"
+              value={schoolName}
+              onChange={(e) => setSchoolName(e.target.value)}
+              className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#E8E8ED]">
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                Contacto de emergência
+              </label>
+              <input
+                type="text"
+                value={emergencyContact}
+                onChange={(e) => setEmergencyContact(e.target.value)}
+                placeholder="Nome do responsável"
+                className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              />
+            </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                Telefone de emergência
+              </label>
+              <input
+                type="tel"
+                value={emergencyPhone}
+                onChange={(e) => setEmergencyPhone(e.target.value)}
+                placeholder="9XX XXX XXX"
+                className="w-full h-11 text-[13.5px] px-4 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+              />
+            </div>
+          </div>
+
+          <div className="pt-4 flex items-center justify-end gap-2 border-t border-[#E8E8ED]">
+            <button
+              type="button"
+              onClick={closeModal}
+              className="h-10 px-5 text-[13px] font-semibold text-[#383B42] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <ActionProgressButton type="submit" variant="primary" icon="save" busyLabel="A guardar...">
+              Guardar Informações
+            </ActionProgressButton>
+          </div>
+        </form>
+      </ModalShell>
 
       {/* ========================================================================= */}
       {/* MODAL 3: NOTIFICATIONS                                                    */}
       {/* ========================================================================= */}
-      {activeModal === 'notifications' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden relative max-h-[92vh] flex flex-col">
-            <div className="p-5 sm:p-6 bg-slate-900 text-white flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-white/10 text-white flex items-center justify-center">
-                  <Bell className="w-5 h-5 text-[#f75142]" />
-                </div>
-                <div>
-                  <h4 className="text-base font-bold text-white leading-tight">Notificações</h4>
-                  <p className="text-xs text-white/70">Personalize os canais e frequência dos avisos do sistema</p>
-                </div>
-              </div>
-              <button
-                onClick={closeModal}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-5 sm:p-6 overflow-y-auto space-y-3 divide-y divide-slate-100">
-              {/* Push */}
-              <div className="pt-3 first:pt-0 flex items-center justify-between gap-4">
-                <div>
-                  <span className="text-xs font-bold text-slate-800 block">Notificações Push no Navegador</span>
-                  <span className="text-[11px] text-slate-500">Alertas instantâneos na tela de trabalho</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleToggleNotification('push')}
-                  className={`w-12 h-6.5 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
-                    notifications.push ? 'bg-[#f75142]' : 'bg-slate-200'
-                  }`}
-                >
-                  <div
-                    className={`w-4.5 h-4.5 rounded-full bg-white transition-transform ${
-                      notifications.push ? 'translate-x-5.5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* Email */}
-              <div className="pt-3 flex items-center justify-between gap-4">
-                <div>
-                  <span className="text-xs font-bold text-slate-800 block">Boletins e Atas por E-mail</span>
-                  <span className="text-[11px] text-slate-500">Receba relatórios e confirmações no seu correio</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleToggleNotification('email')}
-                  className={`w-12 h-6.5 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
-                    notifications.email ? 'bg-[#f75142]' : 'bg-slate-200'
-                  }`}
-                >
-                  <div
-                    className={`w-4.5 h-4.5 rounded-full bg-white transition-transform ${
-                      notifications.email ? 'translate-x-5.5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* Academic */}
-              <div className="pt-3 flex items-center justify-between gap-4">
-                <div>
-                  <span className="text-xs font-bold text-slate-800 block">Alertas Acadêmicos e Notas</span>
-                  <span className="text-[11px] text-slate-500">Lançamento de notas bimestrais, presenças e faltas</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleToggleNotification('academic')}
-                  className={`w-12 h-6.5 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
-                    notifications.academic ? 'bg-[#f75142]' : 'bg-slate-200'
-                  }`}
-                >
-                  <div
-                    className={`w-4.5 h-4.5 rounded-full bg-white transition-transform ${
-                      notifications.academic ? 'translate-x-5.5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* Announcements */}
-              <div className="pt-3 flex items-center justify-between gap-4">
-                <div>
-                  <span className="text-xs font-bold text-slate-800 block">Comunicados da Direção & Ministério</span>
-                  <span className="text-[11px] text-slate-500">Avisos institucionais e prazos do calendário letivo</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleToggleNotification('announcements')}
-                  className={`w-12 h-6.5 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
-                    notifications.announcements ? 'bg-[#f75142]' : 'bg-slate-200'
-                  }`}
-                >
-                  <div
-                    className={`w-4.5 h-4.5 rounded-full bg-white transition-transform ${
-                      notifications.announcements ? 'translate-x-5.5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* Security */}
-              <div className="pt-3 flex items-center justify-between gap-4">
-                <div>
-                  <span className="text-xs font-bold text-slate-800 block">Alertas de Segurança</span>
-                  <span className="text-[11px] text-slate-500">Notificar login em novos dispositivos e troca de senha</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleToggleNotification('security')}
-                  className={`w-12 h-6.5 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
-                    notifications.security ? 'bg-[#f75142]' : 'bg-slate-200'
-                  }`}
-                >
-                  <div
-                    className={`w-4.5 h-4.5 rounded-full bg-white transition-transform ${
-                      notifications.security ? 'translate-x-5.5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-
-              {/* SMS */}
-              <div className="pt-3 flex items-center justify-between gap-4">
-                <div>
-                  <span className="text-xs font-bold text-slate-800 block">Alertas por SMS de Emergência</span>
-                  <span className="text-[11px] text-slate-500">Mensagens curtas em caso de suspensão de aulas</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleToggleNotification('sms')}
-                  className={`w-12 h-6.5 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
-                    notifications.sms ? 'bg-[#f75142]' : 'bg-slate-200'
-                  }`}
-                >
-                  <div
-                    className={`w-4.5 h-4.5 rounded-full bg-white transition-transform ${
-                      notifications.sms ? 'translate-x-5.5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-
-            <div className="p-4 sm:p-5 bg-slate-50 border-t border-slate-100 flex items-center justify-end">
-              <button
-                type="button"
-                onClick={closeModal}
-                className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all cursor-pointer"
-              >
-                Concluir
-              </button>
-            </div>
+      <ModalShell
+        isOpen={activeModal === 'notifications'}
+        onClose={closeModal}
+        title="Notificações"
+        subtitle="Canais e frequência dos avisos do sistema"
+        icon="notifications"
+        maxWidthClass="max-w-lg"
+        footer={
+          <div className="w-full flex justify-end">
+            <button
+              type="button"
+              onClick={closeModal}
+              className="h-10 px-6 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-[13px] font-semibold rounded-full transition-colors cursor-pointer"
+            >
+              Concluir
+            </button>
           </div>
+        }
+      >
+        <div className="divide-y divide-[#E8E8ED]">
+          {[
+            {
+              key: 'push' as const,
+              title: 'Notificações no navegador',
+              desc: 'Alertas imediatos no ambiente de trabalho',
+            },
+            {
+              key: 'email' as const,
+              title: 'Boletins e actas por e-mail',
+              desc: 'Relatórios e confirmações no correio electrónico',
+            },
+            {
+              key: 'academic' as const,
+              title: 'Alertas académicos e notas',
+              desc: 'Lançamento de notas trimestrais, presenças e faltas',
+            },
+            {
+              key: 'announcements' as const,
+              title: 'Comunicados da Direcção e Ministério',
+              desc: 'Avisos institucionais e prazos do calendário lectivo',
+            },
+            {
+              key: 'security' as const,
+              title: 'Alertas de segurança',
+              desc: 'Início de sessão em novos dispositivos e alteração de palavra-passe',
+            },
+            {
+              key: 'sms' as const,
+              title: 'Alertas por SMS de emergência',
+              desc: 'Mensagens curtas em caso de suspensão de aulas',
+            },
+          ].map((item) => {
+            const active = Boolean(notifications[item.key]);
+            return (
+              <div
+                key={item.key}
+                className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4"
+              >
+                <div className="min-w-0">
+                  <span className="text-[13px] font-semibold text-[#232529] block">
+                    {item.title}
+                  </span>
+                  <span className="text-[12px] text-[#6E6E73] block mt-0.5">{item.desc}</span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={active}
+                  onClick={() => handleToggleNotification(item.key)}
+                  className={`w-12 h-6.5 rounded-full p-1 transition-colors cursor-pointer shrink-0 ${
+                    active ? 'bg-[#f75142]' : 'bg-[#E8E8ED]'
+                  }`}
+                >
+                  <div
+                    className={`w-4.5 h-4.5 rounded-full bg-white transition-transform ${
+                      active ? 'translate-x-5.5' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
+              </div>
+            );
+          })}
         </div>
-      )}
+      </ModalShell>
 
       {/* ========================================================================= */}
       {/* MODAL 6: CHANGE PASSWORD                                                  */}
       {/* ========================================================================= */}
-      {activeModal === 'change-password' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-200 overflow-hidden relative max-h-[92vh] flex flex-col">
-            <div className="p-5 sm:p-6 bg-slate-900 text-white flex items-center justify-between shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-white/10 text-white flex items-center justify-center">
-                  <Lock className="w-5 h-5 text-[#f75142]" />
-                </div>
-                <div>
-                  <h4 className="text-base font-bold text-white leading-tight">Alterar Palavra-passe</h4>
-                  <p className="text-xs text-white/70">Atualize sua palavra-passe com segurança</p>
-                </div>
+      <ModalShell
+        isOpen={activeModal === 'change-password'}
+        onClose={closeModal}
+        title="Alterar Palavra-passe"
+        subtitle="Actualize a sua palavra-passe com segurança"
+        icon="lock"
+        maxWidthClass="max-w-md"
+      >
+        {passwordSuccess ? (
+          <SoftCard variant="inset" padding="lg" className="text-center space-y-2.5">
+            <div className="w-12 h-12 bg-[#f75142]/10 text-[#f75142] rounded-full flex items-center justify-center mx-auto">
+              <SigreIcon name="check_circle" size={26} filled />
+            </div>
+            <h5 className="text-[15px] font-bold text-[#232529]">
+              Palavra-passe alterada com sucesso
+            </h5>
+            <p className="text-[12.5px] text-[#6E6E73]">
+              As novas credenciais foram guardadas na plataforma.
+            </p>
+          </SoftCard>
+        ) : (
+          <form onSubmit={handleChangePassword} className="space-y-4">
+            {passwordError && (
+              <div className="p-3.5 bg-[#f75142]/10 text-[#f75142] text-[12.5px] font-medium rounded-[16px] flex items-center gap-2">
+                <SigreIcon name="error" size={18} className="shrink-0" />
+                <span>{passwordError}</span>
               </div>
-              <button
-                onClick={closeModal}
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+            )}
+
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                Palavra-passe actual
+              </label>
+              <div className="relative">
+                <input
+                  type={showCurrentPw ? 'text' : 'password'}
+                  required
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full h-11 text-[13.5px] px-4 pr-11 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrentPw(!showCurrentPw)}
+                  aria-label="Mostrar ou ocultar palavra-passe actual"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] cursor-pointer"
+                >
+                  <SigreIcon name={showCurrentPw ? 'visibility_off' : 'visibility'} size={18} />
+                </button>
+              </div>
             </div>
 
-            {passwordSuccess ? (
-              <div className="p-8 text-center space-y-3">
-                <div className="w-14 h-14 bg-slate-50 text-[#002133] rounded-full flex items-center justify-center mx-auto">
-                  <CheckCircle2 className="w-8 h-8" />
-                </div>
-                <h5 className="text-base font-bold text-slate-900">Senha alterada com sucesso!</h5>
-                <p className="text-xs text-slate-500">
-                  Suas credenciais foram sincronizadas com o banco central do Sigre.
-                </p>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                Nova palavra-passe
+              </label>
+              <div className="relative">
+                <input
+                  type={showNewPw ? 'text' : 'password'}
+                  required
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full h-11 text-[13.5px] px-4 pr-11 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPw(!showNewPw)}
+                  aria-label="Mostrar ou ocultar nova palavra-passe"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] cursor-pointer"
+                >
+                  <SigreIcon name={showNewPw ? 'visibility_off' : 'visibility'} size={18} />
+                </button>
               </div>
-            ) : (
-              <form onSubmit={handleChangePassword} className="p-5 sm:p-6 overflow-y-auto space-y-4">
-                {passwordError && (
-                  <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 text-xs rounded-xl flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-                    <span>{passwordError}</span>
-                  </div>
-                )}
-                {/* Current Password */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Senha Atual
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showCurrentPw ? 'text' : 'password'}
-                      required
-                      placeholder="••••••••"
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      className="w-full text-xs px-3.5 py-2.5 pr-10 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
+
+              {newPassword && (
+                <div className="mt-2 space-y-1">
+                  <div className="h-1.5 w-full bg-[#F2F2F7] rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-[#f75142] transition-all duration-300"
+                      style={{ width: `${pwStrength}%` }}
                     />
-                    <button
-                      type="button"
-                      onClick={() => setShowCurrentPw(!showCurrentPw)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
+                  </div>
+                  <div className="flex justify-between text-[11px] text-[#6E6E73]">
+                    <span>Força da palavra-passe</span>
+                    <span className="font-semibold text-[#232529]">
+                      {pwStrength <= 25
+                        ? 'Fraca'
+                        : pwStrength <= 50
+                        ? 'Média'
+                        : pwStrength <= 75
+                        ? 'Boa'
+                        : 'Forte e segura'}
+                    </span>
                   </div>
                 </div>
+              )}
+            </div>
 
-                {/* New Password */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nova Senha
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showNewPw ? 'text' : 'password'}
-                      required
-                      placeholder="••••••••"
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      className="w-full text-xs px-3.5 py-2.5 pr-10 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPw(!showNewPw)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
+            <div>
+              <label className="block text-[12px] font-semibold text-[#383B42] mb-1.5">
+                Confirmar nova palavra-passe
+              </label>
+              <div className="relative">
+                <input
+                  type={showConfirmPw ? 'text' : 'password'}
+                  required
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full h-11 text-[13.5px] px-4 pr-11 bg-[#F2F2F7] border-0 rounded-[14px] text-[#232529] focus:outline-none focus:ring-2 focus:ring-[#f75142]/30"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPw(!showConfirmPw)}
+                  aria-label="Mostrar ou ocultar confirmação"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] cursor-pointer"
+                >
+                  <SigreIcon name={showConfirmPw ? 'visibility_off' : 'visibility'} size={18} />
+                </button>
+              </div>
+            </div>
 
-                  {/* Password Strength Meter */}
-                  {newPassword && (
-                    <div className="mt-2 space-y-1">
-                      <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full transition-all duration-300 ${
-                            pwStrength <= 25
-                              ? 'w-1/4 bg-rose-500'
-                              : pwStrength <= 50
-                              ? 'w-2/4 bg-[#f75142]'
-                              : pwStrength <= 75
-                              ? 'w-3/4 bg-[#002133]'
-                              : 'w-full bg-[#002133]'
-                          }`}
-                        />
-                      </div>
-                      <div className="flex justify-between text-[10px] text-slate-400">
-                        <span>Força da senha:</span>
-                        <span className="font-bold text-slate-700">
-                          {pwStrength <= 25
-                            ? 'Fraca'
-                            : pwStrength <= 50
-                            ? 'Média'
-                            : pwStrength <= 75
-                            ? 'Boa'
-                            : 'Forte e Segura'}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
+            <SoftCard variant="inset" padding="sm" className="text-[12px] text-[#6E6E73] space-y-1">
+              <div className="font-semibold text-[#232529]">Requisitos de segurança</div>
+              <div
+                className={`flex items-center gap-1.5 ${
+                  newPassword.length >= 8 ? 'text-[#232529] font-semibold' : 'text-[#6E6E73]'
+                }`}
+              >
+                <SigreIcon name="check" size={14} /> Pelo menos 8 caracteres
+              </div>
+              <div
+                className={`flex items-center gap-1.5 ${
+                  /[A-Z]/.test(newPassword) ? 'text-[#232529] font-semibold' : 'text-[#6E6E73]'
+                }`}
+              >
+                <SigreIcon name="check" size={14} /> Letras maiúsculas e minúsculas
+              </div>
+              <div
+                className={`flex items-center gap-1.5 ${
+                  /[0-9]/.test(newPassword) ? 'text-[#232529] font-semibold' : 'text-[#6E6E73]'
+                }`}
+              >
+                <SigreIcon name="check" size={14} /> Pelo menos um número
+              </div>
+            </SoftCard>
 
-                {/* Confirm Password */}
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Confirmar Nova Senha
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showConfirmPw ? 'text' : 'password'}
-                      required
-                      placeholder="••••••••"
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      className="w-full text-xs px-3.5 py-2.5 pr-10 border border-slate-200 rounded-xl focus:border-[#f75142] outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowConfirmPw(!showConfirmPw)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
-                    >
-                      {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Requirements hint */}
-                <div className="p-3 bg-slate-50 border border-slate-100 rounded-2xl text-[11px] text-slate-600 space-y-1">
-                  <div className="font-bold text-slate-800">Requisitos de Segurança:</div>
-                  <div className={`flex items-center gap-1.5 ${newPassword.length >= 8 ? 'text-[#002133] font-semibold' : 'text-slate-500'}`}>
-                    <Check className="w-3 h-3" /> Pelo menos 8 caracteres
-                  </div>
-                  <div className={`flex items-center gap-1.5 ${/[A-Z]/.test(newPassword) ? 'text-[#002133] font-semibold' : 'text-slate-500'}`}>
-                    <Check className="w-3 h-3" /> Letras maiúsculas e minúsculas
-                  </div>
-                  <div className={`flex items-center gap-1.5 ${/[0-9]/.test(newPassword) ? 'text-[#002133] font-semibold' : 'text-slate-500'}`}>
-                    <Check className="w-3 h-3" /> Pelo menos um número
-                  </div>
-                </div>
-
-                <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={closeModal}
-                    className="px-4 py-2.5 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    className="px-5 py-2.5 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer"
-                  >
-                    Alterar Senha
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+            <div className="pt-3 flex items-center justify-end gap-2 border-t border-[#E8E8ED]">
+              <button
+                type="button"
+                onClick={closeModal}
+                className="h-10 px-5 text-[13px] font-semibold text-[#383B42] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <ActionProgressButton type="submit" variant="primary" icon="lock" busyLabel="A alterar...">
+                Alterar Palavra-passe
+              </ActionProgressButton>
+            </div>
+          </form>
+        )}
+      </ModalShell>
     </div>
   );
 };

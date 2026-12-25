@@ -25,7 +25,7 @@ interface DocumentStatusChartProps {
 }
 
 const DOC_COLORS = {
-  regularized: '#002133',
+  regularized: '#232529',
   pending: '#64748b',
 };
 
@@ -93,7 +93,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           isFocusWithoutDocs ? (
             <ShieldAlert className="w-4 h-4 text-[#f75142]" />
           ) : (
-            <FileCheck className="w-4 h-4 text-[#002133]" />
+            <FileCheck className="w-4 h-4 text-[#232529]" />
           )
         }
         highlightMetric={{
@@ -102,8 +102,8 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           trend: isFocusWithoutDocs ? 'down' : 'good',
         }}
         segmentedControl={{
-          options: ['% Taxa', 'Nº Alunos'],
-          selected: displayUnit === 'percent' ? '% Taxa' : 'Nº Alunos',
+          options: ['% Taxa', 'N.º Alunos'],
+          selected: displayUnit === 'percent' ? '% Taxa' : 'N.º Alunos',
           onChange: (val) => setDisplayUnit(val === '% Taxa' ? 'percent' : 'count'),
         }}
       />
@@ -138,7 +138,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
                         />
                         <span className="font-bold text-slate-200">{item.name}</span>
                       </div>
-                      <div className="font-mono text-sm font-black text-white">
+                      <div className="font-mono text-sm font-bold text-white">
                         {item.value.toLocaleString()} <span className="text-slate-400 text-xs font-normal">estudantes</span>
                       </div>
                       <p className="text-[10px] text-slate-300 mt-0.5">
@@ -193,7 +193,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
             {selectedStatus ? (selectedStatus === 'com_docs' ? 'Regularizados' : 'Pendentes') : displayLabel}
           </span>
-          <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight font-sans">
+          <span className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight font-sans">
             {displayUnit === 'percent'
               ? selectedStatus === 'com_docs'
                 ? `${docRate}%`
@@ -209,7 +209,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
           <span className="text-[11px] font-bold text-slate-500 flex items-center gap-1 mt-0.5">
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                isFocusWithoutDocs ? 'bg-[#f75142]' : 'bg-[#002133]'
+                isFocusWithoutDocs ? 'bg-[#f75142]' : 'bg-[#f75142]'
               }`}
             />
             {selectedStatus
@@ -226,7 +226,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
         <div
           className={`p-3 rounded-2xl border transition-all duration-200 cursor-pointer ${
             selectedStatus === 'com_docs'
-              ? 'bg-slate-100 border-[#002133] shadow-xs ring-1 ring-[#002133]/30 translate-y-[-1px]'
+              ? 'bg-slate-100 border-[#232529] shadow-xs ring-1 ring-[#f75142]/25 translate-y-[-1px]'
               : hoveredIndex === (isFocusWithoutDocs ? 1 : 0)
               ? 'bg-slate-50 border-slate-300 shadow-xs'
               : 'bg-slate-50/60 border-slate-200 hover:border-slate-300'
@@ -243,13 +243,13 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
               />
               <span className="text-xs font-bold text-slate-800">Com Documentos</span>
             </div>
-            <span className="text-xs font-black text-slate-900 font-mono">
+            <span className="text-xs font-bold text-slate-900 font-mono">
               {displayUnit === 'percent' ? `${docRate}%` : totalWithDocs.toLocaleString()}
             </span>
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1.5 font-medium">
             <span>{totalWithDocs.toLocaleString()} regulares</span>
-            <span className="text-[10px] text-[#002133] font-bold hover:underline">Ver alunos</span>
+            <span className="text-[10px] text-[#232529] font-bold hover:underline">Ver alunos</span>
           </div>
           <div className="w-full bg-slate-200 h-1.5 rounded-sm overflow-hidden">
             <motion.div
@@ -265,7 +265,7 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
         <div
           className={`p-3 rounded-2xl border transition-all duration-200 cursor-pointer ${
             selectedStatus === 'sem_docs'
-              ? 'bg-slate-100 border-[#002133] shadow-xs ring-1 ring-[#002133]/30 translate-y-[-1px]'
+              ? 'bg-slate-100 border-[#232529] shadow-xs ring-1 ring-[#f75142]/25 translate-y-[-1px]'
               : hoveredIndex === (isFocusWithoutDocs ? 0 : 1)
               ? 'bg-slate-50 border-slate-300 shadow-xs'
               : 'bg-slate-50/60 border-slate-200 hover:border-slate-300'
@@ -282,13 +282,13 @@ export const DocumentStatusChart: React.FC<DocumentStatusChartProps> = ({
               />
               <span className="text-xs font-bold text-slate-800">Sem Documentos</span>
             </div>
-            <span className="text-xs font-black text-slate-900 font-mono">
+            <span className="text-xs font-bold text-slate-900 font-mono">
               {displayUnit === 'percent' ? `${pendingRate}%` : totalWithoutDocs.toLocaleString()}
             </span>
           </div>
           <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1.5 font-medium">
             <span>{totalWithoutDocs.toLocaleString()} pendentes</span>
-            <span className="text-[10px] text-[#002133] font-bold hover:underline">Ver alunos</span>
+            <span className="text-[10px] text-[#232529] font-bold hover:underline">Ver alunos</span>
           </div>
           <div className="w-full bg-slate-200 h-1.5 rounded-sm overflow-hidden">
             <motion.div

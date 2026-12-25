@@ -16,6 +16,7 @@ import {
   getOfficialSigeFileName,
   type SystemDataset,
 } from './systemDataset';
+import { runWithActionProgress } from './actionProgress';
 
 export {
   getUnifiedSystemDataset,
@@ -108,11 +109,11 @@ export function buildTeachersSheetData(teachers: AdminTeacher[]): Record<string,
       'Nº Registo / ID': t.id,
       'Nome Completo': detailed?.nomeCompleto || t.name,
       'BI / NIF': detailed?.biNif || '00' + (100000000 + index) + 'ME042',
-      'Gênero': detailed?.sexo || (index % 2 === 0 ? 'Feminino' : 'Masculino'),
+      'Género': detailed?.sexo || (index % 2 === 0 ? 'Feminino' : 'Masculino'),
       'Data de Nascimento': formatDate(detailed?.dataNascimento || '1985-05-15'),
       'Idade': detailed ? calculateAge(detailed.dataNascimento) : 38,
       'Faixa Etária': detailed?.faixaEtaria || '35-39',
-      'Telefone de Contacto': detailed?.telefone || t.phone || '+244 923 000 000',
+      'Telefone de Contacto': detailed?.telefone || t.phone || '',
       'E-mail': detailed?.email || `${t.name.toLowerCase().replace(/\s+/g, '.')}@ucore.edu.ao`,
       'Escola / Instituição': detailed?.nomeEscola || t.schoolName || '',
       'Município': detailed?.municipioEscola || 'Quêssua',
@@ -152,7 +153,7 @@ export function buildDirectorsSheetData(directors: AdminDirector[]): Record<stri
       'Nº Registo / ID': d.id,
       'Nome Completo do Director(a)': d.name,
       'E-mail Institucional': d.email || `${d.name.toLowerCase().replace(/\s+/g, '.')}@ucore.edu.ao`,
-      'Telefone': d.phone || '+244 923 000 000',
+      'Telefone': d.phone || '',
       'Escola sob Direcção': d.schoolName,
       'Localização da Escola': d.location || 'Quêssua Central',
       'Ano de Nomeação / Posse': d.appointmentYear || 2024,
@@ -187,7 +188,7 @@ export function buildStudentsSheetData(students: AdminStudent[]): Record<string,
       'Nº de Ordem': index + 1,
       'Nº Processo / Matrícula': detailed?.codigoMatricula || `MAT-${st.id}`,
       'Nome Completo do Aluno(a)': detailed?.nomeCompleto || st.name,
-      'Gênero': st.gender === 'F' ? 'Feminino' : 'Masculino',
+      'Género': st.gender === 'F' ? 'Feminino' : 'Masculino',
       'Data de Nascimento': formatDate(detailed?.dataNascimento || st.dataNascimento || '2015-06-10'),
       'Idade': detailed?.idade || st.idade || 9,
       'Tipo de Documento': docTipo,
@@ -201,7 +202,7 @@ export function buildStudentsSheetData(students: AdminStudent[]): Record<string,
       'Sala de Aula': detailed?.sala || st.room || 'Sala 03',
       'Encarregado de Educação': detailed?.encarregado || st.guardianName || 'Encarregado de Educação',
       'Grau de Parentesco': detailed?.parentescoEncarregado || 'Pais / Guardiões Legais',
-      'Telefone do Encarregado': detailed?.telefone || '+244 923 000 000',
+      'Telefone do Encarregado': detailed?.telefone || '',
       'Telefone Alternativo': detailed?.telefoneAlternativo || 'Não informado',
       'Morada / Residência': detailed?.endereco || st.location || 'Quêssua',
       'Município': detailed?.municipio || 'Quêssua',
@@ -391,180 +392,238 @@ export async function exportConsolidatedExcel(
   dataset?: Partial<SystemDataset>, 
   customFileName?: string
 ): Promise<void> {
-  const unified = getUnifiedSystemDataset(dataset);
-  const dateTag = new Date().toISOString().substring(0, 10);
-  const filename = customFileName || `Sigre_Relatorio_Geral_Consolidado_${dateTag}.xlsx`;
+  return runWithActionProgress(
+    {
+      label: 'A exportar Relatório Consolidado (.xlsx)',
+      detail: 'A consolidar escolas, professores, directores e alunos...',
+      doneDetail: 'Planilha Excel consolidada descarregada.',
+      category: 'excel',
+    },
+    async (report) => {
+      const unified = getUnifiedSystemDataset(dataset);
+      const dateTag = new Date().toISOString().substring(0, 10);
+      const filename = customFileName || `Sigre_Relatorio_Geral_Consolidado_${dateTag}.xlsx`;
 
-  try {
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'Sigre';
-    wb.lastModifiedBy = 'Administrador Municipal';
-    wb.created = new Date();
+      try {
+        const wb = new ExcelJS.Workbook();
+        wb.creator = 'Sigre';
+        wb.lastModifiedBy = 'Administrador Municipal';
+        wb.created = new Date();
 
-    // 1. Resumo Executivo
-    const summaryData = buildExecutiveSummarySheet(unified);
-    appendExcelJsSheet(wb, 'Resumo Geral', summaryData, { enableFilter: false, tabColor: 'FF0B3D5C' });
+        report(25, 'A montar folha de Resumo Geral e Professores...');
+        const summaryData = buildExecutiveSummarySheet(unified);
+        appendExcelJsSheet(wb, 'Resumo Geral', summaryData, { enableFilter: false, tabColor: 'FF0B3D5C' });
 
-    // 2. Professores
-    const teachersData = buildTeachersSheetData(unified.teachers);
-    appendExcelJsSheet(wb, 'Professores', teachersData, { enableFilter: true, tabColor: 'FF0E7490' });
+        const teachersData = buildTeachersSheetData(unified.teachers);
+        appendExcelJsSheet(wb, 'Professores', teachersData, { enableFilter: true, tabColor: 'FF0E7490' });
 
-    // 3. Diretores
-    const directorsData = buildDirectorsSheetData(unified.directors);
-    appendExcelJsSheet(wb, 'Diretores', directorsData, { enableFilter: true, tabColor: 'FF0E7490' });
+        report(55, 'A montar folhas de Directores e Alunos...');
+        const directorsData = buildDirectorsSheetData(unified.directors);
+        appendExcelJsSheet(wb, 'Diretores', directorsData, { enableFilter: true, tabColor: 'FF0E7490' });
 
-    // 4. Alunos
-    const studentsData = buildStudentsSheetData(unified.students);
-    appendExcelJsSheet(wb, 'Alunos', studentsData, { enableFilter: true, tabColor: 'FF0891B2' });
+        const studentsData = buildStudentsSheetData(unified.students);
+        appendExcelJsSheet(wb, 'Alunos', studentsData, { enableFilter: true, tabColor: 'FF0891B2' });
 
-    // 5. Escolas da Rede
-    const schoolsData = buildSchoolsSheetData(unified.schools);
-    appendExcelJsSheet(wb, 'Escolas da Rede', schoolsData, { enableFilter: true, tabColor: 'FF0B3D5C' });
+        report(78, 'A montar folha de Escolas da Rede...');
+        const schoolsData = buildSchoolsSheetData(unified.schools);
+        appendExcelJsSheet(wb, 'Escolas da Rede', schoolsData, { enableFilter: true, tabColor: 'FF0B3D5C' });
 
-    await triggerWorkbookDownload(wb, filename);
-  } catch (err) {
-    console.warn('Fallback para XLSX SheetJS na exportação consolidada:', err);
-    const wb = XLSX.utils.book_new();
+        report(92, 'A empacotar ficheiro Excel (.xlsx)...');
+        await triggerWorkbookDownload(wb, filename);
+      } catch (err) {
+        console.warn('Fallback para XLSX SheetJS na exportação consolidada:', err);
+        report(75, 'A gerar planilha via modo compatível...');
+        const wb = XLSX.utils.book_new();
 
-    const summaryData = buildExecutiveSummarySheet(unified);
-    const wsSummary = XLSX.utils.json_to_sheet(summaryData);
-    wsSummary['!cols'] = calculateColumnWidths(summaryData);
-    XLSX.utils.book_append_sheet(wb, wsSummary, 'Resumo Geral');
+        const summaryData = buildExecutiveSummarySheet(unified);
+        const wsSummary = XLSX.utils.json_to_sheet(summaryData);
+        wsSummary['!cols'] = calculateColumnWidths(summaryData);
+        XLSX.utils.book_append_sheet(wb, wsSummary, 'Resumo Geral');
 
-    const teachersData = buildTeachersSheetData(unified.teachers);
-    const wsTeachers = XLSX.utils.json_to_sheet(teachersData);
-    wsTeachers['!cols'] = calculateColumnWidths(teachersData);
-    if (wsTeachers['!ref']) wsTeachers['!autofilter'] = { ref: wsTeachers['!ref'] };
-    XLSX.utils.book_append_sheet(wb, wsTeachers, 'Professores');
+        const teachersData = buildTeachersSheetData(unified.teachers);
+        const wsTeachers = XLSX.utils.json_to_sheet(teachersData);
+        wsTeachers['!cols'] = calculateColumnWidths(teachersData);
+        if (wsTeachers['!ref']) wsTeachers['!autofilter'] = { ref: wsTeachers['!ref'] };
+        XLSX.utils.book_append_sheet(wb, wsTeachers, 'Professores');
 
-    const directorsData = buildDirectorsSheetData(unified.directors);
-    const wsDirectors = XLSX.utils.json_to_sheet(directorsData);
-    wsDirectors['!cols'] = calculateColumnWidths(directorsData);
-    if (wsDirectors['!ref']) wsDirectors['!autofilter'] = { ref: wsDirectors['!ref'] };
-    XLSX.utils.book_append_sheet(wb, wsDirectors, 'Diretores');
+        const directorsData = buildDirectorsSheetData(unified.directors);
+        const wsDirectors = XLSX.utils.json_to_sheet(directorsData);
+        wsDirectors['!cols'] = calculateColumnWidths(directorsData);
+        if (wsDirectors['!ref']) wsDirectors['!autofilter'] = { ref: wsDirectors['!ref'] };
+        XLSX.utils.book_append_sheet(wb, wsDirectors, 'Diretores');
 
-    const studentsData = buildStudentsSheetData(unified.students);
-    const wsStudents = XLSX.utils.json_to_sheet(studentsData);
-    wsStudents['!cols'] = calculateColumnWidths(studentsData);
-    if (wsStudents['!ref']) wsStudents['!autofilter'] = { ref: wsStudents['!ref'] };
-    XLSX.utils.book_append_sheet(wb, wsStudents, 'Alunos');
+        const studentsData = buildStudentsSheetData(unified.students);
+        const wsStudents = XLSX.utils.json_to_sheet(studentsData);
+        wsStudents['!cols'] = calculateColumnWidths(studentsData);
+        if (wsStudents['!ref']) wsStudents['!autofilter'] = { ref: wsStudents['!ref'] };
+        XLSX.utils.book_append_sheet(wb, wsStudents, 'Alunos');
 
-    const schoolsData = buildSchoolsSheetData(unified.schools);
-    const wsSchools = XLSX.utils.json_to_sheet(schoolsData);
-    wsSchools['!cols'] = calculateColumnWidths(schoolsData);
-    if (wsSchools['!ref']) wsSchools['!autofilter'] = { ref: wsSchools['!ref'] };
-    XLSX.utils.book_append_sheet(wb, wsSchools, 'Escolas da Rede');
+        const schoolsData = buildSchoolsSheetData(unified.schools);
+        const wsSchools = XLSX.utils.json_to_sheet(schoolsData);
+        wsSchools['!cols'] = calculateColumnWidths(schoolsData);
+        if (wsSchools['!ref']) wsSchools['!autofilter'] = { ref: wsSchools['!ref'] };
+        XLSX.utils.book_append_sheet(wb, wsSchools, 'Escolas da Rede');
 
-    XLSX.writeFile(wb, filename);
-  }
+        XLSX.writeFile(wb, filename);
+      }
+    }
+  );
 }
 
 /**
  * EXPORT 2: Single Sheet Export for Teachers (.xlsx) with auto-filter enabled
  */
 export async function exportTeachersExcel(teachers?: AdminTeacher[], customFileName?: string): Promise<void> {
-  const unified = getUnifiedSystemDataset({ teachers });
-  const dateTag = new Date().toISOString().substring(0, 10);
-  const filename = customFileName || `Sigre_Planilha_Professores_${dateTag}.xlsx`;
+  return runWithActionProgress(
+    {
+      label: 'A exportar Planilha de Professores (.xlsx)',
+      detail: 'A preparar lista de docentes...',
+      doneDetail: 'Planilha de professores descarregada.',
+      category: 'excel',
+    },
+    async (report) => {
+      const unified = getUnifiedSystemDataset({ teachers });
+      const dateTag = new Date().toISOString().substring(0, 10);
+      const filename = customFileName || `Sigre_Planilha_Professores_${dateTag}.xlsx`;
 
-  try {
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'Sigre';
-    wb.created = new Date();
-    const teachersData = buildTeachersSheetData(unified.teachers);
-    appendExcelJsSheet(wb, 'Professores Cadastrados', teachersData, { enableFilter: true, tabColor: 'FF0E7490' });
-    await triggerWorkbookDownload(wb, filename);
-  } catch (err) {
-    console.warn('Fallback para XLSX SheetJS:', err);
-    const wb = XLSX.utils.book_new();
-    const teachersData = buildTeachersSheetData(unified.teachers);
-    const ws = XLSX.utils.json_to_sheet(teachersData);
-    ws['!cols'] = calculateColumnWidths(teachersData);
-    if (ws['!ref']) ws['!autofilter'] = { ref: ws['!ref'] };
-    XLSX.utils.book_append_sheet(wb, ws, 'Professores Cadastrados');
-    XLSX.writeFile(wb, filename);
-  }
+      try {
+        report(40, `A formatar ${unified.teachers.length} registos docentes...`);
+        const wb = new ExcelJS.Workbook();
+        wb.creator = 'Sigre';
+        wb.created = new Date();
+        const teachersData = buildTeachersSheetData(unified.teachers);
+        appendExcelJsSheet(wb, 'Professores Cadastrados', teachersData, { enableFilter: true, tabColor: 'FF0E7490' });
+        report(86, 'A gerar ficheiro Excel...');
+        await triggerWorkbookDownload(wb, filename);
+      } catch (err) {
+        console.warn('Fallback para XLSX SheetJS:', err);
+        const wb = XLSX.utils.book_new();
+        const teachersData = buildTeachersSheetData(unified.teachers);
+        const ws = XLSX.utils.json_to_sheet(teachersData);
+        ws['!cols'] = calculateColumnWidths(teachersData);
+        if (ws['!ref']) ws['!autofilter'] = { ref: ws['!ref'] };
+        XLSX.utils.book_append_sheet(wb, ws, 'Professores Cadastrados');
+        XLSX.writeFile(wb, filename);
+      }
+    }
+  );
 }
 
 /**
  * EXPORT 3: Single Sheet Export for Directors (.xlsx) with auto-filter enabled
  */
 export async function exportDirectorsExcel(directors?: AdminDirector[], customFileName?: string): Promise<void> {
-  const unified = getUnifiedSystemDataset({ directors });
-  const dateTag = new Date().toISOString().substring(0, 10);
-  const filename = customFileName || `Sigre_Planilha_Diretores_${dateTag}.xlsx`;
+  return runWithActionProgress(
+    {
+      label: 'A exportar Planilha de Directores (.xlsx)',
+      detail: 'A preparar lista de directores...',
+      doneDetail: 'Planilha de directores descarregada.',
+      category: 'excel',
+    },
+    async (report) => {
+      const unified = getUnifiedSystemDataset({ directors });
+      const dateTag = new Date().toISOString().substring(0, 10);
+      const filename = customFileName || `Sigre_Planilha_Diretores_${dateTag}.xlsx`;
 
-  try {
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'Sigre';
-    wb.created = new Date();
-    const directorsData = buildDirectorsSheetData(unified.directors);
-    appendExcelJsSheet(wb, 'Diretores Homologados', directorsData, { enableFilter: true, tabColor: 'FF0E7490' });
-    await triggerWorkbookDownload(wb, filename);
-  } catch (err) {
-    console.warn('Fallback para XLSX SheetJS:', err);
-    const wb = XLSX.utils.book_new();
-    const directorsData = buildDirectorsSheetData(unified.directors);
-    const ws = XLSX.utils.json_to_sheet(directorsData);
-    ws['!cols'] = calculateColumnWidths(directorsData);
-    if (ws['!ref']) ws['!autofilter'] = { ref: ws['!ref'] };
-    XLSX.utils.book_append_sheet(wb, ws, 'Diretores Homologados');
-    XLSX.writeFile(wb, filename);
-  }
+      try {
+        report(45, `A formatar ${unified.directors.length} directores homologados...`);
+        const wb = new ExcelJS.Workbook();
+        wb.creator = 'Sigre';
+        wb.created = new Date();
+        const directorsData = buildDirectorsSheetData(unified.directors);
+        appendExcelJsSheet(wb, 'Diretores Homologados', directorsData, { enableFilter: true, tabColor: 'FF0E7490' });
+        report(86, 'A gerar ficheiro Excel...');
+        await triggerWorkbookDownload(wb, filename);
+      } catch (err) {
+        console.warn('Fallback para XLSX SheetJS:', err);
+        const wb = XLSX.utils.book_new();
+        const directorsData = buildDirectorsSheetData(unified.directors);
+        const ws = XLSX.utils.json_to_sheet(directorsData);
+        ws['!cols'] = calculateColumnWidths(directorsData);
+        if (ws['!ref']) ws['!autofilter'] = { ref: ws['!ref'] };
+        XLSX.utils.book_append_sheet(wb, ws, 'Diretores Homologados');
+        XLSX.writeFile(wb, filename);
+      }
+    }
+  );
 }
 
 /**
  * EXPORT 4: Single Sheet Export for Students (.xlsx) with auto-filter enabled
  */
 export async function exportStudentsExcel(students?: AdminStudent[], customFileName?: string): Promise<void> {
-  const unified = getUnifiedSystemDataset({ students });
-  const dateTag = new Date().toISOString().substring(0, 10);
-  const filename = customFileName || `Sigre_Planilha_Alunos_${dateTag}.xlsx`;
+  return runWithActionProgress(
+    {
+      label: 'A exportar Planilha de Alunos (.xlsx)',
+      detail: 'A compilar fichas de matrícula...',
+      doneDetail: 'Planilha de alunos descarregada.',
+      category: 'excel',
+    },
+    async (report) => {
+      const unified = getUnifiedSystemDataset({ students });
+      const dateTag = new Date().toISOString().substring(0, 10);
+      const filename = customFileName || `Sigre_Planilha_Alunos_${dateTag}.xlsx`;
 
-  try {
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'Sigre';
-    wb.created = new Date();
-    const studentsData = buildStudentsSheetData(unified.students);
-    appendExcelJsSheet(wb, 'Alunos Matriculados', studentsData, { enableFilter: true, tabColor: 'FF0891B2' });
-    await triggerWorkbookDownload(wb, filename);
-  } catch (err) {
-    console.warn('Fallback para XLSX SheetJS:', err);
-    const wb = XLSX.utils.book_new();
-    const studentsData = buildStudentsSheetData(unified.students);
-    const ws = XLSX.utils.json_to_sheet(studentsData);
-    ws['!cols'] = calculateColumnWidths(studentsData);
-    if (ws['!ref']) ws['!autofilter'] = { ref: ws['!ref'] };
-    XLSX.utils.book_append_sheet(wb, ws, 'Alunos Matriculados');
-    XLSX.writeFile(wb, filename);
-  }
+      try {
+        report(42, `A formatar ${unified.students.length} alunos matriculados...`);
+        const wb = new ExcelJS.Workbook();
+        wb.creator = 'Sigre';
+        wb.created = new Date();
+        const studentsData = buildStudentsSheetData(unified.students);
+        appendExcelJsSheet(wb, 'Alunos Matriculados', studentsData, { enableFilter: true, tabColor: 'FF0891B2' });
+        report(86, 'A gerar ficheiro Excel...');
+        await triggerWorkbookDownload(wb, filename);
+      } catch (err) {
+        console.warn('Fallback para XLSX SheetJS:', err);
+        const wb = XLSX.utils.book_new();
+        const studentsData = buildStudentsSheetData(unified.students);
+        const ws = XLSX.utils.json_to_sheet(studentsData);
+        ws['!cols'] = calculateColumnWidths(studentsData);
+        if (ws['!ref']) ws['!autofilter'] = { ref: ws['!ref'] };
+        XLSX.utils.book_append_sheet(wb, ws, 'Alunos Matriculados');
+        XLSX.writeFile(wb, filename);
+      }
+    }
+  );
 }
 
 /**
  * EXPORT 5: Single Sheet Export for Schools (.xlsx) with auto-filter enabled
  */
 export async function exportSchoolsExcel(schools?: AdminSchool[], customFileName?: string): Promise<void> {
-  const unified = getUnifiedSystemDataset({ schools });
-  const dateTag = new Date().toISOString().substring(0, 10);
-  const filename = customFileName || `Sigre_Planilha_Escolas_${dateTag}.xlsx`;
+  return runWithActionProgress(
+    {
+      label: 'A exportar Planilha de Escolas (.xlsx)',
+      detail: 'A compilar unidades escolares...',
+      doneDetail: 'Planilha de escolas descarregada.',
+      category: 'excel',
+    },
+    async (report) => {
+      const unified = getUnifiedSystemDataset({ schools });
+      const dateTag = new Date().toISOString().substring(0, 10);
+      const filename = customFileName || `Sigre_Planilha_Escolas_${dateTag}.xlsx`;
 
-  try {
-    const wb = new ExcelJS.Workbook();
-    wb.creator = 'Sigre';
-    wb.created = new Date();
-    const schoolsData = buildSchoolsSheetData(unified.schools);
-    appendExcelJsSheet(wb, 'Escolas Municipais', schoolsData, { enableFilter: true, tabColor: 'FF0B3D5C' });
-    await triggerWorkbookDownload(wb, filename);
-  } catch (err) {
-    console.warn('Fallback para XLSX SheetJS:', err);
-    const wb = XLSX.utils.book_new();
-    const schoolsData = buildSchoolsSheetData(unified.schools);
-    const ws = XLSX.utils.json_to_sheet(schoolsData);
-    ws['!cols'] = calculateColumnWidths(schoolsData);
-    if (ws['!ref']) ws['!autofilter'] = { ref: ws['!ref'] };
-    XLSX.utils.book_append_sheet(wb, ws, 'Escolas Municipais');
-    XLSX.writeFile(wb, filename);
-  }
+      try {
+        report(45, `A formatar ${unified.schools.length} escolas municipais...`);
+        const wb = new ExcelJS.Workbook();
+        wb.creator = 'Sigre';
+        wb.created = new Date();
+        const schoolsData = buildSchoolsSheetData(unified.schools);
+        appendExcelJsSheet(wb, 'Escolas Municipais', schoolsData, { enableFilter: true, tabColor: 'FF0B3D5C' });
+        report(86, 'A gerar ficheiro Excel...');
+        await triggerWorkbookDownload(wb, filename);
+      } catch (err) {
+        console.warn('Fallback para XLSX SheetJS:', err);
+        const wb = XLSX.utils.book_new();
+        const schoolsData = buildSchoolsSheetData(unified.schools);
+        const ws = XLSX.utils.json_to_sheet(schoolsData);
+        ws['!cols'] = calculateColumnWidths(schoolsData);
+        if (ws['!ref']) ws['!autofilter'] = { ref: ws['!ref'] };
+        XLSX.utils.book_append_sheet(wb, ws, 'Escolas Municipais');
+        XLSX.writeFile(wb, filename);
+      }
+    }
+  );
 }
 
 // Re-export official ministerial SIGE statistical export functions

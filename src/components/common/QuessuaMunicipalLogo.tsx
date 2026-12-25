@@ -49,11 +49,11 @@ export const QuessuaMunicipalLogo: React.FC<QuessuaMunicipalLogoProps> = ({
             @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&display=swap');
             .quessua-sans-heavy {
               font-family: 'Montserrat', 'Arial Black', 'Helvetica Neue', system-ui, -apple-system, sans-serif;
-              font-weight: 900;
+              font-weight: 700;
             }
             .quessua-serif-title {
               font-family: 'Playfair Display', 'Times New Roman', 'Baskerville', 'Georgia', serif;
-              font-weight: 800;
+              font-weight: 700;
             }
           `}
         </style>

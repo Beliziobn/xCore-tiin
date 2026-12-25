@@ -46,53 +46,53 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-slate-950/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-[#232529]/55 backdrop-blur-xs flex justify-end animate-in fade-in duration-200">
       {/* Backdrop overlay */}
       <div className="absolute inset-0 cursor-pointer" onClick={onClose} />
 
       {/* Drawer Container: full screen on mobile, right-docked on desktop */}
       <div
-        className="relative z-10 w-full sm:max-w-2xl lg:max-w-3xl h-[100dvh] bg-white shadow-2xl border-l border-slate-200 overflow-hidden flex flex-col animate-in slide-in-from-right duration-300"
+        className="relative z-10 w-full sm:max-w-2xl lg:max-w-3xl h-[100dvh] bg-white shadow-[var(--shadow-soft-modal)] border-l border-[#E8E8ED] overflow-hidden flex flex-col animate-in slide-in-from-right duration-300"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Mobile top return bar */}
-        <div className="sm:hidden bg-[#001724] px-4 py-2.5 flex items-center justify-between border-b border-white/10 shrink-0">
+        <div className="sm:hidden bg-[#FBFBFD] px-4 py-2.5 flex items-center justify-between border-b border-[#E8E8ED] shrink-0">
           <button
             onClick={onClose}
-            className="inline-flex items-center gap-2 text-xs font-bold text-white hover:text-[#f75142] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-[#232529] hover:text-[#f75142] transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Voltar à lista de diretores</span>
+            <span>Voltar à lista de directores</span>
           </button>
-          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">Ficha do Diretor</span>
+          <span className="text-[10px] uppercase font-bold tracking-wider text-[#6E6E73]">Ficha do Director</span>
         </div>
 
         {/* Header */}
-        <div className="bg-[#002133] px-6 py-4 flex items-center justify-between text-white shrink-0 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#f75142] text-white flex items-center justify-center shadow-xs">
+        <div className="bg-white px-6 py-4 flex items-center justify-between gap-3 text-[#232529] shrink-0 border-b border-[#E8E8ED]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
               <User className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-black tracking-tight truncate max-w-md">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#232529] truncate max-w-md">
                   {director.nomeCompleto}
                 </h2>
-                <span className="text-[10px] bg-white/15 border border-white/20 text-white px-2 py-0.5 rounded-md font-bold uppercase tracking-wider">
+                <span className="text-[11px] bg-[#F2F2F7] text-[#383B42] px-2.5 py-0.5 rounded-full font-semibold">
                   {director.situacaoMandato || 'Homologado'}
                 </span>
               </div>
-              <p className="text-xs text-slate-300">
-                BI/NIF: <span className="font-mono font-bold text-white">{director.biNif}</span> • {director.cargo} na {director.nomeEscola}
+              <p className="text-xs text-[#6E6E73] truncate">
+                B.I./NIF: <span className="font-mono font-semibold text-[#232529]">{director.biNif}</span> — {director.cargo} na {director.nomeEscola}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={handlePrint}
-              className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
-              title="Imprimir Ficha Cadastral"
+              className="px-3.5 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
+              title="Imprimir Ficha de Registo"
             >
               <Printer className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Imprimir Ficha</span>
@@ -102,7 +102,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                 onClose();
                 onEdit(director);
               }}
-              className="px-3 py-1.5 bg-[#f75142] hover:bg-[#e04436] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+              className="px-3.5 py-2 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
               title="Editar Informações"
             >
               <Edit3 className="w-3.5 h-3.5" />
@@ -110,10 +110,10 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
             </button>
             <button
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+              className="w-9 h-9 bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] rounded-full flex items-center justify-center transition-colors cursor-pointer"
               title="Fechar"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4.5 h-4.5" />
             </button>
           </div>
         </div>
@@ -163,9 +163,9 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
           {activeSubTab === 'ficha' && (
             <div className="space-y-6">
               {/* SECTION 1: IDENTIFICAÇÃO */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
                     <User className="w-4 h-4 text-[#f75142]" />
                     1. Identificação do Director(a)
                   </h3>
@@ -208,13 +208,13 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
               </div>
 
               {/* SECTION 2: LIGAÇÃO À ESCOLA */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
                     <School className="w-4 h-4 text-[#f75142]" />
                     2. Ligação à Escola
                   </h3>
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#fef2f1] text-[#f75142] border border-[#fee4e2]">
+                  <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#F2F2F7] text-[#f75142] border border-[#E8E8ED]">
                     Natureza: {director.naturezaEscola}
                   </span>
                 </div>
@@ -250,9 +250,9 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
               </div>
 
               {/* SECTION 3: SITUAÇÃO NA DIRECÇÃO */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
                     <Briefcase className="w-4 h-4 text-[#f75142]" />
                     3. Situação na Direcção
                   </h3>
@@ -289,9 +289,9 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
               </div>
 
               {/* SECTION 4: FORMAÇÃO PEDAGÓGICA E ACADÉMICA */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
                     <GraduationCap className="w-4 h-4 text-[#f75142]" />
                     4. Formação Pedagógica e Académica (Modelo Oficial)
                   </h3>
@@ -319,7 +319,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                     <span className="font-bold text-slate-900">{director.nivelAcademico}</span>
                   </div>
                   {director.temOutraFormacaoPedagogica && (
-                    <div className="col-span-4 p-2.5 bg-white border border-slate-200 rounded-xl">
+                    <div className="col-span-4 p-2.5 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                       <span className="text-[10px] uppercase font-bold text-slate-400 block">Outra Formação Pedagógica</span>
                       <span className="text-xs font-medium text-slate-700">{director.outraFormacaoPedagogicaDesc || 'CFL / Agregação Pedagógica'}</span>
                     </div>
@@ -328,9 +328,9 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
               </div>
 
               {/* SECTION 5: GESTÃO ESCOLAR */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
                     <Award className="w-4 h-4 text-[#f75142]" />
                     5. Formação Específica em Gestão Escolar
                   </h3>
@@ -360,15 +360,15 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
               </div>
 
               {/* SECTION 6: EXPERIÊNCIA E VALIDAÇÃO */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-[#f75142]" />
                     6. Experiência e Validação
                   </h3>
                   <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md border ${
                     director.possuiValidacaoHabilitacoesCargo
-                      ? 'bg-[#002133] text-white border-[#002133]'
+                      ? 'bg-[#f75142] text-white border-[#232529]'
                       : 'bg-white text-slate-700 border-slate-300'
                   }`}>
                     {director.possuiValidacaoHabilitacoesCargo ? 'Habilitações Validadas' : 'Pendente de Validação'}
@@ -389,7 +389,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                     {director.documentosAnexos && director.documentosAnexos.length > 0 ? (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         {director.documentosAnexos.map((doc) => (
-                          <div key={doc.id} className="p-2.5 bg-white border border-slate-200 rounded-xl flex items-center justify-between">
+                          <div key={doc.id} className="p-2.5 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <FileText className="w-4 h-4 text-[#f75142]" />
                               <div>
@@ -411,9 +411,9 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
               </div>
 
               {/* SECTION 7: DADOS COMPLEMENTARES */}
-              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4">
+              <div className="bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4">
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200 mb-3">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 flex items-center gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-2">
                     <Users className="w-4 h-4 text-[#f75142]" />
                     7. Dados Complementares Úteis
                   </h3>
@@ -454,7 +454,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
           {/* SUBTAB: DIRECTORES ANTERIORES */}
           {activeSubTab === 'anteriores' && (
             <div className="space-y-4">
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl">
+              <div className="p-4 bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
                 <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
                   Galeria e Histórico de Directores da {director.nomeEscola}
                 </h4>
@@ -466,7 +466,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
               {director.directoresAnteriores && director.directoresAnteriores.length > 0 ? (
                 <div className="space-y-3">
                   {director.directoresAnteriores.map((prev, idx) => (
-                    <div key={prev.id || idx} className="p-4 bg-white border border-slate-200 rounded-2xl space-y-2 text-xs">
+                    <div key={prev.id || idx} className="p-4 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] space-y-2 text-xs">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
                           <User className="w-4 h-4 text-slate-400" />
@@ -495,7 +495,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
                   ))}
                 </div>
               ) : (
-                <div className="p-8 text-center bg-slate-50 border border-slate-200 rounded-2xl text-slate-400 text-xs">
+                <div className="p-8 text-center bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] text-slate-400 text-xs">
                   Nenhum mandato directivo anterior registado nesta escola.
                 </div>
               )}
@@ -505,7 +505,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
           {/* SUBTAB: AUDITORIA */}
           {activeSubTab === 'auditoria' && (
             <div className="space-y-3">
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl">
+              <div className="p-4 bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
                 <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider mb-1">
                   Trilha de Auditoria & Alterações Cadastrais
                 </h4>
@@ -517,7 +517,7 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
               {director.historicoAlteracoes && director.historicoAlteracoes.length > 0 ? (
                 <div className="space-y-2">
                   {director.historicoAlteracoes.map((log) => (
-                    <div key={log.id} className="p-3 bg-white border border-slate-200 rounded-xl text-xs space-y-1">
+                    <div key={log.id} className="p-3 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs space-y-1">
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-slate-900">{log.acao}</span>
                         <span className="text-slate-400 font-mono text-[10px]">
@@ -541,11 +541,11 @@ export const DirectorDetailModal: React.FC<DirectorDetailModalProps> = ({
         {/* Footer */}
         <div className="bg-slate-50 border-t border-slate-200 px-6 py-3 flex items-center justify-between shrink-0">
           <div className="text-[11px] text-slate-400">
-            Cadastrado em {director.criadoEm ? new Date(director.criadoEm).toLocaleDateString('pt-PT') : 'Janeiro de 2024'} • Actualizado em {new Date(director.atualizadoEm).toLocaleDateString('pt-PT')}
+            Cadastrado em {director.criadoEm ? new Date(director.criadoEm).toLocaleDateString('pt-PT') : 'Janeiro de 2024'}, Actualizado em {new Date(director.atualizadoEm).toLocaleDateString('pt-PT')}
           </div>
           <button
             onClick={onClose}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs"
+            className="px-4 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-xl text-xs font-bold transition-all cursor-pointer shadow-xs"
           >
             Fechar Ficha
           </button>

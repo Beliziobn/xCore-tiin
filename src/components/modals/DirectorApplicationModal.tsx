@@ -61,60 +61,60 @@ export const DirectorApplicationModal: React.FC<DirectorApplicationModalProps> =
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#232529]/55 backdrop-blur-xs animate-in fade-in duration-200">
       <div 
-        className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh]"
+        className="bg-white w-full max-w-2xl rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] overflow-hidden flex flex-col max-h-[92dvh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="px-4 sm:px-6 py-4 sm:py-5 bg-[#002133] text-white flex items-start justify-between gap-3 border-b border-slate-800">
+        <div className="px-4 sm:px-6 py-4 sm:py-5 bg-white text-[#232529] flex items-start justify-between gap-3 border-b border-[#E8E8ED]">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-white/10 flex items-center justify-center border border-white/15 shrink-0">
-              <Building2 className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-[14px] bg-[#f75142]/10 flex items-center justify-center shrink-0">
+              <Building2 className="w-5 h-5 sm:w-5.5 sm:h-5.5 text-[#f75142]" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                <span className="text-[10px] font-black tracking-widest uppercase bg-white/15 text-white border border-white/25 px-2 py-0.5 rounded-md">
-                  Candidatura de Direção
+                <span className="text-[11px] font-semibold bg-[#F2F2F7] text-[#383B42] px-2.5 py-0.5 rounded-full">
+                  Candidatura de Direcção
                 </span>
-                <span className="text-xs text-white/70 truncate">• Ref: {application.id}</span>
+                <span className="text-xs font-mono text-[#6E6E73] truncate">Ref: {application.id}</span>
               </div>
-              <h2 className="text-base sm:text-lg font-black text-white mt-1 break-words">
-                Homologação de Diretor(a) Escolar
+              <h2 className="text-base sm:text-lg font-bold text-[#232529] mt-1 break-words">
+                Homologação de Director(a) Escolar
               </h2>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-white/70 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer shrink-0"
+            className="w-9 h-9 text-[#383B42] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4.5 h-4.5" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 sm:space-y-6 divide-y divide-slate-100">
+        <div className="p-4 sm:p-6 overflow-y-auto space-y-5 sm:space-y-6 divide-y divide-[#E8E8ED]">
           {/* Top Status & Pre-registration Alert */}
           <div className="space-y-3 pb-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
-                <Clock className="w-4 h-4 text-slate-500 shrink-0" />
-                <span>Submetido em: <strong>{application.createdAt}</strong></span>
+              <div className="flex items-center gap-2 text-xs font-semibold text-[#6E6E73]">
+                <Clock className="w-4 h-4 text-[#6E6E73] shrink-0" />
+                <span>Submetido em: <strong className="text-[#232529]">{application.createdAt}</strong></span>
               </div>
-              <span className={`text-xs font-bold px-2.5 py-1 rounded-md border ${
+              <span className={`text-xs font-semibold px-3 py-1 rounded-full ${
                 application.status === 'aprovado'
-                  ? 'bg-slate-900 text-white border-slate-900'
+                  ? 'bg-[#F2F2F7] text-[#232529]'
                   : application.status === 'rejeitado'
-                  ? 'bg-rose-50 text-rose-700 border-rose-200'
-                  : 'bg-slate-100 text-slate-800 border-slate-300'
+                  ? 'bg-[#f75142]/15 text-[#f75142]'
+                  : 'bg-[#f75142]/10 text-[#f75142]'
               }`}>
-                {application.status === 'aprovado' ? 'Homologado & Ativo' : application.status === 'rejeitado' ? 'Candidatura Devolvida' : 'Aguardando Despacho do Admin'}
+                {application.status === 'aprovado' ? 'Homologado e Activo' : application.status === 'rejeitado' ? 'Candidatura Devolvida' : 'Aguarda Despacho do Administrador'}
               </span>
             </div>
 
             {application.isPreRegistered ? (
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-start gap-3">
-                <Sparkles className="w-5 h-5 text-[#002133] shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-start gap-3">
+                <Sparkles className="w-5 h-5 text-[#232529] shrink-0 mt-0.5" />
                 <div className="text-xs">
                   <p className="font-bold text-slate-900">
                     Registro Pré-Existente Identificado pelo Sistema Sigre
@@ -125,8 +125,8 @@ export const DirectorApplicationModal: React.FC<DirectorApplicationModalProps> =
                 </div>
               </div>
             ) : (
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-start gap-3">
-                <ShieldCheck className="w-5 h-5 text-[#002133] shrink-0 mt-0.5" />
+              <div className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-start gap-3">
+                <ShieldCheck className="w-5 h-5 text-[#232529] shrink-0 mt-0.5" />
                 <div className="text-xs">
                   <p className="font-bold text-slate-900">
                     Nova Inscrição Institucional
@@ -141,36 +141,36 @@ export const DirectorApplicationModal: React.FC<DirectorApplicationModalProps> =
 
           {/* Candidato Identification */}
           <div className="pt-4 space-y-4">
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Dados Cadastrais do Dirigente
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Nome Completo</span>
-                <span className="text-sm font-black text-slate-900 flex items-center gap-1.5 mt-0.5">
-                  <User className="w-4 h-4 text-[#002133]" />
+                <span className="text-sm font-bold text-slate-900 flex items-center gap-1.5 mt-0.5">
+                  <User className="w-4 h-4 text-[#232529]" />
                   {application.fullName}
                 </span>
               </div>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Nº Bilhete de Identidade (BI)</span>
-                <span className="text-sm font-black text-slate-900 flex items-center gap-1.5 mt-0.5">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">N.º Bilhete de Identidade (BI)</span>
+                <span className="text-sm font-bold text-slate-900 flex items-center gap-1.5 mt-0.5">
                   <FileText className="w-4 h-4 text-slate-600" />
                   {application.biNumber || '005481920LA031'}
                 </span>
               </div>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Correio Electrónico</span>
                 <span className="text-sm font-semibold text-slate-800 flex items-center gap-1.5 mt-0.5 truncate">
                   <Mail className="w-4 h-4 text-slate-600 shrink-0" />
                   {application.email}
                 </span>
               </div>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Contacto Telefónico</span>
                 <span className="text-sm font-semibold text-slate-800 flex items-center gap-1.5 mt-0.5">
                   <Phone className="w-4 h-4 text-slate-600 shrink-0" />
-                  {application.phone || '+244 923 000 000'}
+                  {application.phone || ''}
                 </span>
               </div>
             </div>
@@ -178,20 +178,20 @@ export const DirectorApplicationModal: React.FC<DirectorApplicationModalProps> =
 
           {/* Allocation & Destination Unit */}
           <div className="pt-4 space-y-3">
-            <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
               Lotação Institucional Designada
             </h3>
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-2.5">
+            <div className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] space-y-2.5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                  <Building2 className="w-4 h-4 text-[#002133]" />
+                  <Building2 className="w-4 h-4 text-[#232529]" />
                   Unidade Escolar Selecionada
                 </span>
                 <span className="text-[10px] font-bold bg-slate-200 text-slate-800 px-2 py-0.5 rounded">
                   {application.municipality}
                 </span>
               </div>
-              <p className="text-base font-black text-slate-900">
+              <p className="text-base font-bold text-slate-900">
                 {application.schoolName}
               </p>
               <p className="text-xs text-slate-600 flex items-center gap-1">
@@ -204,10 +204,10 @@ export const DirectorApplicationModal: React.FC<DirectorApplicationModalProps> =
           {/* Justification & Notes */}
           {application.notes && (
             <div className="pt-4 space-y-2">
-              <h3 className="text-xs font-black uppercase tracking-wider text-slate-500">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                 Observações do Pedido
               </h3>
-              <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-xl border border-slate-200 italic">
+              <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] italic">
                 "{application.notes}"
               </p>
             </div>
@@ -270,10 +270,10 @@ export const DirectorApplicationModal: React.FC<DirectorApplicationModalProps> =
                   type="button"
                   onClick={handleApproveClick}
                   disabled={isSubmitting || application.status === 'aprovado'}
-                  className="px-5 py-2.5 bg-[#002133] hover:bg-slate-900 disabled:opacity-50 text-white font-bold text-xs rounded-xl transition-all shadow-sm cursor-pointer flex items-center gap-2"
+                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 text-white font-bold text-xs rounded-xl transition-all shadow-sm cursor-pointer flex items-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4 text-white" />
-                  <span>Validar & Homologar Diretor(a)</span>
+                  <span>Validar & Homologar Director(a)</span>
                 </button>
               </>
             )}

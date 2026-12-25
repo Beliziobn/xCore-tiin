@@ -717,7 +717,7 @@ export function buildSigeEscolasSemDadosRows(dataset: SystemDataset): Record<str
       'NATUREZA JURÍDICA': sc.natureza || 'Pública',
       'COMUNA / LOCALIZAÇÃO': sc.location || 'Quêssua',
       'DIRECTOR(A) TITULAR': sc.directorName || 'Gestor Titular',
-      'TELEFONE DE CONTACTO': sc.phone || '+244 923 000 000',
+      'TELEFONE DE CONTACTO': sc.phone || '',
       'SALAS DE AULA': sc.roomsCount || 0,
       'TURMAS': sc.turmasCount || 0,
       'PROFESSORES ALOCADOS': sc.teachersCount || 0,

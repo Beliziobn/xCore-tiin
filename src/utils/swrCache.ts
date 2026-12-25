@@ -1,0 +1,326 @@
+/**
+ * Lightweight Browser-Persisted Stale-While-Revalidate (SWR) Cache for SIGRE
+ *
+ * Architecture:
+ * - L1: Synchronous in-memory Map (0ms instant read on tab switch)
+ * - L2: IndexedDB (`sigre_swr_cache_v1`) persisted across reloads & mobile sessions
+ * - Fallback: `sessionStorage` for restricted/private contexts where IndexedDB is blocked
+ *
+ * Guarantees:
+ * - Instant 0ms render when cached snapshot exists (no blocking spinner)
+ * - Silent parallel revalidation from Supabase updating state & refreshing L1 + L2
+ * - Strict table-scoped invalidation on ANY INSERT, UPDATE, DELETE, or Realtime event
+ */
+
+const DB_NAME = 'sigre_swr_cache_v1';
+const DB_VERSION = 1;
+const STORE_NAME = 'entries';
+const SESSION_FALLBACK_PREFIX = 'sigre_swr_fb::';
+const DEFAULT_MAX_AGE_MS = 30 * 60 * 1000; // 30 minutes max stale window
+
+export interface SwrCacheEntry<T = any> {
+  key: string;
+  table: string;
+  data: T;
+  updatedAt: number;
+}
+
+const memoryL1 = new Map<string, SwrCacheEntry>();
+const tableKeysIndex = new Map<string, Set<string>>();
+let dbPromise: Promise<IDBDatabase | null> | null = null;
+let idbUnavailable = false;
+
+function trackTableKey(table: string, key: string): void {
+  const normTable = table.trim().toLowerCase();
+  let set = tableKeysIndex.get(normTable);
+  if (!set) {
+    set = new Set<string>();
+    tableKeysIndex.set(normTable, set);
+  }
+  set.add(key);
+}
+
+function openSwrDb(): Promise<IDBDatabase | null> {
+  if (idbUnavailable || typeof window === 'undefined' || typeof indexedDB === 'undefined') {
+    return Promise.resolve(null);
+  }
+  if (dbPromise) return dbPromise;
+
+  dbPromise = new Promise<IDBDatabase | null>((resolve) => {
+    try {
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(STORE_NAME)) {
+          const store = db.createObjectStore(STORE_NAME, { keyPath: 'key' });
+          store.createIndex('by_table', 'table', { unique: false });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => {
+        idbUnavailable = true;
+        resolve(null);
+      };
+      req.onblocked = () => resolve(null);
+    } catch {
+      idbUnavailable = true;
+      resolve(null);
+    }
+  });
+
+  return dbPromise;
+}
+
+function readSessionFallback<T>(key: string): SwrCacheEntry<T> | null {
+  if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(`${SESSION_FALLBACK_PREFIX}${key}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.updatedAt === 'number' && 'data' in parsed) {
+      return parsed as SwrCacheEntry<T>;
+    }
+  } catch {}
+  return null;
+}
+
+function writeSessionFallback<T>(entry: SwrCacheEntry<T>): void {
+  if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return;
+  try {
+    const json = JSON.stringify(entry);
+    // Keep sessionStorage fallback lean (< 120 KB per key) so quota is never exceeded
+    if (json.length <= 120_000) {
+      sessionStorage.setItem(`${SESSION_FALLBACK_PREFIX}${entry.key}`, json);
+    }
+  } catch {}
+}
+
+function removeSessionFallbackByTable(normTable: string): void {
+  if (typeof window === 'undefined' || typeof sessionStorage === 'undefined') return;
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const k = sessionStorage.key(i);
+      if (k && k.startsWith(`${SESSION_FALLBACK_PREFIX}${normTable}::`)) {
+        sessionStorage.removeItem(k);
+      }
+    }
+  } catch {}
+}
+
+/**
+ * Synchronous L1 read for instant 0ms first paint inside React components/subscriptions.
+ */
+export function getSwrSync<T = any>(key: string, maxAgeMs: number = DEFAULT_MAX_AGE_MS): T | null {
+  const hit = memoryL1.get(key);
+  if (hit && Date.now() - hit.updatedAt <= maxAgeMs) {
+    return hit.data as T;
+  }
+  const fb = readSessionFallback<T>(key);
+  if (fb && Date.now() - fb.updatedAt <= maxAgeMs) {
+    memoryL1.set(key, fb);
+    trackTableKey(fb.table, key);
+    return fb.data;
+  }
+  return null;
+}
+
+/**
+ * Asynchronous read checking L1 -> IndexedDB -> sessionStorage fallback.
+ */
+export async function getSwrCache<T = any>(
+  key: string,
+  maxAgeMs: number = DEFAULT_MAX_AGE_MS
+): Promise<T | null> {
+  const syncHit = getSwrSync<T>(key, maxAgeMs);
+  if (syncHit !== null) return syncHit;
+
+  const db = await openSwrDb();
+  if (!db) return null;
+
+  return new Promise<T | null>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readonly');
+      const store = tx.objectStore(STORE_NAME);
+      const req = store.get(key);
+      req.onsuccess = () => {
+        const entry = req.result as SwrCacheEntry<T> | undefined;
+        if (!entry || Date.now() - entry.updatedAt > maxAgeMs) {
+          resolve(null);
+          return;
+        }
+        memoryL1.set(key, entry);
+        trackTableKey(entry.table, key);
+        resolve(entry.data);
+      };
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+
+/**
+ * Persists fresh snapshot to L1 Map, IndexedDB, and (if compact) sessionStorage fallback.
+ */
+export async function setSwrCache<T = any>(table: string, key: string, data: T): Promise<void> {
+  const normTable = table.trim().toLowerCase();
+  const entry: SwrCacheEntry<T> = {
+    key,
+    table: normTable,
+    data,
+    updatedAt: Date.now(),
+  };
+
+  memoryL1.set(key, entry);
+  trackTableKey(normTable, key);
+  writeSessionFallback(entry);
+
+  const db = await openSwrDb();
+  if (!db) return;
+
+  await new Promise<void>((resolve) => {
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.put(entry);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    } catch {
+      resolve();
+    }
+  });
+}
+
+/**
+ * Immediately invalidates ALL cached entries belonging to `table` in L1, IndexedDB,
+ * and sessionStorage. Called automatically on every INSERT, UPDATE, DELETE, and Realtime event.
+ */
+export function invalidateSwrTable(table: string): void {
+  const normTable = String(table || '').trim().toLowerCase();
+  if (!normTable) return;
+
+  const keys = tableKeysIndex.get(normTable);
+  if (keys) {
+    keys.forEach((k) => memoryL1.delete(k));
+    keys.clear();
+  }
+  for (const [k, v] of Array.from(memoryL1.entries())) {
+    if (v.table === normTable || k.startsWith(`${normTable}::`)) {
+      memoryL1.delete(k);
+    }
+  }
+  removeSessionFallbackByTable(normTable);
+
+  void openSwrDb().then((db) => {
+    if (!db) return;
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      const index = store.index('by_table');
+      const range = IDBKeyRange.only(normTable);
+      const cursorReq = index.openKeyCursor(range);
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (cursor) {
+          store.delete(cursor.primaryKey);
+          cursor.continue();
+        }
+      };
+    } catch {}
+  });
+}
+
+/**
+ * Clears the entire SWR cache (used on explicit manual full cloud refresh or logout).
+ */
+export function clearAllSwrCache(): void {
+  memoryL1.clear();
+  tableKeysIndex.clear();
+  if (typeof window !== 'undefined' && typeof sessionStorage !== 'undefined') {
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith(SESSION_FALLBACK_PREFIX)) {
+          sessionStorage.removeItem(k);
+        }
+      }
+    } catch {}
+  }
+  void openSwrDb().then((db) => {
+    if (!db) return;
+    try {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      tx.objectStore(STORE_NAME).clear();
+    } catch {}
+  });
+}
+
+/**
+ * Builds a deterministic SWR cache key for a table + filter/order/limit combination.
+ */
+export function buildSwrKey(
+  table: string,
+  params?: Record<string, unknown>
+): string {
+  const normTable = String(table || '').trim().toLowerCase();
+  if (!params) return `${normTable}::all`;
+  try {
+    const stable = Object.keys(params)
+      .sort()
+      .reduce<Record<string, unknown>>((acc, k) => {
+        const val = params[k];
+        if (val !== undefined && val !== null) acc[k] = val;
+        return acc;
+      }, {});
+    return `${normTable}::${JSON.stringify(stable)}`;
+  } catch {
+    return `${normTable}::default`;
+  }
+}
+
+/**
+ * High-level Stale-While-Revalidate helper:
+ * 1. Emits cached data immediately if present (0ms from L1 or ~2ms from IndexedDB).
+ * 2. In parallel, runs `fetcher()` silently, persists the fresh snapshot, and emits fresh data.
+ */
+export async function swrFetch<T>(options: {
+  table: string;
+  key: string;
+  fetcher: () => Promise<T>;
+  onData: (data: T, meta: { fromCache: boolean }) => void;
+  maxAgeMs?: number;
+  skipCacheIfEmptyArray?: boolean;
+}): Promise<T> {
+  const { table, key, fetcher, onData, maxAgeMs = DEFAULT_MAX_AGE_MS, skipCacheIfEmptyArray = true } = options;
+
+  // 1. Instant L1 sync paint
+  const l1 = getSwrSync<T>(key, maxAgeMs);
+  let emittedCache = false;
+  if (l1 !== null) {
+    emittedCache = true;
+    onData(l1, { fromCache: true });
+  } else {
+    // 2. Fast IndexedDB read in parallel with network fetch
+    void getSwrCache<T>(key, maxAgeMs).then((idbData) => {
+      if (!emittedCache && idbData !== null) {
+        emittedCache = true;
+        onData(idbData, { fromCache: true });
+      }
+    });
+  }
+
+  // 3. Silent background network revalidation
+  const fresh = await fetcher();
+  emittedCache = true;
+  const shouldStore =
+    fresh !== null &&
+    fresh !== undefined &&
+    !(skipCacheIfEmptyArray && Array.isArray(fresh) && fresh.length === 0);
+
+  if (shouldStore) {
+    void setSwrCache(table, key, fresh);
+  }
+  onData(fresh, { fromCache: false });
+  return fresh;
+}

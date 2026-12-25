@@ -6,6 +6,7 @@ import {
 } from './angolaEmblem';
 
 export { loadEmblemPngDataUrl };
+import { runWithActionProgress } from './actionProgress';
 
 async function loadJsPDF(): Promise<any> {
   const mod: any = await import('jspdf');
@@ -149,11 +150,14 @@ async function captureSinglePageA4DomToPdf(
     stage.appendChild(clone);
     document.body.appendChild(stage);
 
-    await prepareImagesInClone(clone);
+    const [, toCanvas, JsPDFCtor] = await Promise.all([
+      prepareImagesInClone(clone),
+      loadToCanvas(),
+      loadJsPDF(),
+    ]);
     await new Promise((r) => requestAnimationFrame(() => r(null)));
 
     const captureH = Math.max(1123, clone.scrollHeight, clone.offsetHeight);
-    const toCanvas = await loadToCanvas();
     const canvas = await toCanvas(clone, {
       width: 794,
       height: captureH,
@@ -162,7 +166,6 @@ async function captureSinglePageA4DomToPdf(
       backgroundColor: '#ffffff',
     });
 
-    const JsPDFCtor = await loadJsPDF();
     const doc = new JsPDFCtor({
       orientation: 'portrait',
       unit: 'mm',
@@ -246,8 +249,7 @@ async function captureMultiPageFichaDomToPdf(
   document.body.appendChild(stage);
 
   try {
-    const JsPDFCtor = await loadJsPDF();
-    const toCanvas = await loadToCanvas();
+    const [JsPDFCtor, toCanvas] = await Promise.all([loadJsPDF(), loadToCanvas()]);
     const doc = new JsPDFCtor({
       orientation: 'portrait',
       unit: 'mm',
@@ -472,6 +474,21 @@ function renderJustifiedParagraph(
  * 100% em Times New Roman, títulos em 14pt e restantes textos em 12pt.
  */
 export async function downloadDeclaracaoEfectividadePdf(
+  record: CadastramentoEfectividadeRecord,
+  genderOverride?: 'Senhor' | 'Senhora' | null
+): Promise<void> {
+  return runWithActionProgress(
+    {
+      label: `A emitir Declaração de Efectividade (${record.nome || 'Funcionário'})`,
+      detail: 'A compor folha oficial A4...',
+      doneDetail: 'Declaração de Efectividade descarregada.',
+      category: 'pdf',
+    },
+    () => _downloadDeclaracaoEfectividadePdfImpl(record, genderOverride)
+  );
+}
+
+async function _downloadDeclaracaoEfectividadePdfImpl(
   record: CadastramentoEfectividadeRecord,
   genderOverride?: 'Senhor' | 'Senhora' | null
 ): Promise<void> {
@@ -1221,6 +1238,21 @@ export async function downloadQuickServiceDocumentPdf(
   request: QuickServiceRequest,
   genderOverride?: 'M' | 'F' | null
 ): Promise<void> {
+  return runWithActionProgress(
+    {
+      label: `A emitir Documento Oficial (${request.requesterName || request.protocol || 'Pedido'})`,
+      detail: 'A gerar documento oficial A4...',
+      doneDetail: 'Documento oficial descarregado em PDF.',
+      category: 'pdf',
+    },
+    () => _downloadQuickServiceDocumentPdfImpl(request, genderOverride)
+  );
+}
+
+async function _downloadQuickServiceDocumentPdfImpl(
+  request: QuickServiceRequest,
+  genderOverride?: 'M' | 'F' | null
+): Promise<void> {
   const details = request.details || {};
   const targetPersonName =
     request.serviceType === 'DECLARACAO_EFECTIVIDADE'
@@ -1699,6 +1731,20 @@ export async function downloadQuickServiceDocumentPdf(
 export async function downloadDeclaracaoServicoPdf(
   record: DeclaracaoServicoRecord
 ): Promise<void> {
+  return runWithActionProgress(
+    {
+      label: `A emitir Declaração de Serviço (${record.nome || 'Funcionário'})`,
+      detail: 'A gerar folha oficial A4...',
+      doneDetail: 'Declaração de Serviço descarregada.',
+      category: 'pdf',
+    },
+    () => _downloadDeclaracaoServicoPdfImpl(record)
+  );
+}
+
+async function _downloadDeclaracaoServicoPdfImpl(
+  record: DeclaracaoServicoRecord
+): Promise<void> {
   const safeName = (record.nome || record.ref || 'Funcionario')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -1860,6 +1906,20 @@ export async function downloadDeclaracaoServicoPdf(
  * em formato PDF nativo, garantido em 1 única página A4, 100% Times New Roman (14pt títulos / 12pt texto).
  */
 export async function downloadGuiaFeriasPdf(
+  record: GuiaFeriasRecord
+): Promise<void> {
+  return runWithActionProgress(
+    {
+      label: `A emitir Guia de Férias (${record.nome || 'Funcionário'})`,
+      detail: 'A gerar documento oficial A4...',
+      doneDetail: 'Guia de Férias descarregada em PDF.',
+      category: 'pdf',
+    },
+    () => _downloadGuiaFeriasPdfImpl(record)
+  );
+}
+
+async function _downloadGuiaFeriasPdfImpl(
   record: GuiaFeriasRecord
 ): Promise<void> {
   const safeName = (record.nome || record.ng || 'Funcionario')
@@ -2027,6 +2087,20 @@ export async function downloadGuiaFeriasPdf(
  * em formato PDF nativo, garantido em 1 única página A4, 100% Times New Roman (14pt títulos / 12pt texto).
  */
 export async function downloadGuiaColocacaoPdf(
+  record: GuiaColocacaoRecord
+): Promise<void> {
+  return runWithActionProgress(
+    {
+      label: `A emitir Guia de Colocação (${record.nome || 'Docente'})`,
+      detail: 'A gerar documento oficial A4...',
+      doneDetail: 'Guia de Colocação descarregada em PDF.',
+      category: 'pdf',
+    },
+    () => _downloadGuiaColocacaoPdfImpl(record)
+  );
+}
+
+async function _downloadGuiaColocacaoPdfImpl(
   record: GuiaColocacaoRecord
 ): Promise<void> {
   const safeName = (record.nome || record.num || 'Professor')
@@ -2217,6 +2291,20 @@ export interface CadastroDocentePdfData {
  * e rodapé institucional com endereço e logótipo GOVERNO DE ANGOLA | malanje.gov.ao.
  */
 export async function downloadCadastroDocenteVagaPdf(
+  record: CadastroDocentePdfData
+): Promise<void> {
+  return runWithActionProgress(
+    {
+      label: `A emitir Parecer de Vaga Docente (${record.nome || 'Docente'})`,
+      detail: 'A compor documento oficial A4...',
+      doneDetail: 'Parecer de Vaga Docente descarregado.',
+      category: 'pdf',
+    },
+    () => _downloadCadastroDocenteVagaPdfImpl(record)
+  );
+}
+
+async function _downloadCadastroDocenteVagaPdfImpl(
   record: CadastroDocentePdfData
 ): Promise<void> {
   const safeName = (record.nome || record.id || 'Docente')
@@ -2680,6 +2768,20 @@ export async function downloadCadastroDocenteVagaPdf(
  * em formato PDF nativo, estruturada rigorosamente em 3 páginas A4 bem enquadradas.
  */
 export async function downloadFichaAvaliacaoPdf(
+  record: FichaAvaliacaoRecord
+): Promise<void> {
+  return runWithActionProgress(
+    {
+      label: `A emitir Ficha de Avaliação (${record.nome || 'Docente'})`,
+      detail: 'A gerar 3 páginas A4 oficiais (Anexo III)...',
+      doneDetail: 'Ficha de Avaliação descarregada em PDF.',
+      category: 'pdf',
+    },
+    () => _downloadFichaAvaliacaoPdfImpl(record)
+  );
+}
+
+async function _downloadFichaAvaliacaoPdfImpl(
   record: FichaAvaliacaoRecord
 ): Promise<void> {
   const safeName = (record.nome || record.agente || 'Docente')
@@ -3245,6 +3347,20 @@ export async function downloadFichaAvaliacaoPdf(
  * (com fallback vectorial completo em jsPDF idêntico aos documentos dos Serviços SIGRE).
  */
 export async function downloadQuickServiceReceiptPdf(
+  request: QuickServiceRequest
+): Promise<void> {
+  return runWithActionProgress(
+    {
+      label: `A emitir Comprovativo (${request.protocol || request.requesterName || 'Pedido'})`,
+      detail: 'A gerar comprovativo oficial A4...',
+      doneDetail: 'Comprovativo oficial descarregado em PDF.',
+      category: 'pdf',
+    },
+    () => _downloadQuickServiceReceiptPdfImpl(request)
+  );
+}
+
+async function _downloadQuickServiceReceiptPdfImpl(
   request: QuickServiceRequest
 ): Promise<void> {
   const safeProtocol = (request.protocol || 'PROTOCOLO')

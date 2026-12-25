@@ -355,24 +355,35 @@ export async function saveEfectividadeRecordAsync(
     nextRecords = [savedRecord, ...records];
   }
 
-  // CRITICAL: Await cloud database confirmation FIRST; if Firestore write quota is exhausted,
-  // saveEfectividadeToFirestore returns { ok: false } immediately and Express stores the record.
+  // CRITICAL: Confirm Supabase write FIRST; return success immediately without blocking on secondary APIs.
   const cloudRes = await saveEfectividadeToFirestore(savedRecord);
 
-  let serverSaved = false;
-  if (isExpressApiAvailable()) {
-    try {
-      const res = await fetch('/api/efectividade', {
+  if (cloudRes.ok) {
+    if (isExpressApiAvailable()) {
+      void fetch('/api/efectividade', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ record: savedRecord }),
-      });
-      serverSaved = res.ok;
-    } catch {}
-  }
-
-  if (!cloudRes.ok) {
+      }).catch(() => {});
+    }
+  } else {
+    let serverSaved = false;
+    if (isExpressApiAvailable()) {
+      try {
+        const res = await fetch('/api/efectividade', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ record: savedRecord }),
+        });
+        serverSaved = res.ok;
+      } catch {}
+    }
     if (!serverSaved) {
+      console.error('[EfectividadeStorage] Falha ao gravar Declaração de Efectividade:', {
+        code: cloudRes.code,
+        error: cloudRes.error,
+        details: cloudRes.details,
+      });
       return {
         success: false,
         error:

@@ -217,7 +217,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
       id: formData.id || 'preview-live',
       criadoEm: formData.criadoEm || todayISO,
       trat: formData.trat || 'o Senhor',
-      agente: formData.agente.trim() || '[Nº de Agente]',
+      agente: formData.agente.trim() || '[N.º de Agente]',
       nome: formData.nome.trim() || '[Nome Completo do Funcionário]',
       cat: formData.cat.trim() || 'P.E.P.E.S.',
       grau: formData.grau.trim() || '10º Grau',
@@ -376,7 +376,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
         serviceType: 'GUIA_FERIAS',
         title: `Guia de Férias - ${formData.nome.trim()}`,
         requesterName: formData.nome.trim(),
-        requesterPhone: '923000000',
+        requesterPhone: '',
         requesterRoleTitle: formData.funcao.trim() || 'Funcionário(a) da Educação',
         targetSchoolName: colocacaoCompleta,
         details: {
@@ -433,7 +433,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
     showToast(
       formData.id
         ? `Guia de Férias de ${saveRes.record.nome} actualizada!`
-        : `Guia de Férias registada com sucesso (Nº ${saveRes.record.ng}/${saveRes.record.ang})!`
+        : `Guia de Férias registada com sucesso (N.º ${saveRes.record.ng}/${saveRes.record.ang})!`
     );
   };
 
@@ -515,7 +515,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
     setErrors({});
     setFormErrorBanner(null);
     setGuiaSubView('form');
-    showToast(`Registo de ${r.nome} (Guia Nº ${r.ng}/${r.ang}) carregado para edição.`);
+    showToast(`Registo de ${r.nome} (Guia N.º ${r.ng}/${r.ang}) carregado para edição.`);
   };
 
   const filteredRecords = useMemo(() => {
@@ -553,7 +553,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
     <div id="guia-ferias-module" className="w-full space-y-6 animate-in fade-in duration-150">
       {/* Toast Feedback */}
       {toastMsg && (
-        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#F2F2F7] text-[#232529] px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
           <Check className="w-4 h-4 text-slate-300 shrink-0" />
           <span className="min-w-0 break-words">{toastMsg}</span>
         </div>
@@ -587,7 +587,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             <button
               type="button"
               onClick={() => downloadGuiaFeriasPdf(livePreviewRecord)}
-              className="h-10 px-4 rounded-full bg-[#002133] hover:bg-[#002133] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Baixar PDF</span>
@@ -595,15 +595,15 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             <button
               type="button"
               onClick={() => printSinglePageA4Clean('guia-ferias-a4-sheet')}
-              className="h-10 px-4 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimir A4</span>
             </button>
           </div>
         ) : (
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 text-[#002133] border border-slate-200 text-xs font-bold">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#002133]" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 text-[#232529] border border-slate-200 text-xs font-bold">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#232529]" />
             <span>Envio Direto para a Admin Municipal</span>
           </div>
         )}
@@ -704,18 +704,18 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[460px] overflow-y-auto border border-slate-200 rounded-2xl">
+          <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
             <table className="w-full border-collapse text-xs min-w-[780px]">
               <thead className="sticky top-0 z-10 bg-[#f8f9fa]">
                 <tr>
                   <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
-                    Nº Guia
+                    N.º Guia
                   </th>
                   <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
                     Nome Completo
                   </th>
                   <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
-                    Nº Agente
+                    N.º Agente
                   </th>
                   <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
                     Categoria & Função
@@ -762,7 +762,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                           {r.agente}
                         </td>
                         <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700">
-                          <span className="font-medium">{r.funcao}</span> •{' '}
+                          <span className="font-medium">{r.funcao}</span>, 
                           <span className="text-[11px] text-slate-500">
                             {r.cat} ({r.grau})
                           </span>
@@ -772,7 +772,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                           {r.local ? ` – ${r.local}` : ''}
                         </td>
                         <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700">
-                          <span className="font-semibold text-slate-900">{r.dias} dias</span> •{' '}
+                          <span className="font-semibold text-slate-900">{r.dias} dias</span>, 
                           <span className="text-[11px] text-slate-500">
                             {formatDateExtenso(r.ini)} a {formatDateExtenso(r.fim)}
                           </span>
@@ -785,7 +785,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                                 handleEditRecord(r);
                                 setGuiaSubView('preview');
                               }}
-                              className="px-2.5 py-1 rounded-full bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1"
+                              className="px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[#232529] text-[11px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer inline-flex items-center gap-1"
                               title="Ver pré-visualização da guia de férias"
                             >
                               <Eye className="w-3 h-3" />
@@ -799,7 +799,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                                   downloadGuiaFeriasPdf(r);
                                 }, 60);
                               }}
-                              className="px-2.5 py-1 rounded-full bg-[#002133] text-white text-[11px] font-semibold hover:bg-[#002133] cursor-pointer inline-flex items-center gap-1"
+                              className="px-2.5 py-1 rounded-full bg-[#f75142] text-white text-[11px] font-semibold hover:bg-[#f75142] cursor-pointer inline-flex items-center gap-1"
                               title="Baixar PDF (1 Página A4)"
                             >
                               <FileDown className="w-3 h-3" />
@@ -853,8 +853,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                 <h2 className="text-sm sm:text-base font-bold text-slate-900">
                   Pré-visualização em Tempo Real — Guia de Férias
                 </h2>
-                <span className="text-xs font-bold text-[#c00000]">
-                  · {livePreviewRecord.nome}
+                <span className="text-xs font-bold text-[#c00000]">, {livePreviewRecord.nome}
                 </span>
               </div>
               <p className="text-xs text-slate-500">
@@ -892,7 +891,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             <button
               type="button"
               onClick={() => downloadGuiaFeriasPdf(livePreviewRecord)}
-              className="h-9 px-3.5 rounded-full bg-[#002133] hover:bg-[#002133] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Baixar PDF</span>
@@ -901,7 +900,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
             <button
               type="button"
               onClick={() => printSinglePageA4Clean('guia-ferias-a4-sheet')}
-              className="h-9 px-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimir A4</span>
@@ -938,7 +937,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
 
               <div className="a4-title-wrap">
                 <h1>
-                  GUIA DE FÉRIAS Nº {livePreviewRecord.ng || '____'}/
+                  GUIA DE FÉRIAS N.º {livePreviewRecord.ng || '____'}/
                   {livePreviewRecord.ang || '____'}
                 </h1>
               </div>
@@ -1051,9 +1050,9 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
           {duplicateWarning && duplicateWarning.duplicateRecord && (
             <div
               role="alert"
-              className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex items-start gap-3 text-[#002133]"
+              className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex items-start gap-3 text-[#232529]"
             >
-              <AlertTriangle className="w-5 h-5 text-[#e04436] shrink-0 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-[#f75142] shrink-0 mt-0.5" />
               <div className="text-xs sm:text-sm space-y-1 flex-1">
                 <p className="font-bold">
                   Registo já existente na Guia de Férias (Nº{' '}
@@ -1070,7 +1069,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => handleEditRecord(duplicateWarning.duplicateRecord!)}
-                    className="px-3.5 py-1.5 bg-slate-900 text-white rounded-full text-xs font-semibold cursor-pointer"
+                    className="px-3.5 py-1.5 bg-[#F2F2F7] text-[#232529] rounded-full text-xs font-semibold cursor-pointer"
                   >
                     Carregar Registo Existente
                   </button>
@@ -1080,12 +1079,11 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
           )}
 
           <div className="flex items-center justify-between gap-4">
-            <p className="text-xs text-slate-600 m-0">
-              <span className="text-[#d92d20] font-bold">*</span> Campo obrigatório
+            <p className="text-xs text-slate-600 m-0"> Campo obrigatório
             </p>
             {formData.id && (
-              <span className="text-xs font-semibold text-[#002133]">
-                A editar Guia Nº {formData.ng}/{formData.ang}
+              <span className="text-xs font-semibold text-[#232529]">
+                A editar Guia N.º {formData.ng}/{formData.ang}
               </span>
             )}
           </div>
@@ -1106,7 +1104,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     htmlFor="f-guia-trat"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Tratamento <span className="text-[#d92d20]">*</span>
+                    Tratamento
                   </label>
                   <select
                     id="f-guia-trat"
@@ -1126,7 +1124,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     htmlFor="f-guia-agente"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Nº de agente <span className="text-[#d92d20]">*</span>
+                    N.º de agente
                   </label>
                   <input
                     id="f-guia-agente"
@@ -1148,7 +1146,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     htmlFor="f-guia-nome"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Nome completo <span className="text-[#d92d20]">*</span>
+                    Nome completo
                   </label>
                   <input
                     id="f-guia-nome"
@@ -1169,7 +1167,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     htmlFor="f-guia-cat"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Categoria (carreira) <span className="text-[#d92d20]">*</span>
+                    Categoria (carreira)
                   </label>
                   <input
                     id="f-guia-cat"
@@ -1190,7 +1188,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     htmlFor="f-guia-grau"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Grau <span className="text-[#d92d20]">*</span>
+                    Grau
                   </label>
                   <input
                     id="f-guia-grau"
@@ -1211,7 +1209,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     htmlFor="f-guia-funcao"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Função <span className="text-[#d92d20]">*</span>
+                    Função
                   </label>
                   <input
                     id="f-guia-funcao"
@@ -1262,7 +1260,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     htmlFor="f-guia-tipoesc"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Tipo de escola <span className="text-[#d92d20]">*</span>
+                    Tipo de escola
                   </label>
                   <input
                     id="f-guia-tipoesc"
@@ -1283,7 +1281,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     htmlFor="f-guia-nesc"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Nº da escola <span className="text-[#d92d20]">*</span>
+                    N.º da escola
                   </label>
                   <input
                     id="f-guia-nesc"
@@ -1305,7 +1303,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     htmlFor="f-guia-local"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Localidade <span className="text-[#d92d20]">*</span>
+                    Localidade
                   </label>
                   <input
                     id="f-guia-local"
@@ -1359,7 +1357,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     htmlFor="f-guia-tipolic"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Tipo de licença <span className="text-[#d92d20]">*</span>
+                    Tipo de licença
                   </label>
                   <input
                     id="f-guia-tipolic"
@@ -1377,7 +1375,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                       htmlFor="f-guia-ano"
                       className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                     >
-                      Ano económico <span className="text-[#d92d20]">*</span>
+                      Ano económico
                     </label>
                     <input
                       id="f-guia-ano"
@@ -1400,7 +1398,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                       htmlFor="f-guia-dias"
                       className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                     >
-                      Duração (dias úteis) <span className="text-[#d92d20]">*</span>
+                      Duração (dias úteis)
                     </label>
                     <input
                       id="f-guia-dias"
@@ -1426,7 +1424,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     htmlFor="f-guia-ini"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Data de início <span className="text-[#d92d20]">*</span>
+                    Data de início
                   </label>
                   <input
                     id="f-guia-ini"
@@ -1447,7 +1445,6 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
                     Data de término / regresso (dias úteis; pode alterar){' '}
-                    <span className="text-[#d92d20]">*</span>
                   </label>
                   <input
                     id="f-guia-fim"
@@ -1461,7 +1458,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     const bd = getGuiaFeriasDateBreakdown(formData.ini, parseInt(formData.dias, 10));
                     if (!bd) return null;
                     return (
-                      <p className="text-[11px] text-[#002133] mt-1 font-medium">
+                      <p className="text-[11px] text-[#232529] mt-1 font-medium">
                         {bd.businessDays} dias úteis + {bd.weekendDaysExcluded} sábados/domingos não contabilizados ({bd.totalCalendarDays} dias de calendário).
                       </p>
                     );
@@ -1489,7 +1486,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                       htmlFor="f-guia-ng"
                       className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                     >
-                      Nº da guia <span className="text-[#d92d20]">*</span>
+                      N.º da guia
                     </label>
                     <input
                       id="f-guia-ng"
@@ -1511,7 +1508,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                       htmlFor="f-guia-ang"
                       className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                     >
-                      Ano da guia <span className="text-[#d92d20]">*</span>
+                      Ano da guia
                     </label>
                     <input
                       id="f-guia-ang"
@@ -1553,7 +1550,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                       htmlFor="f-guia-demi"
                       className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                     >
-                      Data de emissão <span className="text-[#d92d20]">*</span>
+                      Data de emissão
                     </label>
                     <input
                       id="f-guia-demi"
@@ -1574,7 +1571,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
                     htmlFor="f-guia-dir"
                     className="block text-[13px] font-semibold text-slate-800 mb-1.5"
                   >
-                    Nome do Director Municipal <span className="text-[#d92d20]">*</span>
+                    Nome do Director Municipal
                   </label>
                   <input
                     id="f-guia-dir"
@@ -1639,7 +1636,7 @@ export const GuiaFeriasSection: React.FC<GuiaFeriasSectionProps> = ({
               <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="submit"
-                  className="h-11 px-7 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-xs"
+                  className="h-11 px-7 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-xs"
                 >
                   <Check className="w-4 h-4" />
                   <span>

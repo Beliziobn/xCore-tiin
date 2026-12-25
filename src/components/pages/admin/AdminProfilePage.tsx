@@ -29,7 +29,14 @@ import {
   Briefcase,
 } from 'lucide-react';
 import { ProfilePhotoUploader } from '../../ProfilePhotoUploader';
-import { countRealActiveTeachers } from '../../../utils/networkCounts';
+import { ConcentricRingsChart } from '../../charts/SigreCharts';
+import { SigreIcon } from '../../ui/SigreIcon';
+import {
+  countRealActiveTeachers,
+  countCanonicalSchools,
+  countCanonicalDirectors,
+  countCanonicalStudents,
+} from '../../../utils/networkCounts';
 import {
   ProfileOptionsSection,
   UserProfileData,
@@ -137,7 +144,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
       <AccessDeniedGuard
         currentUser={currentUser}
         attemptedView="admin-perfil"
-        reason={`A sua conta (${currentUser.firstName} • ${currentUser.role.toUpperCase()}) não possui privilégios de Administração Geral. Cada utilizador tem acesso estrito e exclusivo apenas ao seu próprio perfil.`}
+        reason={`A sua conta (${currentUser.firstName}, ${currentUser.role.toUpperCase()}) não possui privilégios de Administração Geral. Cada utilizador tem acesso estrito e exclusivo apenas ao seu próprio perfil.`}
         onNavigateToOwnProfile={onNavigateToOwnProfile || (() => {})}
         onBackToHome={onBackToHome || (() => {})}
         onLogout={onLogout || (() => {})}
@@ -317,7 +324,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
         cargoTitle: getRoleTitle(newStaffRole),
         department: newStaffDept.trim() || ADMIN_CARGO_PROFILES[newStaffRole].department,
         email: emailCandidate,
-        phone: newStaffPhone.trim() || '+244 923 000 000',
+        phone: newStaffPhone.trim(),
         passwordPlain: newStaffPassword.trim() || undefined,
         assignedBy: currentUser ? `${currentUser.firstName} ${currentUser.lastName}`.trim() : 'Administrador DME',
       });
@@ -531,9 +538,10 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
     onUpdateCurrentUser?.({ ...syncedPatch, avatarUrl: newPhoto || undefined });
   };
 
-  const totalStudents = students.length;
+  const totalSchools = countCanonicalSchools(schools);
+  const totalStudents = countCanonicalStudents(students);
   const totalTeachers = countRealActiveTeachers(teachers);
-  const totalDirectors = directors.length;
+  const totalDirectors = countCanonicalDirectors(directors, schools);
 
   const initials =
     adminData.name
@@ -546,30 +554,30 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
       .toUpperCase() || 'AG';
 
   return (
-    <div id="admin-profile-page" className="w-full min-h-screen bg-[#f8f9fb]">
-      <main className="w-full max-w-6xl mx-auto px-4 sm:px-8 lg:px-12 py-8 sm:py-10 space-y-6">
-        {/* Top Navigation & Sub-View Switcher (Clean, uncluttered toolbar matching TeacherProfilePage) */}
-        <div className="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-gray-200">
+    <div id="admin-profile-page" className="w-full min-h-screen bg-[#F2F2F7]">
+      <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
+        {/* Top Navigation & Sub-View Switcher */}
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 w-full sm:w-auto">
             {onBackToHome && (
               <button
                 type="button"
                 onClick={onBackToHome}
-                className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-lg bg-white border border-gray-200 text-[#002133] hover:bg-gray-50 font-medium text-xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] rounded-full bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] text-[#232529] hover:bg-[#FBFBFD] font-semibold text-xs transition-all cursor-pointer border-0 active:scale-[0.97]"
               >
-                <ArrowLeft className="w-4 h-4 text-[#002133]" />
+                <ArrowLeft className="w-4 h-4 text-[#383B42]" />
                 <span>Voltar ao painel</span>
               </button>
             )}
 
-            <div className="inline-flex items-center bg-gray-100 p-1 rounded-lg border border-gray-200">
+            <div className="inline-flex items-center bg-white p-1 rounded-full shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
               <button
                 type="button"
                 onClick={() => setActiveTab('visao-geral')}
-                className={`px-3.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`px-4 py-1.5 min-h-[34px] rounded-full text-xs font-semibold transition-all cursor-pointer border-0 ${
                   activeTab === 'visao-geral'
-                    ? 'bg-white text-[#002133] shadow-xs'
-                    : 'text-gray-600 hover:text-[#002133]'
+                    ? 'bg-[#F2F2F7] text-[#232529]'
+                    : 'text-[#6E6E73] hover:text-[#232529]'
                 }`}
               >
                 Visão geral
@@ -577,10 +585,10 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('configuracoes')}
-                className={`px-3.5 py-1.5 min-h-[34px] rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                className={`px-4 py-1.5 min-h-[34px] rounded-full text-xs font-semibold transition-all cursor-pointer border-0 ${
                   activeTab === 'configuracoes'
-                    ? 'bg-white text-[#002133] shadow-xs'
-                    : 'text-gray-600 hover:text-[#002133]'
+                    ? 'bg-[#F2F2F7] text-[#232529]'
+                    : 'text-[#6E6E73] hover:text-[#232529]'
                 }`}
               >
                 Configurações
@@ -592,18 +600,18 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
             <button
               type="button"
               onClick={() => setActiveModal('manage-profile')}
-              className="flex-1 sm:flex-initial justify-center px-3.5 py-2 min-h-[40px] rounded-lg bg-white border border-gray-200 text-[#002133] hover:bg-gray-50 font-medium text-xs transition-colors flex items-center gap-2 cursor-pointer"
+              className="flex-1 sm:flex-initial justify-center px-4 py-2 min-h-[40px] rounded-full bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] text-[#232529] hover:bg-[#FBFBFD] font-semibold text-xs transition-all flex items-center gap-2 cursor-pointer border-0 active:scale-[0.97]"
             >
-              <Edit3 className="w-3.5 h-3.5 text-gray-500" />
+              <Edit3 className="w-3.5 h-3.5 text-[#6E6E73]" />
               <span>Editar perfil</span>
             </button>
             {canUserAccessView(currentUser ?? null, 'admin-estatisticas').allowed && (
               <button
                 type="button"
                 onClick={onNavigateToStatistics}
-                className="flex-1 sm:flex-initial justify-center px-4 py-2 min-h-[40px] rounded-lg bg-[#002133] hover:bg-[#003049] text-white font-medium text-xs transition-colors flex items-center gap-2 cursor-pointer"
+                className="flex-1 sm:flex-initial justify-center px-5 py-2 min-h-[40px] rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs transition-all flex items-center gap-2 cursor-pointer shadow-[var(--shadow-soft-cta)] border-0 active:scale-[0.97]"
               >
-                <BarChart3 className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
+                <BarChart3 className="w-3.5 h-3.5 shrink-0" />
                 <span>Estatísticas da rede</span>
                 <ArrowRight className="w-3.5 h-3.5 shrink-0" />
               </button>
@@ -611,196 +619,139 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
           </div>
         </div>
 
-        {/* Clean Profile Heading Card */}
-        <section
-          id="admin-profile-summary"
-          aria-label="Resumo do Perfil do Administrador Geral"
-          className="bg-white rounded-xl p-5 sm:p-8 border border-gray-200"
-        >
-          <div className="flex flex-col-reverse sm:flex-row items-center sm:items-start justify-between gap-5 sm:gap-6">
-            <div className="flex-1 text-center sm:text-left min-w-0 w-full">
-              <p className="text-xs font-medium text-gray-500 mb-1 break-words">
-                {isMasterAdminUser
-                  ? 'Administrador Geral • Direcção Municipal da Educação de Quêssua'
-                  : `${adminData.roleTitle} • Direcção Municipal da Educação de Quêssua`}
-              </p>
-              <h1 className="text-xl sm:text-3xl font-bold text-[#002133] tracking-tight break-words">
-                {adminData.name}
-              </h1>
-              <p className="text-sm text-gray-600 mt-1 break-words">{adminData.roleTitle}</p>
+        {/* Row 1 Bento: 8/4 (Identity | Compact ConcentricRingsChart) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <section
+            id="admin-profile-summary"
+            aria-label="Resumo do Perfil do Administrador Geral"
+            className="lg:col-span-8 bg-white rounded-[28px] p-6 sm:p-8 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between gap-5"
+          >
+            <div className="flex flex-col-reverse sm:flex-row items-center sm:items-start justify-between gap-5 sm:gap-6">
+              <div className="flex-1 text-center sm:text-left min-w-0 w-full">
+                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F2F2F7] text-[11px] font-medium text-[#383B42] mb-2.5">
+                  <SigreIcon name="location_on" size={14} filled className="text-[#f75142]" />
+                  <span>Quêssua</span>
+                </div>
+                <h1 className="text-xl sm:text-3xl font-semibold text-[#232529] tracking-tight break-words m-0">
+                  {adminData.name}
+                </h1>
+                <p className="text-sm text-[#6E6E73] mt-1 break-words m-0">{adminData.roleTitle}</p>
 
-              {/* Contact & Identity Row — Unboxed inline text */}
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 mt-4 pt-4 border-t border-gray-100 text-xs text-gray-600">
-                <span className="inline-flex items-center gap-1.5">
-                  <Mail className="w-3.5 h-3.5 text-gray-400" />
-                  {adminData.email}
-                </span>
-                <span className="inline-flex items-center gap-1.5 font-mono">
-                  <Phone className="w-3.5 h-3.5 text-gray-400" />
-                  {adminData.phone}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Building className="w-3.5 h-3.5 text-gray-400" />
-                  {adminData.schoolName}
-                </span>
+                <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 mt-5 pt-4 border-t border-[#E8E8ED] text-xs text-[#383B42]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-[#6E6E73]" />
+                    {adminData.email}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-mono">
+                    <Phone className="w-3.5 h-3.5 text-[#6E6E73]" />
+                    {adminData.phone}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[#6E6E73]">
+                    B.I. {adminData.biNumber}
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-col items-center shrink-0">
+                <ProfilePhotoUploader
+                  id="admin-photo-uploader"
+                  photo={adminPhoto}
+                  onPhotoChange={handlePhotoChange}
+                  fallbackInitials={initials}
+                  shape="circle"
+                  badgePosition="bottom-right"
+                  className="w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#F2F2F7] text-[#232529] font-semibold text-3xl flex items-center justify-center ring-1 ring-[#E8E8ED]"
+                />
               </div>
             </div>
+          </section>
 
-            <div className="flex flex-col items-center shrink-0">
-              <ProfilePhotoUploader
-                id="admin-photo-uploader"
-                photo={adminPhoto}
-                onPhotoChange={handlePhotoChange}
-                fallbackInitials={initials}
-                shape="square"
-                badgePosition="bottom-right"
-                className="w-24 h-24 sm:w-28 sm:h-28 rounded-xl bg-[#002133] text-white font-bold text-3xl flex items-center justify-center border border-gray-200"
-              />
-              <span className="text-[11px] text-gray-400 mt-1.5">
-                {adminPhoto ? 'Clique para alterar foto' : 'Adicionar foto'}
-              </span>
+          <div className="lg:col-span-4 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-center">
+            <ConcentricRingsChart
+              size={148}
+              showLegend={false}
+              centerValue={String(totalSchools)}
+              centerLabel="Escolas"
+              rings={[
+                { label: 'Escolas', value: totalSchools > 0 ? 100 : 0, icon: 'school', color: '#f75142' },
+                { label: 'Directores', value: totalSchools > 0 ? Math.min(100, Math.round((totalDirectors / totalSchools) * 100)) : 0, icon: 'badge', color: '#232529' },
+                { label: 'Docentes', value: totalTeachers > 0 ? 100 : 0, icon: 'groups', color: '#6E6E73' },
+              ]}
+            />
+            <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-[14px] bg-[#FBFBFD] py-2 px-1">
+                <span className="text-[11px] text-[#6E6E73] block">Directores</span>
+                <span className="text-sm font-semibold text-[#232529] tabular-nums">{totalDirectors}</span>
+              </div>
+              <div className="rounded-[14px] bg-[#FBFBFD] py-2 px-1">
+                <span className="text-[11px] text-[#6E6E73] block">Docentes</span>
+                <span className="text-sm font-semibold text-[#232529] tabular-nums">{totalTeachers}</span>
+              </div>
+              <div className="rounded-[14px] bg-[#FBFBFD] py-2 px-1">
+                <span className="text-[11px] text-[#6E6E73] block">Alunos</span>
+                <span className="text-sm font-semibold text-[#232529] tabular-nums">{totalStudents.toLocaleString('pt-AO')}</span>
+              </div>
             </div>
           </div>
-        </section>
+        </div>
 
-        {/* Key Indicators Bar — Single clean horizontal strip with dividers */}
-        <section
-          aria-label="Indicadores da Rede Municipal"
-          className="bg-white rounded-xl border border-gray-200 divide-y sm:divide-y-0 sm:divide-x divide-gray-100 grid grid-cols-2 sm:grid-cols-5"
-        >
-          <button
-            type="button"
-            onClick={() =>
-              canUserAccessView(currentUser ?? null, 'admin-escolas').allowed &&
-              onSelectPage &&
-              onSelectPage('admin-escolas')
-            }
-            className={`p-4 sm:p-5 text-left transition-colors ${
-              canUserAccessView(currentUser ?? null, 'admin-escolas').allowed
-                ? 'hover:bg-gray-50 cursor-pointer'
-                : 'cursor-default'
-            }`}
-          >
-            <span className="text-[11px] text-gray-500 block">Escolas da Rede</span>
-            <p className="text-lg font-bold text-[#002133] mt-1 font-mono tabular-nums">
-              {schools.length}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              canUserAccessView(currentUser ?? null, 'admin-directores').allowed &&
-              onSelectPage &&
-              onSelectPage('admin-directores')
-            }
-            className={`p-4 sm:p-5 text-left transition-colors ${
-              canUserAccessView(currentUser ?? null, 'admin-directores').allowed
-                ? 'hover:bg-gray-50 cursor-pointer'
-                : 'cursor-default'
-            }`}
-          >
-            <span className="text-[11px] text-gray-500 block">Directores</span>
-            <p className="text-lg font-bold text-[#002133] mt-1 font-mono tabular-nums">
-              {totalDirectors}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              canUserAccessView(currentUser ?? null, 'admin-professores').allowed &&
-              onSelectPage &&
-              onSelectPage('admin-professores')
-            }
-            className={`p-4 sm:p-5 text-left transition-colors ${
-              canUserAccessView(currentUser ?? null, 'admin-professores').allowed
-                ? 'hover:bg-gray-50 cursor-pointer'
-                : 'cursor-default'
-            }`}
-          >
-            <span className="text-[11px] text-gray-500 block">Professores</span>
-            <p className="text-lg font-bold text-[#002133] mt-1 font-mono tabular-nums">
-              {totalTeachers}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              canUserAccessView(currentUser ?? null, 'admin-alunos').allowed &&
-              onSelectPage &&
-              onSelectPage('admin-alunos')
-            }
-            className={`p-4 sm:p-5 text-left transition-colors ${
-              canUserAccessView(currentUser ?? null, 'admin-alunos').allowed
-                ? 'hover:bg-gray-50 cursor-pointer'
-                : 'cursor-default'
-            }`}
-          >
-            <span className="text-[11px] text-gray-500 block">Estudantes</span>
-            <p className="text-lg font-bold text-[#002133] mt-1 font-mono tabular-nums">
-              {totalStudents.toLocaleString('pt-AO')}
-            </p>
-          </button>
-
-          <div className="p-4 sm:p-5 col-span-2 sm:col-span-1">
-            <span className="text-[11px] text-gray-500 block">B.I. / Registo</span>
-            <p className="text-sm font-bold text-[#002133] mt-1.5 font-mono truncate">
-              {adminData.biNumber}
-            </p>
-          </div>
-        </section>
-
-        {/* Main Content Area: Overview vs Full Settings */}
+        {/* Main Content Area: Overview (Bento 7/5) vs Full Settings */}
         {activeTab === 'visao-geral' ? (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            {/* Left Column (8 cols): Institutional Governance Details & DME Staff */}
-            <div className="lg:col-span-8 space-y-6">
-              {/* Dados Institucionais da Administração Geral */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            {/* Left Column (7 cols): Institutional Governance Details & DME Staff */}
+            <div className="lg:col-span-7 space-y-5">
+              {/* Dados Institucionais da Administração Geral (aligned tight left-column grid) */}
               <section
                 id="admin-institutional-details"
                 aria-label="Dados Institucionais do Administrador Geral"
-                className="bg-white rounded-xl border border-gray-200 overflow-hidden"
+                className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden text-left"
               >
-                <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
-                  <h2 className="text-base font-semibold text-[#002133]">
-                    Dados Institucionais & Governação
+                <div className="px-6 py-4 border-b border-[#E8E8ED] flex items-center justify-between">
+                  <h2 className="text-base font-semibold text-[#232529]">
+                    Dados Institucionais e Governação
                   </h2>
-                  <Landmark className="w-4 h-4 text-gray-400" />
+                  <Landmark className="w-4 h-4 text-[#6E6E73]" />
                 </div>
 
-                <div className="divide-y divide-gray-100 text-sm">
-                  <div className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <span className="text-xs text-gray-500">Órgão de Tutela</span>
-                    <span className="font-semibold text-[#002133]">
-                      Governo Provincial de Malanje • Administração Municipal
+                <div className="divide-y divide-[#E8E8ED] text-sm">
+                  <div className="px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+                    <span className="text-xs font-medium text-[#6E6E73]">B.I. / Registo</span>
+                    <span className="font-semibold text-[#232529] font-mono">
+                      {adminData.biNumber}
                     </span>
                   </div>
-                  <div className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <span className="text-xs text-gray-500">Repartição Central</span>
-                    <span className="font-semibold text-[#002133]">
+                  <div className="px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+                    <span className="text-xs font-medium text-[#6E6E73]">Órgão de Tutela</span>
+                    <span className="font-semibold text-[#232529]">
+                      Governo Provincial de Malanje, Administração Municipal do Quêssua
+                    </span>
+                  </div>
+                  <div className="px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+                    <span className="text-xs font-medium text-[#6E6E73]">Repartição Central</span>
+                    <span className="font-semibold text-[#232529]">
                       {adminData.schoolName}
                     </span>
                   </div>
-                  <div className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <span className="text-xs text-gray-500">Cargo Homologado</span>
-                    <span className="font-semibold text-[#002133]">
+                  <div className="px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+                    <span className="text-xs font-medium text-[#6E6E73]">Cargo Homologado</span>
+                    <span className="font-semibold text-[#232529]">
                       {adminData.roleTitle}
                     </span>
                   </div>
-                  <div className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <span className="text-xs text-gray-500">Enquadramento no Sistema</span>
-                    <span className="font-semibold text-[#002133] inline-flex items-center gap-1.5">
-                      <ShieldCheck className="w-4 h-4 text-[#f75142]" />
-                      {isMasterAdminUser
-                        ? 'Administrador Geral & Director Municipal (Controlo Total da Rede)'
-                        : `${adminData.roleTitle} (Quadro da Direcção Municipal)`}
+                  <div className="px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+                    <span className="text-xs font-medium text-[#6E6E73]">Enquadramento no Sistema</span>
+                    <span className="font-semibold text-[#232529] inline-flex items-center gap-1.5">
+                      <ShieldCheck className="w-4 h-4 text-[#f75142] shrink-0" />
+                      <span>
+                        {isMasterAdminUser
+                          ? 'Administrador Geral e Director Municipal (Controlo Total da Rede)'
+                          : `${adminData.roleTitle} (Quadro da Direcção Municipal)`}
+                      </span>
                     </span>
                   </div>
-                  <div className="px-6 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-                    <span className="text-xs text-gray-500">Localização</span>
-                    <span className="font-semibold text-[#002133]">
+                  <div className="px-6 py-3.5 grid grid-cols-1 sm:grid-cols-[200px_1fr] gap-1 sm:gap-4 items-baseline">
+                    <span className="text-xs font-medium text-[#6E6E73]">Localização</span>
+                    <span className="font-semibold text-[#232529]">
                       {adminData.address}
                     </span>
                   </div>
@@ -811,10 +762,10 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               <section
                 id="admin-dme-staff-section"
                 aria-label="Quadro de Funcionários da Direcção Municipal da Educação"
-                className="bg-white rounded-xl border border-gray-200 overflow-hidden"
+                className="bg-white rounded-[20px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-xs overflow-hidden text-left"
               >
-                <div className="px-6 py-4 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <h2 className="text-base font-semibold text-[#002133]">
+                <div className="px-6 py-4 border-b border-[#E8E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <h2 className="text-base font-bold text-[#232529]">
                     Quadro da Direcção Municipal (DME)
                   </h2>
 
@@ -822,40 +773,42 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     <button
                       type="button"
                       onClick={() => setIsAddStaffModalOpen(true)}
-                      className="px-3.5 py-2 rounded-lg bg-[#002133] hover:bg-[#003049] text-white font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
+                      className="px-4 py-2 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
                     >
-                      <Plus className="w-3.5 h-3.5 text-[#f75142]" />
-                      <span>Cadastrar funcionário</span>
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Registar funcionário</span>
                     </button>
                   )}
                 </div>
 
                 {dmeStaff.length === 0 ? (
-                  <div className="p-8 text-center">
-                    <p className="text-sm font-medium text-[#002133]">
+                  <div className="p-8 text-left">
+                    <p className="text-sm font-semibold text-[#232529]">
                       Nenhum funcionário técnico listado na DME
                     </p>
-                    <p className="text-xs text-gray-500 mt-1 max-w-md mx-auto">
+                    <p className="text-xs text-[#6E6E73] mt-1 max-w-md">
                       Adicione inspectores escolares, chefes de repartição ou técnicos de estatística da Direcção Municipal.
                     </p>
                   </div>
                 ) : (
-                  <div className="divide-y divide-gray-100">
+                  <div className="divide-y divide-[#E8E8ED]">
                     {dmeStaff.map((member) => (
                       <div
                         key={member.id}
-                        className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:bg-gray-50/60 transition-colors"
+                        className="px-4 sm:px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 hover:bg-[#F2F2F7] transition-colors"
                       >
-                        <div className="min-w-0">
-                          <p className="text-sm font-bold text-[#002133] break-words">
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-sm font-bold text-[#232529] break-words">
                             {member.name}
                           </p>
-                          <p className="text-xs text-gray-600 mt-0.5 break-words">
-                            {member.cargoTitle} • {member.department}
-                          </p>
-                          <p className="text-xs text-gray-400 mt-0.5 font-mono break-all">
-                            {member.email} · {member.phone}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#383B42]">
+                            <span>{member.cargoTitle}</span>
+                            <span className="text-[#6E6E73]">{member.department}</span>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#6E6E73] font-mono break-all">
+                            <span>{member.email}</span>
+                            <span>{member.phone}</span>
+                          </div>
                         </div>
 
                         {canManageDmeStaff && (
@@ -867,7 +820,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                                 setEditMemberRole(member.role || 'chefe_reparticao');
                               }}
                               title="Atribuir / alterar cargo deste funcionário"
-                              className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 text-[#002133] hover:bg-slate-100 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                              className="px-2.5 py-1.5 min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 text-[#232529] hover:bg-slate-100 text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
                             >
                               <Briefcase className="w-3.5 h-3.5 text-slate-600" />
                               <span>Alterar Cargo</span>
@@ -889,11 +842,11 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               </section>
             </div>
 
-            {/* Right Column (4 cols): Clean Account, Profile & System Settings Card (Exact same pattern as TeacherProfilePage + Admin actions) */}
-            <div className="lg:col-span-4 space-y-6 lg:sticky lg:top-20">
-              <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+            {/* Right Column (5 cols): Conta e Definições */}
+            <div className="lg:col-span-5 space-y-5 lg:sticky lg:top-20">
+              <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden">
                 <div className="px-5 py-4 border-b border-gray-100">
-                  <h2 className="text-sm font-semibold text-[#002133]">
+                  <h2 className="text-sm font-semibold text-[#232529]">
                     Conta & Configurações
                   </h2>
                 </div>
@@ -905,8 +858,8 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-3">
-                      <User className="w-4 h-4 text-gray-400 group-hover:text-[#002133]" />
-                      <span className="text-xs font-medium text-[#002133]">
+                      <User className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                      <span className="text-xs font-medium text-[#232529]">
                         Gerir perfil
                       </span>
                     </div>
@@ -919,8 +872,8 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-3">
-                      <IdCard className="w-4 h-4 text-gray-400 group-hover:text-[#002133]" />
-                      <span className="text-xs font-medium text-[#002133]">
+                      <IdCard className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                      <span className="text-xs font-medium text-[#232529]">
                         Informações pessoais
                       </span>
                     </div>
@@ -933,8 +886,8 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-3">
-                      <Bell className="w-4 h-4 text-gray-400 group-hover:text-[#002133]" />
-                      <span className="text-xs font-medium text-[#002133]">
+                      <Bell className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                      <span className="text-xs font-medium text-[#232529]">
                         Notificações
                       </span>
                     </div>
@@ -947,8 +900,8 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                     className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
                   >
                     <div className="flex items-center gap-3">
-                      <Lock className="w-4 h-4 text-gray-400 group-hover:text-[#002133]" />
-                      <span className="text-xs font-medium text-[#002133]">
+                      <Lock className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                      <span className="text-xs font-medium text-[#232529]">
                         Alterar palavra-passe
                       </span>
                     </div>
@@ -962,8 +915,8 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                       className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center gap-3">
-                        <Settings className="w-4 h-4 text-gray-400 group-hover:text-[#002133]" />
-                        <span className="text-xs font-medium text-[#002133]">
+                        <Settings className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                        <span className="text-xs font-medium text-[#232529]">
                           Definições da sessão
                         </span>
                       </div>
@@ -978,8 +931,8 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                       className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center gap-3">
-                        <ClipboardCheck className="w-4 h-4 text-gray-400 group-hover:text-[#002133]" />
-                        <span className="text-xs font-medium text-[#002133]">
+                        <ClipboardCheck className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                        <span className="text-xs font-medium text-[#232529]">
                           Homologações de contas
                           {pendingApprovalsCount > 0
                             ? ` (${pendingApprovalsCount})`
@@ -997,8 +950,8 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                       className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center gap-3">
-                        <FileText className="w-4 h-4 text-gray-400 group-hover:text-[#002133]" />
-                        <span className="text-xs font-medium text-[#002133]">
+                        <FileText className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                        <span className="text-xs font-medium text-[#232529]">
                           Declarações de efectividade
                         </span>
                       </div>
@@ -1013,8 +966,8 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                       className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center gap-3">
-                        <Archive className="w-4 h-4 text-gray-400 group-hover:text-[#002133]" />
-                        <span className="text-xs font-medium text-[#002133]">
+                        <Archive className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                        <span className="text-xs font-medium text-[#232529]">
                           Cofre de backups
                         </span>
                       </div>
@@ -1029,8 +982,8 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                       className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center gap-3">
-                        <ShieldAlert className="w-4 h-4 text-gray-400 group-hover:text-[#002133]" />
-                        <span className="text-xs font-medium text-[#002133]">
+                        <ShieldAlert className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                        <span className="text-xs font-medium text-[#232529]">
                           Registos de auditoria
                         </span>
                       </div>
@@ -1045,8 +998,8 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                       className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gray-50 transition-colors cursor-pointer group"
                     >
                       <div className="flex items-center gap-3">
-                        <FileSpreadsheet className="w-4 h-4 text-gray-400 group-hover:text-[#002133]" />
-                        <span className="text-xs font-medium text-[#002133]">
+                        <FileSpreadsheet className="w-4 h-4 text-gray-400 group-hover:text-[#232529]" />
+                        <span className="text-xs font-medium text-[#232529]">
                           Exportar dados Excel
                         </span>
                       </div>
@@ -1059,9 +1012,9 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
           </div>
         ) : (
           /* Full-width Settings View when "Configurações" tab is selected */
-          <div id="zona-dados-senha" className="scroll-mt-24 bg-white rounded-xl border border-gray-200 p-6 sm:p-8">
+          <div id="zona-dados-senha" className="scroll-mt-24 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-6 sm:p-8">
             <div className="pb-4 mb-6 border-b border-gray-100 flex items-center justify-between">
-              <h2 className="text-lg font-semibold text-[#002133]">
+              <h2 className="text-lg font-semibold text-[#232529]">
                 Configurações da Conta & Segurança
               </h2>
               <button
@@ -1102,18 +1055,20 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
         )}
       </main>
 
-      {/* Modal: Cadastrar Funcionário da DME */}
+      {/* Modal: Registar Funcionário da DME */}
       {isAddStaffModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-xl w-full max-w-lg border border-gray-200 overflow-hidden">
-            <div className="bg-[#002133] px-6 py-4 flex items-center justify-between text-white">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#232529]/55 backdrop-blur-xs">
+          <div className="bg-white rounded-[28px] w-full max-w-lg shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] overflow-hidden">
+            <div className="bg-white border-b border-[#E8E8ED] px-6 py-4 flex items-center justify-between text-[#232529]">
               <div className="flex items-center gap-3">
-                <UserPlus className="w-5 h-5 text-[#f75142]" />
+                <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+                  <UserPlus className="w-5 h-5" />
+                </div>
                 <div>
-                  <h3 className="text-sm font-bold">
-                    Cadastrar Funcionário da DME
+                  <h3 className="text-sm sm:text-base font-bold text-[#232529]">
+                    Registar Funcionário da DME
                   </h3>
-                  <p className="text-xs text-gray-300">
+                  <p className="text-xs text-[#6E6E73]">
                     Direcção Municipal da Educação de Quêssua
                   </p>
                 </div>
@@ -1121,7 +1076,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               <button
                 type="button"
                 onClick={() => setIsAddStaffModalOpen(false)}
-                className="p-1.5 rounded-lg text-gray-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1135,16 +1090,15 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               )}
 
               <div>
-                <label className="block text-xs font-medium text-[#002133] mb-1.5">
-                  Cargo / Função na Direcção Municipal (DME) *
-                </label>
+                <label className="block text-xs font-medium text-[#232529] mb-1.5">
+                  Cargo / Função na Direcção Municipal (DME)</label>
                 <select
                   value={newStaffRole}
                   onChange={(e) => {
                     setNewStaffRole(e.target.value as AdminStaffRole);
                     setStaffModalError(null);
                   }}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#002133] focus:outline-hidden focus:border-[#002133]"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
                 >
                   <option value="chefe_reparticao">
                     Chefe de Repartição / Ensino Geral{' '}
@@ -1172,21 +1126,20 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#002133] mb-1.5">
-                  Nome Completo *
-                </label>
+                <label className="block text-xs font-medium text-[#232529] mb-1.5">
+                  Nome Completo</label>
                 <input
                   type="text"
                   required
                   value={newStaffName}
                   onChange={(e) => setNewStaffName(e.target.value)}
                   placeholder="Ex: Dra. Helena Sebastião"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#002133] focus:outline-hidden focus:border-[#002133]"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#002133] mb-1.5">
+                <label className="block text-xs font-medium text-[#232529] mb-1.5">
                   Repartição / Gabinete
                 </label>
                 <input
@@ -1194,40 +1147,39 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                   value={newStaffDept}
                   onChange={(e) => setNewStaffDept(e.target.value)}
                   placeholder="Ex: Repartição de Inspecção Escolar"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#002133] focus:outline-hidden focus:border-[#002133]"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[#002133] mb-1.5">
-                    E-mail Institucional *
-                  </label>
+                  <label className="block text-xs font-medium text-[#232529] mb-1.5">
+                    E-mail Institucional</label>
                   <input
                     type="email"
                     required
                     value={newStaffEmail}
                     onChange={(e) => setNewStaffEmail(e.target.value)}
                     placeholder="nome@sigre.edu.ao"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#002133] focus:outline-hidden focus:border-[#002133]"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-[#002133] mb-1.5">
+                  <label className="block text-xs font-medium text-[#232529] mb-1.5">
                     Telefone
                   </label>
                   <input
                     type="tel"
                     value={newStaffPhone}
                     onChange={(e) => setNewStaffPhone(e.target.value)}
-                    placeholder="+244 923 000 000"
-                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#002133] focus:outline-hidden focus:border-[#002133]"
+                    placeholder="9XX XXX XXX"
+                    className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#002133] mb-1.5">
+                <label className="block text-xs font-medium text-[#232529] mb-1.5">
                   Palavra-passe Inicial (Opcional — para acesso imediato)
                 </label>
                 <input
@@ -1235,26 +1187,26 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                   value={newStaffPassword}
                   onChange={(e) => setNewStaffPassword(e.target.value)}
                   placeholder="Mínimo 6 caracteres (deixe vazio se já tiver conta)"
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#002133] focus:outline-hidden focus:border-[#002133]"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100">
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#E8E8ED]">
                 <button
                   type="button"
                   disabled={isSavingStaff}
                   onClick={() => setIsAddStaffModalOpen(false)}
-                  className="px-4 py-2 rounded-lg border border-gray-200 text-gray-600 font-medium text-xs hover:bg-gray-50 transition-colors cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-[#F2F2F7] text-[#232529] font-semibold text-xs hover:bg-[#E8E8ED] transition-colors cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={isSavingStaff}
-                  className="px-4 py-2 rounded-lg bg-[#002133] hover:bg-[#003049] disabled:opacity-50 text-white font-medium text-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-full bg-[#f75142] hover:brightness-95 disabled:opacity-50 text-white font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>{isSavingStaff ? 'A sincronizar...' : 'Guardar & Ativar Cargo'}</span>
+                  <span>{isSavingStaff ? 'A sincronizar...' : 'Guardar e Activar Cargo'}</span>
                 </button>
               </div>
             </form>
@@ -1264,20 +1216,22 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
 
       {/* Modal: Alterar Cargo de Funcionário da DME */}
       {editingDmeMember && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-          <div className="bg-white rounded-xl w-full max-w-md border border-gray-200 overflow-hidden">
-            <div className="bg-[#002133] px-6 py-4 flex items-center justify-between text-white">
-              <div className="flex items-center gap-2.5">
-                <Briefcase className="w-5 h-5 text-[#f75142]" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#232529]/55 backdrop-blur-xs">
+          <div className="bg-white rounded-[28px] w-full max-w-md shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] overflow-hidden">
+            <div className="bg-white border-b border-[#E8E8ED] px-6 py-4 flex items-center justify-between text-[#232529]">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+                  <Briefcase className="w-5 h-5" />
+                </div>
                 <div>
-                  <h3 className="text-sm font-bold">Alterar Cargo na DME</h3>
-                  <p className="text-xs text-gray-300">{editingDmeMember.name}</p>
+                  <h3 className="text-sm sm:text-base font-bold text-[#232529]">Alterar Cargo na DME</h3>
+                  <p className="text-xs text-[#6E6E73]">{editingDmeMember.name}</p>
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingDmeMember(null)}
-                className="p-1.5 rounded-lg text-gray-300 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1285,13 +1239,13 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
 
             <div className="p-6 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-[#002133] mb-1.5">
+                <label className="block text-xs font-medium text-[#232529] mb-1.5">
                   Novo Cargo Funcional na Direcção Municipal
                 </label>
                 <select
                   value={editMemberRole}
                   onChange={(e) => setEditMemberRole(e.target.value as AdminStaffRole)}
-                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#002133] focus:outline-hidden focus:border-[#002133]"
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-gray-200 bg-gray-50 focus:bg-white text-sm text-[#232529] focus:outline-hidden focus:border-[#f75142]"
                 >
                   <option value="chefe_reparticao">Chefe de Repartição / Ensino Geral</option>
                   <option value="inspetor_escolar">Inspector(a) Escolar Municipal</option>
@@ -1301,7 +1255,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
               </div>
 
               <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
-                <p className="font-bold text-[#002133]">{ADMIN_CARGO_PROFILES[editMemberRole].department}</p>
+                <p className="font-bold text-[#232529]">{ADMIN_CARGO_PROFILES[editMemberRole].department}</p>
                 <p className="text-gray-600">{ADMIN_CARGO_PROFILES[editMemberRole].accessScope}</p>
               </div>
 
@@ -1318,7 +1272,7 @@ export const AdminProfilePage: React.FC<AdminProfilePageProps> = ({
                   type="button"
                   disabled={isUpdatingMemberCargo}
                   onClick={handleConfirmEditMemberCargo}
-                  className="px-4 py-2 rounded-lg bg-[#002133] hover:bg-[#003049] disabled:opacity-50 text-white font-medium text-xs flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2 rounded-lg bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 text-white font-medium text-xs flex items-center gap-1.5 cursor-pointer"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>{isUpdatingMemberCargo ? 'A atualizar...' : 'Guardar Cargo'}</span>

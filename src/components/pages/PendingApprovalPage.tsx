@@ -75,7 +75,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
   const targetSchool =
     matchedApp?.schoolName ||
     currentUser.schoolName ||
-    'Complexo Escolar do Quéssua';
+    'Complexo Escolar do Quêssua';
 
   const approverRole = `Administrador Central (DME) — ${OFFICIAL_DME_ADMIN_EMAIL}`;
 
@@ -130,14 +130,15 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
       try {
         if (promoteIfApproved()) return;
         const latestUser = currentUserRef.current;
-        if (isExpressApiAvailable()) {
-          await syncApplicationsFromServer(false);
-        } else if (!useExpressOnlyIfQuotaExhausted) {
-          const singleUser = await fetchUserFromFirestore(latestUser.email || latestUser.id);
-          if (singleUser && (singleUser.status === 'ativo' || Boolean(singleUser.approvedAt))) {
-            triggerPromotion(singleUser.approvedBy, singleUser.approvedAt);
-            return;
-          }
+        const [, singleUser] = await Promise.all([
+          isExpressApiAvailable() ? syncApplicationsFromServer(false).catch(() => null) : Promise.resolve(null),
+          !useExpressOnlyIfQuotaExhausted
+            ? fetchUserFromFirestore(latestUser.email || latestUser.id).catch(() => null)
+            : Promise.resolve(null),
+        ]);
+        if (singleUser && (singleUser.status === 'ativo' || Boolean(singleUser.approvedAt))) {
+          triggerPromotion(singleUser.approvedBy, singleUser.approvedAt);
+          return;
         }
         if (isMounted) setSyncTick((t) => t + 1);
         promoteIfApproved();
@@ -463,7 +464,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                     y1="8"
                     x2="50"
                     y2={deg % 90 === 0 ? '14' : '11'}
-                    stroke={deg % 90 === 0 ? '#002133' : '#64748b'}
+                    stroke={deg % 90 === 0 ? '#232529' : '#64748b'}
                     strokeWidth={deg % 90 === 0 ? '2.5' : '1.5'}
                     strokeLinecap="round"
                     transform={`rotate(${deg}, 50, 50)`}
@@ -475,7 +476,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                   y1="50"
                   x2="50"
                   y2="28"
-                  stroke="#002133"
+                  stroke="#232529"
                   strokeWidth="3.2"
                   strokeLinecap="round"
                   className="anim-clock-hour"
@@ -503,20 +504,20 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                   className={`anim-clock-second ${isClockAccelerated ? 'fast' : ''}`}
                 />
 
-                <circle cx="50" cy="50" r="3.8" fill="#002133" />
+                <circle cx="50" cy="50" r="3.8" fill="#232529" />
                 <circle cx="50" cy="50" r="1.5" fill="#ffffff" />
               </svg>
             </div>
           </div>
 
           {/* Badge: Aguardando Homologação */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-md bg-slate-100 text-[#002133] border border-slate-300 text-xs font-semibold shadow-2xs mb-3.5 stagger-2">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-md bg-slate-100 text-[#232529] border border-slate-300 text-xs font-semibold shadow-2xs mb-3.5 stagger-2">
             <span className="w-2 h-2 rounded-full bg-[#f75142] animate-pulse" />
             <span>Aguardando Homologação</span>
           </div>
 
           {/* Strong Title & Subtitle */}
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight stagger-2">
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-900 tracking-tight stagger-2">
             Conta criada com sucesso
           </h1>
           <p className="text-sm sm:text-base text-slate-500 mt-1.5 max-w-lg font-normal leading-relaxed stagger-2">
@@ -529,7 +530,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
           <div className="flex items-center justify-between relative">
             {/* Linha conectora 1 (Passo 1 → 2) */}
             <div className="absolute top-5 left-[15%] right-[50%] -translate-y-1/2 h-1 bg-slate-200 z-0 overflow-hidden rounded-sm">
-              <div className="h-full bg-[#002133] anim-connector-fill w-full" />
+              <div className="h-full bg-[#f75142] anim-connector-fill w-full" />
             </div>
 
             {/* Linha conectora 2 (Passo 2 → 3) */}
@@ -537,13 +538,13 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
 
             {/* Passo 1: Cadastro */}
             <div className="flex flex-col items-center relative z-10 w-20 sm:w-24">
-              <div className="w-10 h-10 rounded-full bg-[#002133] text-white flex items-center justify-center shadow-xs anim-check-bounce">
+              <div className="w-10 h-10 rounded-full bg-[#f75142] text-white flex items-center justify-center shadow-xs anim-check-bounce">
                 <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
                   <polyline points="20 6 9 17 4 12" className="anim-check-draw" />
                 </svg>
               </div>
               <span className="text-xs font-bold text-slate-900 mt-2">1. Registo</span>
-              <span className="text-[11px] text-[#002133] font-semibold">concluído</span>
+              <span className="text-[11px] text-[#232529] font-semibold">concluído</span>
             </div>
 
             {/* Passo 2: Validação */}
@@ -555,20 +556,20 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                     cy="24"
                     r="21"
                     fill="none"
-                    stroke="#002133"
+                    stroke="#232529"
                     strokeWidth="2"
                     strokeDasharray="6 4"
                     strokeLinecap="round"
                   />
                 </svg>
 
-                <div className="w-10 h-10 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-md ring-4 ring-slate-200 relative z-10">
+                <div className="w-10 h-10 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center shadow-md ring-4 ring-slate-200 relative z-10">
                   <RefreshCw className="w-4 h-4 animate-spin text-white" />
                 </div>
               </div>
 
               <span className="text-xs font-bold text-slate-900 mt-2">2. Validação</span>
-              <span className="text-[11px] text-[#002133] font-bold flex items-center gap-1">
+              <span className="text-[11px] text-[#232529] font-bold flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-[#f75142] animate-pulse" />
                 <span>em análise</span>
               </span>
@@ -586,7 +587,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
         </div>
 
         {/* Card de Alerta / Aviso */}
-        <div className="w-full border-l-4 border-l-[#002133] bg-slate-50 border border-slate-200 rounded-r-2xl p-4 sm:p-5 my-4 space-y-1.5 stagger-4">
+        <div className="w-full border-l-4 border-l-[#f75142] bg-slate-50 border border-slate-200 rounded-r-2xl p-4 sm:p-5 my-4 space-y-1.5 stagger-4">
           <div className="flex items-center gap-2">
             <div className="anim-alert-nudge">
               <AlertTriangle className="w-4 h-4 text-[#f75142] shrink-0" />
@@ -600,9 +601,9 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
             </h2>
           </div>
           <div className="pl-6 space-y-1">
-            <p className="text-xs font-bold text-[#002133] flex flex-wrap items-center gap-1.5">
+            <p className="text-xs font-bold text-[#232529] flex flex-wrap items-center gap-1.5">
               <span>Mesa Responsável:</span>
-              <span className="font-mono bg-white text-[#002133] px-2 py-0.5 rounded-md border border-slate-300">
+              <span className="font-mono bg-white text-[#232529] px-2 py-0.5 rounded-md border border-slate-300">
                 {approverRole}
               </span>
             </p>
@@ -626,7 +627,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
           {/* Dados do Titular */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-2">
             <div className="flex items-center gap-3.5">
-              <div className="w-12 h-12 rounded-2xl bg-[#002133] text-white flex items-center justify-center font-bold text-sm shadow-xs">
+              <div className="w-12 h-12 rounded-2xl bg-[#f75142] text-white flex items-center justify-center font-bold text-sm shadow-xs">
                 {currentUser.firstName.charAt(0)}{currentUser.lastName.charAt(0)}
               </div>
               <div>
@@ -658,7 +659,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               <span className="text-slate-400 block text-[10px] uppercase font-bold tracking-wider">
                 Responsável pela Homologação
               </span>
-              <span className="font-bold text-[#002133] mt-1 text-sm block">
+              <span className="font-bold text-[#232529] mt-1 text-sm block">
                 {`Administrador Central (DME) — ${OFFICIAL_DME_ADMIN_EMAIL}`}
               </span>
             </div>
@@ -677,15 +678,15 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
                 Contacto Telefónico
               </span>
               <span className="font-semibold text-slate-700 mt-1 text-sm block">
-                {currentUser.phone || '+244 923 000 000'}
+                {currentUser.phone || ''}
               </span>
             </div>
           </div>
 
           {currentUser.isPreRegistered && (
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#002133] bg-slate-100 p-3 rounded-xl border border-slate-300">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#232529] bg-slate-100 p-3 rounded-xl border border-slate-300">
               <Sparkles className="w-4 h-4 text-[#f75142] shrink-0" />
-              <span>Identificado nos registros pré-cadastrados da escola. Homologação acelerada habilitada.</span>
+              <span>Identificado nos registos pré-registados da escola. Homologação acelerada habilitada.</span>
             </div>
           )}
         </div>
@@ -698,7 +699,7 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
               type="button"
               onClick={handleCheckStatus}
               disabled={checking}
-              className="w-full sm:flex-1 py-3.5 sm:py-4 px-6 bg-[#002133] hover:bg-[#001726] text-white font-bold text-xs uppercase tracking-wider rounded-2xl transition-all duration-200 shadow-md hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-75 disabled:hover:translate-y-0"
+              className="w-full sm:flex-1 py-3.5 sm:py-4 px-6 bg-[#f75142] hover:bg-[#232529] text-white font-bold text-xs uppercase tracking-wider rounded-2xl transition-all duration-200 shadow-md hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] flex items-center justify-center gap-2.5 cursor-pointer disabled:opacity-75 disabled:hover:translate-y-0"
             >
               {checking ? (
                 <>
@@ -716,8 +717,8 @@ export const PendingApprovalPage: React.FC<PendingApprovalPageProps> = ({
 
           {/* Sincronização ativa */}
           <div className="flex items-center justify-center gap-2 text-[11px] text-slate-500 pt-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#002133] animate-pulse" />
-            <span>Sincronização ativa • Última consulta {lastCheckedTime}</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#f75142] animate-pulse" />
+            <span>Sincronização ativa, Última consulta {lastCheckedTime}</span>
           </div>
         </div>
 

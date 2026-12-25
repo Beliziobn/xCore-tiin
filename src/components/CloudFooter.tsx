@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUp, GraduationCap, Shield, HelpCircle, FileText, Heart, Cookie, Lock } from 'lucide-react';
+import { ArrowUp, GraduationCap, HelpCircle, Cookie } from 'lucide-react';
 
 interface CloudFooterProps {
   onOpenAbout: () => void;
@@ -10,33 +10,34 @@ interface CloudFooterProps {
   onOpenCases?: () => void;
   onOpenFAQ?: () => void;
   onOpenMaps?: () => void;
+  onOpenQuickServices?: () => void;
   onOpenSupport: () => void;
   onSupport?: () => void;
 }
 
-export const CloudFooter: React.FC<CloudFooterProps> = ({
+export const CloudFooter: React.FC<CloudFooterProps> = React.memo(({
   onOpenAbout,
   onOpenTerms,
   onOpenPrivacy,
   onOpenSecurity,
   onOpenCookieSettings,
-  onOpenCases,
   onOpenFAQ,
   onOpenMaps,
+  onOpenQuickServices,
   onSupport,
   onOpenSupport,
 }) => {
   const handleSupport = onOpenSupport || onSupport;
   const handlePrivacy = onOpenPrivacy || onOpenTerms;
   const handleSecurity = onOpenSecurity || onOpenAbout;
-  const handleCases = onOpenCases || onOpenAbout;
-  const handleFAQ = onOpenFAQ || onOpenAbout;
+  const handleFAQ = onOpenFAQ || handleSupport;
   const handleMaps = onOpenMaps || onOpenAbout;
+  const handleQuickServices = onOpenQuickServices || onOpenAbout;
   const handleCookies = () => {
     if (onOpenCookieSettings) {
       onOpenCookieSettings();
     } else {
-      window.dispatchEvent(new CustomEvent('open-ucore-cookie-preferences'));
+      window.dispatchEvent(new CustomEvent('open-sigre-cookie-preferences'));
     }
   };
 
@@ -45,29 +46,25 @@ export const CloudFooter: React.FC<CloudFooterProps> = ({
   };
 
   return (
-    <footer id="ucore-cloud-footer" className="relative w-full mt-12 sm:mt-16 bg-white">
-      {/* 
-        Top curved transition matching Design sem nome (1).png:
-        - CSS selector 1 targets: div:nth-of-type(1) > svg:nth-of-type(1)
-        - Distinctive curved left shoulder, gently sloping top crest, and curved right shoulder
-        - Floating circular scroll-to-top button at ~77% width overlapping the top edge
-      */}
+    <footer
+      id="sigre-footer"
+      className="relative w-full mt-14 sm:mt-20 bg-transparent no-print print:hidden"
+    >
+      {/* Curved top transition in brand coral with light floating back-to-top button */}
       <div className="relative w-full leading-none select-none -mb-1">
-        {/* Floating Back-to-Top Button overlapping the top curve */}
         <button
           id="footer-back-to-top"
+          type="button"
           onClick={scrollToTop}
           aria-label="Voltar ao início da página"
           title="Voltar ao topo"
-          className="absolute z-20 right-5 sm:right-auto sm:left-[77%] md:left-[78%] top-0 sm:top-1 md:top-2 sm:-translate-x-1/2 -translate-y-1/2 w-10 h-10 sm:w-12 sm:h-12 md:w-13 md:h-13 rounded-full bg-[#002133] hover:bg-[#001726] active:scale-90 transition-all duration-300 flex items-center justify-center shadow-[0_8px_20px_rgba(0,33,51,0.45)] hover:shadow-[0_12px_28px_rgba(0,33,51,0.6)] cursor-pointer group hover:-translate-y-2/3"
+          className="absolute z-20 right-6 sm:right-auto sm:left-[77%] md:left-[78%] top-0 sm:top-1 md:top-2 sm:-translate-x-1/2 -translate-y-1/2 w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white hover:bg-[#FBFBFD] border border-[#E8E8ED] text-[#232529] shadow-[0_8px_20px_rgba(35,37,41,0.16)] active:scale-95 transition-all duration-200 flex items-center justify-center cursor-pointer group"
         >
-          <ArrowUp
-            className="w-4 h-4 sm:w-5 sm:h-5 text-white group-hover:-translate-y-0.5 transition-transform stroke-[2.6]"
-          />
+          <ArrowUp className="w-4 h-4 text-[#232529] group-hover:-translate-y-0.5 transition-transform stroke-[2.2]" />
         </button>
 
         <svg
-          id="ucore-footer-curve-svg"
+          id="sigre-footer-curve-svg"
           viewBox="0 0 1440 90"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
@@ -75,7 +72,6 @@ export const CloudFooter: React.FC<CloudFooterProps> = ({
           preserveAspectRatio="none"
           aria-hidden="true"
         >
-          {/* Curved silhouette filled with #f75142 */}
           <path
             d="M 0,90 L 0,68 C 0,38 32,18 78,16 L 1080,4 C 1115,3 1360,10 1400,28 C 1426,38 1440,54 1440,78 L 1440,90 Z"
             fill="#f75142"
@@ -83,112 +79,131 @@ export const CloudFooter: React.FC<CloudFooterProps> = ({
         </svg>
       </div>
 
-      {/* Main Footer Container with #f75142 background */}
-      <div className="bg-[#f75142] text-white px-4 sm:px-12 pt-8 sm:pt-10 pb-10 border-t border-[#f75142]">
-        <div className="max-w-6xl mx-auto">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 lg:gap-12 pb-10 border-b border-white/20">
-            {/* Brand & Overview column */}
-            <div className="md:col-span-5 space-y-4">
+      {/* Main Footer Container in brand coral with high-contrast white text (>= 90% opacity) */}
+      <div className="bg-[#f75142] text-white border-t border-[#f75142]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-10">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-10 border-b border-white/20">
+            {/* Brand column */}
+            <div className="md:col-span-5 space-y-3">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-xl bg-[#002133] border border-white/10 flex items-center justify-center shadow-md shrink-0">
-                  <GraduationCap className="w-6 h-6 text-white" />
+                <div className="w-10 h-10 rounded-full bg-white/20 text-white flex items-center justify-center shrink-0">
+                  <GraduationCap className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="text-2xl font-black tracking-tight font-display text-white leading-none">
-                    Sig<span className="text-[#002133]">re</span>
+                  <div className="text-lg font-semibold tracking-[-0.02em] text-white leading-tight">
+                    SIGRE
                   </div>
-                  <span className="text-[11px] font-bold text-white/85 tracking-wider uppercase mt-1 block">
+                  <span className="text-xs font-medium text-white/95 block mt-0.5">
                     Sistema Integrado de Gestão Escolar
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Institucional column */}
-            <div className="md:col-span-3 space-y-3.5">
-              <h4 className="text-xs font-black tracking-widest uppercase text-white/95 flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-                Institucional
+            {/* Plataforma column */}
+            <div className="md:col-span-4 space-y-3">
+              <h4 className="text-xs font-semibold tracking-wide text-white">
+                Plataforma
               </h4>
-              <ul className="space-y-2 text-sm">
+              <ul className="space-y-2.5 text-sm">
                 <li>
                   <button
-                    id="footer-link-casos-sucesso"
-                    onClick={handleCases}
-                    className="text-white/85 hover:text-white transition-colors cursor-pointer text-left flex items-center gap-2 group py-0.5"
+                    id="footer-link-sobre"
+                    type="button"
+                    onClick={onOpenAbout}
+                    className="text-white/95 hover:text-white transition-colors cursor-pointer text-left font-medium"
                   >
-                    <span className="w-1 h-1 rounded-full bg-[#002133] group-hover:bg-white transition-colors"></span>
-                    <span className="font-medium text-white">Casos de Sucesso Escolar</span>
+                    Sobre o Sistema
                   </button>
                 </li>
                 <li>
                   <button
                     id="footer-link-mapas-escolas"
+                    type="button"
                     onClick={handleMaps}
-                    className="text-white/85 hover:text-white transition-colors cursor-pointer text-left flex items-center gap-2 group py-0.5"
+                    className="text-white/95 hover:text-white transition-colors cursor-pointer text-left font-medium"
                   >
-                    <span className="w-1 h-1 rounded-full bg-[#002133] group-hover:bg-white transition-colors"></span>
-                    <span className="font-medium text-white">Mapa de Escolas & Rotas</span>
+                    Mapa de Escolas e Rotas
+                  </button>
+                </li>
+                <li>
+                  <button
+                    id="footer-link-servicos-rapidos"
+                    type="button"
+                    onClick={handleQuickServices}
+                    className="text-white/95 hover:text-white transition-colors cursor-pointer text-left font-medium"
+                  >
+                    Serviços Rápidos
                   </button>
                 </li>
               </ul>
             </div>
 
-            {/* Suporte & Contacto column */}
-            <div className="md:col-span-4 space-y-3.5">
-              <h4 className="text-xs font-black tracking-widest uppercase text-white/95 flex items-center gap-2">
-                <span className="w-1.5 h-1.5 rounded-full bg-white"></span>
-                Suporte & Apoio
+            {/* Suporte column */}
+            <div className="md:col-span-3 space-y-3">
+              <h4 className="text-xs font-semibold tracking-wide text-white">
+                Suporte
               </h4>
-              
-              <div className="space-y-3">
-                <button
-                  id="footer-link-contact"
-                  onClick={handleSupport}
-                  className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-bold uppercase tracking-wider text-white transition-all cursor-pointer flex items-center justify-center sm:justify-start gap-2.5 shadow-xs"
-                >
-                  <HelpCircle className="w-4 h-4 text-white" />
-                  <span>Central de Apoio Sigre</span>
-                </button>
-              </div>
+              <ul className="space-y-3 text-sm">
+                <li>
+                  <button
+                    id="footer-link-faq"
+                    type="button"
+                    onClick={handleFAQ}
+                    className="text-white/95 hover:text-white transition-colors cursor-pointer text-left font-medium"
+                  >
+                    Perguntas Frequentes
+                  </button>
+                </li>
+                <li>
+                  <button
+                    id="footer-link-contact"
+                    type="button"
+                    onClick={handleSupport}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/18 hover:bg-white/28 border border-white/30 text-xs font-medium text-white transition-colors cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5 text-white" />
+                    <span>Central de Apoio</span>
+                  </button>
+                </li>
+              </ul>
             </div>
           </div>
 
-          {/* Bottom Bar: aligned, scannable & balanced */}
-          <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/85">
-            <div className="text-center sm:text-left space-y-0.5">
-              <p className="tracking-normal font-normal">
-                © 2026. Todos os direitos reservados.
-              </p>
-            </div>
+          {/* Bottom legal bar */}
+          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/95">
+            <p className="text-center sm:text-left font-medium">
+              © 2026 SIGRE. Todos os direitos reservados.
+            </p>
 
-            <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 font-medium">
+            <div className="flex flex-wrap items-center justify-center gap-5 font-medium">
               <button
+                type="button"
                 onClick={onOpenTerms}
-                className="hover:text-white transition-colors cursor-pointer text-white/85"
+                className="text-white/95 hover:text-white transition-colors cursor-pointer"
               >
                 Termos
               </button>
-              <span className="text-white/30 hidden sm:inline">•</span>
               <button
+                type="button"
                 onClick={handlePrivacy}
-                className="hover:text-white transition-colors cursor-pointer text-white/85"
+                className="text-white/95 hover:text-white transition-colors cursor-pointer"
               >
                 Privacidade
               </button>
-              <span className="text-white/30 hidden sm:inline">•</span>
               <button
+                type="button"
                 onClick={handleSecurity}
-                className="hover:text-white transition-colors cursor-pointer text-white/85"
+                className="text-white/95 hover:text-white transition-colors cursor-pointer"
               >
                 Segurança
               </button>
-              <span className="text-white/30 hidden sm:inline">•</span>
               <button
+                type="button"
                 onClick={handleCookies}
-                className="hover:text-white transition-colors cursor-pointer text-white/85 flex items-center gap-1"
+                className="text-white/95 hover:text-white transition-colors cursor-pointer inline-flex items-center gap-1.5"
               >
-                <Cookie className="w-3 h-3 text-white/70" />
+                <Cookie className="w-3.5 h-3.5 text-white" />
                 <span>Cookies</span>
               </button>
             </div>
@@ -197,4 +212,5 @@ export const CloudFooter: React.FC<CloudFooterProps> = ({
       </div>
     </footer>
   );
-};
+});
+CloudFooter.displayName = 'CloudFooter';

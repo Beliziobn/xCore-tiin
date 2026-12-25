@@ -123,7 +123,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
     const updated = saveAnnouncement(announcement);
     setAnnouncements(updated);
     if (showToast) {
-      showToast(`Demanda "${announcement.title}" salva com sucesso!`);
+      showToast(`Demanda "${announcement.title}" guardada com sucesso.`);
     }
   };
 
@@ -188,18 +188,18 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
   };
 
   return (
-    <div id="admin-announcements-page" className="w-full min-h-screen bg-[#f8f9fb]">
+    <div id="admin-announcements-page" className="w-full min-h-screen bg-[#F2F2F7]">
       {/* Harmonious Hero Header */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
         isLoggedIn={isLoggedIn}
-        customTitle="Demandas & Editais Oficiais"
+        customTitle="Demandas e Editais Oficiais"
         customSubtitle=""
       />
 
-      <div className="max-w-[1160px] mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#002133]">
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[#232529]">
             Publicações Oficiais
           </h1>
 
@@ -209,7 +209,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
               setEditingAnnouncement(null);
               setIsCreateModalOpen(true);
             }}
-            className="inline-flex items-center justify-center gap-2 bg-[#f75142] hover:bg-[#e04436] text-white text-xs sm:text-sm font-semibold px-4 sm:px-5 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
+            className="inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs sm:text-sm font-semibold px-5 py-2.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap shrink-0 self-start sm:self-auto"
           >
             <Plus className="w-4 h-4" />
             <span>Publicar edital</span>
@@ -217,11 +217,11 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
         </div>
 
         {/* Banner Discreto de Regra: Bloqueio Automático */}
-        <div className="p-3 sm:py-2.5 sm:px-4 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-700">
+        <div className="p-4 sm:px-5 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#383B42]">
           <div className="flex items-center gap-2.5 min-w-0">
-            <Lock className="w-4 h-4 text-[#002133] shrink-0" />
-            <p className="text-xs text-slate-600 leading-snug">
-              <strong className="font-semibold text-[#002133]">Bloqueio automático:</strong> O sistema suspende o lançamento de notas ou matrículas nas 31 escolas quando o prazo expira.
+            <Lock className="w-4 h-4 text-[#f75142] shrink-0" />
+            <p className="text-xs text-[#383B42] leading-snug">
+              <strong className="font-semibold text-[#232529]">Bloqueio automático:</strong> O sistema suspende o lançamento de notas ou matrículas nas 31 escolas quando o prazo expira.
             </p>
           </div>
 
@@ -229,20 +229,20 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
             {onNavigateToGrades && (
               <button
                 onClick={onNavigateToGrades}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 hover:bg-slate-100 text-[#002133] rounded-lg text-[11px] font-semibold border border-slate-200 transition-colors cursor-pointer"
-                title="Acessar pauta de notas para testar o bloqueio"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-[11px] font-semibold transition-colors cursor-pointer active:scale-[0.97]"
+                title="Aceder à pauta de notas"
               >
-                <FileSpreadsheet className="w-3 h-3 text-slate-600" />
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[#6E6E73]" />
                 <span>Pauta de Notas</span>
               </button>
             )}
             {onNavigateToMatriculas && (
               <button
                 onClick={onNavigateToMatriculas}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-slate-50 hover:bg-slate-100 text-[#002133] rounded-lg text-[11px] font-semibold border border-slate-200 transition-colors cursor-pointer"
-                title="Acessar formulário de matrículas para testar o bloqueio"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-[11px] font-semibold transition-colors cursor-pointer active:scale-[0.97]"
+                title="Aceder ao formulário de matrículas"
               >
-                <UserCheck className="w-3 h-3 text-slate-600" />
+                <UserCheck className="w-3.5 h-3.5 text-[#6E6E73]" />
                 <span>Matrículas</span>
               </button>
             )}
@@ -250,55 +250,49 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
         </div>
 
         {/* Indicadores em linha única compacta */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-4 py-2.5 px-3.5 sm:px-4 bg-white border border-slate-200 rounded-xl text-xs text-slate-600">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-5 py-3 px-4 sm:px-5 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] text-xs text-[#6E6E73]">
           <div className="flex items-center gap-1.5 font-medium">
-            <span className="text-slate-500">Total:</span>
-            <strong className="text-[#002133] font-semibold tabular-nums">{totalCount}</strong>
+            <span>Total</span>
+            <strong className="text-[#232529] font-semibold tabular-nums">{totalCount}</strong>
           </div>
 
-          <span className="text-slate-300">|</span>
-
           <div className="flex items-center gap-1.5 font-medium">
-            <span className="w-2 h-2 rounded-full bg-[#002133]"></span>
-            <span className="text-slate-500">Em andamento:</span>
-            <strong className="text-[#002133] font-semibold tabular-nums">{activeCount}</strong>
+            <span className="w-2 h-2 rounded-full bg-[#f75142]"></span>
+            <span>Em andamento</span>
+            <strong className="text-[#232529] font-semibold tabular-nums">{activeCount}</strong>
           </div>
 
-          <span className="text-slate-300">|</span>
-
           <div className="flex items-center gap-1.5 font-medium">
-            <span className="w-2 h-2 rounded-full bg-slate-400"></span>
-            <span className="text-slate-500">Encerrados:</span>
-            <strong className="text-slate-700 font-semibold tabular-nums">{expiredCount}</strong>
+            <span className="w-2 h-2 rounded-full bg-[#E8E8ED]"></span>
+            <span>Encerrados</span>
+            <strong className="text-[#232529] font-semibold tabular-nums">{expiredCount}</strong>
           </div>
 
-          <span className="text-slate-300">|</span>
-
           <div className="flex items-center gap-1.5 font-medium">
-            <School className="w-3.5 h-3.5 text-slate-400" />
-            <span className="text-slate-500">Escolas:</span>
-            <strong className="text-[#002133] font-semibold tabular-nums">31</strong>
+            <School className="w-3.5 h-3.5 text-[#6E6E73]" />
+            <span>Escolas</span>
+            <strong className="text-[#232529] font-semibold tabular-nums">31</strong>
           </div>
         </div>
 
-        {/* Busca e Filtros */}
-        <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-3.5">
+        {/* Pesquisa e Filtros */}
+        <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 space-y-3.5">
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
             <div className="relative flex-1">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6E6E73] pointer-events-none" />
               <input
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Pesquisar por título, escolas ou tema..."
-                className="w-full pl-10 pr-9 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm font-medium text-[#002133] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 focus:border-[#002133] transition-all"
+                className="w-full h-10 pl-10 pr-9 bg-[#F2F2F7] border-0 rounded-full text-xs sm:text-sm font-medium text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:bg-white focus:ring-2 focus:ring-[#232529]/10 transition-all"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
-                  title="Limpar busca"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] p-0.5 cursor-pointer"
+                  title="Limpar pesquisa"
                 >
                   <X className="w-3.5 h-3.5" />
                 </button>
@@ -306,14 +300,14 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              <span className="text-xs font-medium text-slate-500 hidden sm:inline-flex items-center gap-1">
-                <ArrowUpDown className="w-3.5 h-3.5 text-slate-400" />
-                <span>Ordenar:</span>
+              <span className="text-xs font-medium text-[#6E6E73] hidden sm:inline-flex items-center gap-1">
+                <ArrowUpDown className="w-3.5 h-3.5 text-[#6E6E73]" />
+                <span>Ordenar</span>
               </span>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as any)}
-                className="bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 focus:border-[#002133] cursor-pointer"
+                className="soft-toolbar-select h-10 cursor-pointer"
               >
                 <option value="recent">Mais recentes</option>
                 <option value="deadline">Prazo mais próximo</option>
@@ -322,80 +316,48 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-slate-100">
-            <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1">
-                  Estado:
-                </span>
-                <button
-                  onClick={() => setStatusFilter('all')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer tabular-nums ${
-                    statusFilter === 'all'
-                      ? 'bg-[#002133] text-white'
-                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  Todos ({totalCount})
-                </button>
-                <button
-                  onClick={() => setStatusFilter('active')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer tabular-nums ${
-                    statusFilter === 'active'
-                      ? 'bg-[#002133] text-white'
-                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  Ativos ({activeCount})
-                </button>
-                <button
-                  onClick={() => setStatusFilter('expired')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer tabular-nums ${
-                    statusFilter === 'expired'
-                      ? 'bg-[#002133] text-white'
-                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  Expirados ({expiredCount})
-                </button>
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-3 border-t border-[#E8E8ED]">
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F2F2F7]">
+                {[
+                  { id: 'all', label: `Todos (${totalCount})` },
+                  { id: 'active', label: `Activos (${activeCount})` },
+                  { id: 'expired', label: `Expirados (${expiredCount})` },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setStatusFilter(opt.id as any)}
+                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-all cursor-pointer tabular-nums active:scale-[0.97] ${
+                      statusFilter === opt.id
+                        ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
+                        : 'text-[#6E6E73] hover:text-[#232529]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
 
-              <div className="hidden sm:block h-4 w-px bg-slate-200" />
-
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mr-1">
-                  Categoria:
-                </span>
-                <button
-                  onClick={() => setCategoryFilter('all')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
-                    categoryFilter === 'all'
-                      ? 'bg-[#002133] text-white'
-                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  Todas
-                </button>
-                <button
-                  onClick={() => setCategoryFilter('notas')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer tabular-nums ${
-                    categoryFilter === 'notas'
-                      ? 'bg-[#002133] text-white'
-                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  Notas ({notasCount})
-                </button>
-                <button
-                  onClick={() => setCategoryFilter('matriculas')}
-                  className={`px-3 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer tabular-nums ${
-                    categoryFilter === 'matriculas'
-                      ? 'bg-[#002133] text-white'
-                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
-                  }`}
-                >
-                  Matrículas ({matriculasCount})
-                </button>
+              <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F2F2F7]">
+                {[
+                  { id: 'all', label: 'Todas' },
+                  { id: 'notas', label: `Notas (${notasCount})` },
+                  { id: 'matriculas', label: `Matrículas (${matriculasCount})` },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setCategoryFilter(opt.id as any)}
+                    className={`px-3.5 py-1.5 text-xs font-semibold rounded-full transition-all cursor-pointer tabular-nums active:scale-[0.97] ${
+                      categoryFilter === opt.id
+                        ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
+                        : 'text-[#6E6E73] hover:text-[#232529]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -407,7 +369,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
                   setCategoryFilter('all');
                   setSortBy('recent');
                 }}
-                className="text-xs font-medium text-[#f75142] hover:underline self-start lg:self-auto cursor-pointer"
+                className="text-xs font-semibold text-[#f75142] hover:opacity-85 self-start lg:self-auto cursor-pointer"
               >
                 Limpar filtros
               </button>
@@ -417,7 +379,7 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
 
         {/* 4. CARDS ORIENTADOS À AÇÃO */}
         {filteredAnnouncements.length === 0 ? (
-          <div className="p-12 text-center bg-white rounded-2xl border border-slate-200/90 shadow-2xs">
+          <div className="p-12 text-center bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-2xs">
             <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
               <Filter className="w-5 h-5" />
             </div>
@@ -497,19 +459,19 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
 
       {/* In-app Confirmation Modal for Deleting an Official Demand */}
       {pendingDeleteId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-2xl border border-slate-200 shadow-xl p-5 sm:p-6 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#232529]/40 backdrop-blur-xs">
+          <div className="bg-white w-full max-w-md max-h-[92dvh] overflow-y-auto rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="text-base font-bold text-slate-900">Remover demanda oficial?</h3>
-                <p className="text-xs text-slate-600 mt-1">
-                  Esta acção elimina permanentemente a demanda/edital selecionado do mural institucional.
+                <h3 className="text-base font-semibold text-[#232529]">Remover demanda oficial?</h3>
+                <p className="text-xs text-[#6E6E73] mt-1">
+                  Esta acção elimina permanentemente a demanda/edital seleccionado do mural institucional.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setPendingDeleteId(null)}
-                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer shrink-0"
+                className="w-8 h-8 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] flex items-center justify-center cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -518,14 +480,14 @@ export const AdminAnnouncementsPage: React.FC<AdminAnnouncementsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setPendingDeleteId(null)}
-                className="w-full sm:w-auto px-4 py-2.5 min-h-[42px] text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={handleConfirmDeleteAnnouncement}
-                className="w-full sm:w-auto px-4 py-2.5 min-h-[42px] text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition-colors cursor-pointer"
+                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] text-xs font-semibold text-white bg-[#f75142] hover:brightness-95 rounded-full transition-all cursor-pointer"
               >
                 Sim, remover
               </button>

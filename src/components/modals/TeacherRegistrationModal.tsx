@@ -82,7 +82,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
   defaultSchoolId,
   schools: propSchools,
   lockSchool = false,
-  defaultMunicipality = 'Quéssua',
+  defaultMunicipality = 'Quêssua',
   defaultProvince = 'Malanje',
   authorName = 'Administrador',
 }) => {
@@ -1066,7 +1066,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
         <header className="min-h-[64px] px-4 sm:px-7 bg-[#132238] text-white flex flex-wrap items-center justify-between gap-3 border-b border-white/10 shrink-0 py-2">
           <div className="flex items-center gap-3.5">
             <div
-              className="w-[34px] h-[34px] rounded-[7px] bg-[#dbe7f2] text-[#132238] grid place-items-center font-extrabold text-sm tracking-[0.02em] shrink-0"
+              className="w-[34px] h-[34px] rounded-[7px] bg-[#dbe7f2] text-[#132238] grid place-items-center font-bold text-sm tracking-[0.02em] shrink-0"
               aria-hidden="true"
             >
               GE
@@ -1079,7 +1079,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
           <div className="hidden lg:flex items-center gap-2.5 text-[13px] text-white/82">
             <span>
-              {currentMatchedSchool?.name || nomeEscola || 'Unidade Escolar'} · Ano lectivo 2026/2027
+              {currentMatchedSchool?.name || nomeEscola || 'Unidade Escolar'}, Ano lectivo 2026/2027
             </span>
           </div>
 
@@ -1146,7 +1146,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                           isActive
                             ? 'bg-[#132238] border-[#132238] text-white'
                             : isDone
-                            ? 'bg-[#f1f5f9] border-[#cbd5e1] text-[#002133]'
+                            ? 'bg-[#f1f5f9] border-[#cbd5e1] text-[#232529]'
                             : 'bg-white border-[#dce3ec] text-[#6d7c91]'
                         }`}
                       >
@@ -1204,7 +1204,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
               {/* PAGE HEADER */}
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
                 <div>
-                  <p className="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.06em] text-[#002133]">
+                  <p className="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.06em] text-[#232529]">
                     Registo de corpo docente
                   </p>
                   <h1 className="m-0 text-2xl sm:text-[30px] leading-[1.18] font-bold text-[#132238]">
@@ -1223,7 +1223,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
               {batchSuccessToast && (
                 <div
                   role="status"
-                  className="mb-[18px] p-3.5 px-4 rounded-[6px] border border-[#cbd5e1] bg-[#f1f5f9] text-[#002133] text-[13px] font-semibold leading-[1.45] flex items-center justify-between gap-2.5"
+                  className="mb-[18px] p-3.5 px-4 rounded-[6px] border border-[#cbd5e1] bg-[#f1f5f9] text-[#232529] text-[13px] font-semibold leading-[1.45] flex items-center justify-between gap-2.5"
                 >
                   <div className="flex items-center gap-2.5">
                     <Check className="w-4 h-4 shrink-0" />
@@ -1279,7 +1279,6 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                           {isSchoolLocked
                             ? 'Escola de colocação (vinculada exclusivamente à sua escola)'
                             : 'Escola de destino do professor (Administrativo — escolha livre)'}{' '}
-                          <span className="text-[#b42318]">*</span>
                         </label>
                         <select
                           value={currentMatchedSchool?.id || escolaId || selectableSchools[0]?.id || ''}
@@ -1306,7 +1305,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
                       <div className="sm:col-span-2 flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Nome completo do professor <span className="text-[#b42318]">*</span>
+                          Nome completo do professor
                         </label>
                         <input
                           type="text"
@@ -1320,7 +1319,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Número do Bilhete de Identidade (BI) <span className="text-[#b42318]">*</span>
+                          Número do Bilhete de Identidade (BI)
                         </label>
                         <input
                           type="text"
@@ -1337,7 +1336,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Sexo <span className="text-[#b42318]">*</span>
+                          Sexo
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {(['Feminino', 'Masculino', 'Outro'] as const).map((s) => {
@@ -1349,7 +1348,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                                 onClick={() => setSexo(s)}
                                 className={`min-h-[43px] px-3 py-2 rounded-[6px] border text-[13px] font-bold transition cursor-pointer ${
                                   selected
-                                    ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                    ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                     : 'border-[#cfd8e3] bg-white text-[#26364d] hover:border-[#9fb0c5]'
                                 }`}
                               >
@@ -1362,7 +1361,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Data de nascimento <span className="text-[#b42318]">*</span>
+                          Data de nascimento
                         </label>
                         <input
                           type="date"
@@ -1375,14 +1374,14 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Contacto telefónico <span className="text-[#b42318]">*</span>
+                          Contacto telefónico
                         </label>
                         <input
                           type="tel"
                           required
                           value={telefone}
                           onChange={(e) => setTelefone(e.target.value)}
-                          placeholder="+244 923 000 000"
+                          placeholder="9XX XXX XXX"
                           className="w-full h-[43px] px-3.5 rounded-[6px] border border-[#cfd8e3] bg-white text-[#26364d] text-sm font-mono focus:outline-none focus:border-[#203a5d] focus:ring-3 focus:ring-[#203a5d]/12"
                         />
                       </div>
@@ -1394,10 +1393,10 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                         Cálculo automático pela data de nascimento do docente:
                       </span>
                       <div className="flex flex-wrap gap-2">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-[#cbd5e1] text-xs font-bold text-[#002133]">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-[#cbd5e1] text-xs font-bold text-[#232529]">
                           Idade: {calculatedAge} anos
                         </span>
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-[#cbd5e1] text-xs font-bold text-[#002133]">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-[#cbd5e1] text-xs font-bold text-[#232529]">
                           Faixa etária: {calculatedFaixaEtaria}
                         </span>
                       </div>
@@ -1423,7 +1422,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                         <div className="flex flex-col gap-[7px]">
                           <label className="text-[13px] font-bold text-[#132238]">
-                            Morada actual <span className="text-[#b42318]">*</span>
+                            Morada actual
                           </label>
                           <input
                             type="text"
@@ -1437,7 +1436,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                         <div className="flex flex-col gap-[7px]">
                           <label className="text-[13px] font-bold text-[#132238]">
-                            Província de residência <span className="text-[#b42318]">*</span>
+                            Província de residência
                           </label>
                           <input
                             type="text"
@@ -1449,7 +1448,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                         <div className="flex flex-col gap-[7px]">
                           <label className="text-[13px] font-bold text-[#132238]">
-                            Município de residência <span className="text-[#b42318]">*</span>
+                            Município de residência
                           </label>
                           <input
                             type="text"
@@ -1532,7 +1531,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             <small className="block text-[11px] uppercase tracking-[0.05em] text-[#6d7c91] mb-1">
                               Já cadastrados
                             </small>
-                            <strong className="text-sm font-bold text-[#002133]">
+                            <strong className="text-sm font-bold text-[#232529]">
                               {q.registeredCount} na planilha
                             </strong>
                           </div>
@@ -1540,7 +1539,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             <small className="block text-[11px] uppercase tracking-[0.05em] text-[#6d7c91] mb-1">
                               Saldo pendente
                             </small>
-                            <strong className="text-sm font-bold text-[#e04436]">
+                            <strong className="text-sm font-bold text-[#f75142]">
                               {q.pendingCount} pendentes
                             </strong>
                           </div>
@@ -1554,7 +1553,6 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                           {isSchoolLocked
                             ? 'Unidade escolar vinculada (exclusiva desta escola)'
                             : 'Seleccionar escola cadastrada no sistema'}{' '}
-                          <span className="text-[#b42318]">*</span>
                         </label>
                         <select
                           value={currentMatchedSchool?.id || escolaId || selectableSchools[0]?.id || ''}
@@ -1584,7 +1582,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                       <div className="sm:col-span-2 flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Natureza da escola <span className="text-[#b42318]">*</span>
+                          Natureza da escola
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           {(['Pública', 'Público-Privada', 'Privada'] as const).map((nat) => {
@@ -1596,7 +1594,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                                 onClick={() => setNaturezaEscola(nat)}
                                 className={`min-h-[43px] px-3 py-2.5 rounded-[6px] border text-[13px] font-bold transition cursor-pointer ${
                                   selected
-                                    ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                    ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                     : 'border-[#cfd8e3] bg-white text-[#26364d] hover:border-[#9fb0c5]'
                                 }`}
                               >
@@ -1609,7 +1607,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Nome da escola <span className="text-[#b42318]">*</span>
+                          Nome da escola
                         </label>
                         <input
                           type="text"
@@ -1640,7 +1638,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Província da escola <span className="text-[#b42318]">*</span>
+                          Província da escola
                         </label>
                         <input
                           type="text"
@@ -1652,7 +1650,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Município da escola <span className="text-[#b42318]">*</span>
+                          Município da escola
                         </label>
                         <input
                           type="text"
@@ -1665,7 +1663,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                     <div className="mt-[22px] pt-[18px] border-t border-[#dce3ec]">
                       <label className="block text-[13px] font-bold text-[#132238] mb-2.5">
-                        Tipo de instituição <span className="text-[#b42318]">*</span>
+                        Tipo de instituição
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         {[
@@ -1684,7 +1682,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                               onClick={() => setTipoInstituicao(tipo as TeacherTipoInstituicao)}
                               className={`min-h-[43px] px-3 py-2.5 rounded-[6px] border text-left text-[13px] font-bold transition cursor-pointer ${
                                 selected
-                                  ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                  ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                   : 'border-[#cfd8e3] bg-white text-[#26364d] hover:border-[#9fb0c5]'
                               }`}
                             >
@@ -1762,7 +1760,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             onClick={() => handleToggleLevel(level.id)}
                             className={`flex flex-col p-3.5 rounded-[6px] border cursor-pointer transition ${
                               isSelected
-                                ? 'border-[#132238] bg-[#f2f5f8] shadow-[0_0_0_1px_#132238]'
+                                ? 'border-[#132238] bg-[#F2F2F7] shadow-[0_0_0_1px_#132238]'
                                 : 'border-[#cfd8e3] bg-white hover:border-[#9fb0c5]'
                             }`}
                           >
@@ -1822,7 +1820,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                                     <span
                                       className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                                         isMonoItem
-                                          ? 'bg-[#f1f5f9] text-[#002133]'
+                                          ? 'bg-[#f1f5f9] text-[#232529]'
                                           : 'bg-[#eef2f6] text-[#203a5d]'
                                       }`}
                                     >
@@ -1917,7 +1915,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             onClick={() => setFuncaoCategoria(item.key as TeacherFuncaoCategoria)}
                             className={`p-3.5 rounded-[6px] border text-left transition cursor-pointer ${
                               isSelected
-                                ? 'border-[#132238] bg-[#f2f5f8] shadow-[0_0_0_1px_#132238]'
+                                ? 'border-[#132238] bg-[#F2F2F7] shadow-[0_0_0_1px_#132238]'
                                 : 'border-[#cfd8e3] bg-white hover:border-[#9fb0c5]'
                             }`}
                           >
@@ -1996,7 +1994,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                     <div className="space-y-4">
                       <div>
                         <label className="block text-[13px] font-bold text-[#132238] mb-2">
-                          O professor possui formação pedagógica? <span className="text-[#b42318]">*</span>
+                          O professor possui formação pedagógica?
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           <button
@@ -2004,7 +2002,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             onClick={() => setTemFormacaoPedagogica(true)}
                             className={`p-3.5 rounded-[6px] border text-left text-[13px] font-bold transition cursor-pointer ${
                               temFormacaoPedagogica
-                                ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                 : 'border-[#cfd8e3] bg-white text-[#26364d]'
                             }`}
                           >
@@ -2020,7 +2018,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             }}
                             className={`p-3.5 rounded-[6px] border text-left text-[13px] font-bold transition cursor-pointer ${
                               !temFormacaoPedagogica
-                                ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                 : 'border-[#cfd8e3] bg-white text-[#26364d]'
                             }`}
                           >
@@ -2150,14 +2148,14 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                       <div className="p-4 rounded-[6px] border border-[#cbd5e1] bg-[#f1f5f9] flex flex-wrap items-center justify-between gap-3">
                         <div>
-                          <small className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#002133]">
+                          <small className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#232529]">
                             Classificação automática resultante
                           </small>
                           <strong className="text-sm font-bold text-[#132238]">
                             {calculatedClassificacaoPedagogica}
                           </strong>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full bg-white border border-[#cbd5e1] text-xs font-bold text-[#002133]">
+                        <span className="px-2.5 py-1 rounded-full bg-white border border-[#cbd5e1] text-xs font-bold text-[#232529]">
                           Censo MED
                         </span>
                       </div>
@@ -2231,12 +2229,12 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             onClick={() => setNivelAcademico(lvl as TeacherNivelAcademico)}
                             className={`p-3.5 rounded-[6px] border text-left text-[13px] font-bold transition cursor-pointer flex items-center justify-between ${
                               isSelected
-                                ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                 : 'border-[#cfd8e3] bg-white text-[#26364d] hover:border-[#9fb0c5]'
                             }`}
                           >
                             <span>{lvl}</span>
-                            {isSelected && <span className="text-[#002133]">✓</span>}
+                            {isSelected && <span className="text-[#232529]">✓</span>}
                           </button>
                         );
                       })}
@@ -2304,7 +2302,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Regime de trabalho <span className="text-[#b42318]">*</span>
+                          Regime de trabalho
                         </label>
                         <select
                           value={regimeTrabalho}
@@ -2321,7 +2319,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Anos de serviço na educação <span className="text-[#b42318]">*</span>
+                          Anos de serviço na educação
                         </label>
                         <input
                           type="number"
@@ -2340,21 +2338,21 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             Disciplinas atribuídas{' '}
                             <span className="text-xs font-semibold text-[#6d7c91] tabular-nums">
                               ({selectedDisciplinasList.length} de {teachingClassResolution.availableDisciplinas.length}
-                              {teachingClassResolution.isMonodocente ? ' · Monodocência' : ''})
+                              {teachingClassResolution.isMonodocente ? ', Monodocência' : ''})
                             </span>
                           </label>
                           <div className="flex items-center gap-1.5">
                             <button
                               type="button"
                               onClick={handleSelectAllSubjects}
-                              className="px-2.5 py-1 rounded-[6px] border border-[#cfd8e3] bg-white hover:bg-[#f2f5f8] text-[11px] font-bold text-[#132238] cursor-pointer"
+                              className="px-2.5 py-1 rounded-[6px] border border-[#cfd8e3] bg-white hover:bg-[#F2F2F7] text-[11px] font-bold text-[#132238] cursor-pointer"
                             >
                               Todas ({teachingClassResolution.availableDisciplinas.length})
                             </button>
                             <button
                               type="button"
                               onClick={handleClearSubjects}
-                              className="px-2.5 py-1 rounded-[6px] border border-[#cfd8e3] bg-white hover:bg-[#f2f5f8] text-[11px] font-bold text-[#6d7c91] cursor-pointer"
+                              className="px-2.5 py-1 rounded-[6px] border border-[#cfd8e3] bg-white hover:bg-[#F2F2F7] text-[11px] font-bold text-[#6d7c91] cursor-pointer"
                             >
                               Limpar (0)
                             </button>
@@ -2370,7 +2368,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                                 onClick={() => handleToggleSubjectOption(subj)}
                                 className={`flex items-center gap-2 px-3 py-2.5 rounded-[6px] border text-left text-xs font-bold transition cursor-pointer ${
                                   isChecked
-                                    ? 'border-[#132238] bg-[#f2f5f8] text-[#132238]'
+                                    ? 'border-[#132238] bg-[#F2F2F7] text-[#132238]'
                                     : 'border-[#cfd8e3] bg-white text-[#26364d]'
                                 }`}
                               >
@@ -2541,7 +2539,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Número de turmas que lecciona <span className="text-[#b42318]">*</span>
+                          Número de turmas que lecciona
                         </label>
                         <input
                           type="number"
@@ -2554,7 +2552,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Número aproximado de alunos atendidos <span className="text-[#b42318]">*</span>
+                          Número aproximado de alunos atendidos
                         </label>
                         <input
                           type="number"
@@ -2567,7 +2565,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
 
                       <div className="sm:col-span-2 flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Turnos de actuação <span className="text-[#b42318]">*</span>
+                          Turnos de actuação
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                           {(['Manhã', 'Tarde', 'Noite'] as const).map((turnoItem) => {
@@ -2579,7 +2577,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                                 onClick={() => handleToggleTurno(turnoItem)}
                                 className={`min-h-[43px] px-3 py-2.5 rounded-[6px] border text-[13px] font-bold transition cursor-pointer ${
                                   isSelected
-                                    ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                    ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                     : 'border-[#cfd8e3] bg-white text-[#26364d]'
                                 }`}
                               >
@@ -2636,7 +2634,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             Escola e natureza
                           </small>
                           <strong className="text-sm font-bold text-[#132238]">
-                            {nomeEscola || 'Não informada'} · {naturezaEscola}
+                            {nomeEscola || 'Não informada'}, {naturezaEscola}
                           </strong>
                         </div>
                         <div className="p-3.5 rounded-[6px] bg-[#f8fafc] border border-[#dce3ec]">
@@ -2652,7 +2650,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                             Nível académico e regime
                           </small>
                           <strong className="text-sm font-bold text-[#132238]">
-                            {nivelAcademico} · {regimeTrabalho}
+                            {nivelAcademico}, {regimeTrabalho}
                           </strong>
                         </div>
                       </div>
@@ -2678,14 +2676,14 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                           <button
                             type="button"
                             onClick={() => handleSubmit(undefined, true)}
-                            className="min-h-[42px] px-[18px] py-2.5 rounded-[6px] border border-[#002133] bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#002133] text-[13px] font-bold transition cursor-pointer"
+                            className="min-h-[42px] px-[18px] py-2.5 rounded-[6px] border border-[#232529] bg-[#f1f5f9] hover:bg-[#e2e8f0] text-[#232529] text-[13px] font-bold transition cursor-pointer"
                           >
                             Guardar e cadastrar outro professor
                           </button>
                         )}
                         <button
                           type="submit"
-                          className="min-h-[42px] px-[18px] py-2.5 rounded-[6px] bg-[#002133] hover:bg-[#0f3247] text-white text-[13px] font-bold transition cursor-pointer"
+                          className="min-h-[42px] px-[18px] py-2.5 rounded-[6px] bg-[#f75142] hover:bg-[#0f3247] text-white text-[13px] font-bold transition cursor-pointer"
                         >
                           {initialData ? 'Guardar alterações' : 'Concluir e homologar cadastro'}
                         </button>
@@ -2717,7 +2715,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                 </div>
                 <div className="h-[7px] rounded-full bg-[#e6edf5] overflow-hidden">
                   <span
-                    className="block h-full bg-[#002133] transition-all duration-200"
+                    className="block h-full bg-[#f75142] transition-all duration-200"
                     style={{ width: `${fillProgressPercent}%` }}
                   />
                 </div>
@@ -2747,7 +2745,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                     Escola
                   </dt>
                   <dd className="m-0 text-[13px] font-bold text-[#132238] leading-[1.4] break-words">
-                    {nomeEscola ? `${nomeEscola} · ${naturezaEscola}` : 'Não seleccionada'}
+                    {nomeEscola ? `${nomeEscola}, ${naturezaEscola}` : 'Não seleccionada'}
                   </dd>
                 </div>
 
@@ -2757,7 +2755,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                   </dt>
                   <dd className="m-0 text-[13px] font-bold text-[#132238] leading-[1.4] break-words">
                     {teachingClassResolution.activeClassLabels.length > 0
-                      ? `${teachingClassResolution.activeClassLabels.join(', ')} · ${
+                      ? `${teachingClassResolution.activeClassLabels.join(', ')}, ${
                           selectedDisciplinasList.length > 0
                             ? `${selectedDisciplinasList.length} (${selectedDisciplinasList.join(', ')})`
                             : NO_DISCIPLINES_LABEL
@@ -2771,7 +2769,7 @@ export const TeacherRegistrationModal: React.FC<TeacherRegistrationModalProps> =
                     Formação e nível
                   </dt>
                   <dd className="m-0 text-[13px] font-bold text-[#132238] leading-[1.4] break-words">
-                    {nivelAcademico} · {calculatedClassificacaoPedagogica}
+                    {nivelAcademico}, {calculatedClassificacaoPedagogica}
                   </dd>
                 </div>
               </dl>

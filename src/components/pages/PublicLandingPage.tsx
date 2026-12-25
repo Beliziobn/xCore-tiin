@@ -1,6 +1,5 @@
 import React from 'react';
 import { ArrowRight, Zap } from 'lucide-react';
-import { SectionShader } from '../SectionShader';
 
 interface PublicLandingPageProps {
   onAcessarPlataforma: () => void;
@@ -16,73 +15,52 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
   onOpenQuickServices,
 }) => {
   return (
-    <div className="w-full flex flex-col items-center bg-[#fafafa] text-[#002133] selection:bg-[#f75142] selection:text-white">
-      
-      {/* =========================================================================
-          HERO SECTION
-          ========================================================================= */}
-      <section 
+    <div className="w-full min-h-[calc(100vh-70px)] flex flex-col items-center justify-center bg-[#fafbfc] text-[#232529] selection:bg-[#f75142] selection:text-white">
+      <section
         id="hero-public-landing"
-        className="w-full min-h-[calc(100dvh-128px)] sm:min-h-[90vh] flex flex-col items-center justify-center px-4 sm:px-6 lg:px-8 pt-10 sm:pt-36 pb-12 sm:pb-44 relative overflow-hidden border-b border-slate-200/70 bg-[#fafbfc]"
+        className="w-full flex flex-col items-center justify-center px-4 sm:px-6 pt-16 sm:pt-24 pb-20 sm:pb-24"
       >
-        {/* Dynamic Interactive WebGPU & Canvas Shader (DotGrid, ChromaFlow, Ripples) */}
-        <SectionShader variant="subtle" className="opacity-90" />
+        <div className="max-w-4xl w-full mx-auto flex flex-col items-center text-center gap-8">
+          {/* Título e Subtítulo Centrados */}
+          <div className="space-y-4 w-full flex flex-col items-center">
+            <h1 className="text-4xl sm:text-5xl md:text-6xl font-bold text-[#232529] tracking-[-0.03em] leading-[1.1] max-w-3xl break-words m-0 pb-[31px]">
+              Gestão escolar integrada no{' '}
+              <span className="text-[#f75142]">Quêssua</span>
+            </h1>
 
-        {/* Subtle radial glow to soften the canvas center */}
-        <div 
-          className="absolute inset-0 pointer-events-none opacity-40 z-[1] bg-[radial-gradient(circle_at_50%_40%,rgba(247,81,66,0.08)_0%,transparent_70%)]"
-        />
+            <p className="text-base sm:text-lg text-[#6E6E73] max-w-2xl leading-relaxed font-normal m-0">
+              Plataforma oficial da Direcção Municipal da Educação de Quêssua para matrículas, pautas trimestrais, livro de ponto e serviços escolares.
+            </p>
+          </div>
 
-        <div className="max-w-5xl mx-auto w-full flex flex-col items-center text-center relative z-10 space-y-6 sm:space-y-14">
-
-          {/* Main Display Headline */}
-          <h1 className="text-3xl sm:text-5xl md:text-6xl lg:text-[64px] font-black text-[#002133] tracking-tight leading-[1.14] text-center max-w-4xl mx-auto break-words px-1">
-            Gestão escolar inteligente:
-            <br className="hidden sm:inline" />
-            {' '}da secretaria à sala de aula,{' '}
-            <span className="relative inline-block text-[#f75142] max-w-full">
-              tudo conectado.
-              {/* Highlight Underline Bar */}
-              <span 
-                className="absolute -bottom-1 sm:-bottom-1.5 left-0 w-full h-[6px] sm:h-[8px] bg-[#f75142]/25 rounded-full -z-10"
-                aria-hidden="true"
-              />
-            </span>
-          </h1>
-
-          {/* Primary Action Buttons — Política Visual Dieter Rams / Apple HIG */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-5 w-full max-w-md sm:max-w-none">
-            {/* Começa agora */}
+          {/* Acções Principais */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 sm:gap-4 w-full sm:w-auto">
             <button
-              id="landing-btn-solicitar-demo"
+              id="landing-btn-entrar-portal"
               type="button"
               onClick={onAcessarPlataforma}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-[#1D1D1F] hover:bg-black text-white font-semibold text-sm sm:text-base px-8 py-3.5 sm:py-4 rounded-[14px] border border-[#1D1D1F] active:scale-98 transition-colors duration-200 cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-[#f75142] hover:brightness-95 text-white font-semibold text-sm sm:text-base px-8 h-13 sm:h-14 rounded-2xl shadow-[0_10px_24px_-6px_rgba(247,81,66,0.38)] active:scale-[0.98] transition-all cursor-pointer border-0"
             >
-              <span>Começa agora</span>
-              <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={2} />
+              <span>Entrar no Portal</span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
 
-            {/* Serviços Rápidos (Acesso Público Sem Login) */}
             <button
-              id="landing-btn-acessar-plataforma"
+              id="landing-btn-servicos-rapidos"
               type="button"
               onClick={onOpenQuickServices || onAcessarPlataforma}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-3 bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] border border-[#E5E5EA] hover:border-[#1D1D1F]/30 font-semibold text-sm sm:text-base px-8 py-3.5 sm:py-4 rounded-[14px] active:scale-98 transition-colors duration-200 cursor-pointer group"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 bg-white hover:bg-[#F2F2F7] text-[#232529] font-semibold text-sm sm:text-base px-8 h-13 sm:h-14 rounded-2xl border border-[#E8E8ED] shadow-[0_2px_10px_rgba(35,37,41,0.04)] active:scale-[0.98] transition-all cursor-pointer"
             >
-              <Zap className="w-4 h-4 text-[#1D1D1F] transition-transform" />
+              <Zap className="w-4 h-4 text-[#f75142] shrink-0" />
               <span>Serviços Rápidos</span>
-              <span className="rams-badge-clean">
-                Sem login
-              </span>
             </button>
           </div>
 
-          {/* Live Trust Indicators */}
-          <div className="pt-6 sm:pt-8 border-t border-slate-200/60 flex flex-wrap items-center justify-center gap-6 sm:gap-12 text-xs font-semibold text-slate-500 w-full max-w-3xl mx-auto">
-            <div 
+          {/* Selos Institucionais */}
+          <div className="pt-8 border-t border-slate-200/60 flex flex-wrap items-center justify-center gap-10 sm:gap-14 w-full max-w-xl">
+            <div
               id="hero-quessua-logo-badge"
-              className="flex items-center"
+              className="flex flex-col items-center gap-2"
               title="Administração Municipal de Quêssua"
             >
               <img
@@ -92,25 +70,25 @@ export const PublicLandingPage: React.FC<PublicLandingPageProps> = ({
                 height={96}
                 decoding="async"
                 fetchPriority="high"
-                className="h-16 sm:h-24 w-auto object-contain"
+                className="h-16 sm:h-20 w-auto object-contain"
               />
             </div>
+
             <div
-              className="flex items-center"
-              title="Governo de Angola - Governo Provincial de Malanje"
+              className="flex flex-col items-center gap-2"
+              title="Governo Provincial de Malanje"
             >
               <img
                 src="/assets/aistudio/governo_malanje.webp"
-                alt="Governo de Angola - Governo Provincial de Malanje"
+                alt="Governo Provincial de Malanje"
                 width={96}
                 height={96}
                 decoding="async"
                 fetchPriority="high"
-                className="h-16 sm:h-24 w-auto object-contain"
+                className="h-16 sm:h-20 w-auto object-contain"
               />
             </div>
           </div>
-
         </div>
       </section>
     </div>

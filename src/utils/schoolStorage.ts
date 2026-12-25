@@ -307,7 +307,7 @@ export function getSchoolRegistrationData(school?: AdminSchool): SchoolRegistrat
     emailDireccao: safeSchool.email || 'direccao@ucore.edu.ao',
     director: {
       nome: safeSchool.directorName || 'Diretor a Designar',
-      contacto: safeSchool.phone || '+244 923 000 000',
+      contacto: safeSchool.phone || '',
       email: safeSchool.email,
     },
     anoCriacao: 1985,
@@ -423,7 +423,7 @@ export function convertRegistrationDataToAdminSchool(data: SchoolRegistrationDat
     category: existing?.category || category,
     natureza: data.natureza,
     codigoSIGE: data.codigoSIGE,
-    phone: data.contactoTelefonico || '+244 923 000 000',
+    phone: data.contactoTelefonico || '',
     email: data.emailDireccao || `${data.nomeOficial.toLowerCase().replace(/\s+/g, '')}@ucore.edu.ao`,
     logoSvg: existing?.logoSvg,
     registrationData: data,
@@ -2570,7 +2570,7 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             ...baseAdminSpread,
             id: stableId,
             name: (preferExistingGen ? existingAdmin?.name : '') || name || existingAdmin?.name || 'Docente',
-            phone: item.phone || item.telefone || mergedReg?.telefone || existingAdmin?.phone || '+244 923 000 000',
+            phone: item.phone || item.telefone || mergedReg?.telefone || existingAdmin?.phone || '',
             email: !isGenericTPEmail(item.email) ? item.email : existingAdmin?.email || mergedReg?.email || item.email || '',
             biNif:
               item.biNif && item.biNif !== '004928172ME041'
@@ -2837,7 +2837,7 @@ export async function syncSchoolsFromServer(): Promise<AdminSchool[]> {
             condicaoMatricula: item.condicaoMatricula || item.registrationData?.condicaoMatricula || prevReg?.condicaoMatricula || 'primeira_vez',
             alunoRepetente: Boolean(item.alunoRepetente || item.condicaoMatricula === 'repetente' || prevReg?.alunoRepetente),
             encarregado,
-            telefone: item.telefone || item.registrationData?.telefone || prevReg?.telefone || '+244 923 000 000',
+            telefone: item.telefone || item.registrationData?.telefone || prevReg?.telefone || '',
             endereco,
             ...(maxStudentTs > 0 ? { _updatedAt: maxStudentTs } : {}),
           };

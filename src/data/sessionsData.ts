@@ -6,9 +6,9 @@ export const sessionsData: Record<string, SessionProfile> = {
     role: 'admin',
     name: 'Director Municipal da Educação',
     greeting: 'Olá Dr. Director Municipal',
-    title: 'Director Municipal da Educação de Quessua',
+    title: 'Director Municipal da Educação de Quêssua',
     email: 'dmedoquessua@gmail.com',
-    unit: 'Direcção Municipal da Educação de Quessua',
+    unit: 'Direcção Municipal da Educação de Quêssua',
     academicYear: '2026/2027',
     cards: [
       {
@@ -16,7 +16,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Nº Alunos',
         value: '0',
         icon: 'users',
-        description: 'Total de matrículas ativas em toda a rede municipal de Quessua.',
+        description: 'Total de matrículas activas em toda a rede municipal de Quêssua.',
         details: [
           'Aguardando novos registos de alunos na rede',
           'Registo biométrico e de certidão disponível',
@@ -30,7 +30,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Nº Turmas',
         value: '0',
         icon: 'home',
-        description: 'Total de turmas ativas nas unidades escolares da rede.',
+        description: 'Total de turmas activas nas unidades escolares da rede.',
         details: [
           'Turmas a serem configuradas pelas escolas',
           'Distribuição por turnos Manhã e Tarde',
@@ -42,9 +42,9 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Escolas',
         value: '0',
         icon: 'home',
-        description: 'Total de instituições de ensino registadas no município de Quessua.',
+        description: 'Total de instituições de ensino registadas no município de Quêssua.',
         details: [
-          'Cadastre as unidades escolares municipais',
+          'Registe as unidades escolares municipais',
           'Gestão de infraestrutura e localização',
         ],
         actionText: 'Ver mais',
@@ -55,7 +55,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Professores',
         value: '0',
         icon: 'user',
-        description: 'Corpo docente cadastrado e atuante na rede de Quessua.',
+        description: 'Corpo docente registado e actuante na rede de Quêssua.',
         details: [
           'Docentes em regência de classe',
           'Homologação e aprovação de novas inscrições',
@@ -71,7 +71,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         description: 'Índice de aproveitamento pedagógico médio na rede.',
         details: [
           'Cálculo automático conforme lançamento de pautas',
-          'Monitoramento contínuo da Direcção Municipal',
+          'Monitorização contínua da Direcção Municipal',
         ],
         actionText: 'Ver mais',
         isClickable: true,
@@ -94,18 +94,18 @@ export const sessionsData: Record<string, SessionProfile> = {
       dailyReports: true,
       showPercentages: true,
       privacyLevel: 'institucional',
-      accessScope: 'Direcção Municipal da Educação de Quessua',
+      accessScope: 'Direcção Municipal da Educação de Quêssua',
       allowedActions: [
         'Supervisão e auditoria geral da rede escolar municipal',
         'Criação e homologação de unidades escolares e turmas',
-        'Controle de matrículas gerais e corpo docente',
+        'Controlo de matrículas gerais e corpo docente',
         'Emissão de relatórios oficiais para o MED Angola',
-        'Gerenciamento de acessos de Diretores e Professores',
+        'Gestão de acessos de Directores e Professores',
       ],
     },
     notifications: [],
     pages: [
-      { id: 'p-escolas', title: 'Gestão da Rede Escolar', desc: 'Visão consolidada de todas as instituições de Quessua' },
+      { id: 'p-escolas', title: 'Gestão da Rede Escolar', desc: 'Visão consolidada de todas as instituições de Quêssua' },
       { id: 'p-professores', title: 'Quadro Docente Municipal', desc: 'Alocações e carga horária' },
       { id: 'p-censo', title: 'Exportação Estatística', desc: 'Integração e mapas do MED Angola' },
       { id: 'p-auditoria', title: 'Painel de Inspecção Pedagógica', desc: 'Auditorias e tutoria municipal' },
@@ -115,11 +115,11 @@ export const sessionsData: Record<string, SessionProfile> = {
   diretor: {
     id: 'diretor',
     role: 'diretor',
-    name: 'Diretor(a) Geral',
-    greeting: 'Olá Diretor(a)',
-    title: 'Diretor(a) Geral da Escola',
+    name: 'Director(a) Geral',
+    greeting: 'Olá Director(a)',
+    title: 'Director(a) Geral da Escola',
     email: 'diretor@sigre.edu.ao',
-    unit: 'Unidade Escolar Municipal de Quessua',
+    unit: 'Unidade Escolar Municipal de Quêssua',
     academicYear: '2026/2027',
     cards: [
       {
@@ -140,7 +140,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         title: 'Nº Turmas',
         value: '0',
         icon: 'home',
-        description: 'Total de turmas ativas regulares na unidade escolar.',
+        description: 'Total de turmas activas regulares na unidade escolar.',
         details: [
           'Distribuição por classes e turnos',
         ],
@@ -153,7 +153,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         icon: 'home',
         description: 'Salas de aula físicas e laboratórios na unidade.',
         details: [
-          'Salas regulares ativas nos turnos Manhã e Tarde',
+          'Salas regulares activas nos turnos Manhã e Tarde',
         ],
         actionText: 'Ver mais',
         isClickable: true,
@@ -177,7 +177,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         icon: 'home',
         description: 'Aproveitamento geral dos alunos da escola.',
         details: [
-          'Consolidação de médias e pautas bimestrais',
+          'Consolidação de médias e pautas trimestrais',
         ],
         actionText: 'Ver mais',
         isClickable: true,
@@ -200,9 +200,9 @@ export const sessionsData: Record<string, SessionProfile> = {
     notifications: [],
     pages: [
       { id: 'p-salas', title: 'Infraestrutura: Salas de Aula', desc: 'Mapa de ocupação e horários das turmas' },
-      { id: 'p-docentes-escola', title: 'Corpo Docente Local', desc: 'Controle de frequência e horários' },
+      { id: 'p-docentes-escola', title: 'Corpo Docente Local', desc: 'Controlo de frequência e horários' },
       { id: 'p-alunos-unidade', title: 'Quadro de Alunos Matriculados', desc: 'Ficha individual e pautas' },
-      { id: 'p-meta-escola', title: 'Plano de Metas Pedagógicas', desc: 'Ações de melhoria do ensino' },
+      { id: 'p-meta-escola', title: 'Plano de Metas Pedagógicas', desc: 'Acções de melhoria do ensino' },
     ],
   },
 
@@ -213,7 +213,7 @@ export const sessionsData: Record<string, SessionProfile> = {
     greeting: 'Olá Professor(a)',
     title: 'Professor(a) Titular / Regente',
     email: 'professor@sigre.edu.ao',
-    unit: 'Escola Municipal de Quessua',
+    unit: 'Escola Municipal de Quêssua',
     academicYear: '2026/2027',
     cards: [
       {
@@ -224,7 +224,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         description: 'Estudantes matriculados na sua turma de regência.',
         details: [
           'Lance os alunos na lista da turma',
-          'Controle diário de presenças e faltas',
+          'Controlo diário de presenças e faltas',
         ],
         actionText: 'Ver mais',
         isClickable: true,
@@ -236,7 +236,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         icon: 'home',
         description: 'Total de turmas sob sua regência.',
         details: [
-          'Aguardando atribuição de turma pela Direção',
+          'Aguardando atribuição de turma pela Direcção',
         ],
         isClickable: false,
       },
@@ -247,7 +247,7 @@ export const sessionsData: Record<string, SessionProfile> = {
         icon: 'home',
         description: 'Turma de regência atribuída neste ano lectivo.',
         details: [
-          'Horário e disciplinas a serem lecionadas',
+          'Horário e disciplinas a serem leccionadas',
         ],
         actionText: 'Ver mais',
         isClickable: true,

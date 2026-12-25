@@ -535,7 +535,7 @@ export function reconcileUsersIntoApplications(): PendingApplication[] {
             : 'Professor(a)'),
         fullName,
         email: u.email || '',
-        phone: u.phone || '+244 923 000 000',
+        phone: u.phone || '',
         biNumber: uBi,
         schoolName: (isDmeScope ? 'Direcção Municipal da Educação de Quêssua' : (u.schoolName || 'Unidade Escolar')).trim().replace(/\s+/g, ' '),
         schoolId: isDmeScope ? undefined : u.schoolId,
@@ -702,7 +702,7 @@ function reconcileApprovedAppsIntoLocalUsersAndRosters(apps: PendingApplication[
           schoolId: isDme ? undefined : appItem.schoolId,
           municipalityOrDepartment: appItem.municipality || 'Quêssua',
           biNumber: appItem.biNumber,
-          phone: appItem.phone || '+244 923 000 000',
+          phone: appItem.phone || '',
           subject: appItem.subject,
           gradeClass: appItem.gradeClass,
           passwordVerifier: appItem.passwordVerifier,
@@ -2143,7 +2143,7 @@ export function approveApplication(
         userId: target.userId || target.id,
         name: target.fullName,
         nomeCompleto: target.fullName,
-        phone: target.phone || '+244 923 000 000',
+        phone: target.phone || '',
         email: target.email,
         biNif: target.biNumber,
         schoolName: resolvedDirSchoolName || updatedApp.schoolName,
@@ -2269,7 +2269,7 @@ export function approveApplication(
           sexo: existingReg?.sexo || 'Masculino',
           dataNascimento: existingReg?.dataNascimento || '1988-05-14',
           faixaEtaria: existingReg?.faixaEtaria || '30-34',
-          telefone: target.phone || existingReg?.telefone || '+244 923 000 000',
+          telefone: target.phone || existingReg?.telefone || '',
           email: target.email || existingReg?.email || '',
           morada: existingReg?.morada || 'Bairro Central',
           provinciaResidencia: existingReg?.provinciaResidencia || 'Malanje',
@@ -2465,7 +2465,7 @@ export function approveApplication(
           schoolName: resolvedDirSchoolName || updatedApp.schoolName || 'Unidade Escolar do Quêssua',
           schoolId: resolvedDirSchoolId || updatedApp.schoolId,
           email: target.email,
-          phone: target.phone || '+244 923 000 000',
+          phone: target.phone || '',
           biNumber: target.biNumber,
           qualification: complementaryData?.nivelAcademico || target.nivelAcademico || 'Licenciado',
           status: 'Ativo' as const,
@@ -2506,7 +2506,7 @@ export function approveApplication(
           cargoTitle: effectiveCargoTitle || ADMIN_CARGO_PROFILES[dmeRole]?.label || 'Quadro Técnico da Direcção Municipal',
           department: ADMIN_CARGO_PROFILES[dmeRole]?.department || 'Direcção Municipal da Educação de Quêssua',
           email: target.email,
-          phone: target.phone || '+244 923 000 000',
+          phone: target.phone || '',
           biNumber: target.biNumber,
           status: 'Ativo' as const,
           approvedAt: updatedApp.approvedAt,
@@ -5032,7 +5032,7 @@ export async function assignUserCargoAsync(
   const lastName = nameParts.slice(1).join(' ');
 
   const resolvedEmail = normEmail || existingUser?.email || existingApp?.email || '';
-  const resolvedPhone = params.phone || existingUser?.phone || existingApp?.phone || '+244 923 000 000';
+  const resolvedPhone = params.phone || existingUser?.phone || existingApp?.phone || '';
   const resolvedBi = params.biNumber || existingUser?.biNumber || existingApp?.biNumber || '';
 
   const normalizedUser = normalizeUserCargoFields({

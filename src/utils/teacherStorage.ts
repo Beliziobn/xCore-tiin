@@ -749,7 +749,7 @@ export function normalizeTeacherRegistrationRecord(raw: any): TeacherRegistratio
     sexo: base.sexo === 'Feminino' || base.gender === 'F' ? 'Feminino' : base.sexo === 'Outro' ? 'Outro' : 'Masculino',
     dataNascimento,
     faixaEtaria: base.faixaEtaria || calculateFaixaEtaria(dataNascimento),
-    telefone: String(base.telefone || base.phone || '+244 923 000 000'),
+    telefone: String(base.telefone || base.phone || ''),
     email: String(base.email || ''),
     morada: String(base.morada || 'Quêssua Sede'),
     provinciaResidencia: String(base.provinciaResidencia || 'Malanje'),
@@ -1031,7 +1031,7 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
             nomeCompleto: fullName,
             biNif: u.biNumber || u.biNif || '',
             email: u.email || '',
-            telefone: u.phone || '+244 923 000 000',
+            telefone: u.phone || '',
             escolaId: u.schoolId,
             nomeEscola: u.schoolName || '',
             disciplinas: u.subject || 'Ensino Geral',
@@ -1061,7 +1061,7 @@ export function mergeUnifiedDetailedTeachers(overrideAdminTeachers?: AdminTeache
             nomeCompleto: fullName,
             biNif: appItem.biNumber || '',
             email: appItem.email || '',
-            telefone: appItem.phone || '+244 923 000 000',
+            telefone: appItem.phone || '',
             escolaId: appItem.schoolId,
             nomeEscola: appItem.schoolName || '',
             disciplinas: appItem.subject || 'Ensino Geral',
@@ -1320,7 +1320,7 @@ export function saveTeacher(
       const adminEntry: AdminTeacher = {
         id: savedRecord.id,
         name: savedRecord.nomeCompleto,
-        phone: savedRecord.telefone || '+244 923 000 000',
+        phone: savedRecord.telefone || '',
         gradeClass: resolvedGradeClass,
         room: resolvedRoom,
         turma: resolvedTurma,
@@ -1885,12 +1885,16 @@ let _cachedQuotaSchoolsList: AdminSchool[] | null = null;
 
 export function getSchoolTeacherQuotaStatus(
   school: AdminSchool,
-  overrideAdminTeachers?: AdminTeacher[]
+  overrideAdminTeachers?: AdminTeacher[],
+  preloaded?: {
+    allUnified?: TeacherRegistrationData[];
+    allSchools?: AdminSchool[];
+  }
 ): SchoolTeacherQuotaStatus {
-  const allUnified = mergeUnifiedDetailedTeachers(overrideAdminTeachers);
+  const allUnified = preloaded?.allUnified ?? mergeUnifiedDetailedTeachers(overrideAdminTeachers);
 
-  let allSchools: AdminSchool[] = [school];
-  if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
+  let allSchools: AdminSchool[] = preloaded?.allSchools ?? [school];
+  if (!preloaded?.allSchools && typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
     try {
       const rawSc = localStorage.getItem('ucore_admin_schools');
       if (rawSc) {
@@ -2217,7 +2221,7 @@ export function getRegistrationDataFromDirectorTeacher(
     sexo: 'Masculino',
     dataNascimento: '1988-05-14',
     faixaEtaria: '35-39',
-    telefone: dt.phone || '+244 923 000 000',
+    telefone: dt.phone || '',
     email: dt.email || `${dt.name.toLowerCase().replace(/\s+/g, '.')}@ucore.edu.ao`,
     morada: 'Bairro Central',
     provinciaResidencia: 'Malanje',

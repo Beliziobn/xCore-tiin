@@ -93,14 +93,14 @@ export const InstitutionLogo: React.FC<{
         <circle cx="57" cy="73" r="2" fill="#FBBF24" />
       </svg>
       <div className="text-left leading-tight">
-        <span className="block text-[8px] font-black tracking-widest uppercase text-[#002133]">
+        <span className="block text-[8px] font-bold tracking-widest uppercase text-[#232529]">
           Instituição de Ensino
         </span>
-        <span className="block text-[11px] font-black text-[#0b3d5c] uppercase tracking-tight line-clamp-1 max-w-[170px]">
+        <span className="block text-[11px] font-bold text-[#0b3d5c] uppercase tracking-tight line-clamp-1 max-w-[170px]">
           {schoolName}
         </span>
         <span className="block text-[7.5px] font-bold text-slate-500 tracking-wider">
-          Pólo Pedagógico do Quéssua
+          Pólo Pedagógico do Quêssua
         </span>
       </div>
     </div>
@@ -162,17 +162,17 @@ export const DirectorDigitalSignature: React.FC<{
         <div className="relative shrink-0 flex flex-col items-center">
           <div className="w-22 h-22 rounded-full border-2 border-[#0b3d5c] border-dashed p-1 flex items-center justify-center bg-white shadow-xs">
             <div className="w-full h-full rounded-full border border-[#0b3d5c] flex flex-col items-center justify-center text-center p-1 text-[#0b3d5c]">
-              <span className="text-[6.5px] font-black uppercase tracking-tighter leading-none">
+              <span className="text-[6.5px] font-bold uppercase tracking-tighter leading-none">
                 REPÚBLICA DE ANGOLA
               </span>
               <span className="text-[6px] font-bold uppercase tracking-tighter leading-none text-slate-600 mt-0.5">
-                DME • QUÉSSUA
+                DME, QUÉSSUA
               </span>
-              <div className="my-0.5 text-[#e04436] text-[10px] leading-none">★ ★ ★</div>
-              <span className="text-[6.5px] font-black uppercase tracking-tighter leading-tight text-[#0891b2]">
+              <div className="my-0.5 text-[#f75142] text-[10px] leading-none">★ ★ ★</div>
+              <span className="text-[6.5px] font-bold uppercase tracking-tighter leading-tight text-[#0891b2]">
                 DIRECÇÃO GERAL
               </span>
-              <span className="text-[5.5px] font-extrabold uppercase text-slate-500 leading-none">
+              <span className="text-[5.5px] font-bold uppercase text-slate-500 leading-none">
                 VISTO E HOMOLOGADO
               </span>
             </div>
@@ -184,7 +184,7 @@ export const DirectorDigitalSignature: React.FC<{
 
         {/* ASSINATURA MANUSCRITA VETORIAL DO DIRECTOR */}
         <div className="flex-1 text-center flex flex-col items-center justify-center min-w-[200px]">
-          <span className="text-[9px] font-black uppercase tracking-wider text-[#002133] mb-0.5">
+          <span className="text-[9px] font-bold uppercase tracking-wider text-[#232529] mb-0.5">
             Despacho de Deferimento da Matrícula
           </span>
 
@@ -225,7 +225,7 @@ export const DirectorDigitalSignature: React.FC<{
           </div>
 
           <div className="w-full max-w-[240px] border-t-2 border-slate-700 pt-1">
-            <span className="block text-xs font-black text-slate-900 tracking-tight">
+            <span className="block text-xs font-bold text-slate-900 tracking-tight">
               {directorName || 'A Direcção da Escola'}
             </span>
             <span className="block text-[8.5px] font-bold text-slate-600 uppercase tracking-wide">
@@ -236,29 +236,29 @@ export const DirectorDigitalSignature: React.FC<{
 
         {/* SELO DE VERIFICAÇÃO INSTITUCIONAL SIGRE */}
         <div className="shrink-0 bg-white border border-slate-300 rounded-lg p-2.5 shadow-xs max-w-[210px] text-left">
-          <div className="flex items-center gap-1.5 pb-1 border-b border-slate-200 text-[#002133]">
-            <svg className="w-3.5 h-3.5 text-[#002133]" fill="currentColor" viewBox="0 0 20 20">
+          <div className="flex items-center gap-1.5 pb-1 border-b border-slate-200 text-[#232529]">
+            <svg className="w-3.5 h-3.5 text-[#232529]" fill="currentColor" viewBox="0 0 20 20">
               <path
                 fillRule="evenodd"
                 d="M6.267 3.455a3.066 3.066 0 001.745-.723 3.066 3.066 0 013.976 0 3.066 3.066 0 001.745.723 3.066 3.066 0 012.812 2.812c.051.643.304 1.254.723 1.745a3.066 3.066 0 010 3.976 3.066 3.066 0 00-.723 1.745 3.066 3.066 0 01-2.812 2.812 3.066 3.066 0 00-1.745.723 3.066 3.066 0 01-3.976 0 3.066 3.066 0 00-1.745-.723 3.066 3.066 0 01-2.812-2.812 3.066 3.066 0 00-.723-1.745 3.066 3.066 0 010-3.976 3.066 3.066 0 00.723-1.745 3.066 3.066 0 012.812-2.812zm7.44 5.252a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z"
                 clipRule="evenodd"
               />
             </svg>
-            <span className="text-[8.5px] font-black uppercase tracking-wider">
+            <span className="text-[8.5px] font-bold uppercase tracking-wider">
               Registo Oficial Verificado
             </span>
           </div>
 
           <div className="mt-1 space-y-0.5 text-[7.5px] text-slate-600 font-mono">
             <div>
-              <strong className="text-slate-700">Sistema:</strong> SIGRE • DME Quêssua
+              <strong className="text-slate-700">Sistema:</strong> SIGRE, DME Quêssua
             </div>
             <div>
               <strong className="text-slate-700">Emissão:</strong> {currentTimestamp}
             </div>
             <div>
               <strong className="text-slate-700">Código SHA:</strong>{' '}
-              <span className="text-[#002133] font-bold">{shortDigest}</span>
+              <span className="text-[#232529] font-bold">{shortDigest}</span>
             </div>
             <div>
               <strong className="text-slate-700">Processo:</strong> {matriculaCode}
@@ -267,7 +267,7 @@ export const DirectorDigitalSignature: React.FC<{
 
           <div className="mt-1.5 pt-1 border-t border-slate-200 flex items-center justify-between text-[7px] text-slate-400">
             <span>Ano Lectivo 2026/2027</span>
-            <span className="text-[#002133] font-bold">● AUTÊNTICO</span>
+            <span className="text-[#232529] font-bold">● AUTÊNTICO</span>
           </div>
         </div>
 

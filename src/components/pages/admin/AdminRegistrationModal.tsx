@@ -222,7 +222,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
     const newSchool: AdminSchool = {
       id: `esc-${Date.now()}`,
       name: schoolName.trim(),
-      directorName: directorName.trim() || 'Diretor a Designar',
+      directorName: directorName.trim() || 'Director a Designar',
       teachersCount: parseInt(teachersCount, 10) || 10,
       classesCount: parseInt(classesCount, 10) || 6,
       roomsCount: parseInt(roomsCount, 10) || 8,
@@ -304,32 +304,32 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#232529]/55 backdrop-blur-sm animate-in fade-in duration-200">
       <div 
-        className="bg-white w-full max-w-2xl rounded-2xl shadow-lg border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh] animate-in zoom-in-95 duration-200"
+        className="bg-white w-full max-w-2xl rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] overflow-hidden flex flex-col max-h-[92dvh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}
-        <div className="bg-[#f75142] px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between gap-3 text-white">
+        <div className="bg-white px-4 sm:px-6 py-4 flex items-center justify-between gap-3 text-[#232529] border-b border-[#E8E8ED]">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center border border-white/20 shrink-0">
-              {type === 'school' && <School className="w-5 h-5 text-white" />}
-              {type === 'teacher' && <User className="w-5 h-5 text-white" />}
-              {type === 'student' && <Users className="w-5 h-5 text-white" />}
-              {type === 'director' && <User className="w-5 h-5 text-white" />}
+            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+              {type === 'school' && <School className="w-5 h-5" />}
+              {type === 'teacher' && <User className="w-5 h-5" />}
+              {type === 'student' && <Users className="w-5 h-5" />}
+              {type === 'director' && <User className="w-5 h-5" />}
             </div>
-            <h3 className="text-sm sm:text-base font-semibold truncate">
-              {type === 'school' && 'Cadastrar Nova Escola na Rede'}
-              {type === 'teacher' && 'Cadastrar Novo Professor'}
-              {type === 'student' && 'Matricular / Cadastrar Novo Aluno'}
-              {type === 'director' && 'Homologar Novo Diretor Escolar'}
+            <h3 className="text-sm sm:text-base font-bold text-[#232529] truncate">
+              {type === 'school' && 'Registar Nova Escola na Rede'}
+              {type === 'teacher' && 'Registar Novo Professor'}
+              {type === 'student' && 'Matricular Novo Aluno'}
+              {type === 'director' && 'Homologar Novo Director Escolar'}
             </h3>
           </div>
           <button
             onClick={onClose}
-            className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] flex items-center justify-center text-[#383B42] transition-colors cursor-pointer shrink-0"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4.5 h-4.5" />
           </button>
         </div>
 
@@ -341,8 +341,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Nome da Escola *
-                  </label>
+                    Nome da Escola</label>
                   <input
                     type="text"
                     required
@@ -354,7 +353,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Diretor(a) Responsável
+                    Director(a) Responsável
                   </label>
                   <input
                     type="text"
@@ -369,7 +368,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Nº Professores
+                    N.º Professores
                   </label>
                   <input
                     type="number"
@@ -380,7 +379,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Nº Classes
+                    N.º Classes
                   </label>
                   <input
                     type="number"
@@ -391,7 +390,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Nº Salas
+                    N.º Salas
                   </label>
                   <input
                     type="number"
@@ -402,7 +401,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Nº Turmas
+                    N.º Turmas
                   </label>
                   <input
                     type="number"
@@ -469,7 +468,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </div>
               </div>
 
-              <div className="bg-[#fef2f1]/80 border border-[#fee4e2] rounded-2xl p-4 space-y-3">
+              <div className="bg-[#F2F2F7]/80 border border-[#E8E8ED] rounded-2xl p-4 space-y-3">
                 <div className="flex items-center gap-2">
                   <MapPin className="w-4 h-4 text-[#f75142]" />
                   <span className="text-xs font-bold text-slate-800 uppercase tracking-wider">
@@ -480,8 +479,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1">
-                      Zona do Município *
-                    </label>
+                      Zona do Município</label>
                     <select
                       value={schoolZone}
                       onChange={(e) => setSchoolZone(e.target.value)}
@@ -509,9 +507,9 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-[#fee4e2] text-slate-600">
-                  <span>Localização no cadastro:</span>
-                  <span className="font-bold text-[#f75142] bg-white px-2.5 py-0.5 rounded-md border border-[#fee4e2] shadow-xs">
+                <div className="flex items-center justify-between text-[11px] pt-1.5 border-t border-[#E8E8ED] text-slate-600">
+                  <span>Localização no registo:</span>
+                  <span className="font-bold text-[#f75142] bg-white px-2.5 py-0.5 rounded-md border border-[#E8E8ED] shadow-xs">
                     {schoolZone} - {schoolAddress.trim() || 'Zona Central'}
                   </span>
                 </div>
@@ -527,10 +525,10 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-md cursor-pointer flex items-center gap-2"
+                  className="px-6 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-md cursor-pointer flex items-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  Salvar e Adicionar à Rede
+                  Guardar e Adicionar à Rede
                 </button>
               </div>
             </form>
@@ -539,18 +537,17 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
           {/* TEACHER FORM */}
           {type === 'teacher' && (
             <form onSubmit={handleSubmitTeacher} className="space-y-4">
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex items-start gap-2.5 text-xs text-slate-700">
-                <ShieldAlert className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
+              <div className="bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-3 flex items-start gap-2.5 text-xs text-slate-700">
+                <ShieldAlert className="w-4 h-4 text-[#232529] shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold text-[#002133] block">Homologação Administrativa de Docente:</span>
+                  <span className="font-semibold text-[#232529] block">Homologação Administrativa de Docente:</span>
                   Este registo administrativo é vinculado diretamente à Direção da escola designada.
                 </div>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Nome Completo do Professor *
-                  </label>
+                    Nome Completo do Professor</label>
                   <input
                     type="text"
                     required
@@ -562,7 +559,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Telefone de Contato
+                    Telefone de Contacto
                   </label>
                   <input
                     type="text"
@@ -664,7 +661,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-md cursor-pointer flex items-center gap-2"
+                  className="px-6 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-md cursor-pointer flex items-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   Cadastrar Professor
@@ -679,8 +676,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Nome do Aluno *
-                  </label>
+                    Nome do Aluno</label>
                   <input
                     type="text"
                     required
@@ -692,7 +688,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Gênero
+                    Género
                   </label>
                   <div className="flex items-center gap-4 py-1.5">
                     <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
@@ -719,7 +715,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </div>
               </div>
 
-              <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex flex-wrap items-center justify-between gap-3">
                 <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                   O aluno é albino (albinismo)?
                 </label>
@@ -813,7 +809,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 bg-slate-50 rounded-xl border border-slate-200">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                     Status de Documentação
@@ -865,7 +861,7 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-md cursor-pointer flex items-center gap-2"
+                  className="px-6 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-md cursor-pointer flex items-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   Matricular Aluno
@@ -877,17 +873,16 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
           {/* DIRECTOR FORM */}
           {type === 'director' && (
             <form onSubmit={handleSubmitDirector} className="space-y-4">
-              <div className="bg-[#fef2f1] border border-[#fee4e2] rounded-xl p-3 flex items-start gap-2.5 text-xs text-[#002133]">
+              <div className="bg-[#F2F2F7] border border-[#E8E8ED] rounded-xl p-3 flex items-start gap-2.5 text-xs text-[#232529]">
                 <ShieldCheck className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
                 <div>
                   <span className="font-bold block">Investidura de Autoridade Escolar:</span>
-                  Ao cadastrar e homologar este Diretor de Escola, ele assumirá a posse administrativa e a autorização de segurança para cadastrar professores e matricular alunos em sua unidade escolar.
+                  Ao cadastrar e homologar este Director de Escola, ele assumirá a posse administrativa e a autorização de segurança para cadastrar professores e matricular alunos em sua unidade escolar.
                 </div>
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Nome do Diretor *
-                </label>
+                  Nome do Director</label>
                 <input
                   type="text"
                   required
@@ -936,10 +931,10 @@ export const AdminRegistrationModal: React.FC<AdminRegistrationModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-md cursor-pointer flex items-center gap-2"
+                  className="px-6 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-md cursor-pointer flex items-center gap-2"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  Homologar Diretor
+                  Homologar Director
                 </button>
               </div>
             </form>

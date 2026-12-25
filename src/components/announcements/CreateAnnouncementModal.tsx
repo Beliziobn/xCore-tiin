@@ -54,7 +54,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
     editingAnnouncement ? editingAnnouncement.expirationDate.slice(0, 16) : defaultIso
   );
   const [ctaText, setCtaText] = useState(editingAnnouncement?.ctaText || 'Acessar Demanda');
-  const [badgeText, setBadgeText] = useState(editingAnnouncement?.badgeText || 'Anúncio Oficial • MED');
+  const [badgeText, setBadgeText] = useState(editingAnnouncement?.badgeText || 'Anúncio Oficial, MED');
   const [priority, setPriority] = useState<'urgente' | 'alta' | 'normal'>(editingAnnouncement?.priority || 'alta');
   
   // Cover image states
@@ -131,7 +131,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
     } else if (type === 'matriculas') {
       setTitle((prev) => prev || 'Campanha Oficial de Matrículas e Inscrições');
       setHeadline((prev) => prev || 'Período Regulamentar para Confirmação e Matrícula de Novos Alunos');
-      setDescription((prev) => prev || 'Direções escolares municipais: realizem o cadastramento e conferência de vagas de estudantes para o novo ano letivo. Matrículas bloqueadas após o prazo.');
+      setDescription((prev) => prev || 'Direções escolares municipais: realizem o registo e conferência de vagas de estudantes para o novo ano lectivo. Matrículas bloqueadas após o prazo.');
       setDisplayUrl('sigredmedoquessua.com > secretarias > matriculas-e-vagas');
       setCtaText('Acessar Matrículas');
       setCoverImage(PRESET_COVER_IMAGES[1].url);
@@ -192,7 +192,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
     title: title || 'Título do Anúncio / Demanda',
     demandType,
     headline: headline || 'Título Principal em Azul no Padrão Google Ads',
-    description: description || 'Descrição detalhada do anúncio que será visualizada pelos professores e diretores das escolas municipais.',
+    description: description || 'Descrição detalhada do anúncio que será visualizada pelos professores e directores das escolas municipais.',
     displayUrl: displayUrl || 'sigredmedoquessua.com > secretarias > demandas',
     targetSchools: targetSchools || 'Todas as 31 Escolas Municipais',
     coverImage,
@@ -213,11 +213,11 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#002133] text-white flex items-center justify-center shadow-xs">
+            <div className="w-10 h-10 rounded-xl bg-[#f75142] text-white flex items-center justify-center shadow-xs">
               <Sparkles className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base sm:text-lg font-black text-slate-900">
+              <h2 className="text-base sm:text-lg font-bold text-slate-900">
                 {editingAnnouncement ? 'Editar Anúncio / Demanda' : 'Criar Novo Anúncio Oficial para as Escolas'}
               </h2>
               <p className="text-xs text-slate-500">
@@ -256,7 +256,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   onClick={() => handleDemandTypeChange('notas')}
                   className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                     demandType === 'notas'
-                      ? 'border-[#002133] bg-slate-50 ring-2 ring-slate-900/10 text-slate-950'
+                      ? 'border-[#232529] bg-slate-50 ring-2 ring-slate-900/10 text-slate-950'
                       : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
                   }`}
                 >
@@ -276,7 +276,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   onClick={() => handleDemandTypeChange('matriculas')}
                   className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                     demandType === 'matriculas'
-                      ? 'border-[#002133] bg-slate-50 ring-2 ring-slate-900/10 text-slate-950'
+                      ? 'border-[#232529] bg-slate-50 ring-2 ring-slate-900/10 text-slate-950'
                       : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
                   }`}
                 >
@@ -296,7 +296,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   onClick={() => handleDemandTypeChange('geral')}
                   className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                     demandType === 'geral'
-                      ? 'border-[#002133] bg-slate-50 ring-2 ring-slate-900/10 text-slate-950'
+                      ? 'border-[#232529] bg-slate-50 ring-2 ring-slate-900/10 text-slate-950'
                       : 'border-slate-200 hover:border-slate-300 bg-white text-slate-700'
                   }`}
                 >
@@ -317,49 +317,45 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  Título Interno da Demanda *
-                </label>
+                  Título Interno da Demanda</label>
                 <input
                   type="text"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Ex: Lançamento de Notas - 1º Trimestre"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#f75142] focus:ring-2 focus:ring-slate-900/10"
                   required
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  Crachá Oficial (Badge) *
-                </label>
+                  Crachá Oficial (Badge)</label>
                 <input
                   type="text"
                   value={badgeText}
                   onChange={(e) => setBadgeText(e.target.value)}
-                  placeholder="Ex: Anúncio Oficial • MED ou Patrocinado"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10"
+                  placeholder="Ex: Anúncio Oficial, MED ou Patrocinado"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#f75142] focus:ring-2 focus:ring-slate-900/10"
                 />
               </div>
 
               <div className="md:col-span-2">
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  Título Principal do Edital *
-                </label>
+                  Título Principal do Edital</label>
                 <input
                   type="text"
                   value={headline}
                   onChange={(e) => setHeadline(e.target.value)}
                   placeholder="Ex: Período Regulamentar de Inserção de Notas e Médias no Sistema Sigre"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10 font-medium"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#f75142] focus:ring-2 focus:ring-slate-900/10 font-medium"
                   required
                 />
               </div>
 
               <div className="md:col-span-2">
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
-                  Descrição do Comunicado *
-                </label>
+                  Descrição do Comunicado</label>
                 <Textarea
                   rows={3}
                   value={description}
@@ -378,7 +374,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   value={displayUrl}
                   onChange={(e) => setDisplayUrl(e.target.value)}
                   placeholder="Ex: sigredmedoquessua.com > secretarias > notas-2026"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono text-slate-700 focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono text-slate-700 focus:outline-none focus:border-[#f75142] focus:ring-2 focus:ring-slate-900/10"
                 />
               </div>
 
@@ -391,7 +387,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   value={targetSchools}
                   onChange={(e) => setTargetSchools(e.target.value)}
                   placeholder="Ex: Todas as 31 Escolas Municipais do Quêssua"
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10"
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#f75142] focus:ring-2 focus:ring-slate-900/10"
                 />
               </div>
             </div>
@@ -399,8 +395,8 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
             {/* Step 3: Cover Image (Capa do Anúncio) */}
             <div className="p-4 rounded-xl bg-slate-50/80 border border-slate-200/90 space-y-3">
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-                  <ImageIcon className="w-4 h-4 text-[#002133]" />
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                  <ImageIcon className="w-4 h-4 text-[#232529]" />
                   <span>3. Capa do Anúncio (Foto / Imagem)</span>
                 </label>
                 <span className="text-[11px] text-slate-500">
@@ -413,7 +409,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={handleDrop}
                 onClick={() => fileInputRef.current?.click()}
-                className="border-2 border-dashed border-slate-300 hover:border-[#002133] bg-white rounded-xl p-4 text-center cursor-pointer transition-colors group"
+                className="border-2 border-dashed border-slate-300 hover:border-[#232529] bg-white rounded-xl p-4 text-center cursor-pointer transition-colors group"
               >
                 <input
                   id={fileInputId}
@@ -428,7 +424,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                   className="hidden"
                 />
                 <div className="flex flex-col items-center justify-center gap-1.5">
-                  <div className="w-9 h-9 rounded-lg bg-slate-100 group-hover:bg-slate-200 text-[#002133] flex items-center justify-center transition-colors">
+                  <div className="w-9 h-9 rounded-lg bg-slate-100 group-hover:bg-slate-200 text-[#232529] flex items-center justify-center transition-colors">
                     <Upload className="w-4 h-4" />
                   </div>
                   <p className="text-xs font-bold text-slate-700">
@@ -456,7 +452,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                       }}
                       className={`relative aspect-[16/10] rounded-lg overflow-hidden border transition-all cursor-pointer group ${
                         coverImage === preset.url
-                          ? 'border-[#002133] ring-2 ring-[#002133]'
+                          ? 'border-[#232529] ring-2 ring-[#f75142]/25'
                           : 'border-slate-200 hover:border-slate-300'
                       }`}
                     >
@@ -471,7 +467,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                         </span>
                       </div>
                       {coverImage === preset.url && (
-                        <div className="absolute top-1 right-1 bg-[#002133] text-white rounded-md p-0.5">
+                        <div className="absolute top-1 right-1 bg-[#f75142] text-white rounded-md p-0.5">
                           <CheckCircle2 className="w-3 h-3" />
                         </div>
                       )}
@@ -512,8 +508,8 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
             {/* Step 4: Expiration Date & Auto-Lock (Crucial Requirement) */}
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
               <div className="flex items-center justify-between">
-                <label className="block text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-[#002133]" />
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+                  <Clock className="w-4 h-4 text-[#232529]" />
                   <span>4. Prazo Limite de Expiração (Bloqueio Automático)</span>
                 </label>
                 <span className="text-[11px] font-bold text-slate-800 bg-slate-200 px-2 py-0.5 rounded">
@@ -522,7 +518,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
               </div>
 
               <p className="text-xs text-slate-600 leading-relaxed">
-                Quando esta data e horário forem ultrapassados, o sistema <strong className="font-black text-slate-900">bloqueará imediatamente</strong> a inserção de notas ou realização de matrículas para todas as escolas, emitindo aviso de prazo encerrado.
+                Quando esta data e horário forem ultrapassados, o sistema <strong className="font-bold text-slate-900">bloqueará imediatamente</strong> a inserção de notas ou realização de matrículas para todas as escolas, emitindo aviso de prazo encerrado.
               </p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
@@ -534,7 +530,7 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
                     type="datetime-local"
                     value={expirationDate}
                     onChange={(e) => setExpirationDate(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white focus:outline-none focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10"
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white focus:outline-none focus:border-[#f75142] focus:ring-2 focus:ring-slate-900/10"
                     required
                   />
                 </div>
@@ -592,17 +588,17 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
               <div className="flex items-center justify-between mb-3">
                 <div className="flex items-center gap-2">
                   <Eye className="w-4 h-4 text-slate-500" />
-                  <span className="text-xs font-black uppercase tracking-wider text-slate-700">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
                     Prévia ao Vivo no Estilo Google Ads
                   </span>
                 </div>
                 <span className="text-[11px] text-slate-400">
-                  Visualização idêntica ao que os diretores e professores verão
+                  Visualização idêntica ao que os directores e professores verão
                 </span>
               </div>
 
               {/* Preview Card */}
-              <div className="bg-slate-100/70 p-3 sm:p-4 rounded-2xl border border-slate-200">
+              <div className="bg-slate-100/70 p-3 sm:p-4 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
                 <GoogleAnnouncementCard
                   announcement={previewAnnouncement}
                   isAdminView={false}
@@ -625,10 +621,10 @@ export const CreateAnnouncementModal: React.FC<CreateAnnouncementModalProps> = (
           <button
             type="submit"
             form="form-create-announcement"
-            className="px-6 py-2.5 bg-[#1a73e8] hover:bg-[#1557b0] text-white text-xs font-black uppercase tracking-wider rounded-xl shadow-xs hover:shadow transition-all cursor-pointer active:scale-95 flex items-center gap-2"
+            className="px-6 py-2.5 bg-[#1a73e8] hover:bg-[#1557b0] text-white text-xs font-bold uppercase tracking-wider rounded-xl shadow-xs hover:shadow transition-all cursor-pointer active:scale-95 flex items-center gap-2"
           >
             <Sparkles className="w-4 h-4" />
-            <span>{editingAnnouncement ? 'Salvar Alterações' : 'Publicar Anúncio no Sistema'}</span>
+            <span>{editingAnnouncement ? 'Guardar Alterações' : 'Publicar Anúncio no Sistema'}</span>
           </button>
         </div>
       </div>

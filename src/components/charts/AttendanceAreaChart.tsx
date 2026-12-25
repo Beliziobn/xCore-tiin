@@ -58,9 +58,9 @@ const DATA_ANUAL: AttendanceTrendItem[] = [
 ];
 
 const THEME_COLORS = {
-  primary: '#002133',
+  primary: '#232529',
   secondary: '#475569',
-  dotStroke: '#002133',
+  dotStroke: '#232529',
   dotFill: '#ffffff',
 };
 
@@ -127,7 +127,7 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
           onClick={() => setIsPlaying(!isPlaying)}
           className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
             isPlaying
-              ? 'bg-[#002133] text-white shadow-xs'
+              ? 'bg-[#f75142] text-white shadow-xs'
               : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
           }`}
           title="Animar linha do tempo ponto a ponto"
@@ -156,7 +156,7 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
           >
             <defs>
               <linearGradient id="attendanceAreaFill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#002133" stopOpacity={0.22} />
+                <stop offset="0%" stopColor="#232529" stopOpacity={0.22} />
                 <stop offset="70%" stopColor="#334155" stopOpacity={0.07} />
                 <stop offset="100%" stopColor="#94a3b8" stopOpacity={0.0} />
               </linearGradient>
@@ -173,7 +173,7 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
                     x={x}
                     y={y + 12}
                     textAnchor="middle"
-                    fill={isSelected ? '#002133' : '#64748b'}
+                    fill={isSelected ? '#232529' : '#64748b'}
                     fontSize={11}
                     fontWeight={isSelected ? 800 : 500}
                     fontFamily="inherit"
@@ -199,7 +199,7 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
             {/* Custom Floating Tooltip */}
             <Tooltip
               cursor={{
-                stroke: '#002133',
+                stroke: '#232529',
                 strokeWidth: 1.5,
                 strokeDasharray: '3 3',
                 strokeOpacity: 0.5,
@@ -210,10 +210,10 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
 
                   return (
                     <div className="relative pointer-events-none">
-                      <div className="bg-[#002133] text-white px-3.5 py-1.5 rounded-lg shadow-lg text-xs font-bold flex items-center gap-2 border border-slate-700 animate-in fade-in zoom-in-90 duration-150">
+                      <div className="bg-[#f75142] text-white px-3.5 py-1.5 rounded-lg shadow-lg text-xs font-bold flex items-center gap-2 border border-slate-700 animate-in fade-in zoom-in-90 duration-150">
                         <span className="w-1.5 h-1.5 rounded-full bg-white" />
                         <span>{label}:</span>
-                        <span className="text-white font-black font-mono">{pres}%</span>
+                        <span className="text-white font-bold font-mono">{pres}%</span>
                       </div>
                     </div>
                   );
@@ -275,22 +275,22 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.2 }}
-            className="my-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+            className="my-3 p-3.5 rounded-[20px] bg-[#FBFBFD] ring-1 ring-[#E8E8ED] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs overflow-hidden"
           >
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-lg bg-[#002133] text-white font-bold flex items-center justify-center shrink-0 shadow-xs">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-9 h-9 rounded-[12px] bg-[#f75142] text-white font-bold flex items-center justify-center shrink-0">
                 {selectedItem.year}
               </div>
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-slate-900">
-                    Registro de {activeRange === 'Semanal' ? `Dia (${selectedItem.year})` : selectedItem.year}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="font-bold text-[#232529]">
+                    Registo de {activeRange === 'Semanal' ? `Dia (${selectedItem.year})` : selectedItem.year}
                   </span>
-                  <span className="text-[10px] font-bold text-[#002133] bg-slate-200/80 px-2 py-0.5 rounded-md">
+                  <span className="text-[11px] font-semibold text-[#232529] bg-[#F2F2F7] px-2.5 py-0.5 rounded-full tabular-nums">
                     {selectedItem.presencial}% Assiduidade
                   </span>
                 </div>
-                <p className="text-slate-500 text-[11px] mt-0.5">
+                <p className="text-[#6E6E73] text-[11px] mt-0.5 truncate">
                   {selectedItem.detalhe || `${selectedItem.totalPresentes || 45} alunos presentes nesta etapa.`}
                 </p>
               </div>
@@ -299,7 +299,7 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
             <button
               type="button"
               onClick={() => onOpenDrillDown?.(selectedItem.year)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 text-[#002133] font-bold rounded-xl border border-slate-300 transition-colors shadow-2xs self-start sm:self-center cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-[#F2F2F7] text-[#232529] font-semibold rounded-full ring-1 ring-[#E8E8ED] transition-colors self-start sm:self-center cursor-pointer shrink-0 whitespace-nowrap"
             >
               <span>Ver Detalhes da Turma</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -311,14 +311,14 @@ export const AttendanceAreaChart: React.FC<AttendanceAreaChartProps> = ({
       {/* Modern Legend Footer */}
       <div className="pt-3 border-t border-slate-100/90 flex flex-wrap items-center justify-between gap-3 text-xs">
         <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-[#002133] border border-slate-200">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#002133] shrink-0" />
+          <div className="flex items-center gap-2 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-[#232529] border border-slate-200">
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#f75142] shrink-0" />
             <span>Frequência Escolar</span>
           </div>
         </div>
 
         <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 bg-slate-50 px-3 py-1 rounded-md border border-slate-200">
-          <TrendingUp className="w-3.5 h-3.5 text-[#002133]" />
+          <TrendingUp className="w-3.5 h-3.5 text-[#232529]" />
           <span>Meta: <strong className="text-slate-900 font-mono">95%</strong></span>
         </div>
       </div>

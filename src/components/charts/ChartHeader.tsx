@@ -45,7 +45,7 @@ export const ChartHeader: React.FC<ChartHeaderProps> = ({
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-0.5">
             {badgeText && (
-              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-[#002133] border border-slate-200">
+              <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-[#232529] border border-slate-200">
                 {badgeText}
               </span>
             )}
@@ -62,7 +62,7 @@ export const ChartHeader: React.FC<ChartHeaderProps> = ({
           {/* Highlight metric */}
           {highlightMetric && (
             <div className="flex items-baseline gap-2 mt-2">
-              <span className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight font-sans">
+              <span className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight font-sans">
                 {highlightMetric.value}
               </span>
               {highlightMetric.status && (
@@ -70,7 +70,7 @@ export const ChartHeader: React.FC<ChartHeaderProps> = ({
                   className={`text-xs font-bold px-2 py-0.5 rounded-md ${
                     highlightMetric.trend === 'down'
                       ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                      : 'bg-slate-100 text-[#002133] border border-slate-200'
+                      : 'bg-slate-100 text-[#232529] border border-slate-200'
                   }`}
                 >
                   {highlightMetric.status}
@@ -105,7 +105,7 @@ export const ChartHeader: React.FC<ChartHeaderProps> = ({
           )}
 
           {icon && (
-            <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center text-[#002133]">
+            <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200 flex items-center justify-center text-[#232529]">
               {icon}
             </div>
           )}

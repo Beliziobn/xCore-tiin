@@ -25,6 +25,26 @@ AS $$
     AND pg_column_size(payload) <= 1048576;
 $$;
 
+-- Garantir que a trigger sigre_set_updated_at nunca falha por falta de updated_at_ms (erro 42703)
+CREATE OR REPLACE FUNCTION public.sigre_set_updated_at()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+ALTER TABLE IF EXISTS public.stats
+  ADD COLUMN IF NOT EXISTS updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint);
+ALTER TABLE IF EXISTS public.audit_logs
+  ADD COLUMN IF NOT EXISTS updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint);
+ALTER TABLE IF EXISTS public.backups
+  ADD COLUMN IF NOT EXISTS updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint);
+ALTER TABLE IF EXISTS public.system_health
+  ADD COLUMN IF NOT EXISTS updated_at_ms bigint NOT NULL DEFAULT ((extract(epoch from now()) * 1000)::bigint);
+
 -- 2. Garantir acesso global SELECT, INSERT e UPDATE (e DELETE onde aplicável)
 --    para todos os utilizadores autorizados/autenticados do SIGRE em TODAS
 --    as tabelas operacionais — sem restringir a leitura ao criador do registo.

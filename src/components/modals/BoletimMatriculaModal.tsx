@@ -127,27 +127,27 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-slate-950/80 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200 print:p-0 print:bg-white print:static">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 md:p-6 bg-[#232529]/55 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200 print:p-0 print:bg-white print:static">
       <div
-        className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col my-auto animate-in zoom-in-95 duration-200 print:shadow-none print:border-none print:w-full print:max-w-none print:rounded-none"
+        className="bg-white w-full max-w-4xl rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] overflow-hidden flex flex-col my-auto animate-in zoom-in-95 duration-200 print:shadow-none print:ring-0 print:w-full print:max-w-none print:rounded-none"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* ================= BARRA SUPERIOR DE AÇÕES (ESCONDIDA NA IMPRESSÃO) ================= */}
-        <div className="bg-[#002133] px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 text-white shrink-0 print:hidden border-b border-slate-800">
+        {/* ================= BARRA SUPERIOR DE ACÇÕES (ESCONDIDA NA IMPRESSÃO) ================= */}
+        <div className="bg-white px-4 sm:px-6 py-4 flex flex-wrap items-center justify-between gap-3 text-[#232529] shrink-0 print:hidden border-b border-[#E8E8ED]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 text-white flex items-center justify-center">
+            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
               <FileCheck className="w-5 h-5" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-sm sm:text-base font-bold tracking-tight text-white">
+                <h2 className="text-sm sm:text-base font-bold tracking-tight text-[#232529]">
                   Boletim de Matrícula
                 </h2>
-                <span className="text-[10px] bg-white/15 text-white px-2 py-0.5 rounded-md font-bold uppercase tracking-wider font-mono border border-white/15">
+                <span className="text-[11px] bg-[#F2F2F7] text-[#383B42] px-2.5 py-0.5 rounded-full font-bold font-mono">
                   {student.codigoMatricula || 'MAT-2026'}
                 </span>
               </div>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs text-[#6E6E73]">
                 Comprovativo oficial para o Encarregado de Educação
               </p>
             </div>
@@ -159,8 +159,8 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
               type="button"
               onClick={handleExportPDF}
               disabled={isExportingPdf}
-              title="Baixar Boletim de Matrícula em PDF"
-              className="px-3.5 py-1.5 bg-[#f75142] hover:bg-[#e04436] disabled:opacity-60 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+              title="Transferir Boletim de Matrícula em PDF"
+              className="px-4 py-2 bg-[#f75142] hover:brightness-95 disabled:opacity-60 text-white rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
             >
               {isExportingPdf ? (
                 <>
@@ -170,7 +170,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
               ) : (
                 <>
                   <FileDown className="w-3.5 h-3.5" />
-                  <span>Baixar PDF</span>
+                  <span>Transferir PDF</span>
                 </>
               )}
             </button>
@@ -180,7 +180,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
               type="button"
               onClick={handlePrint}
               title="Imprimir boletim"
-              className="px-3 py-1.5 bg-neutral-900 hover:bg-neutral-800 border border-white/15 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+              className="px-3.5 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimir</span>
@@ -274,7 +274,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
                     Governo Provincial de {student.provincia || 'Malanje'}
                   </p>
                   <p className="text-[14px] font-bold uppercase text-black leading-[1.35]">
-                    Direcção Municipal da Educação de {student.municipio || 'Quéssua'}
+                    Direcção Municipal da Educação de {student.municipio || 'Quêssua'}
                   </p>
                   <h1 className="text-[16px] font-bold uppercase tracking-wide text-black mt-2 pt-0.5 leading-snug">
                     {student.escola || 'Escola Oficial'}
@@ -318,7 +318,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
                     {student.escola || 'Escola Oficial'}
                   </strong>
                   , afecta à Direcção Municipal da Educação de{' '}
-                  <strong className="font-bold">{student.municipio || 'Quéssua'}</strong>, Província de{' '}
+                  <strong className="font-bold">{student.municipio || 'Quêssua'}</strong>, Província de{' '}
                   <strong className="font-bold">{student.provincia || 'Malanje'}</strong>, declara, para os devidos efeitos
                   legais e académicos, que o(a) aluno(a){' '}
                   <strong
@@ -350,7 +350,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
                   </strong>
                   , residente em{' '}
                   <strong className="font-bold">
-                    {student.endereco || 'Quéssua'}, Município de {student.municipio || 'Quéssua'}
+                    {student.endereco || 'Quêssua'}, Município de {student.municipio || 'Quêssua'}
                   </strong>
                   , foi regularmente <strong className="font-bold">matriculado(a)</strong> na{' '}
                   <strong className="font-bold">
@@ -404,7 +404,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
               {/* 3. LOCAL E DATA */}
               <div className="mt-8 text-center">
                 <p className="text-[16px] font-normal text-black">
-                  {student.municipio || 'Quéssua'}, aos {dataExtensoEmissao}.
+                  {student.municipio || 'Quêssua'}, aos {dataExtensoEmissao}.
                 </p>
               </div>
             </div>
@@ -460,7 +460,7 @@ export const BoletimMatriculaModal: React.FC<BoletimMatriculaModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2 bg-[#002133] hover:bg-[#00314d] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              className="px-5 py-2 bg-[#f75142] hover:bg-[#f75142] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
             >
               Concluir e Voltar
             </button>

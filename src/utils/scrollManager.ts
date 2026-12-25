@@ -16,13 +16,17 @@ function updateHeaderState(scrollY: number) {
 }
 
 let activeObserver: IntersectionObserver | null = null;
-let cardScrollObserver: IntersectionObserver | null = null;
 
+/**
+ * Lightweight IntersectionObserver reveal strictly for explicit `.reveal-up` nodes.
+ * Zero `#root` MutationObserver and zero synchronous `getBoundingClientRect()` loops,
+ * preventing forced layout reflow storms on page switches and modal clicks.
+ */
 export function refreshScrollReveals() {
   if (typeof window === 'undefined') return;
 
   const targets = document.querySelectorAll('.reveal-up:not(.is-visible)');
-  const viewportH = window.innerHeight || 900;
+  if (targets.length === 0) return;
 
   if (PREFERS_REDUCED_MOTION || !('IntersectionObserver' in window)) {
     targets.forEach((el) => el.classList.add('is-visible'));
@@ -39,7 +43,7 @@ export function refreshScrollReveals() {
           }
         });
       },
-      { threshold: 0.02, rootMargin: '80px 0px 80px 0px' }
+      { threshold: 0.01, rootMargin: '120px 0px 120px 0px' }
     );
   }
 
@@ -49,47 +53,12 @@ export function refreshScrollReveals() {
     if (delay) {
       htmlEl.style.setProperty('--reveal-delay', `${delay}s`);
     }
-    const rect = htmlEl.getBoundingClientRect();
-    // Immediately reveal elements already within or near the initial viewport
-    if (rect.top < viewportH + 120 && rect.bottom > -120) {
-      htmlEl.classList.add('is-visible');
-    } else {
-      activeObserver?.observe(htmlEl);
-    }
-  });
-
-  // Also observe below-fold cards/panels so scrolling into them gives fluid entrance without hiding initial paint
-  if (!cardScrollObserver) {
-    cardScrollObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const target = entry.target as HTMLElement;
-            target.classList.add('sigre-scroll-in');
-            cardScrollObserver?.unobserve(target);
-          }
-        });
-      },
-      { threshold: 0.05, rootMargin: '0px 0px -24px 0px' }
-    );
-  }
-
-  const belowFoldCandidates = document.querySelectorAll(
-    '#main-content section:not(.reveal-up):not([data-scroll-bound]), #main-content article:not([data-scroll-bound]), #main-content .rams-card:not([data-scroll-bound]), #main-content .summary-card:not([data-scroll-bound])'
-  );
-  belowFoldCandidates.forEach((node) => {
-    const el = node as HTMLElement;
-    el.dataset.scrollBound = '1';
-    const rect = el.getBoundingClientRect();
-    if (rect.top > viewportH * 0.96) {
-      cardScrollObserver?.observe(el);
-    }
+    activeObserver?.observe(htmlEl);
   });
 }
 
 /**
- * Lightweight native scroll manager (zero continuous rAF loop).
- * Keeps scrolling crisp and native while driving fluid scroll-reveal entrances across all screens.
+ * Ultra-lightweight native scroll manager (zero MutationObserver, zero forced reflows).
  */
 export function initSmoothScroll(): () => void {
   if (typeof window === 'undefined') {
@@ -106,32 +75,14 @@ export function initSmoothScroll(): () => void {
     });
   };
 
-  let mutationTimer: number | null = null;
-  let observer: MutationObserver | null = null;
-  const rootEl = document.getElementById('root') || document.body;
-  if (typeof MutationObserver !== 'undefined' && rootEl) {
-    observer = new MutationObserver(() => {
-      if (mutationTimer !== null) return;
-      mutationTimer = window.setTimeout(() => {
-        mutationTimer = null;
-        refreshScrollReveals();
-      }, 150);
-    });
-    observer.observe(rootEl, { childList: true, subtree: true });
-  }
-
   updateHeaderState(window.scrollY);
   refreshScrollReveals();
   window.addEventListener('scroll', handleNativeScroll, { passive: true });
 
   return () => {
     window.removeEventListener('scroll', handleNativeScroll);
-    if (mutationTimer !== null) {
-      window.clearTimeout(mutationTimer);
-    }
-    observer?.disconnect();
     activeObserver?.disconnect();
-    cardScrollObserver?.disconnect();
+    activeObserver = null;
   };
 }
 

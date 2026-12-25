@@ -135,7 +135,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
   const defaultSenderName = currentUser
     ? `${currentUser.firstName} ${currentUser.lastName}`.trim()
     : activeRole === 'admin' ? 'Admin. Fred'
-    : activeRole === 'diretor' ? 'Diretor Fert Horlan'
+    : activeRole === 'diretor' ? 'Director Fert Horlan'
     : 'Prof. João Silva';
 
   const defaultSenderRole: ChatRole = 
@@ -185,7 +185,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
 
   const activeChannel = schoolChannels.find((c) => c.id === selectedChannelId) || schoolChannels[0] || {
     id: 'emc-mural-interno',
-    name: `Mural Interno • ${userSchoolName}`,
+    name: `Mural Interno, ${userSchoolName}`,
     schoolName: userSchoolName,
     category: 'Canal da Escola',
     description: `Comunicação interna oficial de ${userSchoolName}`,
@@ -402,7 +402,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
 
   // List of members in this school for switching sender (facilitates real-time testing on a single machine)
   const schoolMembers = activeChannel.members || [
-    { id: 'dir-fert', name: 'Diretor Fert Horlan', role: 'Diretor Geral', online: true },
+    { id: 'dir-fert', name: 'Director Fert Horlan', role: 'Director Geral', online: true },
     { id: 'prof-joao', name: 'Prof. João Silva', role: '4ª Classe', online: true },
     { id: 'prof-ana', name: 'Prof.ª Ana Sousa', role: 'Língua Portuguesa', online: true },
   ];
@@ -456,7 +456,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
               <a
                 href={previewModalImage}
                 download="imagem-ucore.png"
-                className="px-4 py-2 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold rounded-full flex items-center gap-2 shadow-md cursor-pointer transition-all"
+                className="px-4 py-2 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-full flex items-center gap-2 shadow-md cursor-pointer transition-all"
               >
                 <Download className="w-4 h-4" /> Baixar Imagem Original
               </a>
@@ -477,8 +477,8 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
           <div className="w-16 h-16 rounded-full bg-[#f75142] flex items-center justify-center shadow-lg mb-3">
             <Paperclip className="w-8 h-8 text-white" />
           </div>
-          <h3 className="text-xl font-black text-white">Solte o arquivo ou imagem aqui</h3>
-          <p className="text-sm text-[#fee4e2] mt-1">Importação direta em tempo real para o chat escolar</p>
+          <h3 className="text-xl font-bold text-white">Solte o arquivo ou imagem aqui</h3>
+          <p className="text-sm text-[#E8E8ED] mt-1">Importação direta em tempo real para o chat escolar</p>
         </div>
       )}
 
@@ -535,8 +535,8 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
             {/* Header */}
             <div className="p-3.5 pb-2">
               <div className="flex items-center justify-between mb-2.5">
-                <h2 className="text-lg font-black text-slate-900 tracking-tight">Bate-papos da Escola</h2>
-                <span className="text-[10px] font-bold bg-[#fef2f1] text-[#f75142] px-2 py-0.5 rounded-full">
+                <h2 className="text-lg font-bold text-slate-900 tracking-tight">Bate-papos da Escola</h2>
+                <span className="text-[10px] font-bold bg-[#F2F2F7] text-[#f75142] px-2 py-0.5 rounded-full">
                   {schoolChannels.length} canais
                 </span>
               </div>
@@ -575,7 +575,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     title={`Conectar como ${m.name} (${m.role})`}
                   >
                     <div className="relative">
-                      <div className={`w-11 h-11 rounded-full flex items-center justify-center text-xs font-black transition-all ${
+                      <div className={`w-11 h-11 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
                         isCurrent 
                           ? 'ring-2 ring-[#f75142] ring-offset-2 bg-[#f75142] text-white' 
                           : 'bg-[#F0F2F5] text-slate-700 group-hover:bg-[#E4E6EB]'
@@ -610,12 +610,12 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     }}
                     className={`w-full p-2.5 rounded-xl transition-all cursor-pointer flex items-center gap-3 text-left ${
                       isSelected
-                        ? 'bg-[#fef2f1] text-[#f75142]'
+                        ? 'bg-[#F2F2F7] text-[#f75142]'
                         : 'hover:bg-[#F0F2F5] text-slate-800'
                     }`}
                   >
                     <div className="relative shrink-0">
-                      <div className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-black shadow-2xs ${
+                      <div className={`w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold shadow-2xs ${
                         isSelected 
                           ? 'bg-[#f75142] text-white' 
                           : 'bg-[#E4E6EB] text-slate-700'
@@ -656,7 +656,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
             <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between bg-white shrink-0 shadow-2xs">
               <div className="flex items-center gap-3 min-w-0">
                 <div className="relative">
-                  <div className="w-10 h-10 rounded-full bg-[#f75142] flex items-center justify-center text-xs font-black text-white shadow-xs">
+                  <div className="w-10 h-10 rounded-full bg-[#f75142] flex items-center justify-center text-xs font-bold text-white shadow-xs">
                     <School className="w-5 h-5" />
                   </div>
                   <span className="absolute bottom-0 right-0 w-3 h-3 rounded-full bg-[#31A24C] border-2 border-white" />
@@ -666,12 +666,10 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     {activeChannel.name}
                   </h3>
                   <p className="text-[11px] text-slate-500 truncate flex items-center gap-1.5">
-                    <span className="text-[#002133] font-semibold flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-[#002133] animate-pulse" />
+                    <span className="text-[#232529] font-semibold flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#f75142] animate-pulse" />
                       Em tempo real
-                    </span>
-                    <span className="text-slate-300">•</span>
-                    <span>{userSchoolName}</span>
+                    </span> <span>{userSchoolName}</span>
                   </p>
                 </div>
               </div>
@@ -684,7 +682,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     if (onStartCall) {
                       onStartCall(
                         `call-${activeChannel.id}`,
-                        `Chamada de Voz • ${activeChannel.name}`,
+                        `Chamada de Voz, ${activeChannel.name}`,
                         false
                       );
                     } else {
@@ -702,7 +700,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                     if (onStartCall) {
                       onStartCall(
                         `call-${activeChannel.id}`,
-                        `Chamada de Vídeo • ${activeChannel.name}`,
+                        `Chamada de Vídeo, ${activeChannel.name}`,
                         true
                       );
                     } else {
@@ -717,7 +715,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                 <button
                   onClick={() => setShowDetailsSidebar((prev) => !prev)}
                   className={`p-2 rounded-full transition-colors cursor-pointer ${
-                    showDetailsSidebar ? 'bg-[#fef2f1] text-[#f75142]' : 'hover:bg-[#F0F2F5] text-[#f75142]'
+                    showDetailsSidebar ? 'bg-[#F2F2F7] text-[#f75142]' : 'hover:bg-[#F0F2F5] text-[#f75142]'
                   }`}
                   title="Detalhes do canal escolar"
                 >
@@ -728,18 +726,18 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
 
             {/* Audio/Video Active Call Strip */}
             {activeCallType && (
-              <div className="bg-[#002133] text-white p-3 px-4 flex items-center justify-between gap-3 animate-in slide-in-from-top-3">
+              <div className="bg-[#FBFBFD] border-b border-[#E8E8ED] text-[#232529] p-3 px-4 flex items-center justify-between gap-3 animate-in slide-in-from-top-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-white/15 text-white flex items-center justify-center animate-pulse border border-white/25">
+                  <div className="w-9 h-9 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center">
                     {activeCallType === 'audio' ? <Phone className="w-4 h-4" /> : <Video className="w-4 h-4" />}
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold flex items-center gap-2">
-                      <span>{activeCallType === 'audio' ? 'Chamada de Voz em Tempo Real' : 'Chamada de Vídeo ao Vivo'}</span>
-                      <span className="w-2 h-2 rounded-full bg-white animate-ping" />
+                    <h4 className="text-xs font-bold flex items-center gap-2 text-[#232529]">
+                      <span>{activeCallType === 'audio' ? 'Chamada de Voz em Tempo Real' : 'Chamada de Vídeo em Directo'}</span>
+                      <span className="w-2 h-2 rounded-full bg-[#f75142]" />
                     </h4>
-                    <p className="text-[11px] text-[#fee4e2]">
-                      Transmissão WebRTC ativa com docentes de {userSchoolName}...
+                    <p className="text-[11px] text-[#6E6E73]">
+                      Transmissão WebRTC activa com docentes de {userSchoolName}...
                     </p>
                   </div>
                 </div>
@@ -750,12 +748,12 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                       onClick={() => {
                         onStartCall(
                           `call-${activeChannel.id}`,
-                          `Chamada de ${activeCallType === 'video' ? 'Vídeo' : 'Voz'} • ${activeChannel.name}`,
+                          `Chamada de ${activeCallType === 'video' ? 'Vídeo' : 'Voz'} — ${activeChannel.name}`,
                           activeCallType === 'video'
                         );
                         setActiveCallType(null);
                       }}
-                      className="px-3 py-1.5 bg-white hover:bg-slate-100 text-[#002133] rounded-lg text-xs font-bold cursor-pointer transition-all shadow-xs"
+                      className="px-3.5 py-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold cursor-pointer transition-all"
                     >
                       Ecrã Zoom
                     </button>
@@ -763,7 +761,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                   <button
                     type="button"
                     onClick={() => setActiveCallType(null)}
-                    className="px-3 py-1.5 bg-red-500 hover:bg-red-600 text-white rounded-lg text-xs font-bold cursor-pointer transition-all"
+                    className="px-3.5 py-1.5 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold cursor-pointer transition-all"
                   >
                     Desligar
                   </button>
@@ -779,12 +777,12 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                 <div className="w-14 h-14 mx-auto rounded-full bg-[#f75142] flex items-center justify-center text-white shadow-sm mb-2">
                   <School className="w-7 h-7" />
                 </div>
-                <h3 className="text-base font-black text-slate-900">{activeChannel.name}</h3>
+                <h3 className="text-base font-bold text-slate-900">{activeChannel.name}</h3>
                 <p className="text-xs text-slate-500 max-w-sm mx-auto mt-0.5">
-                  {userSchoolName} • Membros internos autorizados
+                  {userSchoolName}, Membros internos autorizados
                 </p>
                 <div className="mt-2 inline-flex items-center gap-1.5 bg-[#F0F2F5] text-slate-600 text-[11px] px-3 py-1 rounded-md font-medium">
-                  <Lock className="w-3 h-3 text-[#002133]" />
+                  <Lock className="w-3 h-3 text-[#232529]" />
                   Isolamento total: mensagens restritas a esta escola.
                 </div>
               </div>
@@ -813,7 +811,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                       <div className={`flex items-end gap-2 max-w-[85%] sm:max-w-[70%] ${isMine ? 'flex-row-reverse' : 'flex-row'}`}>
                         {/* Avatar */}
                         {!isMine && (
-                          <div className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-black shrink-0 mb-0.5">
+                          <div className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 flex items-center justify-center text-[10px] font-bold shrink-0 mb-0.5">
                             {msg.senderName.charAt(0)}
                           </div>
                         )}
@@ -857,7 +855,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                                   : 'bg-white border-slate-200 text-slate-800'
                               }`}>
                                 <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                                  msg.attachmentType === 'pdf' ? 'bg-red-100 text-red-600' : 'bg-[#fee4e2] text-[#f75142]'
+                                  msg.attachmentType === 'pdf' ? 'bg-red-100 text-red-600' : 'bg-[#E8E8ED] text-[#f75142]'
                                 }`}>
                                   {msg.attachmentType === 'pdf' ? (
                                     <FileText className="w-5 h-5" />
@@ -870,7 +868,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                                   <span className="text-xs font-bold truncate block">
                                     {msg.attachmentName || 'Documento Oficial'}
                                   </span>
-                                  <span className={`text-[10px] ${isMine ? 'text-[#fee4e2]' : 'text-slate-400'}`}>
+                                  <span className={`text-[10px] ${isMine ? 'text-[#E8E8ED]' : 'text-slate-400'}`}>
                                     {msg.attachmentSize || 'Arquivo'}
                                   </span>
                                 </div>
@@ -918,7 +916,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                       {isMine && msg.id === lastSentMessageId && isWaitingForReply && (
                         <div className="flex items-center gap-1 mt-1 text-[11px] text-[#f75142] font-semibold pr-1">
                           <Clock className="w-3 h-3 animate-spin" />
-                          Enviado em tempo real • Aguardando resposta do destinatário...
+                          Enviado em tempo real, Aguardando resposta do destinatário...
                         </div>
                       )}
                     </div>
@@ -929,7 +927,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
               {/* Real-time remote typing indicator from other connected users */}
               {remoteTyping && (
                 <div className="flex items-end gap-2 text-slate-600 pt-1 animate-in fade-in duration-200">
-                  <div className="w-7 h-7 rounded-full bg-[#f75142] text-white flex items-center justify-center text-[10px] font-black shrink-0 mb-0.5">
+                  <div className="w-7 h-7 rounded-full bg-[#f75142] text-white flex items-center justify-center text-[10px] font-bold shrink-0 mb-0.5">
                     {remoteTyping.senderName.charAt(0)}
                   </div>
                   
@@ -950,7 +948,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
 
             {/* WAITING LOCK BANNER (Strict waiting requirement until someone answers) */}
             {isWaitingForReply && (
-              <div className="px-4 py-2 bg-[#fef2f1] border-t border-b border-[#fee4e2] flex items-center justify-between gap-3 text-xs text-[#002133] animate-in fade-in duration-200">
+              <div className="px-4 py-2 bg-[#F2F2F7] border-t border-b border-[#E8E8ED] flex items-center justify-between gap-3 text-xs text-[#232529] animate-in fade-in duration-200">
                 <div className="flex items-center gap-2">
                   <div className="w-5 h-5 rounded-full bg-[#f75142] text-white flex items-center justify-center shrink-0">
                     <Clock className="w-3 h-3 animate-spin" />
@@ -962,7 +960,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                 {/* Immediate unlock button for convenience if testing solo */}
                 <button
                   onClick={() => setIsWaitingForReply(false)}
-                  className="px-2.5 py-1 bg-white hover:bg-[#fee4e2] border border-[#f75142]/30 text-[#f75142] text-[11px] font-bold rounded-lg cursor-pointer transition-colors shrink-0 shadow-2xs"
+                  className="px-2.5 py-1 bg-white hover:bg-[#E8E8ED] border border-[#f75142]/30 text-[#f75142] text-[11px] font-bold rounded-lg cursor-pointer transition-colors shrink-0 shadow-2xs"
                   title="Desbloquear para enviar nova mensagem"
                 >
                   Liberar Envio
@@ -981,7 +979,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                       className="w-10 h-10 rounded-lg object-cover border border-slate-300 shrink-0"
                     />
                   ) : (
-                    <div className="w-10 h-10 rounded-lg bg-[#fee4e2] text-[#f75142] flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-lg bg-[#E8E8ED] text-[#f75142] flex items-center justify-center shrink-0">
                       <FileText className="w-5 h-5" />
                     </div>
                   )}
@@ -990,7 +988,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                       {pendingAttachment.name}
                     </span>
                     <span className="text-[10px] text-slate-400">
-                      Pronto para envio • {pendingAttachment.size}
+                      Pronto para envio, {pendingAttachment.size}
                     </span>
                   </div>
                 </div>
@@ -1093,7 +1091,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                   <button
                     type="submit"
                     disabled={isWaitingForReply}
-                    className="w-10 h-10 rounded-full bg-[#f75142] hover:bg-[#e04436] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs"
+                    className="w-10 h-10 rounded-full bg-[#f75142] hover:bg-[#f75142] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-all cursor-pointer shrink-0 shadow-xs"
                     title="Enviar mensagem em tempo real"
                   >
                     <Send className="w-4 h-4 fill-white" />
@@ -1117,7 +1115,7 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
           {showDetailsSidebar && (
             <div className="w-72 bg-white border-l border-slate-200 flex flex-col shrink-0 overflow-y-auto animate-in slide-in-from-right-3 duration-200">
               <div className="p-4 border-b border-slate-100 flex items-center justify-between">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-400">Detalhes da Unidade</span>
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Detalhes da Unidade</span>
                 <button
                   onClick={() => setShowDetailsSidebar(false)}
                   className="p-1 text-slate-400 hover:text-slate-600 rounded-full cursor-pointer"
@@ -1127,29 +1125,28 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
               </div>
 
               <div className="p-4 text-center border-b border-slate-100">
-                <div className="w-16 h-16 mx-auto rounded-full bg-[#f75142] flex items-center justify-center text-xl font-black text-white shadow-sm mb-2.5">
+                <div className="w-16 h-16 mx-auto rounded-full bg-[#f75142] flex items-center justify-center text-xl font-bold text-white shadow-sm mb-2.5">
                   <School className="w-8 h-8" />
                 </div>
                 <h4 className="text-sm font-bold text-slate-900">{userSchoolName}</h4>
                 <p className="text-xs text-slate-500 mt-0.5">{activeChannel.name}</p>
-                <span className="inline-block mt-2 bg-slate-100 text-[#002133] border border-slate-200 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                  • Isolamento Institucional Ativo
+                <span className="inline-block mt-2 bg-slate-100 text-[#232529] border border-slate-200 text-[10px] font-bold px-2 py-0.5 rounded-md">, Isolamento Institucional Ativo
                 </span>
               </div>
 
               {/* Information */}
               <div className="p-4 space-y-4 text-xs">
                 <div>
-                  <span className="text-[10px] font-black uppercase text-slate-400 block mb-1">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
                     Política de Privacidade Escolar
                   </span>
                   <p className="text-slate-600 leading-relaxed text-[11px]">
-                    Nenhum usuário de outra escola pode visualizar mensagens, documentos ou participantes deste canal. Toda comunicação é estritamente confinada à {userSchoolName}.
+                    Nenhum utilizador de outra escola pode visualizar mensagens, documentos ou participantes deste canal. Toda comunicação é estritamente confinada à {userSchoolName}.
                   </p>
                 </div>
 
                 <div>
-                  <span className="text-[10px] font-black uppercase text-slate-400 block mb-1.5">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1.5">
                     Membros Autorizados
                   </span>
                   <div className="space-y-1.5">
@@ -1159,18 +1156,18 @@ export const SupportChatModal: React.FC<SupportChatModalProps> = ({
                           <span className="font-bold text-slate-800 block">{m.name}</span>
                           <span className="text-slate-500 text-[10px]">{m.role}</span>
                         </div>
-                        <span className="w-2 h-2 rounded-full bg-[#002133]" />
+                        <span className="w-2 h-2 rounded-full bg-[#f75142]" />
                       </div>
                     ))}
                   </div>
                 </div>
 
                 <div>
-                  <span className="text-[10px] font-black uppercase text-slate-400 block mb-1">
+                  <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
                     Criptografia & Auditoria
                   </span>
                   <div className="flex items-center gap-1.5 text-slate-700 text-[11px]">
-                    <Lock className="w-3.5 h-3.5 text-[#002133]" />
+                    <Lock className="w-3.5 h-3.5 text-[#232529]" />
                     <span>Criptografia de ponta a ponta</span>
                   </div>
                 </div>

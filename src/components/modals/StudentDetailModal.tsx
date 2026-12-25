@@ -48,46 +48,46 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#232529]/55 backdrop-blur-sm animate-in fade-in duration-200">
       <div
-        className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
+        className="bg-white w-full max-w-3xl rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="bg-[#002133] px-6 py-4.5 flex items-center justify-between text-white shrink-0 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#f75142] text-white flex items-center justify-center shadow-xs">
+        <div className="bg-white px-6 py-4.5 flex items-center justify-between gap-3 text-[#232529] shrink-0 border-b border-[#E8E8ED]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
               <GraduationCap className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-lg font-bold tracking-tight">
-                  Ficha Cadastral Individual do Aluno
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-base sm:text-lg font-bold tracking-tight text-[#232529]">
+                  Ficha Individual do Aluno
                 </h2>
-                <span className="text-[10px] bg-white/15 text-white px-2 py-0.5 rounded-md font-bold uppercase tracking-wider font-mono border border-white/15">
+                <span className="text-[11px] bg-[#F2F2F7] text-[#383B42] px-2.5 py-0.5 rounded-full font-bold font-mono">
                   {student.codigoMatricula || 'MAT-2026'}
                 </span>
               </div>
-              <p className="text-xs text-slate-300">
-                Registo Oficial de Matrícula · SIGRE
+              <p className="text-xs text-[#6E6E73]">
+                Registo Oficial de Matrícula — SIGRE
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setIsBoletimOpen(true)}
-              className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 border border-white/15"
+              className="px-3.5 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
               title="Gerar e visualizar Boletim Oficial de Matrícula"
             >
-              <FileCheck className="w-3.5 h-3.5 text-white" />
+              <FileCheck className="w-3.5 h-3.5 text-[#f75142]" />
               <span className="hidden sm:inline">Boletim de Matrícula</span>
             </button>
             <button
               type="button"
               onClick={handlePrint}
-              className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+              className="px-3.5 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
             >
               <Printer className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Imprimir Ficha</span>
@@ -99,7 +99,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                   onClose();
                   onEdit(student);
                 }}
-                className="px-3 py-1.5 bg-[#f75142] hover:bg-[#e04436] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+                className="px-3.5 py-2 bg-[#f75142] hover:brightness-95 text-white rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <Edit3 className="w-3.5 h-3.5" />
                 <span>Editar</span>
@@ -109,7 +109,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="px-3 py-1.5 bg-rose-600/90 hover:bg-rose-600 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+                className="px-3.5 py-2 bg-[#f75142]/10 hover:bg-[#f75142]/15 text-[#f75142] rounded-full text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
                 title="Apagar cadastro deste aluno"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -119,9 +119,10 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-xl transition-colors cursor-pointer"
+              aria-label="Fechar"
+              className="w-9 h-9 bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] rounded-full transition-colors cursor-pointer flex items-center justify-center shrink-0"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -157,7 +158,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
         {/* Content Body */}
         <div className="p-6 overflow-y-auto flex-1 space-y-6">
           {/* Identity Card */}
-          <div className="p-4 sm:p-5 bg-slate-50 border border-slate-200 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center gap-4">
+          <div className="p-4 sm:p-5 bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col sm:flex-row items-start sm:items-center gap-4">
             <div className="w-20 h-20 rounded-2xl bg-white border border-slate-200 overflow-hidden shrink-0 flex items-center justify-center shadow-xs">
               {student.foto ? (
                 <img src={student.foto} alt="Foto Aluno" className="w-full h-full object-cover" />
@@ -168,7 +169,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
 
             <div className="space-y-1 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="text-base sm:text-lg font-black text-slate-900">
+                <h3 className="text-base sm:text-lg font-bold text-slate-900">
                   {student.nomeCompleto || student.name}
                 </h3>
                 <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-slate-200 text-slate-800">
@@ -182,13 +183,11 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
               <div className="flex items-center gap-3 text-xs text-slate-600 flex-wrap pt-0.5">
                 <span className="font-semibold text-slate-800">
                   Documento: {student.tipoDocumento} ({student.numeroDocumento || 'Sem número'})
-                </span>
-                <span>•</span>
-                <span>Nascimento: {student.dataNascimento}</span>
+                </span> <span>Nascimento: {student.dataNascimento}</span>
               </div>
 
               <div className="pt-1 flex items-center gap-2 flex-wrap">
-                <span className="text-[11px] bg-[#002133] text-white px-2.5 py-0.5 rounded-md font-bold">
+                <span className="text-[11px] bg-[#f75142] text-white px-2.5 py-0.5 rounded-md font-bold">
                   {student.naturezaEscola || 'Pública'}
                 </span>
                 <span className="text-[11px] bg-white text-slate-700 border border-slate-200 px-2.5 py-0.5 rounded-md font-bold">
@@ -202,7 +201,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 <span
                   className={`text-[11px] px-2.5 py-0.5 rounded-md font-bold ${
                     student.albinismo
-                      ? 'bg-slate-900 text-white'
+                      ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                       : 'bg-white text-slate-700 border border-slate-200'
                   }`}
                 >
@@ -214,37 +213,37 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
 
           {/* Modalidade & Nível de Ensino */}
           <div className="space-y-3">
-            <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
               <Layers className="w-3.5 h-3.5 text-[#f75142]" />
               Modalidade, Classe & Turno
             </h4>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">
                   Classe / Etapa
                 </span>
-                <span className="text-xs font-black text-slate-900 mt-0.5 block">
+                <span className="text-xs font-bold text-slate-900 mt-0.5 block">
                   {student.classeEtapaModulo || student.classe}
                 </span>
               </div>
 
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">
                   Turma & Sala
                 </span>
                 <span className="text-xs font-bold text-slate-900 mt-0.5 block">
-                  {student.turma || 'Turma A'} • {student.sala || 'Sala 01'}
+                  {student.turma || 'Turma A'}, {student.sala || 'Sala 01'}
                 </span>
               </div>
 
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">Turno</span>
                 <span className="text-xs font-bold text-slate-900 mt-0.5 block">
                   {student.turno || student.periodo || 'Manhã'}
                 </span>
               </div>
 
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">
                   Condição
                 </span>
@@ -259,7 +258,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
 
           {/* Ensino Especial & Deficiências */}
           {(student.isEnsinoEspecial || (student.tiposDeficiencia && student.tiposDeficiencia.length > 0)) && (
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+            <div className="p-4 bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] space-y-2">
               <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
                 <HeartHandshake className="w-4 h-4 text-slate-700" />
                 Deficiências Registadas / Necessidades Educativas Especiais:
@@ -269,7 +268,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                   student.tiposDeficiencia.map((def, idx) => (
                     <span
                       key={idx}
-                      className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#002133] text-white"
+                      className="px-2.5 py-1 rounded-lg text-xs font-semibold bg-[#f75142] text-white"
                     >
                       {def}
                     </span>
@@ -285,21 +284,21 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
 
           {/* Encarregado & Família */}
           <div className="space-y-3">
-            <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
               <Phone className="w-3.5 h-3.5 text-[#f75142]" />
               Encarregado de Educação & Contactos
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl sm:col-span-2">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] sm:col-span-2">
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">
                   Encarregado(a)
                 </span>
-                <span className="text-xs font-black text-slate-900 mt-0.5 block">
+                <span className="text-xs font-bold text-slate-900 mt-0.5 block">
                   {student.encarregado} ({student.parentescoEncarregado || 'Encarregado'})
                 </span>
               </div>
 
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">
                   Telefone Principal
                 </span>
@@ -312,12 +311,12 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
 
           {/* Localização & Escola */}
           <div className="space-y-3">
-            <h4 className="text-xs font-black text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+            <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
               <MapPin className="w-3.5 h-3.5 text-[#f75142]" />
               Instituição & Localização
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">
                   Escola / Instituição
                 </span>
@@ -326,7 +325,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
                 </span>
               </div>
 
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <span className="text-[10px] uppercase font-bold text-slate-400 block">
                   Morada de Residência
                 </span>
@@ -339,7 +338,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
 
           {/* Transferência / Origem */}
           {student.transferido && (
-            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800">
+            <div className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs text-slate-800">
               <span className="font-bold block mb-0.5">Aluno Transferido:</span>
               <span>Escola de Origem: {student.escolaOrigem || 'Não especificada'}</span>
             </div>
@@ -347,7 +346,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
 
           {/* Documentos Anexos */}
           {student.anexoDocumentoNome && (
-            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
+            <div className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FileText className="w-4 h-4 text-slate-700" />
                 <div>
@@ -365,7 +364,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
 
           {/* Observações */}
           {student.observacoes && (
-            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
+            <div className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] space-y-1">
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                 Observações
               </span>
@@ -382,7 +381,7 @@ export const StudentDetailModal: React.FC<StudentDetailModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+            className="px-5 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-xl text-xs font-bold transition-colors cursor-pointer"
           >
             Fechar
           </button>

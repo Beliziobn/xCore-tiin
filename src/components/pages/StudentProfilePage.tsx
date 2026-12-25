@@ -578,7 +578,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
     });
   };
 
-  // Salvar ficha e notas do aluno + sincronizar com Mini-Pauta oficial (Firestore + Pauta da Direcção)
+  // Guardar ficha e notas do aluno + sincronizar com Mini-Pauta oficial (Firestore + Pauta da Direcção)
   const handleSave = () => {
     const updatedGrades = canEditAnyGrade ? grades : currentStudent.grades;
     const updated: StudentProfile = {
@@ -740,7 +740,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-6 pb-3 sm:pb-4 border-b border-[#e1e8ef]">
         <button
           onClick={handleBack}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-[#18364a] hover:text-[#002133] bg-white hover:bg-slate-50 border border-[#e1e8ef] px-3.5 py-2 rounded-lg transition-colors cursor-pointer group"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-[#18364a] hover:text-[#232529] bg-white hover:bg-slate-50 border border-[#e1e8ef] px-3.5 py-2 rounded-lg transition-colors cursor-pointer group"
         >
           <ArrowLeft className="w-3.5 h-3.5 text-slate-600 group-hover:-translate-x-0.5 transition-transform" />
           <span>Turma</span>
@@ -750,7 +750,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           {hasPrev && onSelectAnotherStudent && (
             <button
               onClick={() => onSelectAnotherStudent(allStudents[currentIndex - 1])}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#18364a] hover:text-[#002133] bg-white border border-[#e1e8ef] px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#18364a] hover:text-[#232529] bg-white border border-[#e1e8ef] px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
               <span>Anterior</span>
@@ -758,13 +758,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           )}
 
           <div className="text-xs font-medium text-[#5c7285] px-2 tabular-nums">
-            Ficha <strong className="text-[#06283a]">{displayCurrentNum}</strong> / <strong className="text-[#06283a]">{totalStudents}</strong>
+            Ficha <strong className="text-[#232529]">{displayCurrentNum}</strong> / <strong className="text-[#232529]">{totalStudents}</strong>
           </div>
 
           {hasNext && onSelectAnotherStudent && (
             <button
               onClick={() => onSelectAnotherStudent(allStudents[currentIndex + 1])}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#18364a] hover:text-[#002133] bg-white border border-[#e1e8ef] px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#18364a] hover:text-[#232529] bg-white border border-[#e1e8ef] px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
             >
               <span>Próximo</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -787,7 +787,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   id="student-photo-uploader"
                   photo={studentPhoto}
                   onPhotoChange={handlePhotoChange}
-                  fallbackIcon={<User className="w-8 h-8 text-[#ff5148]" strokeWidth={2.4} />}
+                  fallbackIcon={<User className="w-8 h-8 text-[#f75142]" strokeWidth={2.4} />}
                   shape="circle"
                   badgePosition="bottom-right"
                   className="w-full h-full rounded-full flex items-center justify-center cursor-pointer"
@@ -799,14 +799,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 {currentStudent.name}
               </h2>
 
-              {/* Status & Gênero */}
+              {/* Status & Género */}
               <div className="flex items-center gap-2 flex-wrap mt-2 text-xs text-[#5c7285]">
-                <span className="px-2 py-0.5 rounded-md bg-slate-50 text-[#002133] border border-slate-200 font-semibold">
+                <span className="px-2 py-0.5 rounded-md bg-slate-50 text-[#232529] border border-slate-200 font-semibold">
                   Aluno ativo
                 </span>
-                <span>
-                  · {currentStudent.genero === 'F' ? 'Feminino' : 'Masculino'}
-                  {currentStudent.idade ? ` · ${currentStudent.idade} anos` : ''}
+                <span>, {currentStudent.genero === 'F' ? 'Feminino' : 'Masculino'}
+                  {currentStudent.idade ? `, ${currentStudent.idade} anos` : ''}
                 </span>
               </div>
             </div>
@@ -815,14 +814,14 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             <div className="pt-5 mt-5 border-t border-[#e1e8ef] text-xs space-y-2 text-[#5c7285]">
               <div className="flex items-center justify-between">
                 <span>Enquadramento:</span>
-                <strong className="text-[#06283a] font-bold">
-                  Turma {currentStudent.turma} · {currentStudent.classe}
+                <strong className="text-[#232529] font-bold">
+                  Turma {currentStudent.turma}, {currentStudent.classe}
                 </strong>
               </div>
               <div className="flex items-center justify-between">
                 <span>Turno / Sala:</span>
                 <span className="font-semibold text-[#18364a]">
-                  {currentStudent.periodo} · {currentStudent.sala}
+                  {currentStudent.periodo}, {currentStudent.sala}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -840,13 +839,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           <div className="enrollment-card flex-1 flex flex-col justify-between">
             <div className="pb-3 border-b border-[#e1e8ef] flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <GraduationCap className="w-4 h-4 text-[#ff5148]" />
-                <span className="text-xs font-black uppercase tracking-wider text-[#06283a]">
+                <GraduationCap className="w-4 h-4 text-[#f75142]" />
+                <span className="text-xs font-bold uppercase tracking-wider text-[#232529]">
                   Dados da Matrícula Escolar
                 </span>
               </div>
               <span className="text-xs font-semibold text-[#5c7285]">
-                Ano Letivo 2026
+                Ano Lectivo 2026
               </span>
             </div>
 
@@ -882,7 +881,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   type="text"
                   value={encarregado}
                   onChange={(e) => setEncarregado(e.target.value)}
-                  className="w-full mt-1.5 bg-[#f8f6f5] hover:bg-slate-100/90 focus:bg-white border border-[#e1e8ef] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] transition-colors"
+                  className="w-full mt-1.5 bg-[#f8f6f5] hover:bg-slate-100/90 focus:bg-white border border-[#e1e8ef] rounded-lg px-2.5 py-1.5 text-xs font-bold text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#f75142] transition-colors"
                   placeholder="Nome do encarregado"
                 />
               </div>
@@ -894,14 +893,14 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   type="text"
                   value={telefone}
                   onChange={(e) => setTelefone(e.target.value)}
-                  className="w-full mt-1.5 bg-[#f8f6f5] hover:bg-slate-100/90 focus:bg-white border border-[#e1e8ef] rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-[#06283a] focus:outline-none focus:ring-1 focus:ring-[#ff5148] transition-colors"
+                  className="w-full mt-1.5 bg-[#f8f6f5] hover:bg-slate-100/90 focus:bg-white border border-[#e1e8ef] rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-[#232529] focus:outline-none focus:ring-1 focus:ring-[#f75142] transition-colors"
                   placeholder="+244..."
                 />
               </div>
             </div>
 
             <div className="mt-5 pt-3 border-t border-[#e1e8ef] flex flex-wrap items-center justify-between gap-2 text-xs text-[#7c8fa3]">
-              <span>ID Matrícula: <strong className="font-mono text-[#06283a]">UC-{currentStudent.numeroChamada || 1}-2026</strong></span>
+              <span>ID Matrícula: <strong className="font-mono text-[#232529]">UC-{currentStudent.numeroChamada || 1}-2026</strong></span>
               <span className="font-medium">Documento: {currentStudent.tipoDocumento || (currentStudent.temDocumentos ? 'Bilhete de Identidade' : 'Aguardando')}</span>
             </div>
           </div>
@@ -921,7 +920,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             ) : (
               <>
                 {overallAverage.toFixed(1).replace('.', ',')}
-                <span className="text-xs font-bold uppercase tracking-wider text-[#ff5148] ml-1.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#f75142] ml-1.5">
                   {activeRegime === 'primario_1_6' ? '/ 10' : '/ 20'}
                 </span>
               </>
@@ -964,8 +963,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           onClick={() => setActiveTab('resumo')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'resumo'
-              ? 'bg-[#002133] text-white'
-              : 'bg-white text-[#5c7285] hover:text-[#06283a] border border-[#e1e8ef]'
+              ? 'bg-[#f75142] text-white'
+              : 'bg-white text-[#5c7285] hover:text-[#232529] border border-[#e1e8ef]'
           }`}
         >
           <LayoutDashboard className="w-3.5 h-3.5" />
@@ -976,8 +975,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           onClick={() => setActiveTab('dados-pessoais')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'dados-pessoais'
-              ? 'bg-[#002133] text-white'
-              : 'bg-white text-[#5c7285] hover:text-[#06283a] border border-[#e1e8ef]'
+              ? 'bg-[#f75142] text-white'
+              : 'bg-white text-[#5c7285] hover:text-[#232529] border border-[#e1e8ef]'
           }`}
         >
           <User className="w-3.5 h-3.5" />
@@ -988,8 +987,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           onClick={() => setActiveTab('desempenho')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'desempenho'
-              ? 'bg-[#002133] text-white'
-              : 'bg-white text-[#5c7285] hover:text-[#06283a] border border-[#e1e8ef]'
+              ? 'bg-[#f75142] text-white'
+              : 'bg-white text-[#5c7285] hover:text-[#232529] border border-[#e1e8ef]'
           }`}
         >
           <Award className="w-3.5 h-3.5" />
@@ -1000,8 +999,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           onClick={() => setActiveTab('documentos')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'documentos'
-              ? 'bg-[#002133] text-white'
-              : 'bg-white text-[#5c7285] hover:text-[#06283a] border border-[#e1e8ef]'
+              ? 'bg-[#f75142] text-white'
+              : 'bg-white text-[#5c7285] hover:text-[#232529] border border-[#e1e8ef]'
           }`}
         >
           <FileCheck className="w-3.5 h-3.5" />
@@ -1012,8 +1011,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           onClick={() => setActiveTab('avisos')}
           className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
             activeTab === 'avisos'
-              ? 'bg-[#002133] text-white'
-              : 'bg-white text-[#5c7285] hover:text-[#06283a] border border-[#e1e8ef]'
+              ? 'bg-[#f75142] text-white'
+              : 'bg-white text-[#5c7285] hover:text-[#232529] border border-[#e1e8ef]'
           }`}
         >
           <Megaphone className="w-3.5 h-3.5" />
@@ -1031,7 +1030,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           <div className="w-8 h-8 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center shrink-0">
             <Lock className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="font-bold text-[#06283a] text-xs sm:text-sm">
+          <p className="font-bold text-[#232529] text-xs sm:text-sm">
             {demandStatus.message || `Prazo de lançamento encerrado em ${demandStatus.formattedExpirationDate}.`}
           </p>
         </div>
@@ -1040,12 +1039,12 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
       {!isGradeEntryLocked && !canEditAnyGrade && (activeTab === 'resumo' || activeTab === 'desempenho') && (
         <div className="mb-5 p-3.5 rounded-2xl bg-white border border-slate-200 shadow-2xs flex items-center gap-3 text-xs text-[#18364a]">
           <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0">
-            <Lock className="w-4 h-4 text-[#06283a]" />
+            <Lock className="w-4 h-4 text-[#232529]" />
           </div>
-          <p className="font-semibold text-[#06283a] text-xs sm:text-sm">
+          <p className="font-semibold text-[#232529] text-xs sm:text-sm">
             {!isProfessorUser
               ? 'Modo de consulta — edição exclusiva do professor titular.'
-              : `${currentStudent.classe} · ${currentStudent.turma} — apenas consulta.`}
+              : `${currentStudent.classe}, ${currentStudent.turma} — apenas consulta.`}
           </p>
         </div>
       )}
@@ -1083,13 +1082,13 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             <div className="px-3.5 sm:px-5 py-3.5 bg-neutral-50 border-b border-neutral-200 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <BookOpen className="w-4 h-4 text-neutral-900 shrink-0" />
-                <span className="text-xs font-black uppercase tracking-wider text-neutral-900">
+                <span className="text-xs font-bold uppercase tracking-wider text-neutral-900">
                   Pauta de Avaliação Curricular
                 </span>
                 <span className="text-[10px] font-bold text-neutral-700 bg-white border border-neutral-300 px-2 py-0.5 rounded-md max-w-full break-words">
-                  {activeRegime === 'primario_1_6' && '5ª e 6ª Classe • Escala 1 a 10 (Positiva ≥ 5)'}
-                  {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe • Escala 0 a 20 (Positiva ≥ 10)'}
-                  {activeRegime === 'iniciacao' && 'Pré-Escolar e 1ª a 4ª Classe • Qualitativa (Anexo I)'}
+                  {activeRegime === 'primario_1_6' && '5ª e 6ª Classe, Escala 1 a 10 (Positiva ≥ 5)'}
+                  {activeRegime === 'secundario_7_9' && '7ª a 13ª Classe, Escala 0 a 20 (Positiva ≥ 10)'}
+                  {activeRegime === 'iniciacao' && 'Pré-Escolar e 1ª a 4ª Classe, Qualitativa (Anexo I)'}
                 </span>
               </div>
 
@@ -1103,7 +1102,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                       onClick={() => setSelectedTrimestre(trim)}
                       className={`px-2.5 py-1.5 min-h-[34px] rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
                         selectedTrimestre === trim
-                          ? 'bg-neutral-900 text-white'
+                          ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                           : 'text-neutral-600 hover:text-neutral-900'
                       }`}
                     >
@@ -1215,7 +1214,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                             </select>
                           </td>
                           <td className="py-2.5 px-3 text-center">
-                            <span className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider border ${
+                            <span className={`inline-block px-2.5 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${
                               ratingConfig?.badgeClass || 'bg-neutral-100 text-neutral-900 border-neutral-300'
                             }`}>
                               {qFinal}
@@ -1327,7 +1326,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               />
             </div>
 
-            {/* Rodapé da Pauta de Notas com Média Geral e Botão Salvar */}
+            {/* Rodapé da Pauta de Notas com Média Geral e Botão Guardar */}
             <div className="px-5 py-4 bg-neutral-50 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-4 text-xs">
                 <span className="text-neutral-600">Total: <strong className="text-neutral-900">{grades.length}</strong> disciplinas</span>
@@ -1360,7 +1359,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 {canEditAnyGrade ? (
                   <button
                     onClick={handleSave}
-                    className="px-6 py-2 rounded-lg text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs bg-neutral-900 hover:bg-neutral-800 text-white cursor-pointer active:scale-95"
+                    className="px-6 py-2 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all shadow-xs bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] cursor-pointer active:scale-95"
                   >
                     <Save className="w-3.5 h-3.5" />
                     <span>Guardar Notas</span>
@@ -1382,8 +1381,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               <div className="bg-white rounded-2xl border border-[#e1e8ef] shadow-xs overflow-hidden">
             <div className="px-6 py-4 bg-slate-50/70 border-b border-[#e1e8ef] flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#ff5148]" />
-                <span className="text-xs font-black uppercase tracking-wider text-[#06283a]">
+                <FileText className="w-4 h-4 text-[#f75142]" />
+                <span className="text-xs font-bold uppercase tracking-wider text-[#232529]">
                   Ficha Biográfica e Documentação
                 </span>
               </div>
@@ -1397,10 +1396,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
             <div className="biographic-grid">
               {/* 1. Documento de Identificação */}
               <div className="biographic-item space-y-1.5">
-                <div className="text-[10px] font-black uppercase tracking-wider text-[#7c8fa3]">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#7c8fa3]">
                   Documento de Identificação
                 </div>
-                <div className="font-black text-[#06283a] text-sm">
+                <div className="font-bold text-[#232529] text-sm">
                   {currentStudent.tipoDocumento === 'Cedula pessoal' 
                     ? 'Cédula Pessoal' 
                     : currentStudent.tipoDocumento || (currentStudent.temDocumentos ? 'Bilhete de Identidade (BI)' : 'Sem Documento')}
@@ -1425,11 +1424,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
               {/* 2. Nascimento & Idade */}
               <div className="biographic-item space-y-1.5">
-                <div className="text-[10px] font-black uppercase tracking-wider text-[#7c8fa3]">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#7c8fa3]">
                   Nascimento & Idade
                 </div>
-                <div className="font-black text-[#06283a] text-sm flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-[#ff5148]" />
+                <div className="font-bold text-[#232529] text-sm flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-[#f75142]" />
                   <span>
                     {currentStudent.dataNascimento 
                       ? new Date(currentStudent.dataNascimento).toLocaleDateString('pt-PT') 
@@ -1437,45 +1436,45 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   </span>
                 </div>
                 <div className="text-xs text-[#5c7285] pt-1">
-                  Idade: <strong className="text-[#06283a]">{currentStudent.idade ?? 10} Anos</strong>
+                  Idade: <strong className="text-[#232529]">{currentStudent.idade ?? 10} Anos</strong>
                 </div>
                 <div className="text-xs text-[#5c7285]">
-                  Condição: <strong className="text-[#06283a]">{currentStudent.condicaoMatricula === 'repetente' ? 'Repetente' : 'Pela Primeira Vez'}</strong>
+                  Condição: <strong className="text-[#232529]">{currentStudent.condicaoMatricula === 'repetente' ? 'Repetente' : 'Pela Primeira Vez'}</strong>
                 </div>
               </div>
 
               {/* 3. Filiação */}
               <div className="biographic-item space-y-1.5">
-                <div className="text-[10px] font-black uppercase tracking-wider text-[#7c8fa3]">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#7c8fa3]">
                   Filiação
                 </div>
                 <div className="text-xs text-[#18364a] space-y-1">
                   <div>
                     <span className="text-[#7c8fa3]">Pai:</span>{' '}
-                    <strong className="text-[#06283a]">{currentStudent.nomePai || 'Manuel Golph'}</strong>
+                    <strong className="text-[#232529]">{currentStudent.nomePai || 'Manuel Golph'}</strong>
                   </div>
                   <div>
                     <span className="text-[#7c8fa3]">Mãe:</span>{' '}
-                    <strong className="text-[#06283a]">{currentStudent.nomeMae || 'Francisca Golph'}</strong>
+                    <strong className="text-[#232529]">{currentStudent.nomeMae || 'Francisca Golph'}</strong>
                   </div>
                 </div>
                 <div className="text-xs text-[#5c7285] pt-1">
-                  Parentesco do Encarregado: <strong className="text-[#06283a]">{currentStudent.parentescoEncarregado || 'Pai'}</strong>
+                  Parentesco do Encarregado: <strong className="text-[#232529]">{currentStudent.parentescoEncarregado || 'Pai'}</strong>
                 </div>
               </div>
 
               {/* 4. Residência & Observações */}
               <div className="biographic-item space-y-1.5">
-                <div className="text-[10px] font-black uppercase tracking-wider text-[#7c8fa3]">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#7c8fa3]">
                   Residência & Observações
                 </div>
                 <div className="flex items-start gap-1.5 text-xs text-[#18364a]">
-                  <MapPin className="w-3.5 h-3.5 text-[#ff5148] shrink-0 mt-0.5" />
+                  <MapPin className="w-3.5 h-3.5 text-[#f75142] shrink-0 mt-0.5" />
                   <span>{currentStudent.endereco || 'Bairro Palanca, Luanda'}</span>
                 </div>
                 {currentStudent.telefoneAlternativo && (
                   <div className="text-xs text-[#5c7285]">
-                    Telefone alternativo: <span className="font-mono font-bold text-[#06283a]">{currentStudent.telefoneAlternativo}</span>
+                    Telefone alternativo: <span className="font-mono font-bold text-[#232529]">{currentStudent.telefoneAlternativo}</span>
                   </div>
                 )}
                 <div className="text-xs text-[#5c7285] pt-1">
@@ -1492,11 +1491,11 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               className="px-6 py-4 flex items-center justify-between cursor-pointer select-none hover:bg-slate-50/70 transition-colors"
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-2xs">
+                <div className="w-8 h-8 rounded-xl bg-[#F2F2F7] text-[#232529] flex items-center justify-center shrink-0 shadow-2xs">
                   <Megaphone className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-black uppercase tracking-wider text-[#06283a]">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-[#232529]">
                     Mural Oficial
                   </h4>
                   <p className="text-xs text-[#5c7285] mt-0.5">
@@ -1506,7 +1505,7 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-[#ff5148]">
+                <span className="text-xs font-bold text-[#f75142]">
                   {isMuralExpanded ? 'Recolher' : 'Expandir'}
                 </span>
                 <div className="w-6 h-6 rounded-full bg-slate-100 flex items-center justify-center text-[#5c7285]">
@@ -1526,10 +1525,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                   >
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-[#06283a]">
+                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-[#232529]">
                           {ad.category}
                         </span>
-                        <h5 className="text-xs font-bold text-[#06283a]">{ad.title}</h5>
+                        <h5 className="text-xs font-bold text-[#232529]">{ad.title}</h5>
                       </div>
                       <p className="text-xs text-[#5c7285] line-clamp-1">{ad.summary}</p>
                     </div>
@@ -1554,88 +1553,88 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           <div className="bg-white rounded-2xl border border-[#e1e8ef] p-6 shadow-xs">
             <div className="flex items-center justify-between pb-4 mb-6 border-b border-[#e1e8ef]">
               <div className="flex items-center gap-2">
-                <User className="w-4 h-4 text-[#ff5148]" />
-                <h3 className="text-sm font-black uppercase tracking-wider text-[#06283a]">
+                <User className="w-4 h-4 text-[#f75142]" />
+                <h3 className="text-sm font-bold uppercase tracking-wider text-[#232529]">
                   Ficha Biográfica e de Contacto
                 </h3>
               </div>
               <button
                 onClick={handleSave}
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#002133] hover:bg-[#0b3d5c] text-white transition-colors cursor-pointer"
+                className="px-4 py-2 rounded-lg text-xs font-semibold bg-[#f75142] hover:bg-[#f75142] text-white transition-colors cursor-pointer"
               >
-                Atualizar Dados
+                Actualizar Dados
               </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
               <div className="space-y-4">
                 <div>
-                  <label className="block text-[11px] font-black uppercase tracking-wider text-[#7c8fa3] mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#7c8fa3] mb-1">
                     Nome Completo do Aluno
                   </label>
                   <input
                     type="text"
                     disabled
                     value={currentStudent.name}
-                    className="w-full bg-slate-50 border border-[#e1e8ef] rounded-lg px-3 py-2 text-xs font-bold text-[#06283a]"
+                    className="w-full bg-slate-50 border border-[#e1e8ef] rounded-lg px-3 py-2 text-xs font-bold text-[#232529]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-black uppercase tracking-wider text-[#7c8fa3] mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#7c8fa3] mb-1">
                     Nome do Pai
                   </label>
                   <input
                     type="text"
                     disabled
                     value={currentStudent.nomePai || 'Manuel Golph'}
-                    className="w-full bg-slate-50 border border-[#e1e8ef] rounded-lg px-3 py-2 text-xs font-bold text-[#06283a]"
+                    className="w-full bg-slate-50 border border-[#e1e8ef] rounded-lg px-3 py-2 text-xs font-bold text-[#232529]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-black uppercase tracking-wider text-[#7c8fa3] mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#7c8fa3] mb-1">
                     Nome da Mãe
                   </label>
                   <input
                     type="text"
                     disabled
                     value={currentStudent.nomeMae || 'Francisca Golph'}
-                    className="w-full bg-slate-50 border border-[#e1e8ef] rounded-lg px-3 py-2 text-xs font-bold text-[#06283a]"
+                    className="w-full bg-slate-50 border border-[#e1e8ef] rounded-lg px-3 py-2 text-xs font-bold text-[#232529]"
                   />
                 </div>
               </div>
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-[11px] font-black uppercase tracking-wider text-[#7c8fa3] mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#7c8fa3] mb-1">
                     Encarregado de Educação
                   </label>
                   <input
                     type="text"
                     value={encarregado}
                     onChange={(e) => setEncarregado(e.target.value)}
-                    className="w-full bg-white border border-[#e1e8ef] rounded-lg px-3 py-2 text-xs font-bold text-[#06283a] focus:ring-1 focus:ring-[#ff5148]"
+                    className="w-full bg-white border border-[#e1e8ef] rounded-lg px-3 py-2 text-xs font-bold text-[#232529] focus:ring-1 focus:ring-[#f75142]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-black uppercase tracking-wider text-[#7c8fa3] mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#7c8fa3] mb-1">
                     Telefone do Encarregado
                   </label>
                   <input
                     type="text"
                     value={telefone}
                     onChange={(e) => setTelefone(e.target.value)}
-                    className="w-full bg-white border border-[#e1e8ef] rounded-lg px-3 py-2 text-xs font-mono font-bold text-[#06283a] focus:ring-1 focus:ring-[#ff5148]"
+                    className="w-full bg-white border border-[#e1e8ef] rounded-lg px-3 py-2 text-xs font-mono font-bold text-[#232529] focus:ring-1 focus:ring-[#f75142]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-black uppercase tracking-wider text-[#7c8fa3] mb-1">
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-[#7c8fa3] mb-1">
                     Endereço de Residência
                   </label>
                   <input
                     type="text"
                     disabled
                     value={currentStudent.endereco || 'Bairro Palanca, Luanda'}
-                    className="w-full bg-slate-50 border border-[#e1e8ef] rounded-lg px-3 py-2 text-xs font-bold text-[#06283a]"
+                    className="w-full bg-slate-50 border border-[#e1e8ef] rounded-lg px-3 py-2 text-xs font-bold text-[#232529]"
                   />
                 </div>
               </div>
@@ -1650,8 +1649,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           <div className="bg-white rounded-2xl border border-[#e1e8ef] p-6 shadow-xs">
             <div className="flex items-center justify-between pb-4 mb-6 border-b border-[#e1e8ef]">
               <div className="flex items-center gap-2">
-                <FileCheck className="w-4 h-4 text-[#ff5148]" />
-                <h3 className="text-sm font-black uppercase tracking-wider text-[#06283a]">
+                <FileCheck className="w-4 h-4 text-[#f75142]" />
+                <h3 className="text-sm font-bold uppercase tracking-wider text-[#232529]">
                   Registro Civil e Arquivo Escolar
                 </h3>
               </div>
@@ -1664,22 +1663,22 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs">
               <div className="p-4 rounded-xl border border-[#e1e8ef] bg-[#f8f6f5] space-y-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#7c8fa3] block">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#7c8fa3] block">
                   Tipo de Documento
                 </span>
-                <p className="font-bold text-[#06283a] text-sm">
+                <p className="font-bold text-[#232529] text-sm">
                   {currentStudent.tipoDocumento === 'Cedula pessoal' ? 'Cédula Pessoal' : (currentStudent.tipoDocumento || 'Bilhete de Identidade')}
                 </p>
                 <p className="text-[#5c7285]">
-                  Nº Documento: <strong className="font-mono text-[#06283a]">{currentStudent.numeroDocumento || '004928192LA049'}</strong>
+                  N.º Documento: <strong className="font-mono text-[#232529]">{currentStudent.numeroDocumento || '004928192LA049'}</strong>
                 </p>
               </div>
 
               <div className="p-4 rounded-xl border border-[#e1e8ef] bg-[#f8f6f5] space-y-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-[#7c8fa3] block">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#7c8fa3] block">
                   Certidão / Anexo Digital
                 </span>
-                <p className="font-bold text-[#06283a] text-sm flex items-center gap-1.5">
+                <p className="font-bold text-[#232529] text-sm flex items-center gap-1.5">
                   <FileCheck className="w-4 h-4 text-[#087a58]" />
                   <span>{currentStudent.anexoDocumentoNome || 'bi_albert_golph_2026.pdf'}</span>
                 </p>
@@ -1698,8 +1697,8 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
           <div className="bg-white rounded-2xl border border-[#e1e8ef] p-6 shadow-xs">
             <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#e1e8ef]">
               <div className="flex items-center gap-2">
-                <Megaphone className="w-4 h-4 text-[#ff5148]" />
-                <h3 className="text-sm font-black uppercase tracking-wider text-[#06283a]">
+                <Megaphone className="w-4 h-4 text-[#f75142]" />
+                <h3 className="text-sm font-bold uppercase tracking-wider text-[#232529]">
                   Mural Oficial de Comunicados & Editais
                 </h3>
               </div>
@@ -1717,10 +1716,10 @@ export const StudentProfilePage: React.FC<StudentProfilePageProps> = ({
                 >
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-[#06283a]">
+                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-slate-100 text-[#232529]">
                         {ad.category}
                       </span>
-                      <h5 className="text-xs font-bold text-[#06283a]">{ad.title}</h5>
+                      <h5 className="text-xs font-bold text-[#232529]">{ad.title}</h5>
                     </div>
                     <p className="text-xs text-[#5c7285]">{ad.summary}</p>
                   </div>

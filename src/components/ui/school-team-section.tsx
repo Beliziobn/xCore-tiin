@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { X, ArrowUpRight, GraduationCap, Mail, Phone, Sparkles } from "lucide-react";
+import { SigreIcon } from "./SigreIcon";
 
 export interface SchoolMember {
   id: string;
@@ -30,25 +30,13 @@ export interface SchoolTeamSectionProps {
   onSelectMember?: (member: SchoolMember) => void;
 }
 
-// Automatic high-quality educational portraits fallback for local demo paths
-export const TEAM_IMAGE_FALLBACKS: Record<string, string> = {
-  "/team/ana-maria.jpg": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=72&w=200&fm=webp&auto=format&fit=crop",
-  "/team/carlos-manuel.jpg": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?q=72&w=200&fm=webp&auto=format&fit=crop",
-  "/team/joao-sebastiao.jpg": "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=72&w=200&fm=webp&auto=format&fit=crop",
-  "/team/maria-jose.jpg": "https://images.unsplash.com/photo-1580894732444-8ecded7900cd?q=72&w=200&fm=webp&auto=format&fit=crop",
-  "/team/pedro-antonio.jpg": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?q=72&w=200&fm=webp&auto=format&fit=crop",
-  "/team/isabel-domingos.jpg": "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?q=72&w=200&fm=webp&auto=format&fit=crop",
-  "/team/manuel-francisco.jpg": "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?q=72&w=200&fm=webp&auto=format&fit=crop",
-  "/team/teresa-paulo.jpg": "https://images.unsplash.com/photo-1567532939604-b6b5b0db2604?q=72&w=200&fm=webp&auto=format&fit=crop",
-  "/team/daniel-antonio.jpg": "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?q=72&w=200&fm=webp&auto=format&fit=crop",
-};
+export const TEAM_IMAGE_FALLBACKS: Record<string, string> = {};
 
 export const defaultSchoolMembers: SchoolMember[] = [];
 
 export default function SchoolTeamSection({
   members = defaultSchoolMembers,
-  title = "Conheça a nossa equipa",
-  subtitle = "Professores, coordenadores e gestores que fazem a diferença todos os dias em Quêssua.",
+  title = "Professores Registados na Rede",
   onSelectMember,
 }: SchoolTeamSectionProps) {
   const [selected, setSelected] = useState<SchoolMember | null>(null);
@@ -61,7 +49,6 @@ export default function SchoolTeamSection({
     const first = activeMembers.filter((_, i) => i % 3 === 0);
     const second = activeMembers.filter((_, i) => i % 3 === 1);
     const third = activeMembers.filter((_, i) => i % 3 === 2);
-
     return [first, second, third].filter((row) => row.length > 0);
   }, [activeMembers]);
 
@@ -75,86 +62,101 @@ export default function SchoolTeamSection({
   return (
     <section
       id="equipa"
-      className="relative w-full overflow-hidden bg-transparent py-20 text-slate-950"
+      className="relative w-full overflow-x-clip overflow-y-visible bg-transparent py-10 pb-14 text-[#232529]"
     >
       <motion.div
-        initial={{ opacity: 0, y: 16 }}
+        initial={{ opacity: 0, y: 10 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, amount: 0.2 }}
-        transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-        className="mx-auto mb-12 max-w-7xl px-5 text-center"
+        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+        className="mx-auto mb-6 max-w-7xl px-4 sm:px-6 lg:px-8 text-left flex flex-wrap items-center justify-between gap-3"
       >
-        <div className="mb-4 inline-flex items-center gap-2 rounded-full border border-slate-200/80 bg-white/80 backdrop-blur-xs px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#f75142] shadow-xs">
-          <GraduationCap className="h-4 w-4 text-[#f75142]" />
-          <span>Nossa Equipa Escolar</span>
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-full bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex items-center justify-center text-[#f75142]">
+            <SigreIcon name="school" size={18} />
+          </div>
+          <h2 className="text-xl font-semibold tracking-[-0.02em] text-[#232529] sm:text-2xl m-0">
+            {title}
+          </h2>
         </div>
 
-        <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl md:text-5xl">
-          {title}
-        </h2>
+        <span className="inline-flex items-center rounded-full bg-white shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] px-3.5 py-1 text-xs font-medium text-[#6E6E73] tabular-nums">
+          {activeMembers.length} {activeMembers.length === 1 ? "docente" : "docentes"}
+        </span>
       </motion.div>
 
       <div className="relative w-full">
         {rows.length === 0 ? (
-          <div className="mx-auto max-w-xl px-5 py-8 text-center">
-            <div className="rounded-3xl border border-dashed border-slate-300 bg-white/70 p-8 shadow-2xs">
-              <GraduationCap className="mx-auto mb-3 h-8 w-8 text-slate-400" />
-              <p className="text-sm font-bold text-slate-700">
-                Nenhum professor cadastrado no momento
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Assim que novos docentes forem registados e homologados na plataforma, os seus perfis aparecerão aqui.
-              </p>
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-2 text-left">
+            <div className="rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] bg-white p-8 flex items-center gap-4">
+              <div className="w-11 h-11 rounded-full bg-[#F2F2F7] text-[#6E6E73] flex items-center justify-center shrink-0">
+                <SigreIcon name="groups" size={22} />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-[#232529] m-0">
+                  Nenhum professor registado no momento
+                </p>
+              </div>
             </div>
           </div>
         ) : (
-          /* 3 Continuous animated rows */
-          <div className="relative z-10 flex flex-col gap-5 overflow-hidden py-8 sm:gap-7 sm:py-10">
-            {rows.map((row, rowIndex) => (
-              <motion.div
-                key={rowIndex}
-                className="flex min-w-max items-center gap-4 px-4 sm:gap-6"
-                animate={{
-                  x:
-                    rowIndex % 2 === 0
-                      ? ["0%", "-28%"]
-                      : ["-28%", "0%"],
-                }}
-                transition={{
-                  duration: 42 + rowIndex * 4,
-                  repeat: Infinity,
-                  ease: "linear",
-                }}
-              >
-                {[...row, ...row, ...row, ...row].map((member, index) => {
-                  const colIndex = index % row.length;
-                  const staggerOrder = colIndex * 3 + rowIndex;
-                  const cardDelay = Math.min(staggerOrder * 0.055 + 0.1, 0.75);
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <div className="relative z-10 overflow-hidden py-3 rounded-[24px]">
+              <div
+                className="pointer-events-none absolute inset-y-0 left-0 w-8 sm:w-14 z-20"
+                style={{ background: "linear-gradient(to right, #F2F2F7 0%, rgba(242,242,247,0) 100%)" }}
+                aria-hidden="true"
+              />
+              <div
+                className="pointer-events-none absolute inset-y-0 right-0 w-8 sm:w-14 z-20"
+                style={{ background: "linear-gradient(to left, #F2F2F7 0%, rgba(242,242,247,0) 100%)" }}
+                aria-hidden="true"
+              />
+              <div className="flex flex-col gap-4">
+              {rows.map((row, rowIndex) => (
+                <motion.div
+                  key={rowIndex}
+                  className="flex min-w-max items-center gap-3.5 py-1 sm:gap-4"
+                  animate={{
+                    x: rowIndex % 2 === 0 ? ["0%", "-25%"] : ["-25%", "0%"],
+                  }}
+                  transition={{
+                    duration: 50 + rowIndex * 4,
+                    repeat: Infinity,
+                    ease: "linear",
+                  }}
+                >
+                  {[...row, ...row, ...row, ...row].map((member, index) => {
+                    const colIndex = index % row.length;
+                    const staggerOrder = colIndex * 3 + rowIndex;
+                    const cardDelay = Math.min(staggerOrder * 0.05 + 0.08, 0.7);
 
-                  return (
-                    <MemberCapsule
-                      key={`${member.id}-${rowIndex}-${index}`}
-                      id={`member-capsule-${member.id}-${rowIndex}-${index}`}
-                      member={member}
-                      delay={cardDelay}
-                      onClick={() => handleSelect(member)}
-                    />
-                  );
-                })}
-              </motion.div>
-            ))}
+                    return (
+                      <MemberCapsule
+                        key={`${member.id}-${rowIndex}-${index}`}
+                        id={`member-capsule-${member.id}-${rowIndex}-${index}`}
+                        member={member}
+                        delay={cardDelay}
+                        onClick={() => handleSelect(member)}
+                      />
+                    );
+                  })}
+                </motion.div>
+              ))}
+              </div>
+            </div>
           </div>
         )}
       </div>
 
-      {/* Interactive Modal View - Clean Centered Card Design */}
+      {/* Interactive Modal View */}
       <AnimatePresence>
         {selected && (
           <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
             <motion.button
               type="button"
               aria-label="Fechar perfil"
-              className="absolute inset-0 cursor-default bg-slate-950/40 backdrop-blur-xs border-0"
+              className="absolute inset-0 cursor-default bg-[#232529]/35 backdrop-blur-xs border-0"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -165,131 +167,110 @@ export default function SchoolTeamSection({
               role="dialog"
               aria-modal="true"
               aria-label={`Perfil de ${selected.name}`}
-              initial={{ opacity: 0, scale: 0.94, y: 16 }}
+              initial={{ opacity: 0, scale: 0.95, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              transition={{ duration: 0.22, ease: "easeOut" }}
-              className="profile-modal relative z-10 w-full max-w-[380px] bg-white rounded-[24px] p-8 pb-7 text-center shadow-[0_20px_40px_-12px_rgba(0,0,0,0.12)] border border-slate-100"
+              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              className="profile-modal relative z-10 w-full max-w-[400px] bg-white rounded-[28px] p-7 text-left shadow-[0_20px_48px_rgba(35,37,41,0.16)] border-0"
             >
-              {/* Botão fechar */}
               <button
                 type="button"
                 onClick={() => setSelected(null)}
-                className="close-btn absolute top-4 right-4 w-9 h-9 rounded-full border-0 bg-[#F3F4F6] text-[#6B7280] hover:bg-[#E5E7EB] hover:text-[#111827] flex items-center justify-center cursor-pointer transition-all duration-200"
+                className="close-btn absolute top-4 right-4 w-9 h-9 rounded-full border-0 bg-[#F2F2F7] text-[#6E6E73] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center cursor-pointer transition-colors"
                 aria-label="Fechar"
               >
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M18 6L6 18M6 6l12 12" />
-                </svg>
+                <SigreIcon name="close" size={18} />
               </button>
 
-              {/* Foto */}
-              <div className="avatar-wrapper mb-[18px] flex justify-center">
-                <div className="w-24 h-24 rounded-full overflow-hidden border-4 border-white shadow-[0_8px_20px_rgba(0,0,0,0.1)] bg-slate-100">
+              <div className="flex items-center gap-4 mb-5 pr-8">
+                <div className="w-16 h-16 rounded-full overflow-hidden border-0 bg-[#F2F2F7] shrink-0">
                   <MemberImage
                     src={selected.photo}
                     alt={selected.name}
                     name={selected.name}
-                    className="avatar w-full h-full object-cover object-top"
+                    className="w-full h-full object-cover object-top"
                   />
+                </div>
+                <div className="min-w-0">
+                  <h2 className="text-lg font-semibold text-[#232529] leading-snug truncate">
+                    {selected.name}
+                  </h2>
+                  <p className="text-xs text-[#6E6E73] mt-0.5 truncate">
+                    {selected.role}
+                  </p>
                 </div>
               </div>
 
-              {/* Nome + cargo */}
-              <h2 className="name text-[1.375rem] font-bold text-[#111827] m-0 mb-1 flex items-center justify-center gap-1.5 tracking-tight">
-                <span>{selected.name}</span>
-                <svg className="verified shrink-0" width="18" height="18" viewBox="0 0 24 24" fill="#3B82F6">
-                  <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z" />
-                </svg>
-              </h2>
-              <p className="role text-[0.9rem] text-[#6B7280] m-0 mb-4 font-normal">
-                {selected.role}
-              </p>
-
-              {/* Badges */}
-              <div className="badges flex flex-wrap gap-2 justify-center mb-[22px]">
-                <span className="badge school inline-flex items-center gap-1.5 text-[0.75rem] font-medium py-1 px-2.5 rounded-full bg-[#FEF2F2] text-[#B91C1C]">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="shrink-0">
-                    <path d="M12 3L1 9l4 2.18v6L12 21l7-3.82v-6L23 9l-11-6z" />
-                  </svg>
-                  <span>{selected.schoolName || "Complexo Escolar Quêssua"}</span>
+              <div className="flex flex-wrap gap-2 mb-5">
+                <span className="inline-flex items-center text-xs font-medium py-1 px-3 rounded-full bg-[#F2F2F7] text-[#232529]">
+                  {selected.schoolName || "Rede Municipal de Quêssua"}
                 </span>
                 {(selected.subject || selected.department) && (
-                  <span className="badge subject inline-flex items-center gap-1 text-[0.75rem] font-medium py-1 px-2.5 rounded-full bg-[#F0FDF4] text-[#15803D]">
+                  <span className="inline-flex items-center text-xs font-medium py-1 px-3 rounded-full bg-[#f75142]/10 text-[#f75142]">
                     {selected.subject || selected.department}
                   </span>
                 )}
               </div>
 
-              {/* Stats (estilo imagem 2) */}
-              <div className="stats flex items-center justify-center gap-4 bg-[#F9FAFB] rounded-[16px] py-3.5 px-3 mb-5 border border-slate-100/60">
-                <div className="stat flex flex-col items-center min-w-[70px]">
-                  <span className="stat-value text-[1.05rem] font-bold text-[#111827] leading-tight">
-                    {selected.presenceRate !== undefined ? `${selected.presenceRate}%` : "98%"}
-                  </span>
-                  <span className="stat-label text-[0.7rem] text-[#6B7280] mt-0.5 font-medium">
-                    Assiduidade
+              <div className="grid grid-cols-3 gap-2 bg-[#F2F2F7] rounded-[20px] p-4 mb-5 border-0">
+                <div>
+                  <span className="text-[11px] text-[#6E6E73] block">Assiduidade</span>
+                  <span className="text-sm font-semibold text-[#232529] tabular-nums">
+                    {selected.presenceRate !== undefined ? `${selected.presenceRate}%` : "Sem registo"}
                   </span>
                 </div>
-                <div className="stat-divider w-px h-7 bg-[#E5E7EB]" />
-                <div className="stat flex flex-col items-center min-w-[70px]">
-                  <span className="stat-value text-[1.05rem] font-bold text-[#111827] leading-tight">
-                    {selected.gradeClass || "6ª"}
-                  </span>
-                  <span className="stat-label text-[0.7rem] text-[#6B7280] mt-0.5 font-medium">
-                    {selected.turma ? `Classe • Turma ${selected.turma}` : "Classe • Turma A"}
+                <div>
+                  <span className="text-[11px] text-[#6E6E73] block">Classe</span>
+                  <span className="text-sm font-semibold text-[#232529]">
+                    {selected.gradeClass || "N/D"}
                   </span>
                 </div>
-                <div className="stat-divider w-px h-7 bg-[#E5E7EB]" />
-                <div className="stat flex flex-col items-center min-w-[70px]">
-                  <span className="stat-value text-[1.05rem] font-bold text-[#111827] leading-tight">
-                    {selected.room || "Sala 05"}
-                  </span>
-                  <span className="stat-label text-[0.7rem] text-[#6B7280] mt-0.5 font-medium">
-                    {selected.location || "Pavilhão 2"}
+                <div>
+                  <span className="text-[11px] text-[#6E6E73] block">Turma</span>
+                  <span className="text-sm font-semibold text-[#232529]">
+                    {selected.turma || "N/D"}
                   </span>
                 </div>
               </div>
 
-              {/* Descrição curta */}
-              <p className="description text-[0.875rem] text-[#4B5563] leading-relaxed m-0 mb-5 text-center">
-                {selected.bio || `Professora com registro oficial ativo. Leciona ${selected.subject || "aulas curriculares"} na 6ª Classe – Turma A.`}
-              </p>
+              {selected.bio && (
+                <p className="text-xs text-[#383B42] leading-relaxed mb-5">
+                  {selected.bio}
+                </p>
+              )}
 
-              {/* Contactos */}
-              <div className="contacts flex flex-col gap-2.5 mb-6">
-                <a
-                  href={`mailto:${selected.email || "ana.paula.lourenco@educacao.gov.ao"}`}
-                  className="contact-item flex items-center justify-center gap-2 text-[0.85rem] text-[#374151] hover:text-[#111827] transition-colors no-underline"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-slate-500">
-                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" />
-                    <polyline points="22,6 12,13 2,6" />
-                  </svg>
-                  <span>{selected.email || "ana.paula.lourenco@educacao.gov.ao"}</span>
-                </a>
-                <a
-                  href={`tel:${(selected.phone || "+244 927 334 550").replace(/\s+/g, "")}`}
-                  className="contact-item flex items-center justify-center gap-2 text-[0.85rem] text-[#374151] hover:text-[#111827] transition-colors no-underline"
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-slate-500">
-                    <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
-                  </svg>
-                  <span>{selected.phone || "+244 927 334 550"}</span>
-                </a>
-              </div>
+              {(selected.email || selected.phone) && (
+                <div className="space-y-2 mb-5 text-xs text-[#383B42]">
+                  {selected.email && (
+                    <a
+                      href={`mailto:${selected.email}`}
+                      className="block hover:text-[#232529] transition-colors truncate"
+                    >
+                      {selected.email}
+                    </a>
+                  )}
+                  {selected.phone && (
+                    <a
+                      href={`tel:${selected.phone.replace(/\s+/g, "")}`}
+                      className="block hover:text-[#232529] transition-colors tabular-nums"
+                    >
+                      {selected.phone}
+                    </a>
+                  )}
+                </div>
+              )}
 
-              {/* CTA */}
-              <button
-                type="button"
-                onClick={() => {
-                  const email = selected.email || "ana.paula.lourenco@educacao.gov.ao";
-                  window.location.href = `mailto:${email}`;
-                }}
-                className="cta-btn w-full bg-[#111827] hover:bg-[#1F2937] active:scale-[0.99] text-white border-0 rounded-[14px] p-3.5 text-[0.95rem] font-semibold cursor-pointer transition-all duration-200 shadow-xs"
-              >
-                Contactar
-              </button>
+              {selected.email && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.location.href = `mailto:${selected.email}`;
+                  }}
+                  className="w-full bg-[#f75142] hover:brightness-95 text-white border-0 rounded-full py-3 text-sm font-semibold cursor-pointer transition-all active:scale-[0.97]"
+                >
+                  Contactar Docente
+                </button>
+              )}
             </motion.div>
           </div>
         )}
@@ -319,27 +300,19 @@ function MemberCapsule({
       id={id}
       type="button"
       onClick={onClick}
-      initial={
-        shouldReduceMotion
-          ? { opacity: 0 }
-          : { opacity: 0, y: 18, scale: 0.94 }
-      }
-      whileInView={
-        shouldReduceMotion
-          ? { opacity: 1 }
-          : { opacity: 1, y: 0, scale: 1 }
-      }
+      initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.96 }}
+      whileInView={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
       viewport={{ once: true, amount: 0.05 }}
       transition={{
-        duration: shouldReduceMotion ? 0.2 : 0.45,
+        duration: shouldReduceMotion ? 0.2 : 0.4,
         delay: shouldReduceMotion ? 0 : delay,
         ease: [0.22, 1, 0.36, 1],
       }}
-      whileHover={{ scale: 1.045, y: -2 }}
-      whileTap={{ scale: 0.97 }}
-      className="group flex shrink-0 items-center gap-3 rounded-full border border-slate-200 bg-white p-2 pr-7 text-left shadow-xs transition-colors duration-300 hover:border-[#f75142] hover:shadow-lg sm:gap-4 sm:pr-8 cursor-pointer"
+      whileHover={{ y: -2 }}
+      whileTap={{ scale: 0.98 }}
+      className="group flex shrink-0 items-center gap-3 rounded-full border-0 bg-white p-2 pr-6 text-left shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] transition-all duration-200 hover:shadow-[var(--shadow-soft-hover)] sm:gap-3.5 sm:pr-7 cursor-pointer"
     >
-      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-full border border-slate-200 bg-slate-100 transition-colors group-hover:border-[#f75142] sm:h-16 sm:w-16">
+      <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full border-0 bg-[#F2F2F7] sm:h-14 sm:w-14">
         <MemberImage
           src={member.photo}
           alt={member.name}
@@ -349,14 +322,14 @@ function MemberCapsule({
       </div>
 
       <span className="flex min-w-0 flex-col leading-tight">
-        <span className="max-w-[210px] truncate text-sm font-bold text-slate-950 group-hover:text-[#f75142] transition-colors sm:text-base">
+        <span className="max-w-[210px] truncate text-sm font-semibold text-[#232529] group-hover:text-[#f75142] transition-colors">
           {member.name}
         </span>
-        <span className="mt-0.5 max-w-[210px] truncate text-xs font-semibold text-[#f75142]">
+        <span className="mt-0.5 max-w-[210px] truncate text-xs font-medium text-[#f75142]">
           {member.subject || member.role}
         </span>
         {member.schoolName && (
-          <span className="mt-0.5 max-w-[210px] truncate text-[11px] text-slate-500">
+          <span className="mt-0.5 max-w-[210px] truncate text-[11px] text-[#6E6E73]">
             {member.schoolName}
           </span>
         )}
@@ -376,12 +349,7 @@ function MemberImage({
   name: string;
   className?: string;
 }) {
-  const [imgSrc, setImgSrc] = useState<string>(() => {
-    if (src && TEAM_IMAGE_FALLBACKS[src]) {
-      return TEAM_IMAGE_FALLBACKS[src];
-    }
-    return src;
-  });
+  const [imgSrc] = useState<string>(src || "");
   const [hasError, setHasError] = useState(false);
 
   const initials = useMemo(() => {
@@ -393,16 +361,12 @@ function MemberImage({
   }, [name]);
 
   const handleError = () => {
-    if (src && TEAM_IMAGE_FALLBACKS[src] && imgSrc !== TEAM_IMAGE_FALLBACKS[src]) {
-      setImgSrc(TEAM_IMAGE_FALLBACKS[src]);
-    } else {
-      setHasError(true);
-    }
+    setHasError(true);
   };
 
   if (hasError || !imgSrc) {
     return (
-      <div className={`flex items-center justify-center bg-gradient-to-br from-[#002133] to-[#f75142] text-white font-black text-sm tracking-wider ${className}`}>
+      <div className={`flex items-center justify-center bg-[#f75142]/10 text-[#f75142] font-semibold text-sm ${className}`}>
         <span>{initials}</span>
       </div>
     );

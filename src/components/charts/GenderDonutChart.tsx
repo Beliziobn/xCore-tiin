@@ -21,7 +21,7 @@ interface GenderDonutChartProps {
 }
 
 const GENDER_COLORS = {
-  female: '#002133',
+  female: '#232529',
   male: '#64748b',
 };
 
@@ -29,9 +29,9 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
   femaleCount = 0,
   maleCount = 0,
   totalCount,
-  title = 'Distribuição por Gênero',
+  title = 'Distribuição por Género',
   badgeText = 'Alunos',
-  subtitle = 'Composição do corpo discente por gênero',
+  subtitle = 'Composição do corpo discente por género',
   onSelectGender,
 }) => {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
@@ -78,15 +78,15 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
         title={title}
         badgeText={badgeText}
         subtitle={subtitle}
-        icon={<Users className="w-4 h-4 text-[#002133]" />}
+        icon={<Users className="w-4 h-4 text-[#232529]" />}
         highlightMetric={{
           value: calculatedTotal.toLocaleString(),
-          status: `${femalePercent}% F • ${malePercent}% M`,
+          status: `${femalePercent}% F, ${malePercent}% M`,
           trend: 'neutral',
         }}
         segmentedControl={{
-          options: ['% Taxa', 'Nº Alunos'],
-          selected: displayUnit === 'percent' ? '% Taxa' : 'Nº Alunos',
+          options: ['% Taxa', 'N.º Alunos'],
+          selected: displayUnit === 'percent' ? '% Taxa' : 'N.º Alunos',
           onChange: (val) => setDisplayUnit(val === '% Taxa' ? 'percent' : 'count'),
         }}
       />
@@ -121,7 +121,7 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
                         />
                         <span className="font-bold text-slate-200">{item.name}</span>
                       </div>
-                      <div className="font-mono text-sm font-black text-white">
+                      <div className="font-mono text-sm font-bold text-white">
                         {item.value.toLocaleString()} <span className="text-slate-400 text-xs font-normal">estudantes</span>
                       </div>
                       <div className="text-[10px] text-slate-300 mt-0.5">
@@ -176,7 +176,7 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
           <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
             {selectedGender ? selectedGender : 'Total Alunos'}
           </span>
-          <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight font-sans">
+          <span className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight font-sans">
             {displayUnit === 'percent'
               ? selectedGender === 'Feminino'
                 ? `${femalePercent}%`
@@ -190,8 +190,8 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
               : calculatedTotal.toLocaleString()}
           </span>
           <span className="text-[11px] font-bold text-slate-500 flex items-center gap-1 mt-0.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#002133]" />
-            {selectedGender ? 'Clique p/ Ver Lista' : 'Ativos no Ano'}
+            <span className="w-1.5 h-1.5 rounded-full bg-[#f75142]" />
+            {selectedGender ? 'Clique p/ Ver Lista' : 'Activos no Ano'}
           </span>
         </div>
       </div>
@@ -205,7 +205,7 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
               key={item.name}
               className={`p-3 rounded-2xl border transition-all duration-200 cursor-pointer ${
                 isSelected
-                  ? 'bg-slate-100 border-[#002133] shadow-xs ring-1 ring-[#002133]/30 translate-y-[-1px]'
+                  ? 'bg-slate-100 border-[#232529] shadow-xs ring-1 ring-[#f75142]/25 translate-y-[-1px]'
                   : hoveredIndex === idx
                   ? 'bg-slate-50 border-slate-300 shadow-xs'
                   : 'bg-slate-50/60 border-slate-200 hover:border-slate-300'
@@ -224,14 +224,14 @@ export const GenderDonutChart: React.FC<GenderDonutChartProps> = ({
                     {item.shortLabel}
                   </span>
                 </div>
-                <span className="text-xs font-black text-slate-900 font-mono">
+                <span className="text-xs font-bold text-slate-900 font-mono">
                   {displayUnit === 'percent' ? `${item.percent}%` : item.value.toLocaleString()}
                 </span>
               </div>
 
               <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1.5 font-medium">
                 <span>{item.value.toLocaleString()} inscritos</span>
-                <span className="text-[10px] text-[#002133] font-bold hover:underline">Ver alunos</span>
+                <span className="text-[10px] text-[#232529] font-bold hover:underline">Ver alunos</span>
               </div>
 
               {/* Smooth Track Bar */}

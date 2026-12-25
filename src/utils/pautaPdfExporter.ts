@@ -17,6 +17,7 @@ import { resolveSchoolLeadership } from './authApprovalStorage';
 import { isPlaceholderSchoolName, resolveCanonicalSchool } from './schoolMatcher';
 import { normalizeClasseName, normalizeTurmaName } from './turmaStudentsService';
 import { getAngolaEmblemPngDataUrl } from './angolaEmblem';
+import { runWithActionProgress } from './actionProgress';
 
 async function getJsPDFConstructor(): Promise<any> {
   const mod: any = await import('jspdf');
@@ -90,14 +91,31 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
     onProgress,
   } = options;
 
-  onProgress?.('Iniciando compilação da pauta oficial com jsPDF...');
+  const pautaLabel =
+    periodo === 'FINAL'
+      ? `A emitir Pauta Final (${metadata.classe || 'Turma'})`
+      : mode === 'geral'
+      ? `A emitir Pauta Geral — ${periodo}.º Trimestre`
+      : `A emitir Mini-Pauta (${selectedDiscipline})`;
 
-  const [Ctor, emblemData] = await Promise.all([
-    getJsPDFConstructor(),
-    getAngolaEmblemPngDataUrl(),
-  ]);
+  return runWithActionProgress(
+    {
+      label: pautaLabel,
+      detail: 'A carregar motor PDF e insígnia oficial...',
+      doneDetail: 'Pauta oficial descarregada em PDF.',
+      category: 'pdf',
+    },
+    async (report) => {
+      onProgress?.('Iniciando compilação da pauta oficial com jsPDF...');
+      report(20, 'A carregar motor PDF e insígnia oficial...');
 
-  const isAllDisciplines = mode === 'geral' || selectedDiscipline === 'TODAS';
+      const [Ctor, emblemData] = await Promise.all([
+        getJsPDFConstructor(),
+        getAngolaEmblemPngDataUrl(),
+      ]);
+      report(48, `A compor grelha oficial (${students.length} alunos)...`);
+
+      const isAllDisciplines = mode === 'geral' || selectedDiscipline === 'TODAS';
   const isFinal = periodo === 'FINAL';
 
   // Landscape when showing all disciplines OR when showing Pauta Final of 1 discipline (to fit Iº, IIº, IIIº Trimestres + MFD)
@@ -882,6 +900,7 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
   renderSummaryAndSignatures(currentY);
 
   onProgress?.('Concluindo exportação e descarregando ficheiro...');
+  report(90, 'A finalizar e descarregar PDF...');
 
   const periodSlug =
     periodo === 'FINAL'
@@ -893,4 +912,6 @@ export async function exportPautaToPDF(options: ExportPautaOptions): Promise<voi
   const filename = `${periodSlug}_${discSlug}_${defaultMeta.classe.replace(/\s+/g, '_')}_${defaultMeta.turma.replace(/\s+/g, '_')}.pdf`;
 
   pdf.save(filename);
+    }
+  );
 }

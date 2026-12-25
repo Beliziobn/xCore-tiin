@@ -65,7 +65,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
   data: externalData,
   title = 'Relatório de Desempenho',
   badgeText = 'Desempenho',
-  subtitle = 'Evolução e aproveitamento por período letivo',
+  subtitle = 'Evolução e aproveitamento por período lectivo',
   targetRate: initialTarget = 80,
   onOpenDrillDown,
 }) => {
@@ -166,7 +166,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
               onClick={() => setTargetRate(rate)}
               className={`px-2 py-0.5 rounded-md text-[11px] font-bold transition-all cursor-pointer ${
                 targetRate === rate
-                  ? 'bg-[#002133] text-white shadow-2xs'
+                  ? 'bg-[#f75142] text-white shadow-2xs'
                   : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
               }`}
             >
@@ -205,7 +205,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
                     x={x}
                     y={y + 12}
                     textAnchor="middle"
-                    fill={isSelected ? '#002133' : '#64748b'}
+                    fill={isSelected ? '#232529' : '#64748b'}
                     fontSize={11}
                     fontWeight={isSelected ? 800 : 500}
                     fontFamily="inherit"
@@ -236,7 +236,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
                   const rep = payload.find((p) => p.dataKey === 'reprovacao')?.value;
 
                   return (
-                    <div className="bg-[#002133] text-white p-3 rounded-xl shadow-xl text-xs border border-slate-700">
+                    <div className="bg-[#f75142] text-white p-3 rounded-xl shadow-xl text-xs border border-slate-700">
                       <div className="flex items-center justify-between gap-4 mb-2 pb-1.5 border-b border-slate-700">
                         <span className="font-bold text-slate-200">{label}</span>
                         <span className="text-[10px] bg-slate-800 text-slate-200 font-bold px-2 py-0.5 rounded-md border border-slate-600">
@@ -287,7 +287,7 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
                 return (
                   <Cell
                     key={`approval-cell-${idx}`}
-                    fill={isSelected ? '#002133' : '#334155'}
+                    fill={isSelected ? '#232529' : '#334155'}
                     className="transition-all duration-200 cursor-pointer"
                   />
                 );
@@ -320,59 +320,57 @@ export const PerformanceBarChart: React.FC<PerformanceBarChartProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.2 }}
-            className="my-3 p-3.5 rounded-2xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+            className="my-3 p-3.5 rounded-[16px] bg-[#FBFBFD] border border-[#E8E8ED] flex flex-col gap-2.5 text-xs"
           >
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-bold text-slate-900">{selectedItem.period}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="font-bold text-[#232529]">{selectedItem.period}</span>
                 <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-md ${
+                  className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full ${
                     selectedItem.aprovacao >= targetRate
-                      ? 'bg-[#002133] text-white'
-                      : 'bg-slate-200 text-slate-800'
+                      ? 'bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/20'
+                      : 'bg-[#F2F2F7] text-[#383B42] border border-[#E8E8ED]'
                   }`}
                 >
                   {selectedItem.aprovacao}% Aproveitamento ({selectedItem.aprovacao >= targetRate ? 'Acima da Meta' : 'Abaixo da Meta'})
                 </span>
               </div>
-              <p className="text-slate-500 text-[11px] mt-1 flex items-center gap-3">
-                <span>Distinção: <strong className="text-[#002133]">{selectedItem.distincao || 20}</strong></span>
-                <span>•</span>
-                <span>Regular: <strong className="text-slate-700">{selectedItem.regular || 21}</strong></span>
-                <span>•</span>
-                <span>Recuperação: <strong className="text-rose-600">{selectedItem.recuperacao || 5}</strong></span>
-              </p>
-            </div>
 
-            <button
-              type="button"
-              onClick={() => onOpenDrillDown?.(selectedItem.period)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-slate-100 text-[#002133] font-bold rounded-xl border border-slate-300 transition-colors shadow-2xs self-start sm:self-center cursor-pointer shrink-0"
-            >
-              <span>Filtrar Alunos</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
+              <button
+                type="button"
+                onClick={() => onOpenDrillDown?.(selectedItem.period)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white hover:bg-[#F2F2F7] text-[#232529] font-semibold rounded-full border border-[#E8E8ED] transition-colors cursor-pointer shrink-0"
+              >
+                <span>Filtrar Alunos</span>
+                <ArrowRight className="w-3.5 h-3.5 text-[#f75142]" />
+              </button>
+            </div>
+            <div className="text-[#6E6E73] text-[11px] flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span>Distinção: <strong className="text-[#232529] tabular-nums">{selectedItem.distincao ?? 0}</strong></span>
+              <span>Regular: <strong className="text-[#383B42] tabular-nums">{selectedItem.regular ?? 0}</strong></span>
+              <span>Recuperação: <strong className="text-[#f75142] tabular-nums">{selectedItem.recuperacao ?? 0}</strong></span>
+            </div>
           </motion.div>
         </AnimatePresence>
       )}
 
       {/* Structured Legend & Status Footer */}
-      <div className="pt-3 border-t border-slate-100/90 flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 font-bold text-slate-800">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#002133] shrink-0" />
+      <div className="pt-3 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex items-center gap-4">
+          <div className="flex items-center gap-1.5 font-semibold text-[#232529]">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#232529] shrink-0" />
             <span>Aprovação</span>
           </div>
 
-          <div className="flex items-center gap-1.5 font-medium text-slate-600">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#f75142] shrink-0" />
+          <div className="flex items-center gap-1.5 font-medium text-[#383B42]">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#f75142] shrink-0" />
             <span>Reprovação</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-[11px] font-bold text-slate-600 bg-slate-50 px-3 py-1 rounded-md border border-slate-200">
-          <Target className="w-3.5 h-3.5 text-[#002133]" />
-          <span>Meta: <strong className="text-[#002133] font-mono">{targetRate}%</strong></span>
+        <div className="flex items-center gap-2 text-[11px] font-semibold text-[#383B42] bg-[#F2F2F7] px-3 py-1 rounded-full border border-[#E8E8ED]">
+          <Target className="w-3.5 h-3.5 text-[#f75142]" />
+          <span>Meta: <strong className="text-[#232529] font-mono">{targetRate}%</strong></span>
         </div>
       </div>
     </motion.div>

@@ -58,6 +58,7 @@ interface OfficialDocumentModalProps {
   initialViewMode?: 'requerimento' | 'emissao';
   onMarkAsConcluidoAndNotify?: (request: QuickServiceRequest) => void;
   onOpenNotifyModal?: (request: QuickServiceRequest) => void;
+  onEditRequest?: (request: QuickServiceRequest) => void;
 }
 
 export function buildEfectividadeRecordFromQuickRequest(
@@ -175,6 +176,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
   initialViewMode = 'emissao',
   onMarkAsConcluidoAndNotify,
   onOpenNotifyModal,
+  onEditRequest,
 }) => {
   const printRef = useRef<HTMLDivElement>(null);
   const [genderOverride, setGenderOverride] = useState<'M' | 'F' | null>(null);
@@ -527,55 +529,55 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
           }
         }
       `}</style>
-      <div className="bg-white rounded-3xl max-w-4xl w-full border border-slate-200 shadow-2xl flex flex-col max-h-[92vh] overflow-hidden print:block print:max-h-none print:border-0 print:shadow-none print:rounded-none print:max-w-none print:w-full">
-        {/* Top Control Bar (Hidden during print) */}
-        <div className="px-6 py-4 bg-[#002133] text-white flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/10 text-white flex items-center justify-center border border-white/15">
+      <div className="bg-white rounded-[28px] max-w-4xl w-full ring-1 ring-[#232529]/[0.06] shadow-[0_24px_64px_rgba(35,37,41,0.18)] flex flex-col max-h-[92vh] overflow-hidden print:block print:max-h-none print:border-0 print:ring-0 print:shadow-none print:rounded-none print:max-w-none print:w-full">
+        {/* Top Control Bar (Hidden during print) — Clean Light Header */}
+        <div className="px-5 sm:px-6 py-4 bg-white border-b border-[#E8E8ED] flex flex-wrap items-center justify-between gap-3 shrink-0 print:hidden">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
               <FileText className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-mono text-xs font-black bg-white text-[#002133] px-2 py-0.5 rounded">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-mono text-[11.5px] font-semibold bg-[#F2F2F7] text-[#232529] px-2.5 py-0.5 rounded-full">
                   {request.protocol}
                 </span>
-                <span className="text-sm font-bold text-slate-100">
+                <span className="text-[14px] font-bold text-[#232529] truncate">
                   {viewMode === 'requerimento'
                     ? 'Documento Formal Recebido (Requerimento A4)'
-                    : 'Documento Oficial a Emitir SIGRE (A4)'}
+                    : 'Documento Oficial a Emitir (A4)'}
                 </span>
               </div>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Direcção Municipal da Educação do Quêssua • Província de Malanje
+              <p className="text-[12px] text-[#6E6E73] mt-0.5 truncate">
+                Direcção Municipal da Educação do Quêssua, Província de Malanje
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* View Mode Switcher: Documento Recebido vs Documento Emitido */}
+            {/* View Mode Switcher */}
             <div
               role="group"
               aria-label="Modo de visualização do documento"
-              className="inline-flex items-center bg-slate-900/70 p-1 rounded-xl border border-white/15"
+              className="inline-flex items-center bg-[#F2F2F7] p-1 rounded-full"
             >
               <button
                 type="button"
                 onClick={() => setViewMode('requerimento')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   viewMode === 'requerimento'
-                    ? 'bg-white text-[#002133]'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-white text-[#232529] shadow-[0_2px_6px_rgba(35,37,41,0.08)]'
+                    : 'text-[#6E6E73] hover:text-[#232529]'
                 }`}
               >
-                Pedido Recebido (Requerimento)
+                Pedido Recebido
               </button>
               <button
                 type="button"
                 onClick={() => setViewMode('emissao')}
-                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-all cursor-pointer whitespace-nowrap ${
                   viewMode === 'emissao'
-                    ? 'bg-[#f75142] text-white'
-                    : 'text-slate-300 hover:text-white'
+                    ? 'bg-white text-[#232529] shadow-[0_2px_6px_rgba(35,37,41,0.08)]'
+                    : 'text-[#6E6E73] hover:text-[#232529]'
                 }`}
               >
                 Documento a Emitir
@@ -586,7 +588,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
             <div
               role="group"
               aria-label="Concordância de género"
-              className="inline-flex items-center bg-slate-900/70 p-1 rounded-xl border border-white/15"
+              className="inline-flex items-center bg-[#F2F2F7] p-1 rounded-full"
             >
               <button
                 type="button"
@@ -596,8 +598,10 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     setEditableEfectividade({ ...editableEfectividade, tratamento: 'Senhor' });
                   }
                 }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  !isFeminino ? 'bg-white text-[#002133]' : 'text-slate-300 hover:text-white'
+                className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-all cursor-pointer ${
+                  !isFeminino
+                    ? 'bg-white text-[#232529] shadow-[0_2px_6px_rgba(35,37,41,0.08)]'
+                    : 'text-[#6E6E73] hover:text-[#232529]'
                 }`}
               >
                 Senhor
@@ -610,8 +614,10 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     setEditableEfectividade({ ...editableEfectividade, tratamento: 'Senhora' });
                   }
                 }}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  isFeminino ? 'bg-[#f75142] text-white' : 'text-slate-300 hover:text-white'
+                className={`px-3 py-1.5 rounded-full text-[12px] font-semibold transition-all cursor-pointer ${
+                  isFeminino
+                    ? 'bg-white text-[#232529] shadow-[0_2px_6px_rgba(35,37,41,0.08)]'
+                    : 'text-[#6E6E73] hover:text-[#232529]'
                 }`}
               >
                 Senhora
@@ -622,10 +628,10 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowQuickEdit((prev) => !prev)}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border ${
+                className={`h-9 px-3.5 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer ${
                   showQuickEdit
-                    ? 'bg-white text-[#002133] border-white'
-                    : 'bg-slate-900/70 hover:bg-slate-800 text-slate-200 border-white/15'
+                    ? 'bg-[#f75142]/10 text-[#f75142]'
+                    : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
                 }`}
               >
                 <Edit3 className="w-3.5 h-3.5" />
@@ -633,25 +639,37 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
               </button>
             )}
 
+            {onEditRequest && (
+              <button
+                type="button"
+                onClick={() => onEditRequest(request)}
+                className="h-9 px-3.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+                title="Editar informações do formulário e dados do documento"
+              >
+                <Edit3 className="w-3.5 h-3.5 text-[#f75142]" />
+                <span>Editar Pedido</span>
+              </button>
+            )}
+
             <button
               type="button"
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handleDownloadPdf}
-              className="px-4 py-2 bg-[#f75142] hover:bg-[#e04436] disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
-              title="Baixar diretamente o Documento em PDF (1 página A4, fiel à Pré-visualização SIGRE)"
+              className="h-9 px-4 bg-[#f75142] hover:bg-[#e14335] disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+              title="Transferir documento em PDF (1 página A4)"
             >
               <FileDown className="w-4 h-4" />
-              <span>Baixar PDF</span>
+              <span>Transferir PDF</span>
             </button>
 
             <button
               type="button"
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handlePrint}
-              className="px-4 py-2 bg-neutral-900 hover:bg-black border border-white/20 disabled:opacity-45 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+              className="h-9 px-4 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] disabled:opacity-45 disabled:cursor-not-allowed rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Imprimir (1 Página A4)</span>
+              <span>Imprimir A4</span>
             </button>
 
             {onOpenNotifyModal && !isCancelledRequest && (
@@ -661,7 +679,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   onClose();
                   onOpenNotifyModal(request);
                 }}
-                className="px-4 py-2 bg-white hover:bg-slate-100 text-[#002133] rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer shadow-xs"
+                className="h-9 px-4 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 <MessageSquare className="w-4 h-4" />
                 <span>Notificar Levantamento</span>
@@ -671,119 +689,120 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition-colors cursor-pointer"
+              aria-label="Fechar pré-visualização"
+              className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {/* Collapsible Quick Editor for Declaração de Efectividade fields (Hidden in print) */}
         {showQuickEdit && editableEfectividade && request.serviceType === 'DECLARACAO_EFECTIVIDADE' && (
-          <div className="px-4 sm:px-6 py-4 bg-slate-800 border-b border-slate-700 text-white grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs shrink-0 print:hidden">
+          <div className="px-5 sm:px-6 py-4 bg-[#FBFBFD] border-b border-[#E8E8ED] grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 text-xs shrink-0 print:hidden">
             <div>
-              <label className="block text-[10px] font-bold text-slate-300 uppercase mb-1">Nome Completo</label>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">Nome completo</label>
               <input
                 type="text"
                 value={editableEfectividade.nome}
                 onChange={(e) => setEditableEfectividade({ ...editableEfectividade, nome: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs"
+                className="w-full h-9 px-3 rounded-[14px] bg-[#F2F2F7] border-0 text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-300 uppercase mb-1">Nome do Pai</label>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">Nome do pai</label>
               <input
                 type="text"
                 value={editableEfectividade.pai}
                 onChange={(e) => setEditableEfectividade({ ...editableEfectividade, pai: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs"
+                className="w-full h-9 px-3 rounded-[14px] bg-[#F2F2F7] border-0 text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-300 uppercase mb-1">Nome da Mãe</label>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">Nome da mãe</label>
               <input
                 type="text"
                 value={editableEfectividade.mae}
                 onChange={(e) => setEditableEfectividade({ ...editableEfectividade, mae: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs"
+                className="w-full h-9 px-3 rounded-[14px] bg-[#F2F2F7] border-0 text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-300 uppercase mb-1">Naturalidade / Província</label>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">Naturalidade / Província</label>
               <div className="grid grid-cols-2 gap-1.5">
                 <input
                   type="text"
                   value={editableEfectividade.naturalidade}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, naturalidade: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs"
+                  className="w-full h-9 px-3 rounded-[14px] bg-[#F2F2F7] border-0 text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
                   placeholder="Naturalidade"
                 />
                 <input
                   type="text"
                   value={editableEfectividade.provNat}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, provNat: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs"
+                  className="w-full h-9 px-3 rounded-[14px] bg-[#F2F2F7] border-0 text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
                   placeholder="Província"
                 />
               </div>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-300 uppercase mb-1">Data de Nascimento</label>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">Data de nascimento</label>
               <input
                 type="date"
                 value={editableEfectividade.nascimento}
                 onChange={(e) => setEditableEfectividade({ ...editableEfectividade, nascimento: e.target.value })}
-                className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs"
+                className="w-full h-9 px-3 rounded-[14px] bg-[#F2F2F7] border-0 text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
               />
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-300 uppercase mb-1">Nº do BI & Emissão</label>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">N.º do B.I. e emissão</label>
               <div className="grid grid-cols-2 gap-1.5">
                 <input
                   type="text"
                   value={editableEfectividade.bi}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, bi: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs"
+                  className="w-full h-9 px-3 rounded-[14px] bg-[#F2F2F7] border-0 text-[#232529] font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
                 />
                 <input
                   type="date"
                   value={editableEfectividade.biEmissao}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, biEmissao: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs"
+                  className="w-full h-9 px-3 rounded-[14px] bg-[#F2F2F7] border-0 text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
                 />
               </div>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-300 uppercase mb-1">Categoria & Grau</label>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">Categoria e grau</label>
               <div className="grid grid-cols-2 gap-1.5">
                 <input
                   type="text"
                   value={editableEfectividade.categoria}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, categoria: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs"
+                  className="w-full h-9 px-3 rounded-[14px] bg-[#F2F2F7] border-0 text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
                 />
                 <input
                   type="text"
                   value={editableEfectividade.grau}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, grau: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs"
+                  className="w-full h-9 px-3 rounded-[14px] bg-[#F2F2F7] border-0 text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
                 />
               </div>
             </div>
             <div>
-              <label className="block text-[10px] font-bold text-slate-300 uppercase mb-1">Nº Agente & Escola</label>
+              <label className="block text-[11px] font-semibold text-[#6E6E73] mb-1">N.º Agente e escola</label>
               <div className="grid grid-cols-2 gap-1.5">
                 <input
                   type="text"
                   value={editableEfectividade.agente}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, agente: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs"
+                  className="w-full h-9 px-3 rounded-[14px] bg-[#F2F2F7] border-0 text-[#232529] font-mono text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
                 />
                 <input
                   type="text"
                   value={editableEfectividade.escola}
                   onChange={(e) => setEditableEfectividade({ ...editableEfectividade, escola: e.target.value })}
-                  className="w-full px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-600 text-white text-xs"
+                  className="w-full h-9 px-3 rounded-[14px] bg-[#F2F2F7] border-0 text-[#232529] text-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25"
                 />
               </div>
             </div>
@@ -829,20 +848,20 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   value: `${details.tratamento ? `${details.tratamento} ` : ''}${request.requesterName}`,
                   tone: 'red',
                 },
-                { label: 'Contacto Telefónico / E-mail', value: [request.requesterPhone, request.requesterEmail].filter(Boolean).join(' · ') || '—' },
+                { label: 'Contacto Telefónico / E-mail', value: [request.requesterPhone, request.requesterEmail].filter(Boolean).join(', ') || '—' },
               ];
 
               if (isSigreAdminService) {
                 if (details.pai || details.mae) {
                   reqRows.push({
                     label: 'Filiação',
-                    value: [details.pai ? `Pai: ${details.pai}` : '', details.mae ? `Mãe: ${details.mae}` : ''].filter(Boolean).join(' · '),
+                    value: [details.pai ? `Pai: ${details.pai}` : '', details.mae ? `Mãe: ${details.mae}` : ''].filter(Boolean).join(', '),
                   });
                 }
                 if (details.nascimento || details.naturalidade) {
                   reqRows.push({
                     label: 'Nascimento / Naturalidade',
-                    value: [details.nascimento ? fmtPt(details.nascimento) : '', details.naturalidade, details.provNat].filter(Boolean).join(' · '),
+                    value: [details.nascimento ? fmtPt(details.nascimento) : '', details.naturalidade, details.provNat].filter(Boolean).join(', '),
                   });
                 }
                 if (details.employeeBi) {
@@ -857,7 +876,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 if (details.funcao || details.employeeCategory || details.grau) {
                   reqRows.push({
                     label: 'Função / Categoria / Grau',
-                    value: [details.funcao, details.employeeCategory, details.grau].filter(Boolean).join(' · '),
+                    value: [details.funcao, details.employeeCategory, details.grau].filter(Boolean).join(', '),
                   });
                 }
                 if (details.employeeSchoolOrDepartment || request.targetSchoolName) {
@@ -869,13 +888,13 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 if (details.sigreServico) {
                   reqRows.push({
                     label: 'Banco / Conta / Salário',
-                    value: [details.sigreServico.bancoFinal || details.sigreServico.banco, details.sigreServico.conta ? `Conta ${details.sigreServico.conta}` : '', details.sigreServico.salario ? `${fmtKz(Number(details.sigreServico.salario) || 0)} Kz` : ''].filter(Boolean).join(' · '),
+                    value: [details.sigreServico.bancoFinal || details.sigreServico.banco, details.sigreServico.conta ? `Conta ${details.sigreServico.conta}` : '', details.sigreServico.salario ? `${fmtKz(Number(details.sigreServico.salario) || 0)} Kz` : ''].filter(Boolean).join(', '),
                   });
                 }
                 if (details.sigreGuiaFerias) {
                   reqRows.push({
                     label: 'Licença / Período',
-                    value: [details.sigreGuiaFerias.tipolic, details.sigreGuiaFerias.dias ? `${details.sigreGuiaFerias.dias} dias` : '', details.sigreGuiaFerias.ini ? `${fmtPt(details.sigreGuiaFerias.ini)} a ${fmtPt(details.sigreGuiaFerias.fim)}` : ''].filter(Boolean).join(' · '),
+                    value: [details.sigreGuiaFerias.tipolic, details.sigreGuiaFerias.dias ? `${details.sigreGuiaFerias.dias} dias` : '', details.sigreGuiaFerias.ini ? `${fmtPt(details.sigreGuiaFerias.ini)} a ${fmtPt(details.sigreGuiaFerias.fim)}` : ''].filter(Boolean).join(', '),
                   });
                 }
               } else {
@@ -895,12 +914,12 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     enrollmentCheck.classe || details.studentClasse,
                     enrollmentCheck.turma || details.studentTurma,
                     enrollmentCheck.turno || details.studentPeriodo,
-                  ].filter(Boolean).join(' · ') || '—',
+                  ].filter(Boolean).join(', ') || '—',
                 });
                 if (details.trimestre || details.academicYear) {
                   reqRows.push({
                     label: 'Período / Ano Lectivo',
-                    value: [details.trimestre, details.academicYear].filter(Boolean).join(' · '),
+                    value: [details.trimestre, details.academicYear].filter(Boolean).join(', '),
                   });
                 }
                 if (request.destinationSchoolName || details.destinationSchool) {
@@ -912,7 +931,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                 reqRows.push({
                   label: 'Conferência de Matrícula na Escola',
                   value: enrollmentCheck.isEnrolled
-                    ? `MATRÍCULA CONFIRMADA (${enrollmentCheck.matchedName} · ${enrollmentCheck.classe} ${enrollmentCheck.turma})`
+                    ? `MATRÍCULA CONFIRMADA (${enrollmentCheck.matchedName}, ${enrollmentCheck.classe} ${enrollmentCheck.turma})`
                     : `SEM REGISTO DE MATRÍCULA NESTA ESCOLA (${enrollmentCheck.reason || 'Não matriculado'})`,
                   tone: enrollmentCheck.isEnrolled ? 'bold' : 'red',
                 });
@@ -1083,7 +1102,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     className="w-16 h-auto object-contain mx-auto"
                   />
                 </div>
-                <p className="text-sm font-bold uppercase">REPÚBLICA DE ANGOLA · DIRECÇÃO MUNICIPAL DA EDUCAÇÃO DO QUÊSSUA</p>
+                <p className="text-sm font-bold uppercase">REPÚBLICA DE ANGOLA, DIRECÇÃO MUNICIPAL DA EDUCAÇÃO DO QUÊSSUA</p>
                 <div className="max-w-xl mx-auto p-6 rounded-2xl border-2 border-red-300 bg-red-50 space-y-2 text-left">
                   <div className="flex items-center gap-2 text-red-900 font-bold text-base">
                     <Ban className="w-5 h-5 text-red-700 shrink-0" />
@@ -1101,7 +1120,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setViewMode('requerimento')}
-                      className="px-4 py-2 bg-[#002133] text-white text-xs font-bold rounded-xl cursor-pointer print:hidden"
+                      className="px-4 py-2 bg-[#f75142] text-white text-xs font-bold rounded-xl cursor-pointer print:hidden"
                     >
                       Ver Documento Formal do Pedido (Requerimento)
                     </button>
@@ -1460,7 +1479,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   </div>
 
                   <div className="a4-title-wrap">
-                    <h1>GUIA DE FÉRIAS Nº {rec.ng || '____'}/{rec.ang || '____'}</h1>
+                    <h1>GUIA DE FÉRIAS N.º {rec.ng || '____'}/{rec.ang || '____'}</h1>
                   </div>
 
                   <div className="a4-body-copy mt-6 space-y-5" style={{ lineHeight: 1.5 }}>
@@ -1564,7 +1583,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                   </div>
 
                   <div className="a4-title-wrap">
-                    <h1>GUIA DE COLOCAÇÃO Nº {rec.num || '_______'}/{rec.ano || '____'}</h1>
+                    <h1>GUIA DE COLOCAÇÃO N.º {rec.num || '_______'}/{rec.ano || '____'}</h1>
                   </div>
 
                   <div className="a4-body-copy mt-6 space-y-5" style={{ lineHeight: 1.5 }}>
@@ -1743,7 +1762,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
 
                     <div className="bg-slate-50 print:bg-white border border-slate-300 print:border-0 p-2.5 print:p-0 rounded-xl flex items-center justify-between text-slate-950 print:text-black">
                       <div className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#002133] print:hidden" />
+                        <CheckCircle2 className="w-4 h-4 text-[#232529] print:hidden" />
                         <span>Situação Académica: <strong>{academicStatusLabel}</strong></span>
                       </div>
                       <span className="font-bold text-slate-800 print:text-black">Extraído das Mini-Pautas e Pautas Oficiais</span>
@@ -1764,7 +1783,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                         <div>
                           <span className="text-slate-600 print:text-black">Classe / Turma:</span>{' '}
-                          <strong className="text-black">{resolvedClasse} • {resolvedTurma} ({resolvedSala})</strong>
+                          <strong className="text-black">{resolvedClasse}, {resolvedTurma} ({resolvedSala})</strong>
                         </div>
                         <div>
                           <span className="text-slate-600 print:text-black">Período / Turno:</span>{' '}
@@ -1814,7 +1833,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                       {details.reservedTurma && (
                         <div className="pt-1 border-t border-slate-200 print:border-black/20 flex flex-wrap items-center justify-between gap-2">
                           <span>
-                            Vaga Confirmada e Reservada na Escola de Destino: <strong>{details.reservedTurma} ({details.reservedTurno || 'Manhã'}{details.reservedSala ? ` • ${details.reservedSala}` : ''})</strong>
+                            Vaga Confirmada e Reservada na Escola de Destino: <strong>{details.reservedTurma} ({details.reservedTurno || 'Manhã'}{details.reservedSala ? `, ${details.reservedSala}` : ''})</strong>
                           </span>
                           {details.vacancyRespondedBy && (
                             <span>Homologado por: <strong>{details.vacancyRespondedBy}</strong></span>
@@ -1873,7 +1892,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
               type="button"
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handleDownloadPdf}
-              className="px-4 py-2 bg-[#f75142] hover:bg-[#e04436] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="px-4 py-2 bg-[#f75142] hover:bg-[#f75142] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <FileDown className="w-4 h-4" />
               <span>{viewMode === 'requerimento' ? 'Baixar Requerimento (PDF)' : 'Baixar Declaração (PDF)'}</span>
@@ -1883,7 +1902,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
               type="button"
               disabled={!canPrintOrDownloadCurrentView}
               onClick={handlePrint}
-              className="px-4 py-2 bg-[#002133] hover:bg-black disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="px-4 py-2 bg-[#f75142] hover:bg-[#f75142] disabled:opacity-45 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <Printer className="w-4 h-4" />
               <span>Imprimir (1 Página)</span>
@@ -1898,7 +1917,7 @@ export const OfficialDocumentModal: React.FC<OfficialDocumentModalProps> = ({
                     onMarkAsConcluidoAndNotify(request);
                     onClose();
                   }}
-                  className="px-4 py-2 bg-neutral-900 hover:bg-black text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  className="px-4 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold rounded-full flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Marcar Emitido & Concluir</span>

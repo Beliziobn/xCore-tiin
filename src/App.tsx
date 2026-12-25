@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, startTransition, lazy, Suspense } from 'react';
 import { Navbar } from './components/Navbar';
 import { Hero } from './components/Hero';
 import { StatCards } from './components/StatCards';
@@ -64,8 +64,57 @@ import {
   rescuePendingOfflineQueueToSupabase,
   subscribeSigreGlobalRealtime,
   attachWindowFocusRevalidation,
+  startSupabaseKeepAlive,
   SUPABASE_FALLBACK_POLL_MS,
 } from './utils/supabaseSync';
+import { ActionProgressDock } from './components/common/ActionProgressDock';
+import {
+  loadAuthPage,
+  loadPendingApprovalPage,
+  loadCloudFooter,
+  loadCyanCardsSection,
+  loadSchoolTeamSection,
+  loadDirectorStatisticsPage,
+  loadDirectorTeachersPage,
+  loadDirectorStudentsPage,
+  loadDirectorRoomsPage,
+  loadDirectorClassesPage,
+  loadDirectorProfilePage,
+  loadDirectorAttendancePage,
+  loadDirectorApprovalsPage,
+  loadDirectorPautasPage,
+  loadAdminStatisticsPage,
+  loadAdminSchoolsPage,
+  loadAdminTeachersPage,
+  loadAdminStudentsPage,
+  loadAdminDirectorsPage,
+  loadAdminProfilePage,
+  loadAdminAnnouncementsPage,
+  loadAdminApprovalsPage,
+  loadAdminSupabasePage,
+  loadTeacherStatisticsPage,
+  loadTeacherClassPage,
+  loadTeacherProfilePage,
+  loadTeacherAttendancePage,
+  loadStudentProfilePage,
+  loadDeclaracaoEfectividadePage,
+  loadQuickServicesPage,
+  loadAboutPlatformPage,
+  loadTermsOfUsePage,
+  loadPrivacyPolicyPage,
+  loadSecurityDataProtectionPage,
+  loadMeetingsHubPage,
+  loadNotFoundPage,
+  loadThankYouPage,
+  loadCasesPage,
+  loadMapsRoutesPage,
+  loadFAQPage,
+  loadAdminAuditLogsModal,
+  loadExcelExportModal,
+  loadGoogleSheetsModal,
+  loadRagIntelligenceModal,
+  loadBackupManagerModal,
+} from './utils/routePrefetch';
 import { isExpressApiAvailable } from './utils/apiAvailability';
 import { saveStudent, setActiveDirectorSchoolId, getActiveDirectorSchool, getStoredStudents } from './utils/studentStorage';
 import {
@@ -113,8 +162,8 @@ import { lazyWithChunkRetry } from './utils/runtimeRecovery';
 import { logoutGoogle } from './utils/googleAuth';
 import { Sparkles, X } from 'lucide-react';
 
-// Core entry & shell components imported statically for instant initial render and unified React pre-bundling
-const AuthPage = lazyWithChunkRetry(() => import('./components/pages/AuthPage').then((m) => ({ default: m.AuthPage })));
+// Core entry & shell components reusing routePrefetch loaders so hover/touch prefetch hits the exact same chunk promise
+const AuthPage = lazyWithChunkRetry(loadAuthPage);
 import { PublicLandingPage } from './components/pages/PublicLandingPage';
 import { MobileFloatingNav } from './components/MobileFloatingNav';
 import { AccessDeniedGuard } from './components/common/AccessDeniedGuard';
@@ -126,40 +175,12 @@ import {
 } from './components/common/ViewSkeletons';
 
 // Secondary shell & below-the-fold sections lazy-loaded to lighten initial JS parse and execution
-const PendingApprovalPage = lazyWithChunkRetry(() => import('./components/pages/PendingApprovalPage').then((m) => ({ default: m.PendingApprovalPage })));
-const CloudFooter = lazyWithChunkRetry(() => import('./components/CloudFooter').then((m) => ({ default: m.CloudFooter })));
-const CyanCardsSection = lazyWithChunkRetry(() => import('./components/CyanCardsSection').then((m) => ({ default: m.CyanCardsSection })));
-const SchoolTeamSection = lazyWithChunkRetry(() => import('./components/ui/school-team-section'));
+const PendingApprovalPage = lazyWithChunkRetry(loadPendingApprovalPage);
+const CloudFooter = lazyWithChunkRetry(loadCloudFooter);
+const CyanCardsSection = lazyWithChunkRetry(loadCyanCardsSection);
+const SchoolTeamSection = lazyWithChunkRetry(loadSchoolTeamSection);
 
-// Role Pages code-split on demand (keeps initial bundle ultra-fast by deferring Recharts, jsPDF, ExcelJS, html2canvas & 20k+ lines of role UI)
-const loadDirectorStatisticsPage = () => import('./components/pages/director/DirectorStatisticsPage').then((m) => ({ default: m.DirectorStatisticsPage }));
-const loadDirectorTeachersPage = () => import('./components/pages/director/DirectorTeachersPage').then((m) => ({ default: m.DirectorTeachersPage }));
-const loadDirectorStudentsPage = () => import('./components/pages/director/DirectorStudentsPage').then((m) => ({ default: m.DirectorStudentsPage }));
-const loadDirectorRoomsPage = () => import('./components/pages/director/DirectorRoomsPage').then((m) => ({ default: m.DirectorRoomsPage }));
-const loadDirectorClassesPage = () => import('./components/pages/director/DirectorClassesPage').then((m) => ({ default: m.DirectorClassesPage }));
-const loadDirectorProfilePage = () => import('./components/pages/director/DirectorProfilePage').then((m) => ({ default: m.DirectorProfilePage }));
-const loadDirectorAttendancePage = () => import('./components/pages/director/DirectorAttendancePage').then((m) => ({ default: m.DirectorAttendancePage }));
-const loadDirectorApprovalsPage = () => import('./components/pages/director/DirectorApprovalsPage').then((m) => ({ default: m.DirectorApprovalsPage }));
-const loadDirectorPautasPage = () => import('./components/pages/director/DirectorPautasPage').then((m) => ({ default: m.DirectorPautasPage }));
-
-const loadAdminStatisticsPage = () => import('./components/pages/admin/AdminStatisticsPage').then((m) => ({ default: m.AdminStatisticsPage }));
-const loadAdminSchoolsPage = () => import('./components/pages/admin/AdminSchoolsPage').then((m) => ({ default: m.AdminSchoolsPage }));
-const loadAdminTeachersPage = () => import('./components/pages/admin/AdminTeachersPage').then((m) => ({ default: m.AdminTeachersPage }));
-const loadAdminStudentsPage = () => import('./components/pages/admin/AdminStudentsPage').then((m) => ({ default: m.AdminStudentsPage }));
-const loadAdminDirectorsPage = () => import('./components/pages/admin/AdminDirectorsPage').then((m) => ({ default: m.AdminDirectorsPage }));
-const loadAdminProfilePage = () => import('./components/pages/admin/AdminProfilePage').then((m) => ({ default: m.AdminProfilePage }));
-const loadAdminAnnouncementsPage = () => import('./components/pages/admin/AdminAnnouncementsPage').then((m) => ({ default: m.AdminAnnouncementsPage }));
-const loadAdminApprovalsPage = () => import('./components/pages/admin/AdminApprovalsPage').then((m) => ({ default: m.AdminApprovalsPage }));
-
-const loadTeacherStatisticsPage = () => import('./components/pages/TeacherStatisticsPage').then((m) => ({ default: m.TeacherStatisticsPage }));
-const loadTeacherClassPage = () => import('./components/pages/TeacherClassPage').then((m) => ({ default: m.TeacherClassPage }));
-const loadTeacherProfilePage = () => import('./components/pages/TeacherProfilePage').then((m) => ({ default: m.TeacherProfilePage }));
-const loadTeacherAttendancePage = () => import('./components/pages/TeacherAttendancePage').then((m) => ({ default: m.TeacherAttendancePage }));
-const loadStudentProfilePage = () => import('./components/pages/StudentProfilePage').then((m) => ({ default: m.StudentProfilePage }));
-
-const loadDeclaracaoEfectividadePage = () => import('./components/pages/DeclaracaoEfectividadePage').then((m) => ({ default: m.DeclaracaoEfectividadePage }));
-const loadQuickServicesPage = () => import('./components/pages/QuickServicesPage').then((m) => ({ default: m.QuickServicesPage }));
-
+// Role Pages code-split on demand (loaders shared 1:1 with utils/routePrefetch.ts)
 const DirectorStatisticsPage = lazyWithChunkRetry(loadDirectorStatisticsPage);
 const DirectorTeachersPage = lazyWithChunkRetry(loadDirectorTeachersPage);
 const DirectorStudentsPage = lazyWithChunkRetry(loadDirectorStudentsPage);
@@ -188,17 +209,17 @@ const StudentProfilePage = lazyWithChunkRetry(loadStudentProfilePage);
 const DeclaracaoEfectividadePage = lazyWithChunkRetry(loadDeclaracaoEfectividadePage);
 const QuickServicesPage = lazyWithChunkRetry(loadQuickServicesPage);
 
-// Secondary Institutional & Legal Pages (wrapped with lazyWithChunkRetry for automatic chunk error recovery after Cloudflare Workers deploys)
-const AboutPlatformPage = lazyWithChunkRetry(() => import('./components/pages/legal/AboutPlatformPage').then((m) => ({ default: m.AboutPlatformPage })));
-const TermsOfUsePage = lazyWithChunkRetry(() => import('./components/pages/legal/TermsOfUsePage').then((m) => ({ default: m.TermsOfUsePage })));
-const PrivacyPolicyPage = lazyWithChunkRetry(() => import('./components/pages/legal/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })));
-const SecurityDataProtectionPage = lazyWithChunkRetry(() => import('./components/pages/legal/SecurityDataProtectionPage').then((m) => ({ default: m.SecurityDataProtectionPage })));
-const MeetingsHubPage = lazyWithChunkRetry(() => import('./components/pages/MeetingsHubPage').then((m) => ({ default: m.MeetingsHubPage })));
-const NotFoundPage = lazyWithChunkRetry(() => import('./components/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
-const ThankYouPage = lazyWithChunkRetry(() => import('./components/pages/ThankYouPage').then((m) => ({ default: m.ThankYouPage })));
-const CasesPage = lazyWithChunkRetry(() => import('./components/pages/CasesPage').then((m) => ({ default: m.CasesPage })));
-const MapsRoutesPage = lazyWithChunkRetry(() => import('./components/pages/MapsRoutesPage').then((m) => ({ default: m.MapsRoutesPage })));
-const FAQPage = lazyWithChunkRetry(() => import('./components/pages/FAQPage').then((m) => ({ default: m.FAQPage })));
+// Secondary Institutional & Legal Pages (wrapped with lazyWithChunkRetry + shared routePrefetch loaders)
+const AboutPlatformPage = lazyWithChunkRetry(loadAboutPlatformPage);
+const TermsOfUsePage = lazyWithChunkRetry(loadTermsOfUsePage);
+const PrivacyPolicyPage = lazyWithChunkRetry(loadPrivacyPolicyPage);
+const SecurityDataProtectionPage = lazyWithChunkRetry(loadSecurityDataProtectionPage);
+const MeetingsHubPage = lazyWithChunkRetry(loadMeetingsHubPage);
+const NotFoundPage = lazyWithChunkRetry(loadNotFoundPage);
+const ThankYouPage = lazyWithChunkRetry(loadThankYouPage);
+const CasesPage = lazyWithChunkRetry(loadCasesPage);
+const MapsRoutesPage = lazyWithChunkRetry(loadMapsRoutesPage);
+const FAQPage = lazyWithChunkRetry(loadFAQPage);
 
 // Lazy-loaded Heavy Modals (mounted strictly on demand with zero visual spinner fallback + automatic chunk recovery)
 const StatDetailModal = lazyWithChunkRetry(() => import('./components/StatDetailModal').then((m) => ({ default: m.StatDetailModal })));
@@ -206,15 +227,15 @@ const ModuleDetailModal = lazyWithChunkRetry(() => import('./components/ModuleDe
 const InfoModal = lazyWithChunkRetry(() => import('./components/InfoModal').then((m) => ({ default: m.InfoModal })));
 const SessionSettingsModal = lazyWithChunkRetry(() => import('./components/SessionSettingsModal').then((m) => ({ default: m.SessionSettingsModal })));
 const AdminRegistrationModal = lazyWithChunkRetry(() => import('./components/pages/admin/AdminRegistrationModal').then((m) => ({ default: m.AdminRegistrationModal })));
-const AdminAuditLogsModal = lazyWithChunkRetry(() => import('./components/pages/admin/AdminAuditLogsModal').then((m) => ({ default: m.AdminAuditLogsModal })));
-const ExcelExportModal = lazyWithChunkRetry(() => import('./components/modals/ExcelExportModal').then((m) => ({ default: m.ExcelExportModal })));
-const GoogleSheetsModal = lazyWithChunkRetry(() => import('./components/modals/GoogleSheetsModal').then((m) => ({ default: m.GoogleSheetsModal })));
+const AdminAuditLogsModal = lazyWithChunkRetry(loadAdminAuditLogsModal);
+const ExcelExportModal = lazyWithChunkRetry(loadExcelExportModal);
+const GoogleSheetsModal = lazyWithChunkRetry(loadGoogleSheetsModal);
 const SupportChatModal = lazyWithChunkRetry(() => import('./components/chat/SupportChatModal').then((m) => ({ default: m.SupportChatModal })));
 const DemoRequestModal = lazyWithChunkRetry(() => import('./components/modals/DemoRequestModal').then((m) => ({ default: m.DemoRequestModal })));
 const ZoomMeetingModal = lazyWithChunkRetry(() => import('./components/meetings/ZoomMeetingModal').then((m) => ({ default: m.ZoomMeetingModal })));
-const RagIntelligenceModal = lazyWithChunkRetry(() => import('./components/rag/RagIntelligenceModal').then((m) => ({ default: m.RagIntelligenceModal })));
-const BackupManagerModal = lazyWithChunkRetry(() => import('./components/modals/BackupManagerModal').then((m) => ({ default: m.BackupManagerModal })));
-const AdminSupabasePage = lazyWithChunkRetry(() => import('./components/pages/admin/AdminSupabasePage').then((m) => ({ default: m.AdminSupabasePage })));
+const RagIntelligenceModal = lazyWithChunkRetry(loadRagIntelligenceModal);
+const BackupManagerModal = lazyWithChunkRetry(loadBackupManagerModal);
+const AdminSupabasePage = lazyWithChunkRetry(loadAdminSupabasePage);
 
 // Route-specific fluid skeletons are provided by PageRouteSkeleton in ./components/common/ViewSkeletons
 
@@ -257,6 +278,15 @@ export default function App() {
   const [authLoadingAction, setAuthLoadingAction] = useState<'login' | 'register' | null>(null);
   const [currentView, setCurrentView] = useState<string>(() => {
     try {
+      if (typeof window !== 'undefined') {
+        const rawHash = (window.location.hash || '').trim();
+        if (rawHash.startsWith('#/') && !rawHash.includes('access_token=')) {
+          const hashView = decodeURIComponent(rawHash.slice(2)).trim();
+          if (hashView && hashView !== 'ucore-home' && hashView !== 'ucore-parallax') {
+            return hashView;
+          }
+        }
+      }
       const isSessionActive = sessionStorage.getItem('ucore_session_active') === 'true';
       const hasUser = Boolean(localStorage.getItem('ucore_active_user'));
       if (isSessionActive && hasUser) {
@@ -270,36 +300,73 @@ export default function App() {
       return 'home';
     }
   });
-  const [isRouteSkeletonActive, setIsRouteSkeletonActive] = useState(false);
-  const lastRenderedRouteRef = useRef<string>(`${currentPage}::${currentView}`);
+  // Instant optimistic nav highlight updated synchronously (< 16ms) before React.startTransition renders the target page
+  const [navHighlightView, setNavHighlightView] = useState<string>(currentView);
+  useEffect(() => {
+    setNavHighlightView(currentView);
+  }, [currentView]);
+
+  const navigateInstant = useCallback(
+    (nextView: string, nextPage: 'home' | 'login' | 'register' = 'home') => {
+      setNavHighlightView(nextView);
+      startTransition(() => {
+        setCurrentPage(nextPage);
+        setCurrentView(nextView);
+      });
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+    },
+    []
+  );
+
+  // Synchronize URL hash with currentView / currentPage for shareable routes and browser back/forward
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const rawHash = window.location.hash || '';
+    if (rawHash.includes('access_token=') || rawHash.includes('error_description=')) return;
+    const targetSlug =
+      currentPage === 'login'
+        ? 'entrar'
+        : currentPage === 'register'
+        ? 'registar'
+        : currentView && currentView !== 'home'
+        ? currentView
+        : '';
+    const nextHash = targetSlug ? `#/${encodeURIComponent(targetSlug)}` : '';
+    if (window.location.hash !== nextHash) {
+      try {
+        window.history.replaceState(null, '', nextHash || window.location.pathname + window.location.search);
+      } catch {}
+    }
+  }, [currentPage, currentView]);
 
   useEffect(() => {
-    const nextRouteKey = `${currentPage}::${currentView}`;
-    if (lastRenderedRouteRef.current === nextRouteKey) return;
-    lastRenderedRouteRef.current = nextRouteKey;
-
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      setIsRouteSkeletonActive(false);
-      return;
-    }
-
-    setIsRouteSkeletonActive(true);
-    let rafId = 0;
-    let timerId: ReturnType<typeof setTimeout> | null = null;
-    rafId = window.requestAnimationFrame(() => {
-      timerId = setTimeout(() => {
-        setIsRouteSkeletonActive(false);
-      }, 110);
-    });
-
-    return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
-      if (timerId) clearTimeout(timerId);
+    if (typeof window === 'undefined') return;
+    const handleHashChange = () => {
+      const rawHash = (window.location.hash || '').trim();
+      if (!rawHash || rawHash === '#' || rawHash === '#/') {
+        setCurrentPage('home');
+        setCurrentView('home');
+        return;
+      }
+      if (!rawHash.startsWith('#/') || rawHash.includes('access_token=')) return;
+      const slug = decodeURIComponent(rawHash.slice(2)).trim();
+      if (!slug || slug === 'home') {
+        setCurrentPage('home');
+        setCurrentView('home');
+      } else if (slug === 'entrar' || slug === 'login') {
+        setCurrentPage('login');
+      } else if (slug === 'registar' || slug === 'register') {
+        setCurrentPage('register');
+      } else {
+        setCurrentPage('home');
+        setCurrentView(slug);
+      }
     };
-  }, [currentPage, currentView]);
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [selectedCard, setSelectedCard] = useState<SessionCard | null>(null);
@@ -310,6 +377,7 @@ export default function App() {
   const [isForceSyncing, setIsForceSyncing] = useState(false);
   const [gmpQuotaExceeded, setGmpQuotaExceeded] = useState(false);
   const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
+  const forceRefreshHandlerRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const handleGmpQuotaExceeded = () => setGmpQuotaExceeded(true);
@@ -326,13 +394,29 @@ export default function App() {
         setDashboardStats(detail);
       }
     };
+    const handleForceRefreshEvent = () => {
+      if (forceRefreshHandlerRef.current) {
+        forceRefreshHandlerRef.current();
+      }
+    };
+    const handleOutboxStatus = (ev: Event) => {
+      const detail = (ev as CustomEvent)?.detail;
+      const msg = detail?.message;
+      if (msg) {
+        setToastMessage(msg);
+      }
+    };
     window.addEventListener('gmp-quota-exceeded', handleGmpQuotaExceeded);
     window.addEventListener('sigre-cloud-write-error', handleCloudWriteError);
     window.addEventListener('sigre-dashboard-stats-updated', handleStatsUpdated);
+    window.addEventListener('sigre-force-refresh', handleForceRefreshEvent);
+    window.addEventListener('sigre-outbox-status', handleOutboxStatus);
     return () => {
       window.removeEventListener('gmp-quota-exceeded', handleGmpQuotaExceeded);
       window.removeEventListener('sigre-cloud-write-error', handleCloudWriteError);
       window.removeEventListener('sigre-dashboard-stats-updated', handleStatsUpdated);
+      window.removeEventListener('sigre-force-refresh', handleForceRefreshEvent);
+      window.removeEventListener('sigre-outbox-status', handleOutboxStatus);
     };
   }, []);
   const [isGlobalBackupModalOpen, setIsGlobalBackupModalOpen] = useState(false);
@@ -403,7 +487,7 @@ export default function App() {
               return {
                 id: r.id,
                 name: r.nomeCompleto,
-                phone: r.telefone || '+244 923 000 000',
+                phone: r.telefone || '',
                 gradeClass: roleProf.isNonTeaching
                   ? roleProf.areaAtuacao
                   : primaryAsg?.gradeClass || 'Sem turma atribuída',
@@ -559,11 +643,11 @@ export default function App() {
 
     if (p.includes('ponto') || p.includes('presen') || p.includes('falta') || p.includes('docente') || p.includes('professor')) {
       setHomeAIResponse(
-        `📊 Análise de Presenças (Livro de Ponto Docente — ${scopeName}):\n• Total de Professores Cadastrados: ${totalTeachersCount} docentes.\n• Presentes: ${totalTeachersCount} docentes.\n• Falta Justificada: 0 docentes.\n• O quadro docente encontra-se sincronizado em tempo real.`
+        `📊 Análise de Presenças (Livro de Ponto Docente — ${scopeName}):\n Total de Professores Cadastrados: ${totalTeachersCount} docentes.\n Presentes: ${totalTeachersCount} docentes.\n Falta Justificada: 0 docentes.\n O quadro docente encontra-se sincronizado em tempo real.`
       );
     } else if (p.includes('turma') || p.includes('aluno') || p.includes('sala')) {
       setHomeAIResponse(
-        `🎓 Panorama Discente & Turmas (${scopeName}):\n• ${totalStudentsCount} alunos cadastrados em ${totalSchoolsCount} ${totalSchoolsCount === 1 ? 'unidade escolar ativa' : 'escolas ativas'}.\n• Todos os registos estão reconciliados com as pautas e fichas matriciais.`
+        `🎓 Panorama Discente & Turmas (${scopeName}):\n ${totalStudentsCount} alunos cadastrados em ${totalSchoolsCount} ${totalSchoolsCount === 1 ? 'unidade escolar ativa' : 'escolas ativas'}.\n Todos os registos estão reconciliados com as pautas e fichas matriciais.`
       );
     } else {
       setHomeAIResponse(
@@ -586,53 +670,65 @@ export default function App() {
     initTheme();
   }, []);
 
-  // Persist admin entities on change (skipping redundant writes when raw value already matches)
+  // Persist admin entities on idle so heavy JSON.stringify never blocks clicks or tab switches on the Main Thread
   useEffect(() => {
-    try {
-      const nextJson = JSON.stringify(adminSchools);
-      if (lastRawSyncRef.current.schools !== nextJson && localStorage.getItem('ucore_admin_schools') !== nextJson) {
-        lastRawSyncRef.current.schools = nextJson;
-        localStorage.setItem('ucore_admin_schools', nextJson);
+    const timer = setTimeout(() => {
+      try {
+        const nextJson = JSON.stringify(adminSchools);
+        if (lastRawSyncRef.current.schools !== nextJson && localStorage.getItem('ucore_admin_schools') !== nextJson) {
+          lastRawSyncRef.current.schools = nextJson;
+          localStorage.setItem('ucore_admin_schools', nextJson);
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
+    }, 180);
+    return () => clearTimeout(timer);
   }, [adminSchools]);
 
   useEffect(() => {
-    try {
-      const nextJson = JSON.stringify(adminTeachers);
-      if (lastRawSyncRef.current.teachers !== nextJson && localStorage.getItem('ucore_admin_teachers') !== nextJson) {
-        lastRawSyncRef.current.teachers = nextJson;
-        localStorage.setItem('ucore_admin_teachers', nextJson);
+    const timer = setTimeout(() => {
+      try {
+        const nextJson = JSON.stringify(adminTeachers);
+        if (lastRawSyncRef.current.teachers !== nextJson && localStorage.getItem('ucore_admin_teachers') !== nextJson) {
+          lastRawSyncRef.current.teachers = nextJson;
+          localStorage.setItem('ucore_admin_teachers', nextJson);
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
+    }, 220);
+    return () => clearTimeout(timer);
   }, [adminTeachers]);
 
   useEffect(() => {
-    try {
-      const nextJson = JSON.stringify(adminDirectors);
-      if (lastRawSyncRef.current.directors !== nextJson && localStorage.getItem('ucore_admin_directors') !== nextJson) {
-        lastRawSyncRef.current.directors = nextJson;
-        localStorage.setItem('ucore_admin_directors', nextJson);
+    const timer = setTimeout(() => {
+      try {
+        const nextJson = JSON.stringify(adminDirectors);
+        if (lastRawSyncRef.current.directors !== nextJson && localStorage.getItem('ucore_admin_directors') !== nextJson) {
+          lastRawSyncRef.current.directors = nextJson;
+          localStorage.setItem('ucore_admin_directors', nextJson);
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
+    }, 240);
+    return () => clearTimeout(timer);
   }, [adminDirectors]);
 
   useEffect(() => {
-    try {
-      const nextJson = JSON.stringify(adminStudents);
-      if (lastRawSyncRef.current.students !== nextJson && localStorage.getItem('ucore_admin_students') !== nextJson) {
-        lastRawSyncRef.current.students = nextJson;
-        localStorage.setItem('ucore_admin_students', nextJson);
+    const timer = setTimeout(() => {
+      try {
+        const nextJson = JSON.stringify(adminStudents);
+        if (lastRawSyncRef.current.students !== nextJson && localStorage.getItem('ucore_admin_students') !== nextJson) {
+          lastRawSyncRef.current.students = nextJson;
+          localStorage.setItem('ucore_admin_students', nextJson);
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
+    }, 260);
+    return () => clearTimeout(timer);
   }, [adminStudents]);
 
   const [teacherSyncTick, setTeacherSyncTick] = useState(0);
@@ -1375,33 +1471,39 @@ export default function App() {
     };
   }, [currentUser?.id, currentUser?.role, currentUser?.status, firestoreReinitTick]);
 
-  // Lazy-loaded module listeners: attach applications / quick-requests Realtime ONLY while inside those views
+  // Lazy-loaded module listeners: deferred 120ms so Frame 1 paints the page before Supabase Realtime attaches
   useEffect(() => {
     if (!currentUser || currentUser.status !== 'ativo') return;
     const viewLow = String(currentView || '').toLowerCase();
     const cleanups: Array<() => void> = [];
+    let cancelled = false;
 
-    if (
-      currentUser.role === 'admin' &&
-      (viewLow.includes('aprovac') || viewLow.includes('approval') || viewLow.includes('inscric'))
-    ) {
-      const unsubApps = initRealtimeApplicationsSync(undefined, (err) => {
-        console.warn('[App] Aviso na subscrição Supabase de candidaturas:', err);
-      });
-      if (typeof unsubApps === 'function') cleanups.push(unsubApps);
-    }
+    const timer = setTimeout(() => {
+      if (cancelled) return;
+      if (
+        currentUser.role === 'admin' &&
+        (viewLow.includes('aprovac') || viewLow.includes('approval') || viewLow.includes('inscric'))
+      ) {
+        const unsubApps = initRealtimeApplicationsSync(undefined, (err) => {
+          console.warn('[App] Aviso na subscrição Supabase de candidaturas:', err);
+        });
+        if (typeof unsubApps === 'function') cleanups.push(unsubApps);
+      }
 
-    if (
-      (currentUser.role === 'admin' || currentUser.role === 'diretor') &&
-      (viewLow.includes('servico') || viewLow.includes('quick'))
-    ) {
-      const unsubQuick = initRealtimeQuickRequestsSync(undefined, (err) => {
-        console.warn('[App] Aviso na subscrição Supabase de serviços rápidos:', err);
-      });
-      if (typeof unsubQuick === 'function') cleanups.push(unsubQuick);
-    }
+      if (
+        (currentUser.role === 'admin' || currentUser.role === 'diretor') &&
+        (viewLow.includes('servico') || viewLow.includes('quick'))
+      ) {
+        const unsubQuick = initRealtimeQuickRequestsSync(undefined, (err) => {
+          console.warn('[App] Aviso na subscrição Supabase de serviços rápidos:', err);
+        });
+        if (typeof unsubQuick === 'function') cleanups.push(unsubQuick);
+      }
+    }, 120);
 
     return () => {
+      cancelled = true;
+      clearTimeout(timer);
       cleanups.forEach((fn) => {
         try {
           fn();
@@ -1410,62 +1512,116 @@ export default function App() {
     };
   }, [currentUser?.id, currentUser?.role, currentUser?.status, currentView, firestoreReinitTick]);
 
-  // View-scoped Supabase listener — reuses live subscriptions whenever the collection set is unchanged
+  // View-scoped Supabase listener — deferred 100ms off navigation click frame so UI switches immediately
   useEffect(() => {
     if (!currentUser || currentUser.status !== 'ativo') return;
 
-    const resolvedSyncSchool =
-      currentUser.role !== 'admin'
-        ? { schoolId: currentUser.schoolId, schoolName: currentUser.schoolName }
-        : activeRole !== 'admin'
-        ? (() => {
-            const activeDirSc = getActiveDirectorSchool(adminSchools, undefined, undefined, false);
-            return activeDirSc
-              ? { schoolId: activeDirSc.id, schoolName: activeDirSc.name }
-              : { schoolId: undefined, schoolName: undefined };
-          })()
-        : { schoolId: undefined, schoolName: undefined };
+    const timer = setTimeout(() => {
+      const resolvedSyncSchool =
+        currentUser.role !== 'admin'
+          ? { schoolId: currentUser.schoolId, schoolName: currentUser.schoolName }
+          : activeRole !== 'admin'
+          ? (() => {
+              const activeDirSc = getActiveDirectorSchool(adminSchools, undefined, undefined, false);
+              return activeDirSc
+                ? { schoolId: activeDirSc.id, schoolName: activeDirSc.name }
+                : { schoolId: undefined, schoolName: undefined };
+            })()
+          : { schoolId: undefined, schoolName: undefined };
 
-    initViewScopedRealtimeSync(
-      {
-        view: currentView,
-        role: activeRole,
-        schoolId: resolvedSyncSchool.schoolId,
-        schoolName: resolvedSyncSchool.schoolName,
-      },
-      (err) => {
-        console.warn('[App] Aviso na sincronização Supabase da vista atual:', err);
-      }
-    );
+      initViewScopedRealtimeSync(
+        {
+          view: currentView,
+          role: activeRole,
+          schoolId: resolvedSyncSchool.schoolId,
+          schoolName: resolvedSyncSchool.schoolName,
+        },
+        (err) => {
+          console.warn('[App] Aviso na sincronização Supabase da vista atual:', err);
+        }
+      );
+    }, 100);
+
+    return () => clearTimeout(timer);
   }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName, currentView, activeRole, firestoreReinitTick]);
 
-  // Idle prefetch of the 2–3 most common pages for the authenticated role so tab navigation feels instantaneous
+  // Staggered idle background preloading of ALL main page chunks for the active role (already in RAM before user clicks)
   useEffect(() => {
-    if (!currentUser || currentUser.status !== 'ativo') return;
     const rolePrefetchers: Array<() => Promise<unknown>> =
-      activeRole === 'admin'
-        ? [loadAdminSchoolsPage, loadAdminTeachersPage, loadAdminApprovalsPage]
+      !currentUser || currentUser.status !== 'ativo'
+        ? [loadAuthPage, loadQuickServicesPage, loadCasesPage, loadFAQPage]
+        : activeRole === 'admin'
+        ? [
+            loadAdminSchoolsPage,
+            loadAdminStudentsPage,
+            loadAdminTeachersPage,
+            loadAdminApprovalsPage,
+            loadAdminStatisticsPage,
+            loadAdminDirectorsPage,
+            loadQuickServicesPage,
+            loadDeclaracaoEfectividadePage,
+            loadAdminAnnouncementsPage,
+            loadAdminProfilePage,
+            loadAdminSupabasePage,
+          ]
         : activeRole === 'diretor'
-        ? [loadDirectorTeachersPage, loadDirectorStudentsPage, loadDirectorClassesPage]
-        : [loadTeacherClassPage, loadTeacherAttendancePage, loadTeacherProfilePage];
+        ? [
+            loadDirectorTeachersPage,
+            loadDirectorStudentsPage,
+            loadDirectorClassesPage,
+            loadDirectorRoomsPage,
+            loadDirectorPautasPage,
+            loadDirectorAttendancePage,
+            loadDirectorApprovalsPage,
+            loadDirectorStatisticsPage,
+            loadQuickServicesPage,
+            loadDirectorProfilePage,
+          ]
+        : [
+            loadTeacherClassPage,
+            loadTeacherAttendancePage,
+            loadTeacherStatisticsPage,
+            loadTeacherProfilePage,
+            loadQuickServicesPage,
+            loadDeclaracaoEfectividadePage,
+          ];
 
-    const runPrefetch = () => {
-      rolePrefetchers.forEach((loader) => {
-        loader().catch(() => {});
-      });
-    };
+    let cancelled = false;
+    let idx = 0;
+    let stepTimer: ReturnType<typeof setTimeout> | null = null;
+    let idleId: number | null = null;
 
-    const ric = (window as any).requestIdleCallback;
-    if (typeof ric === 'function') {
-      const id = ric(runPrefetch, { timeout: 2500 });
-      return () => {
-        if (typeof (window as any).cancelIdleCallback === 'function') {
-          (window as any).cancelIdleCallback(id);
+    const scheduleNextBatch = () => {
+      if (cancelled || idx >= rolePrefetchers.length) return;
+      const runBatch = () => {
+        if (cancelled) return;
+        const slice = rolePrefetchers.slice(idx, idx + 2);
+        idx += 2;
+        slice.forEach((loader) => {
+          loader().catch(() => {});
+        });
+        if (idx < rolePrefetchers.length) {
+          stepTimer = setTimeout(scheduleNextBatch, 320);
         }
       };
-    }
-    const timer = setTimeout(runPrefetch, 1200);
-    return () => clearTimeout(timer);
+
+      const ric = (window as any).requestIdleCallback;
+      if (typeof ric === 'function') {
+        idleId = ric(runBatch, { timeout: 1800 });
+      } else {
+        stepTimer = setTimeout(runBatch, 250);
+      }
+    };
+
+    const startTimer = setTimeout(scheduleNextBatch, 900);
+    return () => {
+      cancelled = true;
+      clearTimeout(startTimer);
+      if (stepTimer) clearTimeout(stepTimer);
+      if (idleId !== null && typeof (window as any).cancelIdleCallback === 'function') {
+        (window as any).cancelIdleCallback(idleId);
+      }
+    };
   }, [currentUser?.id, currentUser?.status, activeRole]);
 
   // Canal global cirúrgico Supabase Realtime (`sigre-sync`) + contadores leves (head: true) + fallback 60s
@@ -1503,13 +1659,12 @@ export default function App() {
       }, delayMs);
     };
 
-    // 1. Arranque ultrarrápido: apenas contadores exatos (head: true) + resgate offline só se existir fila legada
-    void (async () => {
-      await rescuePendingOfflineQueueToSupabase();
-      if (!cancelled) {
-        await refreshLightweightCounts('startup-head-counts');
-      }
-    })();
+    // 1. Arranque ultrarrápido em paralelo: resgate de fila offline + contadores exatos (head: true) + keep-alive quente
+    const stopKeepAlive = startSupabaseKeepAlive(45_000);
+    void Promise.all([
+      rescuePendingOfflineQueueToSupabase().catch(() => undefined),
+      refreshLightweightCounts('startup-head-counts'),
+    ]);
 
     // 2. Atualização cirúrgica direta em memória (INSERT, UPDATE, DELETE) — ZERO fetchAllRows em massa!
     const upsertById = <T extends { id: string }>(prev: T[], incoming: T): T[] => {
@@ -1661,6 +1816,7 @@ export default function App() {
       }
       unsubGlobalRealtime();
       unsubFocus();
+      stopKeepAlive();
     };
   }, [currentUser?.id, currentUser?.role, currentUser?.status, currentUser?.schoolId, currentUser?.schoolName]);
 
@@ -1712,8 +1868,10 @@ export default function App() {
     'https://images.unsplash.com/photo-1522075469751-3a6694fb2f61?q=70&w=180&fm=webp&auto=format&fit=crop',
   ];
 
-  // Strictly use teachers registered in the unified system dataset, scoped to the user's school when not in global Admin mode
+  // Strictly use teachers registered in the unified system dataset — computed ONLY when rendering Home to save CPU on inner pages
   const schoolMembers: SchoolMember[] = useMemo(() => {
+    if (currentView !== 'home' || !currentUser) return [];
+
     const isScopedRole =
       (currentUser && currentUser.role !== 'admin') ||
       activeRole === 'diretor' ||
@@ -1763,7 +1921,7 @@ export default function App() {
         name: t.name,
         role: roleProf.isNonTeaching ? roleProf.cargoLabel : t.category || `Professor(a) de ${t.subject || 'Ensino Geral'}`,
         photo,
-        department: roleProf.isNonTeaching ? `${roleProf.gabinete} • ${t.schoolName}` : t.schoolName || 'Corpo Docente',
+        department: roleProf.isNonTeaching ? `${roleProf.gabinete}, ${t.schoolName}` : t.schoolName || 'Corpo Docente',
         schoolName: t.schoolName,
         subject: roleProf.isNonTeaching ? roleProf.cargoLabel : t.subject,
         gradeClass: roleProf.isNonTeaching ? roleProf.areaAtuacao : t.gradeClass,
@@ -1778,7 +1936,7 @@ export default function App() {
           : `Professor(a) com registro oficial ativo no sistema escolar de Quêssua (${t.schoolName}). Leciona ${t.subject} (${t.gradeClass || 'Ensino Regular'} - ${t.turma || 'Turma A'}) na ${t.room || 'Sala de Aula'} (${t.location || 'Bloco Central'}), com taxa de assiduidade pedagógica registada de ${t.presenceRate}%.`,
       };
     });
-  }, [unifiedDataset, currentUser, activeRole]);
+  }, [currentView, unifiedDataset, currentUser, activeRole]);
 
   // Resolve the freshest authoritative record & turma assignments for the logged-in professor across all live stores
   const loggedInTeacherScope = useMemo(() => {
@@ -2598,6 +2756,12 @@ export default function App() {
 
   const activeSession = useMemo(() => {
     const base = allSessions[activeRole] || allSessions.diretor;
+    // Skip expensive full-network card KPI recalculations when user is on an inner page (cards only render on 'home')
+    if (currentView !== 'home') {
+      return currentUser && currentUser.role === activeRole
+        ? resolveEffectiveSessionConfig(base, currentUser, activeRole)
+        : base;
+    }
     let computedBase = { ...base };
 
     // 1. Dynamic real data reflection for Admin session cards (100% consistent with AdminSchoolsPage, AdminTeachersPage, AdminStudentsPage & AdminStatisticsPage)
@@ -2782,8 +2946,8 @@ export default function App() {
               assignedTurmasList.length === 0
                 ? 'Sem turma'
                 : assignedTurmasList.length === 1
-                  ? `${activeClasseName} • ${activeTurmaName}`
-                  : `${activeClasseName} • ${activeTurmaName} (+${assignedTurmasList.length - 1})`;
+                  ? `${activeClasseName}, ${activeTurmaName}`
+                  : `${activeClasseName}, ${activeTurmaName} (+${assignedTurmasList.length - 1})`;
             return {
               ...c,
               value: label,
@@ -2805,7 +2969,7 @@ export default function App() {
       return resolveEffectiveSessionConfig(computedBase, currentUser, activeRole);
     }
     return computedBase;
-  }, [allSessions, activeRole, currentUser, unifiedDataset, scopedTeacherStudents, loggedInTeacherScope]);
+  }, [currentView, allSessions, activeRole, currentUser, unifiedDataset, scopedTeacherStudents, loggedInTeacherScope]);
 
   const toastTimerRef = useRef<any>(null);
 
@@ -2922,6 +3086,7 @@ export default function App() {
       setIsForceSyncing(false);
     }
   };
+  forceRefreshHandlerRef.current = handleForceCloudSync;
 
   const handleOpenAuth = (mode: 'login' | 'register' = 'login') => {
     setInfoModalType(null);
@@ -3044,9 +3209,9 @@ export default function App() {
         role: 'admin',
         scope: 'administracao',
         adminRole: 'diretor_municipal',
-        cargoTitle: 'Director Municipal da Educação de Quessua',
-        schoolName: 'Direcção Municipal da Educação de Quessua',
-        municipalityOrDepartment: 'Quessua',
+        cargoTitle: 'Director Municipal da Educação de Quêssua',
+        schoolName: 'Direcção Municipal da Educação de Quêssua',
+        municipalityOrDepartment: 'Quêssua',
         titlePrefix: 'Dr.',
         greeting: 'Olá Dr. Director Municipal',
         rememberMe: true,
@@ -3066,13 +3231,13 @@ export default function App() {
     } else {
       demoUser = {
         id: 'user-diretor-escola',
-        firstName: 'Diretor(a)',
+        firstName: 'Director(a)',
         lastName: 'Geral',
         email: 'diretor@sigre.edu.ao',
         role: 'diretor',
         scope: 'escola',
-        cargoTitle: 'Diretor(a) Geral da Escola',
-        greeting: 'Olá Diretor(a)',
+        cargoTitle: 'Director(a) Geral da Escola',
+        greeting: 'Olá Director(a)',
         rememberMe: true,
       };
     }
@@ -3177,11 +3342,9 @@ export default function App() {
     }
   };
 
-  const handleSelectPage = (pageId: string) => {
-    setCurrentPage('home');
+  const handleSelectPageImpl = (pageId: string) => {
     if (pageId === 'home' || pageId === 'diretor-dashboard' || pageId === 'admin-dashboard') {
-      setCurrentView('home');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('home');
       return;
     }
 
@@ -3192,8 +3355,7 @@ export default function App() {
       pageId === 'zoom' ||
       pageId === 'meet'
     ) {
-      setCurrentView('reunioes');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('reunioes');
       return;
     }
 
@@ -3217,8 +3379,7 @@ export default function App() {
           : pageId === 'security'
           ? 'seguranca'
           : pageId;
-      setCurrentView(normalizedView);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant(normalizedView);
       return;
     }
 
@@ -3229,8 +3390,7 @@ export default function App() {
       pageId === 'casos-de-sucesso' ||
       pageId === 'sucesso'
     ) {
-      setCurrentView('cases');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('cases');
       return;
     }
 
@@ -3240,14 +3400,12 @@ export default function App() {
       pageId === 'agradecimento' ||
       pageId === 'confirmacao'
     ) {
-      setCurrentView('obrigado');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('obrigado');
       return;
     }
 
     if (pageId === '404' || pageId === 'not-found' || pageId === 'erro-404') {
-      setCurrentView('404');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('404');
       return;
     }
 
@@ -3295,8 +3453,7 @@ export default function App() {
       pageId === 'pedido-vaga' ||
       pageId === 'pedidos-vaga'
     ) {
-      setCurrentView('cadastro-docente');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('cadastro-docente');
       return;
     }
 
@@ -3311,13 +3468,12 @@ export default function App() {
       pageId === 'pedidos-usuarios'
     ) {
       if (activeRole === 'admin') {
-        setCurrentView('admin-servicos-rapidos');
+        navigateInstant('admin-servicos-rapidos');
       } else if (activeRole === 'diretor') {
-        setCurrentView('diretor-servicos-rapidos');
+        navigateInstant('diretor-servicos-rapidos');
       } else {
-        setCurrentView('servicos-rapidos');
+        navigateInstant('servicos-rapidos');
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -3335,84 +3491,41 @@ export default function App() {
       pageId === 'admin-supabase' ||
       pageId === 'supabase'
     ) {
-      setCurrentView(pageId === 'supabase' ? 'admin-supabase' : pageId);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant(pageId === 'supabase' ? 'admin-supabase' : pageId);
       return;
     }
 
     if (activeRole === 'admin') {
-      if (pageId === 'supabase') {
-        setCurrentView('admin-supabase');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-      if (pageId === 'perfil') {
-        setCurrentView('admin-perfil');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
+      if (pageId === 'supabase') { navigateInstant('admin-supabase'); return; }
+      if (pageId === 'perfil') { navigateInstant('admin-perfil'); return; }
       if (pageId === 'aprovacoes' || pageId === 'inscricoes' || pageId === 'homologacao' || pageId === 'homologacoes') {
-        setCurrentView('admin-aprovacoes');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
+        navigateInstant('admin-aprovacoes'); return;
       }
       if (pageId === 'anuncios' || pageId === 'editais' || pageId === 'demandas') {
-        setCurrentView('admin-anuncios');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
+        navigateInstant('admin-anuncios'); return;
       }
-      if (pageId === 'escolas') {
-        setCurrentView('admin-escolas');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-      if (pageId === 'directores' || pageId === 'diretores') {
-        setCurrentView('admin-directores');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-      if (pageId === 'professores') {
-        setCurrentView('admin-professores');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-      if (pageId === 'alunos') {
-        setCurrentView('admin-alunos');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
-      if (pageId === 'estatisticas') {
-        setCurrentView('admin-estatisticas');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
-      }
+      if (pageId === 'escolas') { navigateInstant('admin-escolas'); return; }
+      if (pageId === 'directores' || pageId === 'diretores') { navigateInstant('admin-directores'); return; }
+      if (pageId === 'professores') { navigateInstant('admin-professores'); return; }
+      if (pageId === 'alunos') { navigateInstant('admin-alunos'); return; }
+      if (pageId === 'estatisticas') { navigateInstant('admin-estatisticas'); return; }
     }
 
     if (activeRole === 'professor') {
       if (pageId === 'minha-turma' || pageId === 'turma' || pageId === 'turmas' || pageId === 'alunos') {
-        setCurrentView('professor-turma');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
+        navigateInstant('professor-turma'); return;
       }
       if (pageId === 'professor-presenca' || pageId === 'chamada' || pageId === 'presenca-alunos' || pageId === 'presenca') {
-        setCurrentView('professor-presenca');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
+        navigateInstant('professor-presenca'); return;
       }
       if (pageId === 'estatisticas' || pageId === 'professor-estatisticas') {
-        setCurrentView('professor-estatisticas');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
+        navigateInstant('professor-estatisticas'); return;
       }
       if (pageId === 'perfil-professor' || pageId === 'perfil' || pageId === 'professor-perfil') {
-        setCurrentView('professor-perfil');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
+        navigateInstant('professor-perfil'); return;
       }
       if (pageId === 'perfil-aluno' || pageId === 'aluno-perfil') {
-        setCurrentView('aluno-perfil');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-        return;
+        navigateInstant('aluno-perfil'); return;
       }
     }
 
@@ -3429,66 +3542,51 @@ export default function App() {
       pageId === 'diretor-perfil' ||
       pageId === 'diretor-presenca'
     ) {
-      setCurrentView(pageId);
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant(pageId);
       return;
     }
     if (
       activeRole === 'diretor' &&
       (pageId === 'pautas' || pageId === 'mini-pautas' || pageId === 'pauta-final')
     ) {
-      setCurrentView('diretor-pautas');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('diretor-pautas');
       return;
     }
     if (activeRole === 'diretor' && (pageId === 'aprovacoes' || pageId === 'inscricoes' || pageId === 'homologacao' || pageId === 'homologacoes')) {
-      setCurrentView('diretor-aprovacoes');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('diretor-aprovacoes');
       return;
     }
     if (pageId === 'ponto-professores' || pageId === 'presenca-professores' || (pageId === 'presenca' && activeRole === 'diretor')) {
-      setCurrentView('diretor-presenca');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('diretor-presenca');
       return;
     }
     if (pageId === 'estatisticas') {
-      if (activeRole === 'diretor') {
-        setCurrentView('diretor-estatisticas');
-      } else {
-        setCurrentView('professor-estatisticas');
-      }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant(activeRole === 'diretor' ? 'diretor-estatisticas' : 'professor-estatisticas');
       return;
     }
     if (pageId === 'professores' && activeRole === 'diretor') {
-      setCurrentView('diretor-professores');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('diretor-professores');
       return;
     }
     if (pageId === 'alunos' && activeRole === 'diretor') {
-      setCurrentView('diretor-alunos');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('diretor-alunos');
       return;
     }
     if (pageId === 'minha-turma' || pageId === 'turma' || pageId === 'turmas' || pageId === 'professor-turma') {
-      setCurrentView('professor-turma');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('professor-turma');
       return;
     }
     if (pageId === 'perfil-professor') {
-      setCurrentView('professor-perfil');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('professor-perfil');
       return;
     }
     if (pageId === 'perfil-aluno') {
-      setCurrentView('aluno-perfil');
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      navigateInstant('aluno-perfil');
       return;
     }
     if (pageId === 'ficha-avaliacao') {
       if (canUserAccessView(currentUser ?? null, 'ficha-avaliacao').allowed) {
-        setCurrentView('ficha-avaliacao');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        navigateInstant('ficha-avaliacao');
       }
       return;
     }
@@ -3507,8 +3605,7 @@ export default function App() {
       pageId === 'guia-colocacao'
     ) {
       if (canUserAccessView(currentUser ?? null, pageId).allowed) {
-        setCurrentView(pageId);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        navigateInstant(pageId);
       } else {
         showToast('Acesso restrito: O seu cargo não inclui competência de Recursos Humanos / Efectividade.');
       }
@@ -3524,6 +3621,75 @@ export default function App() {
       el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
+
+  // Referentially stable shell handlers prevent React.memo(Navbar/MobileFloatingNav/CloudFooter) from re-rendering on unrelated App state updates
+  const shellActionsRef = useRef({
+    handleSelectPageImpl,
+    handleOpenAuth,
+    handleLogout,
+    handleForceCloudSync,
+    showToast,
+    currentUser,
+  });
+  shellActionsRef.current = {
+    handleSelectPageImpl,
+    handleOpenAuth,
+    handleLogout,
+    handleForceCloudSync,
+    showToast,
+    currentUser,
+  };
+
+  const handleSelectPage = useCallback((pageId: string) => {
+    shellActionsRef.current.handleSelectPageImpl(pageId);
+  }, []);
+  const stableOpenLogin = useCallback(() => shellActionsRef.current.handleOpenAuth('login'), []);
+  const stableOpenRegister = useCallback(() => shellActionsRef.current.handleOpenAuth('register'), []);
+  const stableOpenAuth = useCallback((mode: 'login' | 'register') => shellActionsRef.current.handleOpenAuth(mode), []);
+  const stableNavigateHome = useCallback(() => navigateInstant('home', 'home'), [navigateInstant]);
+  const stableOpenAboutModal = useCallback(() => setInfoModalType('about'), []);
+  const stableOpenSupportModal = useCallback(() => setInfoModalType('support'), []);
+  const stableOpenChat = useCallback(() => setIsChatOpen(true), []);
+  const stableOpenRag = useCallback(() => {
+    setRagInitialQuery('');
+    setIsRagModalOpen(true);
+  }, []);
+  const stableOpenProfile = useCallback(() => {
+    setProfileInitialTab('visao-geral');
+    setProfileFocusZone(false);
+    const ownProfile = getOwnProfileViewForUser(shellActionsRef.current.currentUser);
+    navigateInstant(ownProfile, 'home');
+  }, [navigateInstant]);
+  const stableLogout = useCallback(() => shellActionsRef.current.handleLogout(), []);
+  const stableOpenSettings = useCallback(() => {
+    setProfileInitialTab('configuracoes');
+    setProfileFocusZone(true);
+    setSettingsTriggerCount((c) => c + 1);
+    const ownProfile = getOwnProfileViewForUser(shellActionsRef.current.currentUser);
+    navigateInstant(ownProfile, 'home');
+    setTimeout(() => {
+      const el = document.getElementById('zona-dados-senha');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 220);
+  }, [navigateInstant]);
+  const stableOpenDemoModal = useCallback(() => setIsDemoModalOpen(true), []);
+  const stableOpenGoogleSheets = useCallback(() => setIsGoogleSheetsModalOpen(true), []);
+  const stableOpenBackupManager = useCallback(() => setIsGlobalBackupModalOpen(true), []);
+  const stableOpenQuickServices = useCallback(() => navigateInstant('servicos-rapidos', 'home'), [navigateInstant]);
+  const stableForceCloudSync = useCallback(() => {
+    void shellActionsRef.current.handleForceCloudSync();
+  }, []);
+  const stableOpenAdminModal = useCallback((type: AdminModalType) => setAdminModalType(type), []);
+  const stableFooterAbout = useCallback(() => navigateInstant('sobre'), [navigateInstant]);
+  const stableFooterTerms = useCallback(() => navigateInstant('termos'), [navigateInstant]);
+  const stableFooterPrivacy = useCallback(() => navigateInstant('privacidade'), [navigateInstant]);
+  const stableFooterSecurity = useCallback(() => navigateInstant('seguranca'), [navigateInstant]);
+  const stableFooterFAQ = useCallback(() => navigateInstant('faq'), [navigateInstant]);
+  const stableFooterMaps = useCallback(() => navigateInstant('mapas'), [navigateInstant]);
+  const stableFooterCookies = useCallback(
+    () => window.dispatchEvent(new CustomEvent('open-sigre-cookie-preferences')),
+    []
+  );
 
   const isSessionStarted = Boolean(currentUser);
 
@@ -3707,6 +3873,7 @@ export default function App() {
           schools={adminSchools}
           teachers={unifiedDataset.teachers}
           students={unifiedDataset.students}
+          directors={unifiedDataset.directors}
           onOpenRegisterModal={() => setAdminModalType('school')}
           onUpdateSchool={(updated) => {
             const nextSchools = saveRegisteredSchool(updated);
@@ -3766,7 +3933,7 @@ export default function App() {
               return;
             }
             setAdminDirectors((prev) => [newDir, ...prev.filter((d) => d.id !== newDir.id)]);
-            showToast(`Diretor(a) "${newDir.name}" homologado(a) e confirmado(a) na nuvem!`);
+            showToast(`Director(a) "${newDir.name}" homologado(a) e confirmado(a) na nuvem!`);
           }}
           onNavigateToApprovals={() => {
             setCurrentView('admin-aprovacoes');
@@ -3829,19 +3996,6 @@ export default function App() {
             showToast(
               `Aluno(a) "${student.name}" matriculado(a) na escola "${student.schoolName}" e confirmado(a) na nuvem!`
             );
-          }}
-          onSwitchToDirectorStudents={(schoolId, schoolName) => {
-            if (schoolId) {
-              setActiveDirectorSchoolId(schoolId);
-            }
-            setActiveRole('diretor');
-            setCurrentView('diretor-alunos');
-            if (schoolName) {
-              showToast(`Alternado para a Direção da escola "${schoolName}" para cadastro de alunos.`);
-            } else {
-              showToast('Alternado para o Painel do Director de Escola (Cadastro de Alunos).');
-            }
-            window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           isLoggedIn={isSessionStarted}
         />
@@ -3911,13 +4065,11 @@ export default function App() {
           onOpenGetStarted={() => handleOpenAuth('login')}
           isLoggedIn={isSessionStarted}
           onNavigateToGrades={() => {
-            setActiveRole('professor');
-            setCurrentView('aluno-perfil');
+            setCurrentView('admin-estatisticas');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onNavigateToMatriculas={() => {
-            setActiveRole('diretor');
-            setCurrentView('diretor-alunos');
+            setCurrentView('admin-alunos');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
         />
@@ -3951,7 +4103,7 @@ export default function App() {
                 })
               );
             }
-            showToast(`Diretor(a) "${director.name}" homologado(a) no Sigre!`);
+            showToast(`Director(a) "${director.name}" homologado(a) no Sigre!`);
           }}
           onAddTeacherGlobal={(teacher) => {
             setAdminTeachers((prev) => {
@@ -4434,7 +4586,7 @@ export default function App() {
     if (currentView === 'professor-estatisticas') {
       const assignedLabel =
         loggedInTeacherScope.assignments.length > 0
-          ? loggedInTeacherScope.assignments.map((a) => `${a.gradeClass} • ${a.turma}`).join(', ')
+          ? loggedInTeacherScope.assignments.map((a) => `${a.gradeClass}, ${a.turma}`).join(', ')
           : '';
       return (
         <div className="w-full">
@@ -4480,7 +4632,7 @@ export default function App() {
     if (currentView === 'professor-turma' || currentView === 'minha-turma' || currentView === 'turma') {
       const assignedLabel =
         loggedInTeacherScope.assignments.length > 0
-          ? loggedInTeacherScope.assignments.map((a) => `${a.gradeClass} • ${a.turma}`).join(', ')
+          ? loggedInTeacherScope.assignments.map((a) => `${a.gradeClass}, ${a.turma}`).join(', ')
           : '';
       return (
         <div className="w-full">
@@ -4583,7 +4735,7 @@ export default function App() {
                     condicaoMatricula: (newStudentData.condicaoMatricula as any) || 'primeira_vez',
                     alunoRepetente: newStudentData.condicaoMatricula === 'repetente',
                     encarregado: newStudentData.encarregado || 'Encarregado de Educação',
-                    telefone: newStudentData.telefone || '+244 923 000 000',
+                    telefone: newStudentData.telefone || '',
                     endereco: newStudentData.endereco || 'Quêssua, Malanje',
                   });
 
@@ -4732,7 +4884,7 @@ export default function App() {
           <Hero
             onOpenGetStarted={() => handleOpenAuth('login')}
             customTitle="Perfil do Professor"
-            customSubtitle="Identificação profissional, turma atribuída, horário letivo e definições de conta."
+            customSubtitle="Identificação profissional, turma atribuída, horário lectivo e definições de conta."
             badge="Corpo Docente"
             breadcrumbs={[
               { label: 'Início', onClick: () => { setCurrentView('home'); setCurrentPage('home'); window.scrollTo({ top: 0, behavior: 'smooth' }); } },
@@ -5329,8 +5481,8 @@ export default function App() {
         />
 
         {/* Main Content Area */}
-        <main className="flex-1 w-full bg-[#FAFAFA] relative">
-          {/* Dynamic Stat Cards Grid with distinct clickable vs non-clickable designs */}
+        <main className="flex-1 w-full bg-[#F2F2F7] relative">
+          {/* Dynamic Stat Cards Grid (Bento Row 1: ConcentricRings + 2x2 KPIs) */}
           <StatCards
             session={activeSession}
             onSelectCard={(card) => {
@@ -5414,387 +5566,203 @@ export default function App() {
             }}
             onOpenSettings={() => setSettingsModalOpen(true)}
             isLoggedIn={isSessionStarted}
-            onChangeRole={(role) => {
-              setActiveRole(role);
-              setCurrentView('home');
-              showToast(`Alternado para sessão: ${role.toUpperCase()}`);
-            }}
           />
 
-          {/* Painel Operacional Exclusivo por Cargo da Direcção Municipal da Educação (DME) */}
-          {isSessionStarted && activeRole === 'admin' && currentUser && (() => {
-            const adminCargo = getAdminCargoProfile(currentUser);
-            const quickActions: Array<{ view: string; label: string; primary?: boolean }> = [
-              { view: 'admin-aprovacoes', label: 'Homologações & Cargos', primary: true },
-              { view: 'declaracao-efectividade', label: 'Declarações de Efectividade', primary: !hasCargoCapability(currentUser, 'canApproveAccounts') },
-              { view: 'admin-estatisticas', label: 'Estatísticas & Censo SIGE', primary: adminCargo.id === 'tecnico_estatistica' },
-              { view: 'admin-escolas', label: 'Escolas da Rede' },
-              { view: 'admin-directores', label: 'Corpo Directivo' },
-              { view: 'admin-professores', label: 'Quadro Docente' },
-              { view: 'admin-alunos', label: 'Censo de Alunos' },
-              { view: 'ficha-avaliacao', label: 'Ficha de Avaliação Docente' },
-              { view: 'cadastro-docente', label: 'Vagas Docentes' },
-              { view: 'admin-anuncios', label: 'Demandas & Editais' },
-              { view: 'admin-servicos-rapidos', label: 'Serviços Rápidos DME' },
-              ...(
-                ['dmedoquessua@gmail.com', 'beliziodos20@gmail.com', 'socienciadaeduca2018@gmail.com'].includes(
-                  (currentUser.email || '').toLowerCase().trim()
-                )
-                  ? [{ view: 'admin-supabase', label: 'Supabase' }]
-                  : []
-              ),
-              { view: 'admin-perfil', label: 'Perfil & Quadro DME' },
-            ].filter((item) => canUserAccessView(currentUser, item.view).allowed);
+          {/* Bento Row 2: 7/5 (Central de Pareceres + Acesso Rápido 2×3) */}
+          {(() => {
+            const quickTiles: Array<{ view: string; label: string; icon: string; primary?: boolean }> =
+              isSessionStarted && activeRole === 'admin' && currentUser
+                ? [
+                    { view: 'admin-aprovacoes', label: 'Homologações', icon: 'verified', primary: true },
+                    { view: 'admin-escolas', label: 'Escolas', icon: 'school' },
+                    { view: 'admin-directores', label: 'Directores', icon: 'badge' },
+                    { view: 'admin-professores', label: 'Professores', icon: 'groups' },
+                    { view: 'admin-alunos', label: 'Alunos', icon: 'person' },
+                    { view: 'admin-estatisticas', label: 'Estatísticas', icon: 'monitoring' },
+                    { view: 'declaracao-efectividade', label: 'Declarações', icon: 'description' },
+                    { view: 'admin-anuncios', label: 'Editais', icon: 'campaign' },
+                  ]
+                    .filter((item) => canUserAccessView(currentUser, item.view).allowed)
+                    .slice(0, 6)
+                : isSessionStarted && activeRole === 'diretor' && currentUser
+                ? [
+                    { view: 'diretor-presenca', label: 'Livro de Ponto', icon: 'fact_check', primary: true },
+                    { view: 'diretor-pautas', label: 'Mini-Pautas', icon: 'assignment' },
+                    { view: 'diretor-professores', label: 'Professores', icon: 'groups' },
+                    { view: 'diretor-alunos', label: 'Alunos', icon: 'person' },
+                    { view: 'diretor-salas', label: 'Salas', icon: 'meeting_room' },
+                    { view: 'diretor-estatisticas', label: 'Estatísticas', icon: 'monitoring' },
+                  ]
+                    .filter((item) => canUserAccessView(currentUser, item.view).allowed)
+                    .slice(0, 6)
+                : [
+                    { view: 'professor-turma', label: 'Minha Turma', icon: 'groups', primary: true },
+                    { view: 'professor-presenca', label: 'Chamada Diária', icon: 'fact_check' },
+                    { view: 'professor-estatisticas', label: 'Estatísticas', icon: 'monitoring' },
+                    { view: 'servicos-rapidos', label: 'Serviços Rápidos', icon: 'bolt' },
+                    { view: 'cadastro-docente', label: 'Pedido de Vaga', icon: 'work' },
+                    { view: 'professor-perfil', label: 'Meu Perfil', icon: 'account_circle' },
+                  ];
 
             return (
-              <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
-                <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6">
-                  <div className="pb-4 mb-5 border-b border-slate-200">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                      {adminCargo.badge} • {adminCargo.department}
-                    </span>
-                    <h2 className="mt-1 text-lg sm:text-xl font-semibold text-[#002133]">
-                      {currentUser.cargoTitle || adminCargo.label}
-                    </h2>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {quickActions.map((act) => (
-                      <button
-                        key={act.view}
-                        type="button"
-                        onClick={() => {
-                          setCurrentView(act.view);
-                          window.scrollTo({ top: 0, behavior: 'smooth' });
-                        }}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                          act.primary
-                            ? 'bg-[#002133] hover:bg-slate-800 text-white'
-                            : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200'
-                        }`}
-                      >
-                        {act.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </section>
-            );
-          })()}
-
-          {/* Painel Operacional Exclusivo por Função da Direcção Escolar */}
-          {isSessionStarted && activeRole === 'diretor' && currentUser && (() => {
-            const canPresenca = canUserAccessView(currentUser, 'diretor-presenca').allowed;
-            const canProfessores = canUserAccessView(currentUser, 'diretor-professores').allowed;
-            const canAprovacoes = canUserAccessView(currentUser, 'diretor-aprovacoes').allowed;
-            const showPilar1 = canPresenca || canProfessores || canAprovacoes;
-
-            const canAlunos = canUserAccessView(currentUser, 'diretor-alunos').allowed;
-            const canServicosEscola = canUserAccessView(currentUser, 'diretor-servicos-rapidos').allowed;
-            const canPautas = canUserAccessView(currentUser, 'diretor-pautas').allowed;
-            const showPilar2 = canAlunos || canServicosEscola || canPautas;
-
-            const canSalas = canUserAccessView(currentUser, 'diretor-salas').allowed;
-            const canClasses = canUserAccessView(currentUser, 'diretor-classes').allowed;
-            const canEstatisticas = canUserAccessView(currentUser, 'diretor-estatisticas').allowed;
-            const showPilar3 = canSalas || canClasses || canEstatisticas;
-
-            if (!showPilar1 && !showPilar2 && !showPilar3) return null;
-
-            const visiblePillarsCount = [showPilar1, showPilar2, showPilar3].filter(Boolean).length;
-
-            return (
-              <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mb-10">
-                <div className="bg-white rounded-xl border border-slate-200 p-5 sm:p-6">
-                  <div className="pb-4 mb-5 border-b border-slate-200 flex flex-wrap items-baseline justify-between gap-2">
+              <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-stretch">
+                  {/* Coluna 7: Central de Pareceres */}
+                  <div className="lg:col-span-7 bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 sm:p-7 text-left flex flex-col justify-between gap-4">
                     <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                        {currentUser.schoolRole === 'subdiretor_administrativo'
-                          ? 'Subdirecção Administrativa & Financeira'
-                          : currentUser.schoolRole === 'subdiretor_pedagogico'
-                          ? 'Subdirecção Pedagógica'
-                          : currentUser.schoolRole === 'secretario_escolar'
-                          ? 'Secretaria Escolar'
-                          : currentUser.schoolRole === 'coordenador_pedagogico'
-                          ? 'Coordenação Pedagógica'
-                          : 'Direcção Geral da Unidade Escolar'}
-                      </span>
-                      <h2 className="mt-1 text-lg sm:text-xl font-semibold text-[#002133]">
-                        {currentUser.schoolRole === 'subdiretor_pedagogico'
-                          ? 'Central de Operações Pedagógicas'
-                          : currentUser.schoolRole === 'secretario_escolar'
-                          ? 'Central de Operações da Secretaria Escolar'
-                          : currentUser.schoolRole === 'subdiretor_administrativo'
-                          ? 'Central de Operações do Subdirector Administrativo'
-                          : currentUser.schoolRole === 'coordenador_pedagogico'
-                          ? 'Central de Operações da Coordenação Pedagógica'
-                          : 'Central de Operações da Direcção Escolar'}
-                      </h2>
+                      <div className="flex items-center justify-between gap-3 mb-4">
+                        <h2 className="text-[18px] sm:text-xl font-semibold tracking-[-0.02em] text-[#232529] m-0">
+                          Central de Pareceres
+                        </h2>
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F2F2F7] text-[11px] font-medium text-[#383B42]">
+                          <span className="material-symbols-rounded ms-icon text-[#f75142]" style={{ fontSize: 14 }}>
+                            auto_awesome
+                          </span>
+                          <span>Normativa MED</span>
+                        </span>
+                      </div>
+
+                      <AIInputWithLoading
+                        placeholder="Escreva uma pergunta sobre a rede..."
+                        onSubmit={handleHomeAICommand}
+                      />
+
+                      <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRagInitialQuery('Como é calculada a nota trimestral (MT) e qual o peso da MAC no Ensino Geral?');
+                            setIsRagModalOpen(true);
+                          }}
+                          className="shrink-0 text-xs font-medium bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] px-3.5 py-1.5 rounded-full border-0 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                          <Sparkles className="w-3.5 h-3.5 text-[#f75142]" />
+                          <span>Cálculo da MT</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleHomeAICommand('Resumo de presenças dos professores')}
+                          className="shrink-0 text-xs font-medium bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] px-3.5 py-1.5 rounded-full border-0 transition-colors cursor-pointer"
+                        >
+                          Presenças
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleHomeAICommand('Panorama de turmas e alunos')}
+                          className="shrink-0 text-xs font-medium bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] px-3.5 py-1.5 rounded-full border-0 transition-colors cursor-pointer"
+                        >
+                          Alunos
+                        </button>
+                      </div>
                     </div>
-                    {currentUser.schoolName && (
-                      <span className="text-xs font-medium text-slate-500">{currentUser.schoolName}</span>
+
+                    {homeAIResponse && (
+                      <div className="text-left p-4 sm:p-5 bg-[#F2F2F7] rounded-[20px] border-0 animate-in fade-in slide-in-from-bottom-2">
+                        <div className="flex items-center justify-between mb-2 gap-3 flex-wrap">
+                          <div className="flex items-center gap-2 text-xs font-semibold text-[#232529]">
+                            <span className="w-2 h-2 rounded-full bg-[#f75142]" />
+                            <span>Resposta</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRagInitialQuery('Consultar base normativa e regulamentar oficial');
+                              setIsRagModalOpen(true);
+                            }}
+                            className="text-xs font-semibold text-[#f75142] hover:underline flex items-center gap-1 cursor-pointer"
+                          >
+                            <span>Abrir parecer</span>
+                            <span className="material-symbols-rounded ms-icon ms-icon-nudge" style={{ fontSize: 15 }}>
+                              arrow_outward
+                            </span>
+                          </button>
+                        </div>
+                        <p className="text-xs sm:text-sm text-[#383B42] whitespace-pre-line leading-relaxed m-0">
+                          {homeAIResponse}
+                        </p>
+                      </div>
                     )}
                   </div>
 
-                  <div
-                    className={`grid grid-cols-1 divide-y md:divide-y-0 md:divide-x divide-slate-200 ${
-                      visiblePillarsCount === 3
-                        ? 'md:grid-cols-3'
-                        : visiblePillarsCount === 2
-                        ? 'md:grid-cols-2'
-                        : 'md:grid-cols-1'
-                    }`}
-                  >
-                    {showPilar1 && (
-                      <div className="py-4 md:py-0 md:pr-5 flex flex-col justify-between gap-4">
-                        <h3 className="text-sm font-semibold text-[#002133]">
-                          Quadro Docente & Livro de Ponto
-                        </h3>
-                        <div className="flex flex-wrap gap-2">
-                          {canPresenca && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCurrentView('diretor-presenca');
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
-                            >
-                              Livro de Ponto Diário
-                            </button>
-                          )}
-                          {canProfessores && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCurrentView('diretor-professores');
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#002133] border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
-                            >
-                              Quadro Docente
-                            </button>
-                          )}
-                          {canAprovacoes && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCurrentView('diretor-aprovacoes');
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#002133] border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
-                            >
-                              Homologar Equipa
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
+                  {/* Coluna 5: Acesso Rápido (2×3) */}
+                  <div className="lg:col-span-5 bg-white rounded-[28px] border-0 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 sm:p-7 text-left flex flex-col justify-between">
+                    <div className="flex items-center justify-between gap-2 mb-4">
+                      <h2 className="text-[18px] sm:text-xl font-semibold tracking-[-0.02em] text-[#232529] m-0">
+                        Acesso Rápido
+                      </h2>
+                      <span className="text-xs font-medium text-[#6E6E73] tabular-nums">
+                        {quickTiles.length} atalhos
+                      </span>
+                    </div>
 
-                    {showPilar2 && (
-                      <div className={`py-4 md:py-0 ${showPilar1 ? 'md:px-5' : 'md:pr-5'} flex flex-col justify-between gap-4`}>
-                        <h3 className="text-sm font-semibold text-[#002133]">
-                          Matrículas & Documentos Escolares
-                        </h3>
-                        <div className="flex flex-wrap gap-2">
-                          {canAlunos && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCurrentView('diretor-alunos');
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-2.5 flex-1">
+                      {quickTiles.map((tile) => (
+                        <button
+                          key={tile.view}
+                          type="button"
+                          onClick={() => {
+                            setCurrentView(tile.view);
+                            window.scrollTo({ top: 0, behavior: 'smooth' });
+                          }}
+                          className={`group rounded-[20px] p-3.5 text-left transition-all cursor-pointer border-0 flex flex-col justify-between gap-3 active:scale-[0.97] ${
+                            tile.primary
+                              ? 'bg-[#f75142] text-white hover:brightness-95 shadow-[var(--shadow-soft-cta)]'
+                              : 'bg-[#FBFBFD] hover:bg-[#F2F2F7] text-[#232529]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span
+                              className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                                tile.primary
+                                  ? 'bg-white/20 text-white'
+                                  : 'bg-[#F2F2F7] group-hover:bg-white text-[#232529] group-hover:text-[#f75142] transition-colors'
+                              }`}
                             >
-                              Matrículas & Alunos
-                            </button>
-                          )}
-                          {canServicosEscola && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCurrentView('diretor-servicos-rapidos');
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#002133] border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
+                              <span
+                                className="material-symbols-rounded ms-icon ms-icon-pop"
+                                style={{ fontSize: 18 }}
+                              >
+                                {tile.icon}
+                              </span>
+                            </span>
+                            <span
+                              className={`material-symbols-rounded ms-icon ms-icon-nudge ${
+                                tile.primary ? 'text-white/85' : 'text-[#6E6E73]'
+                              }`}
+                              style={{ fontSize: 15 }}
                             >
-                              Atendimento Escolar
-                            </button>
-                          )}
-                          {canPautas && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCurrentView('diretor-pautas');
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#002133] border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
-                            >
-                              Pautas & Boletins
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {showPilar3 && (
-                      <div className={`py-4 md:py-0 ${showPilar1 || showPilar2 ? 'md:pl-5' : ''} flex flex-col justify-between gap-4`}>
-                        <h3 className="text-sm font-semibold text-[#002133]">
-                          Salas de Aula, Turnos & Estatísticas
-                        </h3>
-                        <div className="flex flex-wrap gap-2">
-                          {canSalas && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCurrentView('diretor-salas');
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className="px-3 py-2 rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
-                            >
-                              Património & Salas
-                            </button>
-                          )}
-                          {canClasses && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCurrentView('diretor-classes');
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#002133] border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
-                            >
-                              Classes & Turnos
-                            </button>
-                          )}
-                          {canEstatisticas && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setCurrentView('diretor-estatisticas');
-                                window.scrollTo({ top: 0, behavior: 'smooth' });
-                              }}
-                              className="px-3 py-2 rounded-lg bg-white hover:bg-slate-50 text-[#002133] border border-slate-200 text-xs font-medium transition-colors cursor-pointer"
-                            >
-                              Estatísticas
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    )}
+                              arrow_outward
+                            </span>
+                          </div>
+                          <span className="text-[13px] font-semibold leading-tight truncate">
+                            {tile.label}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
               </section>
             );
           })()}
 
-          {/* Seção Principal: Assistente Inteligente IA & Central com AIInputWithLoading (Política Visual Dieter Rams) */}
-          <section className="max-w-4xl mx-auto px-4 sm:px-6 mb-12">
-            <div className="rams-card text-center relative overflow-hidden">
-              <h2 className="text-xl sm:text-2xl font-bold text-[#1D1D1F] mb-6">
-                Central de Pareceres & Análises Rápidas
-              </h2>
-
-              <div className="w-full flex justify-center">
-                <AIInputWithLoading
-                  placeholder="Pergunte sobre presenças docentes, turmas ou digite uma ocorrência..."
-                  onSubmit={handleHomeAICommand}
-                />
-              </div>
-
-              {/* Sugestões de cliques rápidos */}
-              <div className="mt-4 flex overflow-x-auto sm:flex-wrap sm:justify-center items-center gap-2 pb-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setRagInitialQuery('Como é calculada a nota trimestral (MT) e qual o peso da MAC no Ensino Geral?');
-                    setIsRagModalOpen(true);
-                  }}
-                  className="shrink-0 text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-2 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer flex items-center gap-1.5"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-[#1D1D1F]" />
-                  <span>Pareceres MED</span>
-                </button>
-                {activeRole === 'diretor' && currentUser && canUserAccessView(currentUser, 'diretor-pautas').allowed && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCurrentView('diretor-pautas');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="shrink-0 text-xs font-semibold bg-[#1D1D1F] hover:bg-black text-white px-3.5 py-2 rounded-[10px] border border-[#1D1D1F] transition-colors cursor-pointer"
-                  >
-                    Mini-Pautas
-                  </button>
-                )}
-                {currentUser && canUserAccessView(currentUser, 'diretor-presenca').allowed && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCurrentView('diretor-presenca');
-                      window.scrollTo({ top: 0, behavior: 'smooth' });
-                    }}
-                    className="shrink-0 text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-2 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer"
-                  >
-                    Livro de Ponto
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => handleHomeAICommand('Resumo de presenças dos professores')}
-                  className="shrink-0 text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-2 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer"
-                >
-                  Presenças
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleHomeAICommand('Panorama de turmas e alunos')}
-                  className="shrink-0 text-xs font-semibold bg-white hover:bg-[#F5F5F7] text-[#1D1D1F] px-3.5 py-2 rounded-[10px] border border-[#E5E5EA] transition-colors cursor-pointer"
-                >
-                  Alunos
-                </button>
-              </div>
-
-              {homeAIResponse && (
-                <div className="mt-6 text-left p-4 sm:p-5 bg-[#F5F5F7] rounded-[14px] border border-[#E5E5EA] animate-in fade-in slide-in-from-bottom-2">
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2 text-xs font-bold text-[#1D1D1F]">
-                      <span className="w-2 h-2 rounded-full bg-[#1D1D1F]" />
-                      <span>Resposta do Assistente Sigre:</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRagInitialQuery('Consultar base normativa e regulamentar oficial');
-                        setIsRagModalOpen(true);
-                      }}
-                      className="text-xs font-semibold text-[#002133] hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-[#002133]" />
-                      <span>Abrir Parecer RAG →</span>
-                    </button>
-                  </div>
-                  <p className="text-xs sm:text-sm text-[#1D1D1F] whitespace-pre-line leading-relaxed">
-                    {homeAIResponse}
-                  </p>
-                </div>
-              )}
-            </div>
-          </section>
-
-          {/* Optional Academic Modules Section */}
+          {/* Optional Academic Modules Section (Bento Row 3: 5/4/3) */}
           <div className="sigre-cv-auto">
             <Suspense fallback={<CyanCardsSkeleton />}>
-              <CyanCardsSection onSelectModule={(module) => setSelectedModule(module)} />
+              <CyanCardsSection
+                isLoggedIn={isSessionStarted}
+                onSelectModule={(module) => setSelectedModule(module)}
+              />
             </Suspense>
           </div>
 
-          {/* School Team Showcase (Professores Cadastrados no Sistema) - Only on home dashboard when session is started */}
+          {/* School Team Showcase (Professores Registados no Sistema) - Only on home dashboard when session is started */}
           {currentPage === 'home' && currentView === 'home' && isSessionStarted && (
             <div className="sigre-cv-auto">
               <Suspense fallback={<TeamSectionSkeleton />}>
                 <SchoolTeamSection
                   members={schoolMembers}
-                  title="Professores Cadastrados no Sistema"
+                  title="Professores Registados na Rede"
                 />
               </Suspense>
             </div>
@@ -5805,20 +5773,20 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FAFAFA] text-[#1D1D1F] flex flex-col font-sans selection:bg-[#1D1D1F] selection:text-white relative">
+    <div className="min-h-screen bg-[#F2F2F7] text-[#232529] flex flex-col font-sans selection:bg-[#f75142] selection:text-white relative">
       {gmpQuotaExceeded && (
-        <div className="bg-slate-100 border-b border-slate-200 text-slate-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50">
+        <div className="bg-[#f75142]/10 border-b border-[#f75142]/20 text-[#232529] px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50">
           <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
+            Limite de utilização do Google Maps atingido. Se for o administrador da plataforma, aceda ao{' '}
             <a
               href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
               target="_blank"
               rel="noopener noreferrer"
-              className="underline font-semibold text-[#002133] hover:text-slate-700"
+              className="underline font-semibold text-[#f75142] hover:text-[#f75142]"
             >
-              maps developer site
+              portal de programadores Google Maps
             </a>{' '}
-            for instructions to update your account.
+            para actualizar a conta.
           </span>
         </div>
       )}
@@ -5826,13 +5794,13 @@ export default function App() {
         <div
           id="cloud-write-error-alert"
           role="alert"
-          className="fixed top-[72px] left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-xl z-[60] bg-red-600 text-white px-4 py-3 rounded-2xl shadow-xl border border-red-400/50 text-xs sm:text-sm font-medium flex items-center justify-between gap-3"
+          className="fixed top-[72px] left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-xl z-[60] bg-[#f75142] text-white px-4 py-3 rounded-[20px] shadow-[0_12px_32px_rgba(255,87,87,0.28)] border border-[#f75142] text-xs sm:text-sm font-medium flex items-center justify-between gap-3"
         >
           <span className="leading-snug">{cloudWriteErrorBanner}</span>
           <button
             type="button"
             onClick={() => setCloudWriteErrorBanner(null)}
-            className="p-1 rounded-lg hover:bg-white/15 shrink-0 cursor-pointer"
+            className="p-1.5 rounded-full hover:bg-white/15 shrink-0 cursor-pointer transition-colors"
             aria-label="Fechar alerta de erro na nuvem"
           >
             <X className="w-4 h-4" />
@@ -5842,12 +5810,12 @@ export default function App() {
 
       {/* Toast Alert Notification (Posicionado no canto inferior direito com região viva acessível WCAG 4.1.3) */}
       {toastMessage && (
-        <div 
+        <div
           id="system-toast-notification"
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          className="fixed bottom-[76px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 sm:max-w-sm bg-[#002133]/95 backdrop-blur-md text-white pl-4 pr-3 py-3 rounded-2xl shadow-[0_12px_36px_rgba(0,0,0,0.3)] border border-white/20 text-xs font-medium tracking-wide animate-in fade-in slide-in-from-bottom-5 flex items-center justify-between gap-3 pointer-events-auto"
+          className="fixed bottom-[92px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 sm:max-w-sm bg-white/95 backdrop-blur-md text-[#232529] pl-4 pr-3 py-3 rounded-[20px] shadow-[0_12px_32px_rgba(35,37,41,0.14)] border border-[#E8E8ED] text-xs font-medium animate-in fade-in slide-in-from-bottom-5 flex items-center justify-between gap-3 pointer-events-auto"
         >
           <div className="flex items-center gap-2.5">
             <span className="w-2 h-2 rounded-full bg-[#f75142] shrink-0" aria-hidden="true" />
@@ -5857,7 +5825,7 @@ export default function App() {
             id="btn-dismiss-toast"
             type="button"
             onClick={() => setToastMessage(null)}
-            className="p-1 text-white/60 hover:text-white rounded-lg hover:bg-white/10 transition-colors shrink-0 cursor-pointer"
+            className="p-1.5 text-[#6E6E73] hover:text-[#232529] rounded-full hover:bg-[#F2F2F7] transition-colors shrink-0 cursor-pointer"
             title="Fechar notificação"
             aria-label="Fechar notificação"
           >
@@ -5866,159 +5834,69 @@ export default function App() {
         </div>
       )}
 
-      {/* Persistent Floating Navbar across all views */}
+      {/* Persistent Memoized Floating Navbar across all views (instant active highlight via navHighlightView) */}
       <Navbar
-        onOpenGetStarted={() => handleOpenAuth('login')}
-        onNavigateToLogin={() => handleOpenAuth('login')}
-        onNavigateToRegister={() => handleOpenAuth('register')}
-        onNavigateToHome={() => {
-          setCurrentPage('home');
-          setCurrentView('home');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
+        onOpenGetStarted={stableOpenLogin}
+        onNavigateToLogin={stableOpenLogin}
+        onNavigateToRegister={stableOpenRegister}
+        onNavigateToHome={stableNavigateHome}
         currentPage={currentPage}
-        currentView={currentView}
+        currentView={navHighlightView}
         isAuthLoading={isAuthLoading}
         authLoadingAction={authLoadingAction}
-        onOpenAbout={() => setInfoModalType('about')}
-        onOpenProfile={() => {
-          setCurrentPage('home');
-          setProfileInitialTab('visao-geral');
-          setProfileFocusZone(false);
-          const ownProfile = getOwnProfileViewForUser(currentUser);
-          setCurrentView(ownProfile);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onOpenSupport={() => setInfoModalType('support')}
-        onOpenChat={() => setIsChatOpen(true)}
-        onOpenRag={() => {
-          setRagInitialQuery('');
-          setIsRagModalOpen(true);
-        }}
+        onOpenAbout={stableOpenAboutModal}
+        onOpenProfile={stableOpenProfile}
+        onOpenSupport={stableOpenSupportModal}
+        onOpenChat={stableOpenChat}
+        onOpenRag={stableOpenRag}
         unreadChatCount={unreadChatCount}
         onSelectPage={handleSelectPage}
         currentUser={currentUser}
-        onLogout={handleLogout}
+        onLogout={stableLogout}
         activeRole={activeRole}
-        onSwitchRole={(newRole) => {
-          if (currentUser) {
-            showToast(
-              `Operação bloqueada: A sua conta está autenticada como ${currentUser.firstName} (${currentUser.role.toUpperCase()}). Por segurança, encerre a sessão para aceder com outro utilizador.`
-            );
-            return;
-          }
-          setActiveRole(newRole);
-          setCurrentView('home');
-          setCurrentPage('home');
-          showToast(
-            `Perfil alternado para: ${
-              newRole === 'admin'
-                ? 'Administração Central'
-                : newRole === 'diretor'
-                ? 'Direção Escolar'
-                : 'Corpo Docente'
-            }`
-          );
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onOpenSettings={() => {
-          setCurrentPage('home');
-          setProfileInitialTab('configuracoes');
-          setProfileFocusZone(true);
-          setSettingsTriggerCount((c) => c + 1);
-          const ownProfile = getOwnProfileViewForUser(currentUser);
-          setCurrentView(ownProfile);
-          setTimeout(() => {
-            const el = document.getElementById('zona-dados-senha');
-            if (el) {
-              el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-          }, 250);
-        }}
-        onOpenDemoModal={() => setIsDemoModalOpen(true)}
-        onOpenGoogleSheets={() => setIsGoogleSheetsModalOpen(true)}
-        onOpenBackupManager={() => setIsGlobalBackupModalOpen(true)}
-        onOpenQuickServices={() => {
-          setCurrentView('servicos-rapidos');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onForceCloudSync={() => void handleForceCloudSync()}
+        onOpenSettings={stableOpenSettings}
+        onOpenDemoModal={stableOpenDemoModal}
+        onOpenGoogleSheets={stableOpenGoogleSheets}
+        onOpenBackupManager={stableOpenBackupManager}
+        onOpenQuickServices={stableOpenQuickServices}
+        onForceCloudSync={stableForceCloudSync}
         isForceSyncing={isForceSyncing}
       />
 
-      {/* Main Routed View — paints structure-faithful fluid skeleton immediately on navigation to keep INP < 16ms and avoid main-thread freezes */}
+      {/* Main Routed View — strict conditional rendering (ONLY active view in DOM, zero double-unmount skeleton, zero #main-content remount key) */}
       <div
         id="main-content"
         tabIndex={-1}
-        key={
-          !currentUser
-            ? `public-${currentView}-${currentPage}`
-            : currentPage === 'login' || currentPage === 'register'
-            ? `auth-${currentPage}`
-            : currentView === 'aluno-perfil'
-            ? `aluno-perfil-${selectedStudent?.id || 'current'}`
-            : `${activeRole}-${currentView}`
-        }
-        className="w-full flex-1 flex flex-col focus:outline-none sigre-scene-enter pb-24 md:pb-0"
+        className="w-full flex-1 flex flex-col focus:outline-none pb-24 md:pb-0"
       >
-        <GlobalErrorBoundary
-          onResetToHome={() => {
-            setCurrentPage('home');
-            setCurrentView('home');
-          }}
-        >
-          {isRouteSkeletonActive ? (
-            <PageRouteSkeleton
-              view={currentView}
-              page={currentPage}
-              isSessionStarted={isSessionStarted}
-            />
-          ) : (
-            <Suspense
-              fallback={
-                <PageRouteSkeleton
-                  view={currentView}
-                  page={currentPage}
-                  isSessionStarted={isSessionStarted}
-                />
-              }
-            >
-              {renderCurrentView()}
-            </Suspense>
-          )}
+        <GlobalErrorBoundary onResetToHome={stableNavigateHome}>
+          <Suspense
+            fallback={
+              <PageRouteSkeleton
+                view={currentView}
+                page={currentPage}
+                isSessionStarted={isSessionStarted}
+              />
+            }
+          >
+            {renderCurrentView()}
+          </Suspense>
         </GlobalErrorBoundary>
       </div>
 
-      {/* Organic Cloud Wave Footer (only visible when session is started) */}
+      {/* Organic Cloud Wave Footer (only visible when session is started, memoized with stable callbacks) */}
       {isSessionStarted && (
         <Suspense fallback={null}>
           <CloudFooter
-            onOpenAbout={() => {
-              setCurrentView('sobre');
-              scrollToTop(true);
-            }}
-            onOpenTerms={() => {
-              setCurrentView('termos');
-              scrollToTop(true);
-            }}
-            onOpenPrivacy={() => {
-              setCurrentView('privacidade');
-              scrollToTop(true);
-            }}
-            onOpenSecurity={() => {
-              setCurrentView('seguranca');
-              scrollToTop(true);
-            }}
-            onOpenCases={() => {
-              setCurrentView('cases');
-              scrollToTop(true);
-            }}
-            onOpenMaps={() => {
-              setCurrentView('mapas');
-              scrollToTop(true);
-            }}
-            onOpenCookieSettings={() => window.dispatchEvent(new CustomEvent('open-ucore-cookie-preferences'))}
-            onOpenSupport={() => setInfoModalType('support')}
+            onOpenAbout={stableFooterAbout}
+            onOpenTerms={stableFooterTerms}
+            onOpenPrivacy={stableFooterPrivacy}
+            onOpenSecurity={stableFooterSecurity}
+            onOpenFAQ={stableFooterFAQ}
+            onOpenMaps={stableFooterMaps}
+            onOpenQuickServices={stableOpenQuickServices}
+            onOpenCookieSettings={stableFooterCookies}
+            onOpenSupport={stableOpenSupportModal}
           />
         </Suspense>
       )}
@@ -6144,7 +6022,7 @@ export default function App() {
                 return [canonicalMerged, ...prev.filter((t) => !isSameCanonicalTeacher(t, canonicalMerged))];
               });
               showToast(
-                `Docente "${newTeacher.name}" registrado na escola "${newTeacher.schoolName}" com sucesso!`
+                `Docente "${newTeacher.name}" registado na escola "${newTeacher.schoolName}" com sucesso!`
               );
             }}
             onAddStudent={async (newStudent) => {
@@ -6190,7 +6068,7 @@ export default function App() {
                 return;
               }
               setAdminDirectors((prev) => [newDirector, ...prev.filter((d) => d.id !== newDirector.id)]);
-              showToast(`Diretor(a) "${newDirector.name}" homologado(a) e confirmado(a) na nuvem!`);
+              showToast(`Director(a) "${newDirector.name}" homologado(a) e confirmado(a) na nuvem!`);
             }}
             availableSchools={adminSchools.map((s) => s.name)}
             schools={adminSchools}
@@ -6310,20 +6188,19 @@ export default function App() {
         </Suspense>
       )}
 
-      {/* Floating Native-App Mobile Navigation & Quick Actions */}
+      {/* Global Action Progress Dock (live visual progress bars for emit, download, export & save actions) */}
+      <ActionProgressDock />
+
+      {/* Floating Native-App Mobile Navigation & Quick Actions (memoized with stable callbacks) */}
       <MobileFloatingNav
         currentUser={currentUser}
         activeRole={activeRole}
-        currentView={currentView}
+        currentView={navHighlightView}
         currentPage={currentPage}
         onNavigate={handleSelectPage}
-        onOpenAuth={(mode) => handleOpenAuth(mode)}
-        onOpenQuickServices={() => {
-          setCurrentPage('home');
-          setCurrentView('servicos-rapidos');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-        onOpenAdminModal={(type) => setAdminModalType(type)}
+        onOpenAuth={stableOpenAuth}
+        onOpenQuickServices={stableOpenQuickServices}
+        onOpenAdminModal={stableOpenAdminModal}
       />
     </div>
   );

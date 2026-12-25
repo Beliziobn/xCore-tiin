@@ -140,7 +140,7 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
             className="w-full h-full object-cover"
           />
         ) : fallbackInitials ? (
-          <div className="w-full h-full flex items-center justify-center font-black select-none">
+          <div className="w-full h-full flex items-center justify-center font-bold select-none">
             {fallbackInitials}
           </div>
         ) : fallbackIcon ? (
@@ -190,7 +190,7 @@ export const ProfilePhotoUploader: React.FC<ProfilePhotoUploaderProps> = ({
       ) : badgePosition === 'bottom-right' ? (
         <div
           onClick={() => fileInputRef.current?.click()}
-          className="absolute -bottom-1 -right-1 bg-[#002133] hover:bg-[#f75142] text-white p-1.5 rounded-full shadow-md z-10 transition-colors cursor-pointer border border-white"
+          className="absolute -bottom-1 -right-1 bg-[#f75142] hover:bg-[#f75142] text-white p-1.5 rounded-full shadow-md z-10 transition-colors cursor-pointer border border-white"
           title={label}
         >
           <Camera className="w-3 h-3" />

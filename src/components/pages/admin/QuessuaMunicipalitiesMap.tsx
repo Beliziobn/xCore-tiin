@@ -27,7 +27,7 @@ const ZONE_COLOR_PALETTES: Record<string, { fill: string; stroke: string; accent
   'Alto-Guiné': {
     fill: '#dbeafe',
     stroke: '#b9d4fa',
-    accent: '#002133',
+    accent: '#232529',
   },
   'Carreira de Tiro': {
     fill: '#e0e7ff',

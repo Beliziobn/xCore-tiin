@@ -152,7 +152,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
   };
 
   return (
-    <div id="director-rooms-page" className="w-full min-h-screen bg-[#f7f3f3]">
+    <div id="director-rooms-page" className="w-full min-h-screen bg-[#F2F2F7]">
       {/* Hero: "Minhas Salas" matching 15.png */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -164,12 +164,12 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
       {/* Main Content Area */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         {/* Filter Bar matching 15.png: Filtro: Salas v, Search, Cadastrar button */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-2xs">
           {/* Left: Filtro Dropdown */}
           <div className="relative">
             <button
               onClick={() => setFilterDropdownOpen((prev) => !prev)}
-              className="w-full md:w-auto min-h-[42px] inline-flex items-center justify-between md:justify-start gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
+              className="w-full md:w-auto min-h-[42px] inline-flex items-center justify-between md:justify-start gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 min-w-0 truncate">
                 <Filter className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
@@ -247,7 +247,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
           <button
             id="btn-cadastrar-sala"
             onClick={() => setIsModalOpen(true)}
-            className="w-full md:w-auto min-h-[42px] bg-[#f75142] hover:bg-[#e04436] text-white font-black text-xs uppercase tracking-wider px-6 py-2.5 rounded-xl transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-95 flex items-center justify-center gap-2"
+            className="w-full md:w-auto min-h-[42px] bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-xs uppercase tracking-wider px-6 py-2.5 rounded-xl transition-all duration-200 cursor-pointer shadow-sm hover:shadow active:scale-95 flex items-center justify-center gap-2"
           >
             <Plus className="w-4 h-4" />
             <span>Cadastrar</span>
@@ -256,7 +256,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
 
         {/* Room selector chips */}
         <div className="mb-6 flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
-          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 shrink-0">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
             Salas Cadastradas:
           </span>
           {filteredRooms.map((r) => (
@@ -265,7 +265,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
               onClick={() => setSelectedRoomId(r.id)}
               className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition-colors whitespace-nowrap cursor-pointer flex items-center gap-1.5 border ${
                 currentRoom?.id === r.id
-                  ? 'bg-[#002133] text-white border-[#002133]'
+                  ? 'bg-[#f75142] text-white border-[#232529]'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
             >
@@ -292,7 +292,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
             size="sm"
             card={{
               id: 'turmas',
-              title: 'Nº Turmas',
+              title: 'N.º Turmas',
               value: String(currentRoom?.turmasCount || 0),
               isClickable: false,
             }}
@@ -334,16 +334,16 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
         </div>
 
         {/* Detailed Room Specifications Panel */}
-        <div id="room-specs-section" className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 shadow-2xs">
+        <div id="room-specs-section" className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-6 shadow-2xs">
           {currentRoom ? (
             <>
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                 <div>
                   <h3 className="text-lg font-bold text-slate-900">
-                    {currentRoom.roomNumber} · {currentRoom.name}
+                    {currentRoom.roomNumber}, {currentRoom.name}
                   </h3>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    {currentRoom.type} · <span className="text-[#002133] font-semibold">{currentRoom.status || 'Ativa'}</span>
+                    {currentRoom.type}, <span className="text-[#232529] font-semibold">{currentRoom.status || 'Ativa'}</span>
                   </p>
                 </div>
               </div>
@@ -375,7 +375,7 @@ export const DirectorRoomsPage: React.FC<DirectorRoomsPageProps> = ({
           ) : (
             <div className="text-center py-8 text-slate-500">
               <Home className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-              <p className="font-bold text-slate-700 text-sm">Nenhuma sala cadastrada</p>
+              <p className="font-bold text-slate-700 text-sm">Nenhuma sala registada</p>
               <p className="text-xs text-slate-500 mt-1">
                 Nenhuma sala adicionada.
               </p>

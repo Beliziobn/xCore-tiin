@@ -900,22 +900,20 @@ export async function updateQuickRequestStatus(
       updatedAt: nowIso,
     };
 
-    // 1. Update in Firestore Cloud
-    await updateQuickRequestInFirestore(id, firestorePayload);
-
-    // 2. Update via server endpoint (only if Express API is available)
-    if (isExpressApiAvailable()) {
-      try {
-        await fetch(`/api/quick-requests/${encodeURIComponent(id)}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            ...updates,
-            details: mergedDetails,
-          }),
-        });
-      } catch {}
-    }
+    // 1 & 2. Update in Supabase Cloud and Express API in parallel (eliminates sequential waterfall)
+    await Promise.all([
+      updateQuickRequestInFirestore(id, firestorePayload),
+      isExpressApiAvailable()
+        ? fetch(`/api/quick-requests/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...updates,
+              details: mergedDetails,
+            }),
+          }).catch(() => undefined)
+        : Promise.resolve(),
+    ]);
 
     // 3. Update local cache
     let updatedObj: QuickServiceRequest | undefined;
@@ -1001,17 +999,16 @@ export async function updateSubmittedQuickServiceRequest(
       updatedAt: nowIso,
     };
 
-    await updateQuickRequestInFirestore(id, firestorePayload);
-
-    if (isExpressApiAvailable()) {
-      try {
-        await fetch(`/api/quick-requests/${encodeURIComponent(id)}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(firestorePayload),
-        });
-      } catch {}
-    }
+    await Promise.all([
+      updateQuickRequestInFirestore(id, firestorePayload),
+      isExpressApiAvailable()
+        ? fetch(`/api/quick-requests/${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(firestorePayload),
+          }).catch(() => undefined)
+        : Promise.resolve(),
+    ]);
 
     let updatedObj: QuickServiceRequest | undefined;
     const idx = list.findIndex((r) => r.id === id);
@@ -1063,17 +1060,15 @@ export async function cancelQuickServiceRequest(
 
 export async function deleteQuickRequest(id: string): Promise<boolean> {
   try {
-    // Delete from Firestore Cloud
-    await deleteQuickRequestFromFirestore(id);
-
-    // Call server DELETE (only if Express API is available)
-    if (isExpressApiAvailable()) {
-      try {
-        await fetch(`/api/quick-requests/${encodeURIComponent(id)}`, {
-          method: 'DELETE',
-        });
-      } catch {}
-    }
+    // Delete from Supabase Cloud and Express API in parallel
+    await Promise.all([
+      deleteQuickRequestFromFirestore(id),
+      isExpressApiAvailable()
+        ? fetch(`/api/quick-requests/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+          }).catch(() => undefined)
+        : Promise.resolve(),
+    ]);
 
     // Update local cache
     const list = getCachedQuickRequests();
@@ -1096,14 +1091,12 @@ export async function deleteQuickRequest(id: string): Promise<boolean> {
  */
 export async function clearAllQuickRequests(): Promise<{ success: boolean; count: number }> {
   try {
-    const cloudCount = await clearAllQuickRequestsFromFirestore();
-
-    // Clear server store (only if Express API is available)
-    if (isExpressApiAvailable()) {
-      try {
-        await fetch('/api/quick-requests/clear-all', { method: 'POST' });
-      } catch {}
-    }
+    const [cloudCount] = await Promise.all([
+      clearAllQuickRequestsFromFirestore(),
+      isExpressApiAvailable()
+        ? fetch('/api/quick-requests/clear-all', { method: 'POST' }).catch(() => undefined)
+        : Promise.resolve(),
+    ]);
 
     // Clear local storage
     writeQuickCacheQuietly([]);

@@ -425,7 +425,7 @@ export function applyAdvancedFilters(
   }
 
   if (filters.academicYear && filters.academicYear !== '2026/2027' && filters.academicYear !== '2026') {
-    activeChips.push({ key: 'academicYear', label: 'Ano Letivo', value: filters.academicYear });
+    activeChips.push({ key: 'academicYear', label: 'Ano Lectivo', value: filters.academicYear });
   }
 
   if (filters.periodType !== 'anual') {

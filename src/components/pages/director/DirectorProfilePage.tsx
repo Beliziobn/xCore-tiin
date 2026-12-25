@@ -3,6 +3,7 @@ import { User, Users, Phone, Building, Clock, ShieldCheck, Mail, MapPin, Edit3, 
 import { Hero } from '../../Hero';
 import { ProfilePhotoUploader } from '../../ProfilePhotoUploader';
 import { ProfileOptionsSection, UserProfileData } from '../../profile/ProfileOptionsSection';
+import { ConcentricRingsChart } from '../../charts/SigreCharts';
 import { AccessDeniedGuard } from '../../common/AccessDeniedGuard';
 import { directorProfileData as initialProfile } from '../../../data/directorData';
 import { syncUpdatedUserProfileAcrossSystem } from '../../../utils/authApprovalStorage';
@@ -54,7 +55,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
       <AccessDeniedGuard
         currentUser={currentUser}
         attemptedView="diretor-perfil"
-        reason={`A sua conta (${currentUser.firstName} • ${currentUser.role.toUpperCase()}) não tem permissão para aceder ao Perfil da Direção Escolar. Cada utilizador tem acesso estrito e exclusivo apenas ao seu próprio perfil.`}
+        reason={`A sua conta (${currentUser.firstName}, ${currentUser.role.toUpperCase()}) não tem permissão para aceder ao Perfil da Direção Escolar. Cada utilizador tem acesso estrito e exclusivo apenas ao seu próprio perfil.`}
         onNavigateToOwnProfile={onNavigateToOwnProfile || (() => {})}
         onBackToHome={onBackToHome || (() => {})}
         onLogout={onLogout || (() => {})}
@@ -98,10 +99,10 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
       phone: user?.phone || initialProfile.phone,
       schoolName: user?.schoolName || initialProfile.schoolName,
       avatar: user?.avatar || user?.avatarUrl || initialProfile.avatar,
-      roleTitle: user?.cargoTitle || 'Diretor Geral • Gestão Escolar',
+      roleTitle: user?.cargoTitle || 'Director Geral, Gestão Escolar',
       biNumber: user?.biNumber || '',
       agentNumber: user?.numeroMecanograficoOuNif || '',
-      address: 'Quéssua, Malanje',
+      address: 'Quêssua, Malanje',
     };
     try {
       const saved = localStorage.getItem(key) || localStorage.getItem(STORAGE_KEY_DIRECTOR);
@@ -270,7 +271,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
   };
 
   return (
-    <div id="director-profile-page" className="w-full min-h-screen bg-[#f7f3f3]">
+    <div id="director-profile-page" className="w-full min-h-screen bg-[#F2F2F7]">
       {/* Hero: "Perfil do Director" */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -280,19 +281,19 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
       />
 
       {/* Top Navigation & Tab Switcher */}
-      <div className="bg-white border-b border-slate-200 sticky top-16 z-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 min-h-[3.5rem] py-2 sm:py-0 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
+      <div className="bg-white border-b border-[#E8E8ED] sticky top-16 z-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 min-h-[3.5rem] py-2 sm:py-0 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-bold text-slate-700 truncate">Direção Escolar • {profile.schoolName}</span>
+            <span className="text-xs font-semibold text-[#383B42] truncate">Direcção Escolar {profile.schoolName}</span>
           </div>
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl shrink-0">
+          <div className="inline-flex items-center gap-1 bg-[#F2F2F7] p-1 rounded-full shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab('visao-geral')}
-              className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer active:scale-[0.97] ${
                 activeTab === 'visao-geral'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
+                  : 'text-[#6E6E73] hover:text-[#232529]'
               }`}
             >
               Visão geral
@@ -300,10 +301,10 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('configuracoes')}
-              className={`px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              className={`px-4 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer active:scale-[0.97] ${
                 activeTab === 'configuracoes'
-                  ? 'bg-white text-[#f75142] shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#f75142] shadow-[var(--shadow-soft-pill)]'
+                  : 'text-[#6E6E73] hover:text-[#232529]'
               }`}
             >
               Configurações
@@ -313,93 +314,81 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
       </div>
 
       {/* Main Content Area */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
         {activeTab === 'visao-geral' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-stretch mb-8">
-            {/* Left Column: Profile Card with circular User badge */}
-            <div className="lg:col-span-4 flex flex-col min-w-0">
-              <div className="relative bg-[#f75142] text-white rounded-2xl pt-14 pb-8 px-5 text-center flex flex-col items-center justify-center flex-1 min-w-0">
-                <div className="absolute -top-7 left-1/2 -translate-x-1/2">
+          <div className="space-y-5 mb-8">
+            {/* Bento Row 1 (8/4): Identidade do Director | ConcentricRingsChart */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              <div className="lg:col-span-8 bg-white rounded-[28px] p-6 sm:p-8 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-5 min-w-0">
                   <ProfilePhotoUploader
                     id="director-photo-uploader"
                     photo={profile.avatar}
                     onPhotoChange={handlePhotoChange}
-                    fallbackIcon={<Users className="w-8 h-8 text-[#f75142]" strokeWidth={2.2} />}
+                    fallbackIcon={<Users className="w-8 h-8 text-[#f75142]" strokeWidth={2} />}
                     shape="circle"
                     badgePosition="bottom-right"
-                    className="w-16 h-16 bg-white text-[#f75142] rounded-full shadow-md border-2 border-white flex items-center justify-center"
+                    className="w-24 h-24 bg-[#F2F2F7] text-[#232529] rounded-full ring-1 ring-[#E8E8ED] flex items-center justify-center shrink-0"
                   />
-                </div>
-
-                {/* Title & Director Name */}
-                <div className="text-white/80 text-xs font-bold uppercase tracking-wider mb-1">
-                  Nome:
-                </div>
-                <h3 className="text-xl sm:text-2xl font-bold tracking-tight text-white max-w-full break-words">
-                  {profile.name}
-                </h3>
-                <p className="text-xs text-white/80 mt-1 font-medium max-w-full break-words">
-                  {profile.roleTitle || 'Diretor Geral da Instituição'}
-                </p>
-
-                <div className="mt-6 pt-5 border-t border-white/20 w-full text-xs text-white/90 space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-white/70 shrink-0">E-mail:</span>
-                    <span className="font-semibold truncate min-w-0 text-right">{profile.email}</span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-white/70 shrink-0">B.I. / Agente:</span>
-                    <span className="font-mono font-semibold text-right break-all min-w-0">
-                      {profile.biNumber || '—'} {profile.agentNumber ? `• ${profile.agentNumber}` : ''}
+                  <div className="min-w-0 space-y-1.5">
+                    <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] text-[11px] font-semibold">
+                      {profile.roleTitle || 'Director Geral da Instituição'}
                     </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-white/70 shrink-0">Status:</span>
-                    <span className="bg-white/15 text-white border border-white/25 px-2 py-0.5 rounded-md text-[10px] font-semibold shrink-0">
-                      Ativo no Sigre
-                    </span>
+                    <h3 className="text-2xl font-semibold tracking-tight text-[#232529] break-words">
+                      {profile.name}
+                    </h3>
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6E6E73]">
+                      <span className="truncate">{profile.email}</span>
+                      <span className="font-mono text-[#383B42]">B.I. {profile.biNumber || '—'}</span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Action buttons */}
-                <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     onClick={openEditModal}
-                    className="inline-flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer border border-white/20"
+                    className="inline-flex items-center gap-1.5 bg-[#f75142] hover:brightness-95 text-white px-5 py-2.5 rounded-full text-xs font-semibold shadow-[var(--shadow-soft-cta)] transition-all active:scale-[0.97] cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
-                    <span>Atualizar Dados</span>
-                  </button>
-                  <button
-                    onClick={() => setActiveTab('configuracoes')}
-                    className="inline-flex items-center gap-1.5 bg-white text-[#002133] hover:bg-slate-100 px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer shadow-sm"
-                  >
-                    <Settings className="w-3.5 h-3.5 text-[#f75142]" />
-                    <span>Configurações</span>
+                    <span>Actualizar Dados</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleExportSchoolBackup}
-                    className="inline-flex items-center gap-1.5 bg-[#002133] hover:bg-[#001726] text-white px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer shadow-sm"
-                    title="Guardar cópia de segurança completa da escola no computador"
+                    className="inline-flex items-center gap-1.5 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] px-4 py-2.5 rounded-full text-xs font-semibold transition-all active:scale-[0.97] cursor-pointer"
+                    title="Guardar cópia de segurança completa da escola"
                   >
-                    <Download className="w-3.5 h-3.5 text-slate-300" />
-                    <span>Cópia de Segurança da Escola</span>
+                    <Download className="w-3.5 h-3.5 text-[#6E6E73]" />
+                    <span>Cópia</span>
                   </button>
                 </div>
+              </div>
+
+              <div className="lg:col-span-4 bg-white rounded-[28px] p-5 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-center">
+                <ConcentricRingsChart
+                  size={140}
+                  showLegend={false}
+                  centerValue={String(profile.studentsCount || 0)}
+                  centerLabel="Alunos"
+                  rings={[
+                    { label: 'Alunos', value: (profile.studentsCount || 0) > 0 ? 100 : 0, icon: 'school', color: '#f75142' },
+                    { label: 'Docentes', value: (profile.teachersCount || 0) > 0 ? 100 : 0, icon: 'groups', color: '#232529' },
+                    { label: 'Turmas', value: (profile.turmasCount || 0) > 0 ? 100 : 0, icon: 'class', color: '#6E6E73' },
+                  ]}
+                />
               </div>
             </div>
 
             {/* Right Column: Informações da Unidade Escolar & Métricas Principais */}
             <div className="lg:col-span-8 flex flex-col justify-between gap-6">
-              <div className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs">
+              <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-slate-100">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-[#fef2f1] text-[#f75142] border border-[#fee4e2] flex items-center justify-center font-bold">
+                    <div className="w-9 h-9 rounded-xl bg-[#F2F2F7] text-[#f75142] border border-[#E8E8ED] flex items-center justify-center font-bold">
                       <School className="w-4 h-4" />
                     </div>
                     <div>
-                      <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
                         Informações da Unidade Escolar
                       </h3>
                       <p className="text-[11px] text-slate-400">
@@ -407,7 +396,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-md bg-slate-100 text-[#002133] border border-slate-200">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-md bg-slate-100 text-[#232529] border border-slate-200">
                     Unidade Central Sigre
                   </span>
                 </div>
@@ -415,7 +404,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-y-4 gap-x-4">
                   {/* 1. Nome da Escola */}
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                       Nome da Escola
                     </span>
                     <span className="text-sm font-bold text-slate-900 leading-snug break-words">
@@ -428,10 +417,10 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
                   {/* 2. Períodos */}
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                       Períodos
                     </span>
-                    <span className="text-sm font-black text-slate-900 leading-snug">
+                    <span className="text-sm font-bold text-slate-900 leading-snug">
                       {profile.periods}
                     </span>
                     <span className="text-xs text-slate-500 mt-0.5">
@@ -441,10 +430,10 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
                   {/* 3. Classes */}
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                       Classes
                     </span>
-                    <span className="text-sm font-black text-slate-900 leading-snug">
+                    <span className="text-sm font-bold text-slate-900 leading-snug">
                       {profile.classesCount}
                     </span>
                     <span className="text-xs text-slate-500 mt-0.5">
@@ -454,20 +443,20 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
                   {/* 4. Salas */}
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                       Salas
                     </span>
-                    <span className="text-sm font-black text-slate-900 leading-snug">
+                    <span className="text-sm font-bold text-slate-900 leading-snug">
                       {profile.roomsCount}
                     </span>
                     <span className="text-xs text-slate-500 mt-0.5">
-                      Salas Ativas
+                      Salas Activas
                     </span>
                   </div>
 
                   {/* 5. Telefone */}
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                       Telefone
                     </span>
                     <span className="text-xs sm:text-sm font-bold text-slate-900 leading-snug">
@@ -480,10 +469,10 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
                   {/* 6. Turmas */}
                   <div className="flex flex-col">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mb-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
                       Turmas
                     </span>
-                    <span className="text-sm font-black text-slate-900 leading-snug">
+                    <span className="text-sm font-bold text-slate-900 leading-snug">
                       {profile.turmasCount}
                     </span>
                     <span className="text-xs text-slate-500 mt-0.5">
@@ -495,14 +484,14 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
 
               {/* Bottom Row: 2 Métricas Principais (Alunos & Professores) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col justify-between min-h-[140px]">
+                <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 shadow-xs flex flex-col justify-between min-h-[140px]">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-[#fef2f1] text-[#f75142] flex items-center justify-center">
+                      <div className="w-7 h-7 rounded-lg bg-[#F2F2F7] text-[#f75142] flex items-center justify-center">
                         <GraduationCap className="w-4 h-4" />
                       </div>
-                      <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                        Nº de Alunos
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        N.º de Alunos
                       </span>
                     </div>
                     <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
@@ -511,7 +500,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                   </div>
 
                   <div className="my-2">
-                    <div className="text-3xl sm:text-4xl font-black text-slate-900">
+                    <div className="text-3xl sm:text-4xl font-bold text-slate-900">
                       {profile.studentsCount}
                     </div>
                     <p className="text-xs text-slate-500 mt-1 font-medium">
@@ -525,14 +514,14 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                   </div>
                 </div>
 
-                <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col justify-between min-h-[140px]">
+                <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 shadow-xs flex flex-col justify-between min-h-[140px]">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 rounded-lg bg-[#fef2f1] text-[#f75142] flex items-center justify-center">
+                      <div className="w-7 h-7 rounded-lg bg-[#F2F2F7] text-[#f75142] flex items-center justify-center">
                         <Users className="w-4 h-4" />
                       </div>
-                      <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
-                        Nº de Professores
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                        N.º de Professores
                       </span>
                     </div>
                     <span className="text-[10px] font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
@@ -541,11 +530,11 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                   </div>
 
                   <div className="my-2">
-                    <div className="text-3xl sm:text-4xl font-black text-slate-900">
+                    <div className="text-3xl sm:text-4xl font-bold text-slate-900">
                       {profile.teachersCount}
                     </div>
                     <p className="text-xs text-slate-500 mt-1 font-medium">
-                      Docentes ativos em regime letivo integral
+                      Docentes ativos em regime lectivo integral
                     </p>
                   </div>
 
@@ -562,10 +551,10 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
         {/* Profile Options and Settings (Account, Preferences, Security) */}
         <div id="zona-dados-senha" className="my-6 scroll-mt-24">
           <div className="mb-4 max-w-xl mx-auto">
-            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#f75142] block">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#f75142] block">
               Configurações da Conta & Segurança
             </span>
-            <h3 className="text-xl font-black text-slate-900 tracking-tight mt-0.5">
+            <h3 className="text-xl font-bold text-slate-900 tracking-tight mt-0.5">
               Zona de Alteração de Dados & Palavra-passe
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -577,7 +566,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
               name: profile.name,
               email: profile.email,
               phone: profile.phone,
-              roleTitle: profile.roleTitle || 'Diretor Geral • Gestão Escolar',
+              roleTitle: profile.roleTitle || 'Director Geral, Gestão Escolar',
               avatar: profile.avatar,
               schoolName: profile.schoolName,
               biNumber: profile.biNumber || '007294102ME048',
@@ -593,22 +582,22 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
         </div>
 
         {/* Institutional Mission & Governance Note */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-8">
+        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 mt-8">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h4 className="text-sm font-black text-slate-900">
-                Diretoria de Ensino • Central Sigre
+              <h4 className="text-sm font-semibold text-[#232529]">
+                Direcção Municipal da Educação do Quêssua
               </h4>
-              <p className="text-xs text-slate-500">
-                "Priorizamos a melhor organização da Educação" • Direcção Municipal do Quéssua
+              <p className="text-xs text-[#6E6E73]">
+                Priorizamos a melhor organização da Educação
               </p>
             </div>
           </div>
-          <div className="text-xs font-semibold text-slate-700 bg-slate-50 px-4 py-2 rounded-xl border border-slate-200">
-            Ano Letivo: 2026 • Portaria nº 084/MED
+          <div className="text-xs font-semibold text-[#383B42] bg-[#F2F2F7] px-4 py-2 rounded-full">
+            Ano Lectivo 2026
           </div>
         </div>
       </div>
@@ -617,13 +606,13 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
       {isEditing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl border border-slate-200 max-h-[92dvh] overflow-y-auto">
-            <h3 className="text-lg font-black text-slate-900 mb-1">Editar Perfil e Registo da Escola</h3>
+            <h3 className="text-lg font-bold text-slate-900 mb-1">Editar Perfil e Registo da Escola</h3>
             <p className="text-xs text-slate-500 mb-4">
               Altere o nome do diretor, contactos, documentos ou capacidade da unidade escolar.
             </p>
             <form onSubmit={handleSaveProfile} className="space-y-3.5 text-xs">
               <div>
-                <label className="block text-[11px] font-bold text-slate-700 mb-1">Nome Completo do Diretor</label>
+                <label className="block text-[11px] font-bold text-slate-700 mb-1">Nome Completo do Director</label>
                 <input
                   type="text"
                   required
@@ -655,7 +644,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Nº do Bilhete de Identidade (B.I.)</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">N.º do Bilhete de Identidade (B.I.)</label>
                   <input
                     type="text"
                     value={editBiNumber}
@@ -664,7 +653,7 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1">Nº de Agente / Mecanográfico</label>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">N.º de Agente / Mecanográfico</label>
                   <input
                     type="text"
                     value={editAgentNumber}
@@ -734,9 +723,9 @@ export const DirectorProfilePage: React.FC<DirectorProfilePageProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="w-full sm:w-auto min-h-[40px] px-5 py-2 rounded-full bg-[#e04436] hover:bg-[#c9372a] text-white font-black uppercase tracking-wider cursor-pointer"
+                  className="w-full sm:w-auto min-h-[40px] px-5 py-2 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold cursor-pointer"
                 >
-                  Salvar Alterações
+                  Guardar Alterações
                 </button>
               </div>
             </form>

@@ -31,6 +31,8 @@ import { SigeDataEntryModal } from './SigeDataEntryModal';
 import { SigeOfficialViewerModal } from '../sige/SigeOfficialViewerModal';
 import { isSubdirectorOrNonTeachingRole } from '../../utils/teacherStorage';
 import { getActiveDirectorSchool } from '../../utils/studentStorage';
+import { InlineProgressBar } from '../ui/InlineProgressBar';
+import { subscribeActionProgress, type ActionProgressTask } from '../../utils/actionProgress';
 
 interface ExcelExportModalProps {
   isOpen: boolean;
@@ -61,6 +63,14 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
   const [isSigeDataEntryOpen, setIsSigeDataEntryOpen] = useState(false);
   const [isSigeViewerOpen, setIsSigeViewerOpen] = useState(false);
   const [syncTick, setSyncTick] = useState(0);
+  const [activeExportTask, setActiveExportTask] = useState<ActionProgressTask | null>(null);
+
+  useEffect(() => {
+    return subscribeActionProgress((tasks) => {
+      const excelTask = tasks.find((t) => t.category === 'excel' || t.category === 'csv');
+      setActiveExportTask(excelTask || null);
+    });
+  }, []);
 
   useEffect(() => {
     const handleSync = () => setSyncTick((t) => t + 1);
@@ -158,44 +168,49 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
     }
   };
 
-  const handleExportAll = () => {
+  const handleExportAll = async () => {
     setDownloadingType('all');
-    setTimeout(() => {
-      exportConsolidatedExcel(dataset);
+    try {
+      await exportConsolidatedExcel(dataset);
+    } finally {
       setDownloadingType(null);
-    }, 350);
+    }
   };
 
-  const handleExportTeachers = () => {
+  const handleExportTeachers = async () => {
     setDownloadingType('teachers');
-    setTimeout(() => {
-      exportTeachersExcel(dataset.teachers);
+    try {
+      await exportTeachersExcel(dataset.teachers);
+    } finally {
       setDownloadingType(null);
-    }, 250);
+    }
   };
 
-  const handleExportDirectors = () => {
+  const handleExportDirectors = async () => {
     setDownloadingType('directors');
-    setTimeout(() => {
-      exportDirectorsExcel(dataset.directors);
+    try {
+      await exportDirectorsExcel(dataset.directors);
+    } finally {
       setDownloadingType(null);
-    }, 250);
+    }
   };
 
-  const handleExportStudents = () => {
+  const handleExportStudents = async () => {
     setDownloadingType('students');
-    setTimeout(() => {
-      exportStudentsExcel(dataset.students);
+    try {
+      await exportStudentsExcel(dataset.students);
+    } finally {
       setDownloadingType(null);
-    }, 250);
+    }
   };
 
-  const handleExportSchools = () => {
+  const handleExportSchools = async () => {
     setDownloadingType('schools');
-    setTimeout(() => {
-      exportSchoolsExcel(dataset.schools);
+    try {
+      await exportSchoolsExcel(dataset.schools);
+    } finally {
       setDownloadingType(null);
-    }, 250);
+    }
   };
 
   return (
@@ -207,7 +222,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
         {/* ================= 1. HEADER LEVE E CONTEXTUAL ================= */}
         <div className="px-6 py-4.5 bg-white border-b border-slate-200 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center shrink-0 border border-slate-200">
+            <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#232529] flex items-center justify-center shrink-0 border border-slate-200">
               <FileSpreadsheet className="w-5 h-5" />
             </div>
             <div>
@@ -217,8 +232,8 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                     ? `Exportação Institucional da Escola — ${resolvedSchoolName}`
                     : 'Central de Exportação de Dados (Consolidado Municipal)'}
                 </h2>
-                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-[#002133] border border-slate-200">
-                  {isSchoolDirector ? 'Nível Micro · Isolamento da Escola' : 'Nível Macro · 100% da Rede Municipal'}
+                <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-[#232529] border border-slate-200">
+                  {isSchoolDirector ? 'Nível Micro, Isolamento da Escola' : 'Nível Macro, 100% da Rede Municipal'}
                 </span>
               </div>
             </div>
@@ -236,19 +251,24 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
 
         {/* ================= CORPO MODAL EM 3 ZONAS CLARAS ================= */}
         <div className="p-6 sm:p-7 overflow-y-auto space-y-6 flex-1 bg-[#fbfcfd]">
-          
+          <InlineProgressBar
+            active={Boolean(downloadingType || activeExportTask)}
+            progress={activeExportTask?.progress ?? 24}
+            label={activeExportTask?.detail || activeExportTask?.label || 'A gerar e descarregar ficheiro...'}
+          />
+
           {/* ================= ZONA 1: RELATÓRIO OFICIAL SIGE (DESTAQUE PRINCIPAL) ================= */}
-          <section className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 border-l-4 border-l-[#002133] shadow-xs relative">
+          <section className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200 border-l-4 border-l-[#f75142] shadow-xs relative">
             <div className="flex flex-col gap-4">
               {/* Título + Contexto */}
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div>
-                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-slate-100 text-[#002133] text-[11px] font-bold tracking-wide mb-1.5 border border-slate-200">
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#002133]" />
+                  <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-slate-100 text-[#232529] text-[11px] font-bold tracking-wide mb-1.5 border border-slate-200">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#232529]" />
                     <span>
                       {isSchoolDirector
-                        ? `Visão Institucional Dedicada • ${resolvedSchoolName}`
-                        : 'Visão Consolidada • Direção Municipal de Educação (GEPE)'}
+                        ? `Visão Institucional Dedicada, ${resolvedSchoolName}`
+                        : 'Visão Consolidada, Direção Municipal de Educação (GEPE)'}
                     </span>
                   </div>
                   <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight break-all">
@@ -268,7 +288,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSigeViewerOpen(true)}
-                  className="h-11 px-4 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="h-11 px-5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white shadow-[var(--shadow-soft-cta)] font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                   title="Abrir o painel institucional interativo com as 9 folhas oficiais e filtros"
                 >
                   <Table className="w-4 h-4 text-white shrink-0" />
@@ -280,7 +300,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                   type="button"
                   onClick={handleExportOfficialSige}
                   disabled={downloadingType === 'sige_official'}
-                  className="h-11 px-4 rounded-xl bg-[#002133] hover:bg-slate-900 text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  className="h-11 px-4 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-xs shadow-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                   title="Baixar planilha Excel oficial com abas e validações"
                 >
                   {downloadingType === 'sige_official' ? (
@@ -311,7 +331,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                     </>
                   ) : (
                     <>
-                      <Globe className="w-4 h-4 text-[#002133] shrink-0" />
+                      <Globe className="w-4 h-4 text-[#232529] shrink-0" />
                       <span>Baixar Relatório Web (.html)</span>
                     </>
                   )}
@@ -340,7 +360,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                   <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md font-medium">Resumo Executivo</span>
                   <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md font-medium">Alunos ({totalStudents})</span>
                   <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md font-medium">Professores ({totalTeachers})</span>
-                  <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md font-medium">Diretores ({totalDirectors})</span>
+                  <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md font-medium">Directores ({totalDirectors})</span>
                   <span className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md font-medium">Escolas ({totalSchools})</span>
                 </div>
 
@@ -354,7 +374,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                 type="button"
                 onClick={handleExportAll}
                 disabled={downloadingType === 'all'}
-                className="h-11 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
+                className="h-11 px-5 rounded-xl bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center justify-center gap-2 shrink-0 cursor-pointer disabled:opacity-60"
               >
                 {downloadingType === 'all' ? (
                   <>
@@ -392,13 +412,13 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
               {/* 1. Professores */}
               <div className="bg-white rounded-xl p-3.5 sm:p-4 border border-slate-200/80 hover:border-slate-300 transition-all flex items-center justify-between gap-3 shadow-2xs">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center shrink-0 border border-slate-200">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#232529] flex items-center justify-center shrink-0 border border-slate-200">
                     <GraduationCap className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2">
                       <h5 className="font-bold text-slate-900 text-sm truncate">Professores</h5>
-                      <span className="text-xs font-bold text-[#002133]">{totalTeachers}</span>
+                      <span className="text-xs font-bold text-[#232529]">{totalTeachers}</span>
                     </div>
                     <p className="text-[11px] text-slate-500 truncate">
                       Disciplinas, escolas, regime, horário e assiduidade
@@ -417,16 +437,16 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                 </button>
               </div>
 
-              {/* 2. Diretores */}
+              {/* 2. Directores */}
               <div className="bg-white rounded-xl p-3.5 sm:p-4 border border-slate-200/80 hover:border-slate-300 transition-all flex items-center justify-between gap-3 shadow-2xs">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center shrink-0 border border-slate-200">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#232529] flex items-center justify-center shrink-0 border border-slate-200">
                     <UserCheck className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2">
-                      <h5 className="font-bold text-slate-900 text-sm truncate">Diretores Escolares</h5>
-                      <span className="text-xs font-bold text-[#002133]">{totalDirectors}</span>
+                      <h5 className="font-bold text-slate-900 text-sm truncate">Directores Escolares</h5>
+                      <span className="text-xs font-bold text-[#232529]">{totalDirectors}</span>
                     </div>
                     <p className="text-[11px] text-slate-500 truncate">
                       Escola gerida, nomeação, contactos e avaliação
@@ -438,7 +458,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                   onClick={handleExportDirectors}
                   disabled={downloadingType === 'directors'}
                   className="h-9 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold transition-colors flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
-                  title="Baixar planilha de Diretores"
+                  title="Baixar planilha de Directores"
                 >
                   <Download className="w-3.5 h-3.5 text-slate-600" />
                   <span className="hidden sm:inline">Baixar</span>
@@ -448,13 +468,13 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
               {/* 3. Alunos */}
               <div className="bg-white rounded-xl p-3.5 sm:p-4 border border-slate-200/80 hover:border-slate-300 transition-all flex items-center justify-between gap-3 shadow-2xs">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center shrink-0 border border-slate-200">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#232529] flex items-center justify-center shrink-0 border border-slate-200">
                     <Users className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2">
                       <h5 className="font-bold text-slate-900 text-sm truncate">Alunos Matriculados</h5>
-                      <span className="text-xs font-bold text-[#002133]">{totalStudents}</span>
+                      <span className="text-xs font-bold text-[#232529]">{totalStudents}</span>
                     </div>
                     <p className="text-[11px] text-slate-500 truncate">
                       Processo, BI/Cédula, classe, turma e encarregado
@@ -476,13 +496,13 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
               {/* 4. Escolas */}
               <div className="bg-white rounded-xl p-3.5 sm:p-4 border border-slate-200/80 hover:border-slate-300 transition-all flex items-center justify-between gap-3 shadow-2xs">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center shrink-0 border border-slate-200">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-[#232529] flex items-center justify-center shrink-0 border border-slate-200">
                     <School className="w-5 h-5" />
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2">
                       <h5 className="font-bold text-slate-900 text-sm truncate">Escolas da Rede</h5>
-                      <span className="text-xs font-bold text-[#002133]">{totalSchools}</span>
+                      <span className="text-xs font-bold text-[#232529]">{totalSchools}</span>
                     </div>
                     <p className="text-[11px] text-slate-500 truncate">
                       Unidades, direção, salas, turmas e localização
@@ -508,7 +528,7 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
         {/* ================= 6. FOOTER FIXO E LIMPO ================= */}
         <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-600 shrink-0">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0" />
             <span>
               Total de Registos Compilados: <strong className="text-slate-900">{totalRecords}</strong>
             </span>
@@ -523,10 +543,10 @@ export const ExcelExportModal: React.FC<ExcelExportModalProps> = ({
                   onClose();
                   onOpenGoogleSheets();
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[#002133] bg-slate-100 hover:bg-slate-200 border border-slate-200 font-bold text-xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-[#232529] bg-slate-100 hover:bg-slate-200 border border-slate-200 font-bold text-xs transition-colors cursor-pointer"
                 title="Sincronizar com a sua conta Google Planilhas"
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-[#002133]" />
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[#232529]" />
                 <span>Abrir no Google Sheets</span>
               </button>
             )}

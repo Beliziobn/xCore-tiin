@@ -16,7 +16,7 @@ export const SUPPORTED_LANGUAGES: LanguageInfo[] = [
     name: 'Português (Angola)',
     nativeName: 'Português (AO)',
     flag: '🇦🇴',
-    desc: 'Padrão Nacional Sigre Education',
+    desc: 'Padrão Nacional SIGRE Quêssua',
   },
   {
     code: 'pt-pt',

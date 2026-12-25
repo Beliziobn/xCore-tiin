@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, Suspense } from 'react';
 import { Hero } from '../../Hero';
+import { PaginationControls } from '../../PaginationControls';
 import type { AdminSchool, AdminTeacher, AdminStudent, AdminDirector } from '../../../types';
 import type { DashboardStats } from '../../../utils/firestoreSync';
 import type { StudentProfile } from '../../../data/teacherData';
@@ -8,10 +9,13 @@ import {
   historicalAttendanceTrends,
 } from '../../../data/adminData';
 import { StatCardItem } from '../../StatCardItem';
-import { GenderDonutChart } from '../../charts/GenderDonutChart';
-import { PerformanceBarChart } from '../../charts/PerformanceBarChart';
 import { AttendanceAreaChart } from '../../charts/AttendanceAreaChart';
-import { DocumentStatusChart } from '../../charts/DocumentStatusChart';
+import {
+  RadialPetalChart,
+  CapsulePillBarChart,
+  VariableRadiusSemiDonut,
+} from '../../charts/SigreCharts';
+import { SigreIcon } from '../../ui/SigreIcon';
 import { ChartDrillDownModal, DrillDownFilter } from '../../charts/ChartDrillDownModal';
 import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 import {
@@ -107,7 +111,7 @@ export function mapAdminStudentToProfile(st: AdminStudent, idx: number): Student
     periodo: regAny.turno || regAny.periodo || 'Manhã',
     classe: cl,
     sala: regAny.sala || 'Sala 01',
-    encarregado: `${st.guardianName || regAny.encarregado || regAny.encarregadoNome || 'Encarregado'} (${scName} • ${cl} - ${tu})`,
+    encarregado: `${st.guardianName || regAny.encarregado || regAny.encarregadoNome || 'Encarregado'} (${scName}, ${cl} - ${tu})`,
     telefone: (st as any).guardianPhone || regAny.telefone || '—',
     presencaPercent: presenca,
     faltas: Math.max(0, Math.round(((100 - presenca) / 100) * 180)),
@@ -122,7 +126,7 @@ export function mapAdminStudentToProfile(st: AdminStudent, idx: number): Student
         status: media20 >= 10 ? 'Aprovado' : 'Recuperação',
       },
     ],
-    observacoes: `${scName} • ${cl} (${tu})`,
+    observacoes: `${scName}, ${cl} (${tu})`,
   };
 }
 
@@ -147,6 +151,9 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
   const [drillDownFilter, setDrillDownFilter] = useState<DrillDownFilter | null>(null);
   const [isDrillDownOpen, setIsDrillDownOpen] = useState(false);
   const [schoolTableSearch, setSchoolTableSearch] = useState('');
+  const [schoolTablePage, setSchoolTablePage] = useState(1);
+  const [semiDonutTab, setSemiDonutTab] = useState<'genero' | 'docs'>('genero');
+  const SCHOOL_TABLE_PAGE_SIZE = 15;
   const [syncTick, setSyncTick] = useState(0);
 
   // Listen to real-time updates across the system
@@ -409,6 +416,17 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
     schoolTableSearch,
   ]);
 
+  useEffect(() => {
+    setSchoolTablePage(1);
+  }, [schoolTableSearch, filters]);
+
+  const paginatedSchoolComparativeRows = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(schoolComparativeRows.length / SCHOOL_TABLE_PAGE_SIZE));
+    const safePage = Math.min(schoolTablePage, totalPages);
+    const start = (safePage - 1) * SCHOOL_TABLE_PAGE_SIZE;
+    return schoolComparativeRows.slice(start, start + SCHOOL_TABLE_PAGE_SIZE);
+  }, [schoolComparativeRows, schoolTablePage]);
+
   // Export filtered datasets (Consolidated Excel - dynamically loaded on click)
   const handleExportFilteredAll = async () => {
     setIsExporting(true);
@@ -482,8 +500,63 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
     );
   };
 
+  // Real 6-dimension radial petal health indicators
+  const petalMetrics = useMemo(() => {
+    const docsPct = totalStudents > 0 ? Math.round((totalStudentsWithDocs / totalStudents) * 100) : 0;
+    const schoolsWithDir = filterStats.filteredSchools.filter((s) => Boolean(s.directorName && s.directorName.trim())).length;
+    const dirCoveragePct = totalSchools > 0 ? Math.round((schoolsWithDir / totalSchools) * 100) : 0;
+    const schoolsWithTeachers = filterStats.filteredSchools.filter((sc) =>
+      filterStats.filteredTeachers.some((tc) => doesTeacherBelongToSchool(tc as any, sc, unifiedDataset.schools))
+    ).length;
+    const teacherCoveragePct = totalSchools > 0 ? Math.round((schoolsWithTeachers / totalSchools) * 100) : 0;
+    const activeTurmasPct = totalSchools > 0 ? Math.min(100, Math.round((uniqueTurmas / Math.max(totalSchools, 1)) * 20)) : 0;
+
+    return [
+      { label: 'Aprovação', value: overallApprovalRate, icon: 'task_alt', color: '#f75142' },
+      { label: 'Assiduidade', value: averageAttendanceRate, icon: 'how_to_reg', color: '#232529' },
+      { label: 'Doc. Civil', value: docsPct, icon: 'badge', color: '#383B42' },
+      { label: 'Docentes', value: teacherCoveragePct, icon: 'groups', color: '#6E6E73' },
+      { label: 'Direcção', value: dirCoveragePct, icon: 'verified', color: 'rgba(247, 81, 66, 0.22)' },
+      { label: 'Turmas', value: activeTurmasPct, icon: 'meeting_room', color: '#E8E8ED' },
+    ];
+  }, [
+    totalStudents,
+    totalStudentsWithDocs,
+    totalSchools,
+    uniqueTurmas,
+    overallApprovalRate,
+    averageAttendanceRate,
+    filterStats.filteredSchools,
+    filterStats.filteredTeachers,
+    unifiedDataset.schools,
+  ]);
+
+  const capsulePerformanceData = useMemo(() => {
+    const palette = ['#f75142', '#232529', '#383B42', '#6E6E73'];
+    return performanceChartData.map((d, idx) => ({
+      label: d.period.replace(/\s+Trimestre/i, 'T').replace(/\s+Semestre/i, 'S'),
+      value: Math.max(0, Math.min(100, Math.round(d.aprovacao))),
+      displayValue: `${Math.round(d.aprovacao)}%`,
+      sublabel: `Aprovação`,
+      color: palette[idx % palette.length],
+    }));
+  }, [performanceChartData]);
+
+  const semiDonutSegments = useMemo(() => {
+    if (semiDonutTab === 'docs') {
+      return [
+        { label: 'Com docs', value: totalStudentsWithDocs, count: totalStudentsWithDocs, color: '#f75142' },
+        { label: 'Pendentes', value: totalStudentsWithoutDocs, count: totalStudentsWithoutDocs, color: '#232529' },
+      ];
+    }
+    return [
+      { label: 'Feminino', value: femaleStudentsCount, count: femaleStudentsCount, color: '#f75142' },
+      { label: 'Masculino', value: maleStudentsCount, count: maleStudentsCount, color: '#232529' },
+    ];
+  }, [semiDonutTab, totalStudentsWithDocs, totalStudentsWithoutDocs, femaleStudentsCount, maleStudentsCount]);
+
   return (
-    <div id="admin-statistics-page" className="w-full min-h-screen bg-[#f8f9fb]">
+    <div id="admin-statistics-page" className="w-full min-h-screen bg-[#F2F2F7] text-[#232529]">
       {/* Interactive Chart Drill-Down Modal */}
       <ChartDrillDownModal
         isOpen={isDrillDownOpen}
@@ -500,40 +573,38 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
       <Hero
         onOpenGetStarted={onOpenGetStarted}
         isLoggedIn={isLoggedIn}
-        customTitle="Analisa as suas estatísticas"
+        customTitle="Estatísticas da Rede Municipal"
         customSubtitle=""
       />
 
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
-        {/* Painel Institucional Consolidado SIGE 2026/2027 (Nível Macro Municipal) */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 text-left space-y-5">
+        {/* Painel Institucional Consolidado SIGE 2026/2027 */}
         <section
           id="admin-sige-macro-export-panel"
-          className="mb-8 bg-white rounded-2xl border border-slate-200 overflow-hidden"
+          className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden"
         >
-          {/* Tier 1: Main Header & Primary SIGE Actions */}
-          <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-center gap-3.5 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#002133] text-white flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-5 h-5" />
+              <div className="w-10 h-10 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+                <SigreIcon name="verified_user" size={20} filled />
               </div>
               <div className="min-w-0">
-                <h3 className="text-base sm:text-lg font-semibold text-[#002133] tracking-tight">
-                  Matriz Oficial de Consolidação Estatística SIGE 2026/2027
+                <h3 className="text-base sm:text-lg font-semibold text-[#232529] tracking-tight m-0">
+                  Matriz Oficial SIGE 2026/2027
                 </h3>
               </div>
             </div>
 
-            {/* Primary Action Buttons */}
             <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
               <button
                 type="button"
                 id="btn-admin-open-sige-viewer"
                 onClick={() => setIsSigeViewerOpen(true)}
-                className="w-full sm:w-auto h-10 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full sm:w-auto h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] border-0 text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-[0.97]"
                 title="Visualizar as 10 abas oficiais do Relatório SIGE 2026/2027"
               >
-                <Table className="w-4 h-4 shrink-0 text-slate-600" />
-                <span>Visualizar Matriz SIGE (10 Abas)</span>
+                <Table className="w-4 h-4 shrink-0 text-[#383B42]" />
+                <span>Visualizar Matriz</span>
               </button>
 
               <button
@@ -541,38 +612,37 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 id="btn-admin-export-sige-excel"
                 onClick={handleExportOfficialSige}
                 disabled={isExportingSige}
-                className="w-full sm:w-auto h-10 px-4 rounded-xl bg-[#002133] hover:bg-[#0b3d5c] text-white font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-                title={`Baixar planilha oficial ${officialMacroFileName}`}
+                className="w-full sm:w-auto h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 border-0 shadow-[var(--shadow-soft-cta)] active:scale-[0.97]"
+                title={`Descarregar folha oficial ${officialMacroFileName}`}
               >
                 <ArrowDownToLine className="w-4 h-4 shrink-0" />
-                <span>{isExportingSige ? 'Gerando SIGE...' : 'Baixar Relatório (.xlsx)'}</span>
+                <span>{isExportingSige ? 'A gerar SIGE...' : 'Descarregar .xlsx'}</span>
               </button>
             </div>
           </div>
 
-          {/* Tier 2: Scope Summary Metrics, Official File Badge & Secondary Tools */}
-          <div className="px-4 sm:px-6 py-3.5 bg-slate-50/80 border-t border-slate-100 flex flex-col xl:flex-row xl:items-center justify-between gap-3.5">
-            {/* Left: Live Scope Counters & Filename */}
+          <div className="px-4 sm:px-6 py-3 bg-[#FBFBFD] border-t border-[#E8E8ED] flex flex-col xl:flex-row xl:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums min-w-0">
-              <div className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-medium max-w-full">
-                <span className="font-bold text-slate-900">{totalSchools}</span>
-                <span className="text-slate-500">Escola{totalSchools === 1 ? '' : 's'}</span>
-                <span className="text-slate-300">·</span>
-                <span className="font-bold text-slate-900">{totalStudents}</span>
-                <span className="text-slate-500">Aluno{totalStudents === 1 ? '' : 's'}</span>
-                <span className="text-slate-300">·</span>
-                <span className="font-bold text-slate-900">{totalTeachers}</span>
-                <span className="text-slate-500">Docente{totalTeachers === 1 ? '' : 's'}</span>
-                <span className="text-slate-300">·</span>
-                <span className="font-bold text-slate-900">{uniqueTurmas}</span>
-                <span className="text-slate-500">Turma{uniqueTurmas === 1 ? '' : 's'}</span>
+              <div className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-1.5 rounded-full bg-white ring-1 ring-[#232529]/[0.04] text-[#383B42] font-medium max-w-full">
+                <span>
+                  <strong className="font-semibold text-[#232529]">{totalSchools}</strong> Escola{totalSchools === 1 ? '' : 's'}
+                </span>
+                <span>
+                  <strong className="font-bold text-[#232529]">{totalStudents}</strong> Aluno{totalStudents === 1 ? '' : 's'}
+                </span>
+                <span>
+                  <strong className="font-bold text-[#232529]">{totalTeachers}</strong> Docente{totalTeachers === 1 ? '' : 's'}
+                </span>
+                <span>
+                  <strong className="font-bold text-[#232529]">{uniqueTurmas}</strong> Turma{uniqueTurmas === 1 ? '' : 's'}
+                </span>
               </div>
 
               <span
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 font-mono text-[11px] truncate max-w-full sm:max-w-md"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#F2F2F7] text-[#383B42] font-mono text-[11px] truncate max-w-full sm:max-w-md"
                 title={officialMacroFileName}
               >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                <FileSpreadsheet className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
                 <span className="truncate">{officialMacroFileName}</span>
               </span>
             </div>
@@ -583,10 +653,10 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 type="button"
                 id="btn-admin-export-sige-html"
                 onClick={handleExportOfficialHtml}
-                className="h-8 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-                title="Exportar relatório interativo em HTML standalone"
+                className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                title="Exportar relatório interactivo em HTML"
               >
-                <Globe className="w-3.5 h-3.5 text-[#002133] shrink-0" />
+                <Globe className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
                 <span>Relatório Web (.html)</span>
               </button>
 
@@ -594,10 +664,10 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenGoogleSheets}
-                  className="h-8 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   title="Sincronizar com Google Sheets"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#002133] shrink-0" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
                   <span>Google Sheets</span>
                 </button>
               )}
@@ -606,10 +676,10 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenExcelExport}
-                  className="h-8 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
+                  className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   title="Abrir Central de Exportação"
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#002133] shrink-0" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
                   <span>Central de Exportação</span>
                 </button>
               )}
@@ -618,10 +688,10 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenAuditLogs}
-                  className="h-8 px-3 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-semibold text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-                  title="Histórico e Logs de Auditoria"
+                  className="h-8 px-3.5 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  title="Histórico e Registos de Auditoria"
                 >
-                  <History className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  <History className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
                   <span>Auditoria</span>
                 </button>
               )}
@@ -645,179 +715,156 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
           isExporting={isExporting}
         />
 
-        {/* Metric Cards featuring harmonious equal-height cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-6 max-w-5xl mx-auto mb-12 items-stretch">
-          <StatCardItem
-            id="admin-stat-card-alunos"
-            card={{
-              id: 'alunos',
-              title: 'Nº Alunos',
-              value: String(totalStudents),
-              icon: 'users',
-              isClickable: true,
-              actionText: 'Ver',
-            }}
-            onSelect={onNavigateToStudents}
-          />
-          <StatCardItem
-            id="admin-stat-card-turmas"
-            card={{
-              id: 'turmas',
-              title: 'Nº Turmas',
-              value: String(uniqueTurmas),
-              icon: 'home',
-              isClickable: false,
-            }}
-          />
-          <StatCardItem
-            id="admin-stat-card-escolas"
-            card={{
-              id: 'escolas',
-              title: 'Escolas',
-              value: String(totalSchools),
-              icon: 'home',
-              isClickable: true,
-              actionText: 'Ver',
-            }}
-            onSelect={onNavigateToSchools}
-          />
-          <StatCardItem
-            id="admin-stat-card-professores"
-            card={{
-              id: 'professores',
-              title: 'Professores',
-              value: String(totalTeachers),
-              icon: 'user',
-              isClickable: true,
-              actionText: 'Ver',
-            }}
-            onSelect={onNavigateToTeachers}
-          />
+        {/* Bento Row 1: 5/7 (RadialPetalChart 6 dims | CapsulePillBarChart) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div className="lg:col-span-5 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#232529] m-0">
+                Saúde da Rede
+              </h2>
+              <span className="text-[11px] font-medium text-[#6E6E73] px-2.5 py-0.5 rounded-full bg-[#F2F2F7]">
+                6 dimensões
+              </span>
+            </div>
+            <RadialPetalChart data={petalMetrics} size={236} centerLabel="Média" />
+          </div>
+
+          <div className="lg:col-span-7 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[#232529] m-0">
+                Desempenho Académico
+              </h2>
+              <span className="text-xs font-semibold text-[#232529] tabular-nums px-3 py-1 rounded-full bg-[#F2F2F7]">
+                {overallApprovalRate}% aprovação
+              </span>
+            </div>
+            <div className="flex-1 flex items-end">
+              <CapsulePillBarChart
+                data={capsulePerformanceData}
+                height={240}
+                onSelect={(item) => {
+                  openFilter({
+                    type: 'performance',
+                    value: 'aprovados',
+                    title: `Desempenho Académico (${item.label})`,
+                    subtitle: `Alunos avaliados: ${filterStats.contextLabel}`,
+                  });
+                }}
+              />
+            </div>
+          </div>
         </div>
 
-        {/* Dynamic Analytics Grid with Animated Interactive Charts & Drill-Down */}
-        <div className="space-y-8 mb-14">
-          {/* Row 1: [Alunos - Donut], [Desempenho - Colunas], [Presença - Área] */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
-            {/* Chart 1: [Alunos] (Gênero) */}
-            <GenderDonutChart
-              femaleCount={femaleStudentsCount}
-              maleCount={maleStudentsCount}
-              totalCount={totalStudents}
-              title="Corpo Discente por Gênero"
-              badgeText="Alunos"
-              subtitle={`Total: ${totalStudents.toLocaleString('pt-PT')} estudantes (${filterStats.contextLabel})`}
-              onSelectGender={(gender) => {
-                openFilter({
-                  type: 'gender',
-                  value: gender,
-                  title: `Estudantes do Gênero ${gender}`,
-                  subtitle: `Escopo ativo: ${filterStats.contextLabel}`,
-                });
-              }}
-            />
+        {/* Bento Row 2: 4 / 4 / 4 (VariableRadiusSemiDonut fused | Frequency | 2x2 KPIs) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div className="lg:col-span-4 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between">
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="text-[15px] font-semibold text-[#232529] m-0">
+                Distribuição
+              </h2>
+              <div className="inline-flex items-center p-0.5 rounded-full bg-[#F2F2F7]">
+                <button
+                  type="button"
+                  onClick={() => setSemiDonutTab('genero')}
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer border-0 transition-colors ${
+                    semiDonutTab === 'genero' ? 'bg-white text-[#232529]' : 'text-[#6E6E73]'
+                  }`}
+                >
+                  Género
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSemiDonutTab('docs')}
+                  className={`px-3 py-1 rounded-full text-[11px] font-semibold cursor-pointer border-0 transition-colors ${
+                    semiDonutTab === 'docs' ? 'bg-white text-[#232529]' : 'text-[#6E6E73]'
+                  }`}
+                >
+                  Docs
+                </button>
+              </div>
+            </div>
+            <div className="flex-1 flex items-center justify-center">
+              <VariableRadiusSemiDonut segments={semiDonutSegments} height={180} />
+            </div>
+          </div>
 
-            {/* Chart 2: [Desempenho das escolas] */}
-            <PerformanceBarChart
-              data={performanceChartData}
-              title="Desempenho Acadêmico"
-              badgeText="Desempenho"
-              subtitle={`Taxa média de aprovação: ${overallApprovalRate}% (${filterStats.contextLabel})`}
-              targetRate={80}
-              onOpenDrillDown={(period) => {
-                openFilter({
-                  type: 'performance',
-                  value: 'aprovados',
-                  title: `Desempenho Acadêmico • ${period}`,
-                  subtitle: `Alunos avaliados no escopo: ${filterStats.contextLabel}`,
-                });
-              }}
-            />
-
-            {/* Chart 3: [Presença] */}
+          <div className="lg:col-span-4 min-w-0">
             <AttendanceAreaChart
               data={attendanceChartData}
-              title="Presença & Assiduidade"
-              badgeText="Presença"
-              subtitle={`Presença média: ${averageAttendanceRate}% (${filterStats.contextLabel})`}
+              title="Assiduidade"
+              badgeText="Frequência"
+              subtitle={`Média: ${averageAttendanceRate}%`}
               averageRate={averageAttendanceRate}
               onOpenDrillDown={(period) => {
                 openFilter({
                   type: 'attendance',
                   value: 'alto',
-                  title: `Presença & Assiduidade • ${period}`,
-                  subtitle: `Registos de frequência em ${filterStats.contextLabel}`,
+                  title: `Presença e Assiduidade (${period})`,
+                  subtitle: `Registos em ${filterStats.contextLabel}`,
                 });
               }}
             />
           </div>
 
-          {/* Row 2: Regularização Documental Global & Diagnóstico Prioritário */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
-            {/* Chart 4: [Alunos com documentos - Donut de Regularidade Civil] */}
-            <DocumentStatusChart
-              totalWithDocs={totalStudentsWithDocs}
-              totalWithoutDocs={totalStudentsWithoutDocs}
-              femaleWithDocs={femaleWithDocs}
-              maleWithDocs={maleWithDocs}
-              femaleWithoutDocs={femaleWithoutDocs}
-              maleWithoutDocs={maleWithoutDocs}
-              title="Cidadania & Registo Civil"
-              badgeText="Alunos com documentos"
-              subtitle={`Proporção regularizada (${filterStats.contextLabel})`}
-              isFocusWithoutDocs={false}
-              onSelectDocStatus={(status) => {
-                openFilter({
-                  type: 'docs',
-                  value: status,
-                  title:
-                    status === 'com_docs'
-                      ? 'Alunos com Documentação Regularizada'
-                      : 'Alunos Pendentes de Documentação Civil',
-                  subtitle: `Escopo ativo: ${filterStats.contextLabel}`,
-                });
+          <div className="lg:col-span-4 grid grid-cols-2 gap-4 items-stretch">
+            <StatCardItem
+              id="admin-stat-card-alunos"
+              compact
+              card={{
+                id: 'alunos',
+                title: 'Alunos',
+                value: String(totalStudents),
+                isClickable: true,
+              }}
+              onSelect={onNavigateToStudents}
+            />
+            <StatCardItem
+              id="admin-stat-card-turmas"
+              compact
+              card={{
+                id: 'turmas',
+                title: 'Turmas',
+                value: String(uniqueTurmas),
+                isClickable: false,
               }}
             />
-
-            {/* Chart 5: [Alunos sem documentos - Colunas de Intervenção Prioritária] */}
-            <DocumentStatusChart
-              totalWithDocs={totalStudentsWithDocs}
-              totalWithoutDocs={totalStudentsWithoutDocs}
-              femaleWithDocs={femaleWithDocs}
-              maleWithDocs={maleWithDocs}
-              femaleWithoutDocs={femaleWithoutDocs}
-              maleWithoutDocs={maleWithoutDocs}
-              title="Apoio Social & Regularização"
-              badgeText="Alunos sem documentos"
-              subtitle={`Decomposição por gênero de alunos pendentes (${filterStats.contextLabel})`}
-              isFocusWithoutDocs={true}
-              onSelectDocStatus={(status) => {
-                openFilter({
-                  type: 'docs',
-                  value: status,
-                  title:
-                    status === 'sem_docs'
-                      ? 'Alunos Pendentes de Documentação Civil'
-                      : 'Alunos com Documentação Regularizada',
-                  subtitle: `Escopo ativo: ${filterStats.contextLabel}`,
-                });
+            <StatCardItem
+              id="admin-stat-card-escolas"
+              compact
+              card={{
+                id: 'escolas',
+                title: 'Escolas',
+                value: String(totalSchools),
+                isClickable: true,
               }}
+              onSelect={onNavigateToSchools}
+            />
+            <StatCardItem
+              id="admin-stat-card-professores"
+              compact
+              card={{
+                id: 'professores',
+                title: 'Professores',
+                value: String(totalTeachers),
+                isClickable: true,
+              }}
+              onSelect={onNavigateToTeachers}
             />
           </div>
         </div>
 
-        {/* Quadro Comparativo por Unidade Escolar da Rede */}
+        {/* Row 3: Quadro Comparativo por Unidade Escolar da Rede */}
         <section
           id="admin-network-schools-breakdown"
-          className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden"
+          className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden"
         >
-          <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-[#002133] text-white flex items-center justify-center shrink-0">
-                <Building2 className="w-4.5 h-4.5" />
+              <div className="w-9 h-9 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+                <SigreIcon name="apartment" size={18} />
               </div>
               <div>
-                <h2 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight tabular-nums">
+                <h2 className="text-base sm:text-lg font-bold text-[#232529] tracking-tight tabular-nums">
                   Quadro Estatístico Comparativo ({schoolComparativeRows.length})
                 </h2>
               </div>
@@ -825,13 +872,13 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
 
             <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
               <div className="relative flex-1 sm:w-64 min-w-0">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-3.5 h-3.5 text-[#6E6E73] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={schoolTableSearch}
                   onChange={(e) => setSchoolTableSearch(e.target.value)}
                   placeholder="Filtrar escola na tabela..."
-                  className="w-full h-10 sm:h-9 pl-8 pr-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
+                  className="w-full h-10 sm:h-9 pl-8 pr-3 bg-white border border-[#E8E8ED] rounded-[12px] text-xs text-[#232529] placeholder:text-[#6E6E73] focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142]"
                 />
               </div>
               {!filters.schools.includes('all') && (
@@ -845,7 +892,7 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                       turma: 'all',
                     }))
                   }
-                  className="h-10 sm:h-9 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold shrink-0 cursor-pointer transition-colors"
+                  className="h-10 sm:h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold shrink-0 cursor-pointer transition-colors"
                 >
                   Ver Todas ({unifiedDataset.schools.length})
                 </button>
@@ -853,30 +900,30 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="overflow-x-auto px-2 sm:px-3 pb-3">
+            <table className="w-full min-w-[820px] text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <th className="py-3.5 px-4">Unidade Escolar</th>
-                  <th className="py-3.5 px-3 text-center">Alunos (MF / F)</th>
-                  <th className="py-3.5 px-3 text-center">Doc. Civil (C / S)</th>
-                  <th className="py-3.5 px-3 text-center">Turmas</th>
-                  <th className="py-3.5 px-3 text-center">Salas</th>
-                  <th className="py-3.5 px-3 text-center">Docentes</th>
-                  <th className="py-3.5 px-3 text-center">Aproveitamento</th>
-                  <th className="py-3.5 px-3 text-center">Assiduidade</th>
-                  <th className="py-3.5 px-4 text-right">Ação</th>
+                <tr className="bg-[#F2F2F7] text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+                  <th className="py-3 px-4 text-left rounded-l-[14px]">Unidade Escolar</th>
+                  <th className="py-3 px-3 text-center">Alunos (MF / F)</th>
+                  <th className="py-3 px-3 text-center">Doc. Civil (C / S)</th>
+                  <th className="py-3 px-3 text-center">Turmas</th>
+                  <th className="py-3 px-3 text-center">Salas</th>
+                  <th className="py-3 px-3 text-center">Docentes</th>
+                  <th className="py-3 px-3 text-center">Aproveitamento</th>
+                  <th className="py-3 px-3 text-center">Assiduidade</th>
+                  <th className="py-3 px-4 text-right rounded-r-[14px]">Acção</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-xs">
-                {schoolComparativeRows.length === 0 ? (
+              <tbody className="divide-y divide-[#E8E8ED] text-xs">
+                {paginatedSchoolComparativeRows.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-10 text-center text-slate-400">
+                    <td colSpan={9} className="py-10 text-center text-[#6E6E73]">
                       Nenhuma unidade escolar encontrada para os critérios pesquisados.
                     </td>
                   </tr>
                 ) : (
-                  schoolComparativeRows.map((row) => {
+                  paginatedSchoolComparativeRows.map((row) => {
                     const isFocused =
                       !filters.schools.includes('all') &&
                       filters.schools.length === 1 &&
@@ -887,45 +934,45 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                       <tr
                         key={row.school.id}
                         className={`transition-colors ${
-                          isFocused ? 'bg-slate-100/80' : 'hover:bg-slate-50/80'
+                          isFocused ? 'bg-[#f75142]/10' : 'hover:bg-[#F2F2F7]/60'
                         }`}
                       >
                         <td className="py-3.5 px-4 max-w-xs">
                           <div className="flex items-start gap-2.5">
-                            <SchoolIcon className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
+                            <SchoolIcon className="w-4 h-4 text-[#6E6E73] shrink-0 mt-0.5" />
                             <div className="min-w-0">
-                              <p className="font-bold text-slate-900 truncate" title={row.school.name}>
+                              <p className="font-semibold text-[#232529] truncate m-0" title={row.school.name}>
                                 {row.school.name}
                               </p>
-                              <p className="text-[11px] text-slate-500 truncate">
-                                Dir.: {row.school.directorName || 'A Designar'} ·{' '}
-                                <span className="font-mono text-[10px]">
+                              <div className="flex flex-wrap items-center gap-x-2.5 text-[11px] text-[#6E6E73] truncate">
+                                <span className="truncate">Dir.: {row.school.directorName || 'A Designar'}</span>
+                                <span className="font-mono text-[10px] text-[#6E6E73]">
                                   {row.school.codigoSIGE || 'SIGE'}
                                 </span>
-                              </p>
+                              </div>
                             </div>
                           </div>
                         </td>
                         <td className="py-3.5 px-3 text-center tabular-nums">
-                          <span className="font-bold text-[#002133]">{row.studentsCount}</span>
-                          <span className="text-slate-400 mx-1">/</span>
-                          <span className="text-slate-700 font-semibold" title="Alunas (Feminino)">
+                          <span className="font-semibold text-[#232529]">{row.studentsCount}</span>
+                          <span className="text-[#6E6E73] mx-1">/</span>
+                          <span className="text-[#383B42] font-medium" title="Alunas (Feminino)">
                             {row.femaleCount} F
                           </span>
                         </td>
                         <td className="py-3.5 px-3 text-center tabular-nums">
                           <span
-                            className="inline-flex items-center px-1.5 py-0.5 rounded bg-slate-100 text-[#002133] font-semibold text-[11px]"
+                            className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#F2F2F7] text-[#232529] font-medium text-[11px]"
                             title="Com documento civil"
                           >
                             {row.withDocs}
                           </span>
-                          <span className="text-slate-300 mx-1">/</span>
+                          <span className="text-[#6E6E73] mx-1">/</span>
                           <span
-                            className={`inline-flex items-center px-1.5 py-0.5 rounded font-semibold text-[11px] ${
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full font-medium text-[11px] ${
                               row.withoutDocs > 0
-                                ? 'bg-slate-100 text-slate-700'
-                                : 'bg-slate-50 text-slate-400'
+                                ? 'bg-[#f75142]/10 text-[#f75142]'
+                                : 'bg-[#F2F2F7] text-[#6E6E73]'
                             }`}
                             title="Sem documento civil"
                           >
@@ -933,35 +980,39 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                           </span>
                         </td>
                         <td
-                          className="py-3.5 px-3 text-center font-bold text-slate-800 tabular-nums"
+                          className="py-3.5 px-3 text-center font-semibold text-[#232529] tabular-nums"
                           title={`Turmas activas: ${row.turmasCount} | Previstas na ficha SIGE: ${row.declaredTurmasCount}`}
                         >
                           <span>{row.turmasCount}</span>
                           {row.declaredTurmasCount > 0 && (
-                            <span className="text-[10px] font-medium text-slate-400 ml-1">
+                            <span className="text-[10px] font-medium text-[#6E6E73] ml-1">
                               /{row.declaredTurmasCount}
                             </span>
                           )}
                         </td>
-                        <td className="py-3.5 px-3 text-center font-medium text-slate-600 tabular-nums">
+                        <td className="py-3.5 px-3 text-center font-medium text-[#383B42] tabular-nums">
                           {row.roomsCount}
                         </td>
-                        <td className="py-3.5 px-3 text-center font-bold text-slate-800 tabular-nums">
+                        <td className="py-3.5 px-3 text-center font-semibold text-[#232529] tabular-nums">
                           {row.teachersCount}
                         </td>
                         <td className="py-3.5 px-3 text-center tabular-nums">
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold border ${
-                              row.approvalPct >= 50
-                                ? 'bg-slate-100 text-[#002133] border-slate-200'
-                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                              row.approvalPct === 0
+                                ? 'bg-[#F2F2F7] text-[#6E6E73]'
+                                : row.approvalPct >= 50
+                                ? 'bg-[#F2F2F7] text-[#232529]'
+                                : 'bg-[#f75142]/10 text-[#f75142]'
                             }`}
                           >
                             {row.approvalPct}%
                           </span>
                         </td>
-                        <td className="py-3.5 px-3 text-center font-semibold text-slate-700 tabular-nums">
-                          {row.attendancePct}%
+                        <td className="py-3.5 px-3 text-center font-medium tabular-nums">
+                          <span className={row.attendancePct === 0 ? 'text-[#6E6E73]' : 'text-[#383B42]'}>
+                            {row.attendancePct}%
+                          </span>
                         </td>
                         <td className="py-3.5 px-4 text-right">
                           <button
@@ -983,21 +1034,21 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                                 }));
                               }
                             }}
-                            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors cursor-pointer ${
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all cursor-pointer active:scale-[0.97] ${
                               isFocused
                                 ? 'bg-[#f75142] text-white'
-                                : 'bg-slate-100 hover:bg-[#002133] text-slate-700 hover:text-white'
+                                : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
                             }`}
                           >
                             {isFocused ? (
                               <>
                                 <Filter className="w-3 h-3" />
-                                <span>Filtrada (Ver Rede)</span>
+                                <span>Filtrada</span>
                               </>
                             ) : (
                               <>
                                 <Eye className="w-3 h-3" />
-                                <span>Focar Escola</span>
+                                <span>Focar</span>
                               </>
                             )}
                           </button>
@@ -1009,16 +1060,16 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
               </tbody>
               {schoolComparativeRows.length > 0 && (
                 <tfoot>
-                  <tr className="bg-slate-100/90 border-t-2 border-slate-200 text-xs font-bold text-[#002133] tabular-nums">
-                    <td className="py-3.5 px-4">
-                      TOTAL CONSOLIDADO ({schoolComparativeRows.length} Escolas)
+                  <tr className="bg-[#F2F2F7] text-xs font-semibold text-[#232529] tabular-nums">
+                    <td className="py-3.5 px-4 rounded-l-[14px]">
+                      Total ({schoolComparativeRows.length} Escolas)
                     </td>
                     <td className="py-3.5 px-3 text-center">
-                      {totalStudents} / <span className="text-slate-700">{femaleStudentsCount} F</span>
+                      {totalStudents} / <span className="text-[#383B42]">{femaleStudentsCount} F</span>
                     </td>
                     <td className="py-3.5 px-3 text-center">
-                      <span className="text-[#002133]">{totalStudentsWithDocs}</span> /{' '}
-                      <span className="text-slate-600">{totalStudentsWithoutDocs}</span>
+                      <span className="text-[#232529]">{totalStudentsWithDocs}</span> /{' '}
+                      <span className="text-[#6E6E73]">{totalStudentsWithoutDocs}</span>
                     </td>
                     <td className="py-3.5 px-3 text-center">{uniqueTurmas}</td>
                     <td className="py-3.5 px-3 text-center">
@@ -1027,19 +1078,28 @@ export const AdminStatisticsPage: React.FC<AdminStatisticsPageProps> = ({
                     <td className="py-3.5 px-3 text-center">{totalTeachers}</td>
                     <td className="py-3.5 px-3 text-center">{overallApprovalRate}%</td>
                     <td className="py-3.5 px-3 text-center">{averageAttendanceRate}%</td>
-                    <td className="py-3.5 px-4 text-right">
+                    <td className="py-3.5 px-4 text-right rounded-r-[14px]">
                       <button
                         type="button"
                         onClick={() => setIsSigeViewerOpen(true)}
-                        className="text-[11px] font-semibold text-[#002133] hover:underline cursor-pointer"
+                        className="text-[11px] font-semibold text-[#f75142] hover:underline cursor-pointer"
                       >
-                        Abrir Matriz SIGE →
+                        Abrir Matriz
                       </button>
                     </td>
                   </tr>
                 </tfoot>
               )}
             </table>
+          </div>
+          <div className="px-4 py-3 border-t border-[#E8E8ED]">
+            <PaginationControls
+              currentPage={schoolTablePage}
+              totalItems={schoolComparativeRows.length}
+              pageSize={SCHOOL_TABLE_PAGE_SIZE}
+              onPageChange={setSchoolTablePage}
+              itemLabel="escolas"
+            />
           </div>
         </section>
       </div>

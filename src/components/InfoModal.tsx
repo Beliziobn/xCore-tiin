@@ -39,7 +39,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({
         <div className="pb-5 relative shrink-0 border-b border-[#E5E5EA]">
           <button
             onClick={onClose}
-            className="absolute top-0 right-0 p-2 text-[#6E6E73] hover:text-[#1D1D1F] rounded-[10px] hover:bg-[#F5F5F7] transition-colors cursor-pointer"
+            className="absolute top-0 right-0 p-2 text-[#6E6E73] hover:text-[#232529] rounded-[10px] hover:bg-[#F5F5F7] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -50,10 +50,10 @@ export const InfoModal: React.FC<InfoModalProps> = ({
             </span>
           </div>
 
-          <h3 className="text-2xl font-bold tracking-tight text-[#1D1D1F]">
+          <h3 className="text-2xl font-bold tracking-tight text-[#232529]">
             {type === 'about' && 'Sobre o Sigre'}
             {type === 'terms' && 'Termos e Políticas de Privacidade'}
-            {type === 'support' && 'Suporte & Contato'}
+            {type === 'support' && 'Suporte e Contacto'}
             {type === 'profile' && 'Meu Perfil no Sigre'}
           </h3>
         </div>
@@ -63,16 +63,16 @@ export const InfoModal: React.FC<InfoModalProps> = ({
           {type === 'about' && (
             <>
               <p>
-                O <strong className="text-[#1D1D1F]">Sigre</strong> é a plataforma integrada de gestão escolar para direcções municipais, escolas e docentes.
+                O <strong className="text-[#232529]">Sigre</strong> é a plataforma integrada de gestão escolar para direcções municipais, escolas e docentes.
               </p>
               <ul className="space-y-2 text-xs">
                 <li className="flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-[#1D1D1F] shrink-0" />
-                  <span><strong className="text-[#1D1D1F]">Gestão Centralizada:</strong> Matrículas, pautas e efectividade.</span>
+                  <CheckCircle className="w-4 h-4 text-[#232529] shrink-0" />
+                  <span><strong className="text-[#232529]">Gestão Centralizada:</strong> Matrículas, pautas e efectividade.</span>
                 </li>
                 <li className="flex items-center gap-2">
-                  <CheckCircle className="w-4 h-4 text-[#1D1D1F] shrink-0" />
-                  <span><strong className="text-[#1D1D1F]">Conformidade Legal:</strong> Protecção de dados (Lei 22/11 APD).</span>
+                  <CheckCircle className="w-4 h-4 text-[#232529] shrink-0" />
+                  <span><strong className="text-[#232529]">Conformidade Legal:</strong> Protecção de dados (Lei 22/11 APD).</span>
                 </li>
               </ul>
             </>
@@ -81,13 +81,13 @@ export const InfoModal: React.FC<InfoModalProps> = ({
           {type === 'terms' && (
             <div className="space-y-2.5 text-xs">
               <div className="p-3 bg-[#F5F5F7] rounded-[10px] border border-[#E5E5EA]">
-                <h5 className="font-bold text-[#1D1D1F] text-xs uppercase tracking-wider">1. Privacidade Escolar</h5>
+                <h5 className="font-bold text-[#232529] text-xs uppercase tracking-wider">1. Privacidade Escolar</h5>
                 <p className="text-[#6E6E73] mt-1">
                   Dados de alunos e docentes são tratados exclusivamente para fins escolares oficiais.
                 </p>
               </div>
               <div className="p-3 bg-[#F5F5F7] rounded-[10px] border border-[#E5E5EA]">
-                <h5 className="font-bold text-[#1D1D1F] text-xs uppercase tracking-wider">2. Controlo de Acesso</h5>
+                <h5 className="font-bold text-[#232529] text-xs uppercase tracking-wider">2. Controlo de Acesso</h5>
                 <p className="text-[#6E6E73] mt-1">
                   Cada instituição gere as suas próprias turmas, pautas e matrículas.
                 </p>
@@ -99,27 +99,27 @@ export const InfoModal: React.FC<InfoModalProps> = ({
             <>
               <p>Contacte a equipa técnica para apoio escolar ou administrativo.</p>
               <div className="space-y-3 pt-2">
-                <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200/80">
+                <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
                   <Mail className="w-5 h-5 text-[#f75142]" />
                   <div>
                     <span className="text-[10px] text-slate-400 block font-bold uppercase tracking-wider">E-mail de Suporte</span>
-                    <span className="text-xs font-black text-[#002133]">suporte@sigre.edu.ao</span>
+                    <span className="text-xs font-bold text-[#232529]">suporte@sigre.edu.ao</span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200/80">
+                <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
                   <Phone className="w-5 h-5 text-[#f75142]" />
                   <div>
                     <span className="text-[10px] text-slate-400 block font-bold uppercase tracking-wider">Central Telefônica / WhatsApp</span>
-                    <span className="text-xs font-black text-[#002133]">0800 459 2026</span>
+                    <span className="text-xs font-bold text-[#232529]">0800 459 2026</span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-2xl border border-slate-200/80">
+                <div className="flex items-center gap-3 p-3 bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
                   <MapPin className="w-5 h-5 text-[#f75142]" />
                   <div>
                     <span className="text-[10px] text-slate-400 block font-bold uppercase tracking-wider">Atendimento</span>
-                    <span className="text-xs font-black text-[#002133]">Segunda a Sexta, das 07:00 às 19:00</span>
+                    <span className="text-xs font-bold text-[#232529]">Segunda a Sexta, das 07:00 às 19:00</span>
                   </div>
                 </div>
 
@@ -130,9 +130,9 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                         onClose();
                         onOpenChat();
                       }}
-                      className="w-full py-3 px-4 bg-[#f75142] hover:bg-[#e04436] text-[#002133] rounded-2xl text-xs font-black uppercase tracking-wider shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2"
+                      className="w-full py-3 px-4 bg-[#f75142] hover:bg-[#f75142] text-[#232529] rounded-2xl text-xs font-bold uppercase tracking-wider shadow-md hover:shadow-lg transition-all cursor-pointer flex items-center justify-center gap-2"
                     >
-                      <MessageSquare className="w-4 h-4 text-[#002133]" />
+                      <MessageSquare className="w-4 h-4 text-[#232529]" />
                       Abrir Chat de Suporte & Ajuda em Tempo Real
                     </button>
                   </div>
@@ -145,7 +145,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({
             <div className="space-y-4">
               {currentUser ? (
                 <>
-                  <div className="flex items-center gap-3.5 p-4 bg-slate-50 rounded-2xl border border-slate-200/80">
+                  <div className="flex items-center gap-3.5 p-4 bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
                     <ProfilePhotoUploader
                       id="user-modal-photo-uploader"
                       photo={userAvatar}
@@ -161,14 +161,14 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                       fallbackInitials={currentUser.firstName.charAt(0)}
                       shape="circle"
                       badgePosition="bottom-right"
-                      className="w-12 h-12 rounded-full bg-[#002133] text-white flex items-center justify-center font-black text-base tracking-wider uppercase shadow-sm"
+                      className="w-12 h-12 rounded-full bg-[#f75142] text-white flex items-center justify-center font-bold text-base tracking-wider uppercase shadow-sm"
                     />
                     <div className="flex-1">
-                      <h4 className="font-bold text-[#002133] text-sm tracking-wide">
+                      <h4 className="font-bold text-[#232529] text-sm tracking-wide">
                         {currentUser.firstName} {currentUser.lastName}
                       </h4>
                       <p className="text-xs text-slate-600">{currentUser.email}</p>
-                      <span className="inline-block mt-1 text-[9px] bg-slate-50 border border-slate-200 text-[#002133] font-bold px-2 py-0.5 rounded-full uppercase tracking-widest">
+                      <span className="inline-block mt-1 text-[9px] bg-slate-50 border border-slate-200 text-[#232529] font-bold px-2 py-0.5 rounded-full uppercase tracking-widest">
                         Sessão Ativa ({currentUser.role})
                       </span>
                     </div>
@@ -180,12 +180,12 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                       <span className="font-bold text-slate-950">Escola Central Sigre</span>
                     </div>
                     <div className="flex justify-between py-2 border-b border-slate-100">
-                      <span className="text-slate-400 uppercase tracking-wider">Ano Letivo:</span>
+                      <span className="text-slate-400 uppercase tracking-wider">Ano Lectivo:</span>
                       <span className="font-bold text-slate-950">2026</span>
                     </div>
                     <div className="flex justify-between py-2 border-b border-slate-100">
                       <span className="text-slate-400 uppercase tracking-wider">Status do Perfil:</span>
-                      <span className="font-bold text-[#002133]">Verificado</span>
+                      <span className="font-bold text-[#232529]">Verificado</span>
                     </div>
                   </div>
 
@@ -211,7 +211,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                   </div>
                   <h4 className="font-bold text-slate-900 text-sm">Nenhuma sessão ativa</h4>
                   <p className="text-xs text-slate-500 max-w-xs mx-auto">
-                    Inicie sua sessão ou crie uma conta para acessar os registros pedagógicos e painéis de controle.
+                    Inicie sua sessão ou crie uma conta para acessar os registos pedagógicos e painéis de controle.
                   </p>
                   {onOpenGetStarted && (
                     <button
@@ -219,7 +219,7 @@ export const InfoModal: React.FC<InfoModalProps> = ({
                         onClose();
                         onOpenGetStarted();
                       }}
-                      className="mt-2 inline-flex items-center gap-2 bg-[#f75142] hover:bg-[#e04436] text-[#002133] font-black text-xs uppercase tracking-wider px-6 py-2.5 rounded-full shadow transition-all cursor-pointer"
+                      className="mt-2 inline-flex items-center gap-2 bg-[#f75142] hover:bg-[#f75142] text-[#232529] font-bold text-xs uppercase tracking-wider px-6 py-2.5 rounded-full shadow transition-all cursor-pointer"
                     >
                       Começar / Entrar
                     </button>

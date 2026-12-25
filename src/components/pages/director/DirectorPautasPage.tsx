@@ -384,7 +384,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
         : `Pauta Final do ${targetPeriodo}º Trimestre`;
 
     showQuickNotification(
-      `${perLabel} (${discLabel} • ${consolidated.classe} - ${consolidated.turma}) gerada em PDF!`
+      `${perLabel} (${discLabel}, ${consolidated.classe} - ${consolidated.turma}) gerada em PDF!`
     );
   };
 
@@ -398,11 +398,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
       consolidated.contributingTeachers[0]?.teacherName ||
       'Sem docente atribuído'
     : consolidated.contributingTeachers.length > 0
-    ? consolidated.contributingTeachers.map((t) => t.teacherName).join(' · ')
+    ? consolidated.contributingTeachers.map((t) => t.teacherName).join(', ')
     : consolidated.responsibleTeacherName || 'Sem docente atribuído';
 
   return (
-    <div id="director-pautas-page" className="w-full min-h-screen bg-[#fafafa]">
+    <div id="director-pautas-page" className="w-full min-h-screen bg-[#F2F2F7]">
       <Hero
         onOpenGetStarted={onOpenGetStarted}
         isLoggedIn={isLoggedIn}
@@ -412,7 +412,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5">
         {/* Toast feedback banner */}
         {toastBanner && (
-          <div className="bg-[#002133] text-white px-4 py-3 rounded-xl border border-[#002133] flex items-center justify-between gap-3 animate-in fade-in duration-200">
+          <div className="bg-[#f75142] text-white px-4 py-3 rounded-xl border border-[#232529] flex items-center justify-between gap-3 animate-in fade-in duration-200">
             <div className="flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
               <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
               <span>{toastBanner}</span>
@@ -427,9 +427,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
         )}
 
         {/* SECTION 1: TURMAS COM MINI-PAUTAS SUBMETIDAS */}
-        <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 space-y-3">
+        <section className="bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm sm:text-base font-bold text-[#002133]">
+            <h2 className="text-sm sm:text-base font-bold text-[#232529]">
               Mini-Pautas Submetidas (<span className="tabular-nums">{submittedTurmaCards.length}</span>)
             </h2>
           </div>
@@ -453,13 +453,13 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                     }}
                     className={`px-3 py-2 rounded-lg border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
                       isSelected
-                        ? 'bg-neutral-900 text-white border-neutral-900 shadow-2xs'
+                        ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                         : 'bg-neutral-50 hover:bg-neutral-100 text-neutral-800 border-neutral-200'
                     }`}
                   >
                     <div>
                       <div className="text-xs font-semibold leading-tight">
-                        {card.classe} · {card.turma}
+                        {card.classe}, {card.turma}
                       </div>
                       <div
                         className={`text-[11px] leading-tight mt-0.5 ${
@@ -467,7 +467,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         }`}
                       >
                         {card.teachers.length}{' '}
-                        {card.teachers.length === 1 ? 'Prof.' : 'Profs.'} · {card.studentCount} alunos
+                        {card.teachers.length === 1 ? 'Prof.' : 'Profs.'}, {card.studentCount} alunos
                       </div>
                     </div>
                   </button>
@@ -542,7 +542,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         onClick={() => setSelectedTurma(tName)}
                         className={`flex-1 py-1 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
                           active
-                            ? 'bg-neutral-900 text-white shadow-2xs'
+                            ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                             : 'text-neutral-600 hover:text-neutral-900 hover:bg-white/60'
                         }`}
                       >
@@ -632,7 +632,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                   id="btn-lancar-notas-pauta-ativa"
                   type="button"
                   onClick={() => setIsGradeLaunchOpen(true)}
-                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <Edit3 className="w-4 h-4 shrink-0" />
                   <span>Lançar Notas</span>
@@ -679,8 +679,8 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                       }));
                       showQuickNotification(
                         nextStatus === 'homologada'
-                          ? `Pauta Final de ${selectedClasse} · ${selectedTurma} homologada no Supabase!`
-                          : `Homologação de ${selectedClasse} · ${selectedTurma} reaberta no Supabase.`
+                          ? `Pauta Final de ${selectedClasse}, ${selectedTurma} homologada no Supabase!`
+                          : `Homologação de ${selectedClasse}, ${selectedTurma} reaberta no Supabase.`
                       );
                     } finally {
                       setIsHomologating(false);
@@ -706,7 +706,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                 id="btn-gerar-pauta-final-director"
                 type="button"
                 onClick={() => handleGeneratePdf(selectedPeriodo)}
-                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#002133] hover:bg-black text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto min-h-[42px] inline-flex items-center justify-center gap-2 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold px-4 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
                 <FileDown className="w-4 h-4 text-slate-300 shrink-0" />
                 <span>
@@ -726,17 +726,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
           <div className="flex flex-wrap items-center justify-end gap-3 text-xs text-neutral-600 tabular-nums">
             <span>
               Alunos: <strong className="text-neutral-900">{turmaMetrics.total}</strong>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
+            </span> <span>
               Positivas: <strong className="text-neutral-900">{turmaMetrics.aprovados}</strong> ({turmaMetrics.taxaAprovacao}%)
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
+            </span> <span>
               Negativas: <strong className="text-neutral-700">{turmaMetrics.reprovados}</strong>
-            </span>
-            <span aria-hidden="true">·</span>
-            <span>
+            </span> <span>
               Média: <strong className="text-neutral-900">{turmaMetrics.mediaTurma}</strong>
             </span>
           </div>
@@ -822,10 +816,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                    ============================================================================ */
                 <table className="w-full border-collapse text-xs tabular-nums">
                   <thead>
-                    <tr className="bg-neutral-100 text-neutral-900 font-black text-[11px] uppercase border-b border-neutral-300">
+                    <tr className="bg-neutral-100 text-neutral-900 font-bold text-[11px] uppercase border-b border-neutral-300">
                       <th rowSpan={2} className="border border-neutral-300 px-3 py-2 text-center w-12">
-                        Nº
-                      </th>
+                        N.º                       </th>
                       <th rowSpan={2} className="border border-neutral-300 px-3 py-2 text-center w-20">
                         Código
                       </th>
@@ -845,7 +838,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         Observação
                       </th>
                     </tr>
-                    <tr className="bg-neutral-50 text-neutral-800 font-black text-[11px] uppercase border-b border-neutral-300">
+                    <tr className="bg-neutral-50 text-neutral-800 font-bold text-[11px] uppercase border-b border-neutral-300">
                       <th className="border border-neutral-300 px-3 py-1.5 text-center">
                         MAC
                       </th>
@@ -974,7 +967,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             <td className={`border border-neutral-300 px-3 py-2 text-center ${scoreClass(trimNt)}`}>
                               {fmt(trimNt)}
                             </td>
-                            <td className={`border border-neutral-300 px-3 py-2 text-center bg-neutral-100 font-black ${scoreClass(primaryResult)}`}>
+                            <td className={`border border-neutral-300 px-3 py-2 text-center bg-neutral-100 font-bold ${scoreClass(primaryResult)}`}>
                               {fmt(primaryResult)}
                             </td>
                             <td className="border border-neutral-300 px-4 py-2 text-center">
@@ -1000,10 +993,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                    ============================================================================ */
                 <table className="w-full border-collapse text-xs tabular-nums">
                   <thead>
-                    <tr className="bg-neutral-100 text-neutral-900 font-black text-[11px] uppercase border-b border-neutral-300">
+                    <tr className="bg-neutral-100 text-neutral-900 font-bold text-[11px] uppercase border-b border-neutral-300">
                       <th rowSpan={2} className="border border-neutral-300 px-2.5 py-2 text-center w-10">
-                        Nº
-                      </th>
+                        N.º                       </th>
                       <th rowSpan={2} className="border border-neutral-300 px-3 py-2 text-left min-w-[200px]">
                         Nome Completo
                       </th>
@@ -1026,7 +1018,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         Observação
                       </th>
                     </tr>
-                    <tr className="bg-neutral-50 text-neutral-800 font-black text-[10px] uppercase border-b border-neutral-300">
+                    <tr className="bg-neutral-50 text-neutral-800 font-bold text-[10px] uppercase border-b border-neutral-300">
                       <th className="border border-neutral-300 px-2 py-1 text-center">MAC</th>
                       <th className="border border-neutral-300 px-2 py-1 text-center">NPT</th>
                       <th className="border border-neutral-300 px-2 py-1 text-center bg-neutral-200/80">MT1</th>
@@ -1141,7 +1133,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(t1Nt)}`}>
                               {fmt(t1Nt)}
                             </td>
-                            <td className={`border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100 font-black ${scoreClass(d.t1.mt)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100 font-bold ${scoreClass(d.t1.mt)}`}>
                               {fmt(d.t1.mt)}
                             </td>
 
@@ -1151,7 +1143,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(t2Nt)}`}>
                               {fmt(t2Nt)}
                             </td>
-                            <td className={`border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100 font-black ${scoreClass(d.t2.mt)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100 font-bold ${scoreClass(d.t2.mt)}`}>
                               {fmt(d.t2.mt)}
                             </td>
 
@@ -1161,11 +1153,11 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             <td className={`border border-neutral-300 px-2 py-1.5 text-center ${scoreClass(t3Nt)}`}>
                               {fmt(t3Nt)}
                             </td>
-                            <td className={`border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100 font-black ${scoreClass(d.t3.mt)}`}>
+                            <td className={`border border-neutral-300 px-2 py-1.5 text-center bg-neutral-100 font-bold ${scoreClass(d.t3.mt)}`}>
                               {fmt(d.t3.mt)}
                             </td>
 
-                            <td className={`border border-neutral-300 px-2.5 py-1.5 text-center bg-neutral-200/70 font-black ${scoreClass(d.mfd)}`}>
+                            <td className={`border border-neutral-300 px-2.5 py-1.5 text-center bg-neutral-200/70 font-bold ${scoreClass(d.mfd)}`}>
                               {fmt(d.mfd)}
                             </td>
                             <td className="border border-neutral-300 px-3 py-1.5 text-center">
@@ -1191,10 +1183,9 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                    ============================================================================ */
                 <table className="w-full border-collapse text-[11px] tabular-nums">
                   <thead>
-                    <tr className="bg-neutral-100 text-neutral-900 font-black uppercase">
+                    <tr className="bg-neutral-100 text-neutral-900 font-bold uppercase">
                       <th rowSpan={2} className="border border-neutral-300 px-2 py-2 text-center w-9">
-                        Nº
-                      </th>
+                        N.º                       </th>
                       <th rowSpan={2} className="border border-neutral-300 px-2 py-2 text-center w-14">
                         Código
                       </th>
@@ -1232,7 +1223,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                         Observação
                       </th>
                     </tr>
-                    <tr className="bg-neutral-50 text-neutral-700 font-black text-[10px] uppercase">
+                    <tr className="bg-neutral-50 text-neutral-700 font-bold text-[10px] uppercase">
                       {consolidated.disciplinas.map((disc) => {
                         const isExam = isNationalExamClass(selectedClasse);
                         const cols =
@@ -1371,7 +1362,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                                         : `${formatNumericScoreClean(v)}`
                                     }
                                     className={`border border-neutral-300 px-1.5 py-1.5 text-center ${
-                                      isLastCol ? 'bg-neutral-100 font-black' : ''
+                                      isLastCol ? 'bg-neutral-100 font-bold' : ''
                                     } ${
                                       isNeg
                                         ? 'text-red-700 font-bold'
@@ -1391,7 +1382,7 @@ export const DirectorPautasPage: React.FC<DirectorPautasPageProps> = ({
                             })}
 
                             <td
-                              className={`border border-neutral-300 px-2 py-1.5 text-center font-black bg-neutral-200/60 whitespace-nowrap ${
+                              className={`border border-neutral-300 px-2 py-1.5 text-center font-bold bg-neutral-200/60 whitespace-nowrap ${
                                 overallVal > 0 && !isPassingGradeForClass(overallVal, selectedClasse)
                                   ? 'text-red-700'
                                   : 'text-neutral-950'

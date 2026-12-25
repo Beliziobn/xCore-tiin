@@ -33,7 +33,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
       >
         <div className="max-w-xl w-full bg-white rounded-3xl border border-slate-200 shadow-[0_20px_50px_rgba(0,33,51,0.08)] overflow-hidden">
           {/* Header Alert Strip */}
-          <div className="bg-[#002133] text-white p-6 sm:p-8 text-center flex flex-col items-center">
+          <div className="bg-[#f75142] text-white p-6 sm:p-8 text-center flex flex-col items-center">
             <div className="w-16 h-16 rounded-2xl bg-[#f75142]/20 border border-slate-400/30 text-slate-300 flex items-center justify-center shadow-lg mb-4">
               <Lock className="w-8 h-8 text-slate-300" strokeWidth={2.3} />
             </div>
@@ -43,13 +43,13 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
               <span>Autenticação Necessária</span>
             </div>
 
-            <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+            <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
               Inicie Sessão para Aceder a Esta Área
             </h2>
 
             <p className="text-xs sm:text-sm text-white/80 mt-2 max-w-md leading-relaxed">
               {reason ||
-                'Esta secção da plataforma Sigre é restrita e requer credenciais oficiais ativas de Diretor, Docente ou Administrador Municipal.'}
+                'Esta secção da plataforma Sigre é restrita e requer credenciais oficiais ativas de Director, Docente ou Administrador Municipal.'}
             </p>
           </div>
 
@@ -58,7 +58,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
             <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/80 space-y-2.5 text-xs">
               <div className="flex items-center justify-between py-1 border-b border-slate-200/60">
                 <span className="font-semibold text-slate-500">Estado da Sessão:</span>
-                <span className="font-bold text-[#002133] bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">
+                <span className="font-bold text-[#232529] bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200">
                   Nenhum utilizador conectado
                 </span>
               </div>
@@ -71,9 +71,9 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
               </div>
             </div>
 
-            <div className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4 flex items-start gap-3">
-              <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
-              <p className="text-[11px] leading-relaxed text-[#002133] font-medium">
+            <div className="bg-slate-50/80 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 flex items-start gap-3">
+              <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0 mt-0.5" />
+              <p className="text-[11px] leading-relaxed text-[#232529] font-medium">
                 Se é encarregado de educação ou cidadão e necessita de boletins ou atestados sem login, utilize o nosso <strong>Balcão de Serviços Rápidos</strong>.
               </p>
             </div>
@@ -85,7 +85,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
                   id="btn-access-guard-login"
                   type="button"
                   onClick={onNavigateToLogin}
-                  className="flex-1 bg-[#f75142] hover:bg-[#e04436] text-white font-bold text-xs uppercase tracking-wider py-3.5 px-4 rounded-xl shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
+                  className="flex-1 bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-xs uppercase tracking-wider py-3.5 px-4 rounded-xl shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
                 >
                   <LogIn className="w-4 h-4" />
                   <span>Iniciar Sessão</span>
@@ -112,7 +112,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
     currentUser.role === 'admin'
       ? 'Administrador Central (DME)'
       : currentUser.role === 'diretor'
-      ? 'Diretor(a) Escolar'
+      ? 'Director(a) Escolar'
       : currentUser.role === 'professor'
       ? 'Professor(a) Titular'
       : 'Aluno(a)';
@@ -131,10 +131,10 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
 
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-100 text-rose-800 text-[11px] font-bold uppercase tracking-wider mb-2">
             <Lock className="w-3.5 h-3.5" />
-            <span>Acesso Restrito • Violação de Perfil</span>
+            <span>Acesso Restrito, Violação de Perfil</span>
           </div>
 
-          <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+          <h2 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
             Não é permitido entrar nem mexer no perfil dos outros
           </h2>
 
@@ -175,10 +175,10 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
             </div>
           </div>
 
-          <div className="bg-slate-50/80 border border-slate-200/80 rounded-2xl p-4 flex items-start gap-3">
-            <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
-            <p className="text-[11px] leading-relaxed text-[#002133] font-medium">
-              As suas informações, turmas e configurações estão salvas com segurança no seu perfil. Clique abaixo para retornar à sua área autorizada.
+          <div className="bg-slate-50/80 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 flex items-start gap-3">
+            <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0 mt-0.5" />
+            <p className="text-[11px] leading-relaxed text-[#232529] font-medium">
+              As suas informações, turmas e definições estão guardadas com segurança no seu perfil. Clique abaixo para regressar à sua área autorizada.
             </p>
           </div>
 
@@ -188,7 +188,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
               id="btn-access-guard-own-profile"
               type="button"
               onClick={onNavigateToOwnProfile}
-              className="flex-1 bg-[#f75142] hover:bg-[#e04436] text-white font-bold text-xs uppercase tracking-wider py-3.5 px-4 rounded-xl shadow-sm transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="flex-1 bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs py-3.5 px-4 rounded-full shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <User className="w-4 h-4" />
               <span>Ir para o Meu Perfil</span>
@@ -198,7 +198,7 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
               id="btn-access-guard-home"
               type="button"
               onClick={onBackToHome}
-              className="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs uppercase tracking-wider py-3.5 px-4 rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2"
+              className="flex-1 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs py-3.5 px-4 rounded-full transition-all cursor-pointer flex items-center justify-center gap-2"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>Painel Principal</span>
@@ -209,10 +209,10 @@ export const AccessDeniedGuard: React.FC<AccessDeniedGuardProps> = ({
             <button
               type="button"
               onClick={onLogout}
-              className="text-xs font-semibold text-slate-400 hover:text-rose-600 transition-colors inline-flex items-center gap-1 cursor-pointer"
+              className="text-xs font-semibold text-[#6E6E73] hover:text-[#f75142] transition-colors inline-flex items-center gap-1.5 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Trocar de utilizador (Encerrar Sessão)</span>
+              <span>Terminar Sessão</span>
             </button>
           </div>
         </div>

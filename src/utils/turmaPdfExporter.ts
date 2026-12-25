@@ -3,6 +3,7 @@ import {
   loadEmblemPngDataUrl,
 } from './angolaEmblem';
 import type { TurmaStudentListResult, TurmaStudentItem } from './turmaStudentsService';
+import { runWithActionProgress } from './actionProgress';
 
 /**
  * Carrega e obtém o construtor jsPDF sob demanda.
@@ -32,15 +33,29 @@ export async function exportTurmaStudentListToPDF(
 ): Promise<void> {
   const { onProgress } = options;
 
-  onProgress?.('Preparando documento oficial A4...');
+  return runWithActionProgress(
+    {
+      label: `A emitir Lista Nominal (${data.metadata.classe} · ${data.metadata.turma})`,
+      detail: 'A carregar motor PDF e insígnia oficial...',
+      doneDetail: 'Lista nominal descarregada em PDF.',
+      category: 'pdf',
+    },
+    async (report) => {
+      onProgress?.('Preparando documento oficial A4...');
+      report(22, 'A carregar motor PDF e insígnia oficial...');
 
-  const Ctor = await getJsPDFConstructor();
-  const pdf = new Ctor({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4',
-    compress: true,
-  });
+      const [Ctor, emblemData] = await Promise.all([
+        getJsPDFConstructor(),
+        loadEmblemPngDataUrl(emblemAngolaImg),
+      ]);
+      report(52, `A gerar grelha nominal (${data.students.length} alunos)...`);
+
+      const pdf = new Ctor({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+        compress: true,
+      });
 
   const pageWidth = 210;
   const pageHeight = 297;
@@ -83,7 +98,6 @@ export async function exportTurmaStudentListToPDF(
   // =========================================================================
   // 1. CABEÇALHO INSTITUCIONAL COM INSÍGNIA DA REPÚBLICA DE ANGOLA
   // =========================================================================
-  const emblemData = await loadEmblemPngDataUrl(emblemAngolaImg);
   if (emblemData) {
     const emblemHeight = 22;
     const emblemWidth = emblemHeight * emblemData.ratio;
@@ -311,6 +325,7 @@ export async function exportTurmaStudentListToPDF(
   pdf.text(data.metadata.subdiretorPedagogico, colCenter2, y, { align: 'center' });
 
   onProgress?.('Finalizando documento e descarregando...');
+  report(92, 'A iniciar descarga do ficheiro PDF...');
 
   const safeClass = data.metadata.classe.replace(/[^a-zA-Z0-9]/g, '_');
   const safeTurma = data.metadata.turma.replace(/[^a-zA-Z0-9]/g, '_');
@@ -318,4 +333,6 @@ export async function exportTurmaStudentListToPDF(
 
   pdf.save(fileName);
   onProgress?.('Download concluído com sucesso!');
+    }
+  );
 }

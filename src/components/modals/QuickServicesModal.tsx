@@ -242,7 +242,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
         return;
       }
       if (!employeeBi.trim() && !employeeAgente.trim()) {
-        setFormError('Por favor informe o BI ou Nº de Agente do funcionário.');
+        setFormError('Por favor informe o BI ou N.º de Agente do funcionário.');
         return;
       }
     }
@@ -434,35 +434,35 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Header */}
-        <div className="bg-[#002133] text-white px-6 py-5 flex items-center justify-between shrink-0 border-b border-slate-800">
-          <div className="flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
-              <Zap className="w-6 h-6 text-white" />
+        <div className="bg-white text-[#232529] px-6 py-5 flex items-center justify-between shrink-0 border-b border-[#E8E8ED]">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-[16px] bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
+              <Zap className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl sm:text-2xl font-black tracking-tight text-white">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="text-lg sm:text-xl font-bold tracking-tight text-[#232529]">
                   Serviços Rápidos ao Cidadão
                 </h2>
-                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] uppercase font-black tracking-wider bg-white/15 text-white border border-white/25 px-2 py-0.5 rounded-md">
-                  <CheckCircle2 className="w-3 h-3 text-white" />
-                  Sem login
+                <span className="hidden sm:inline-flex items-center gap-1 text-[11px] font-semibold bg-[#F2F2F7] text-[#383B42] px-2.5 py-0.5 rounded-full">
+                  <CheckCircle2 className="w-3 h-3 text-[#f75142]" />
+                  Sem início de sessão
                 </span>
               </div>
-              <p className="text-xs sm:text-sm text-slate-300 mt-0.5">
+              <p className="text-xs sm:text-sm text-[#6E6E73] mt-0.5">
                 Portal público da Administração Municipal de Quêssua para a comunidade escolar
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onClose}
-              className="w-9 h-9 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] flex items-center justify-center transition-colors cursor-pointer"
               title="Fechar"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4.5 h-4.5" />
             </button>
           </div>
         </div>
@@ -478,8 +478,8 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
               }}
               className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2 ${
                 activeTab === 'solicitar'
-                  ? 'bg-white text-[#002133] shadow-xs border border-slate-300'
-                  : 'text-slate-600 hover:text-[#002133] hover:bg-slate-200/60'
+                  ? 'bg-white text-[#232529] shadow-xs border border-slate-300'
+                  : 'text-slate-600 hover:text-[#232529] hover:bg-slate-200/60'
               }`}
             >
               <Zap className="w-4 h-4 text-slate-700" />
@@ -491,8 +491,8 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
               onClick={() => setActiveTab('consultar')}
               className={`px-4 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all cursor-pointer flex items-center gap-2 ${
                 activeTab === 'consultar'
-                  ? 'bg-white text-[#002133] shadow-xs border border-slate-300'
-                  : 'text-slate-600 hover:text-[#002133] hover:bg-slate-200/60'
+                  ? 'bg-white text-[#232529] shadow-xs border border-slate-300'
+                  : 'text-slate-600 hover:text-[#232529] hover:bg-slate-200/60'
               }`}
             >
               <Search className="w-4 h-4 text-slate-700" />
@@ -512,12 +512,12 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
             submittedRequest ? (
               /* Success confirmation view */
               <div className="max-w-xl mx-auto py-4 text-center space-y-6">
-                <div className="w-16 h-16 bg-slate-100 text-[#002133] border border-slate-200 rounded-2xl flex items-center justify-center mx-auto shadow-sm">
+                <div className="w-16 h-16 bg-slate-100 text-[#232529] rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex items-center justify-center mx-auto shadow-sm">
                   <CheckCircle2 className="w-10 h-10" />
                 </div>
 
                 <div>
-                  <h3 className="text-2xl font-black text-[#002133]">
+                  <h3 className="text-2xl font-bold text-[#232529]">
                     Pedido Registado com Sucesso!
                   </h3>
                   <p className="text-slate-600 text-sm mt-1 max-w-md mx-auto">
@@ -526,50 +526,50 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                 </div>
 
                 {/* Protocol Card */}
-                <div className="bg-slate-900 text-white rounded-xl p-5 shadow-md space-y-3">
-                  <span className="text-xs uppercase tracking-wider font-semibold text-slate-400">
+                <div className="bg-[#F2F2F7] text-[#232529] rounded-[20px] p-5 space-y-3">
+                  <span className="text-xs uppercase tracking-wider font-semibold text-[#6E6E73]">
                     Número de Protocolo Oficial
                   </span>
                   <div className="flex items-center justify-center gap-3">
-                    <span className="text-2xl sm:text-3xl font-mono font-black text-white tracking-wider">
+                    <span className="text-2xl sm:text-3xl font-mono font-bold text-[#232529] tracking-wider">
                       {submittedRequest.protocol}
                     </span>
                     <button
                       type="button"
                       onClick={() => handleCopyProtocol(submittedRequest.protocol)}
-                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-lg border border-slate-600 flex items-center gap-1.5 transition-all cursor-pointer"
+                      className="px-3.5 py-1.5 bg-white hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold rounded-full ring-1 ring-[#232529]/[0.06] flex items-center gap-1.5 transition-all cursor-pointer"
                       title="Copiar Protocolo"
                     >
                       {copiedProtocol ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-white" />
-                          <span className="text-white">Copiado</span>
+                          <Check className="w-3.5 h-3.5 text-[#f75142]" />
+                          <span className="text-[#f75142]">Copiado</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5" />
+                          <Copy className="w-3.5 h-3.5 text-[#383B42]" />
                           <span>Copiar</span>
                         </>
                       )}
                     </button>
                   </div>
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-[#6E6E73]">
                     Guarde este código para acompanhar o andamento do documento a qualquer momento.
                   </p>
                 </div>
 
                 {/* Direct Routing Clarification Banner */}
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-left flex items-start gap-3">
-                  <ShieldCheck className="w-5 h-5 text-[#002133] shrink-0 mt-0.5" />
+                <div className="bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-4 text-left flex items-start gap-3">
+                  <ShieldCheck className="w-5 h-5 text-[#232529] shrink-0 mt-0.5" />
                   <div className="text-xs sm:text-sm text-slate-900">
                     <p className="font-bold">
                       {submittedRequest.targetRole === 'DIRECTOR'
-                        ? `Encaminhado diretamente ao Diretor Escolar`
+                        ? `Encaminhado diretamente ao Director Escolar`
                         : `Encaminhado diretamente ao Gabinete do Administrador Municipal`}
                     </p>
                     <p className="mt-0.5 text-slate-600">
                       {submittedRequest.targetRole === 'DIRECTOR'
-                        ? `O Diretor da escola ${submittedRequest.targetSchoolName || 'selecionada'} já recebeu a solicitação com todos os dados do aluno para emissão das notas.`
+                        ? `O Director da escola ${submittedRequest.targetSchoolName || 'selecionada'} já recebeu a solicitação com todos os dados do aluno para emissão das notas.`
                         : `O Administrador Municipal (Belízio) recebeu o pedido de declaração de efectividade para conferência e assinatura institucional.`}
                     </p>
                   </div>
@@ -584,7 +584,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                       setActiveTab('consultar');
                       setSearchPerformed(false);
                     }}
-                    className="w-full sm:w-auto px-6 py-3 bg-[#002133] hover:bg-[#00314a] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2"
+                    className="w-full sm:w-auto px-6 py-3 bg-[#f75142] hover:bg-[#f75142] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center justify-center gap-2"
                   >
                     <Search className="w-4 h-4" />
                     <span>Acompanhar Estado</span>
@@ -612,15 +612,15 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                     setSelectedService(null);
                     setFormError(null);
                   }}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-[#002133] transition-colors cursor-pointer group"
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 hover:text-[#232529] transition-colors cursor-pointer group"
                 >
                   <ArrowLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
                   <span>Voltar à lista de serviços</span>
                 </button>
 
                 {/* Routing Destination Badge */}
-                <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center gap-3 text-xs sm:text-sm text-slate-900">
-                  <div className="w-8 h-8 rounded-lg bg-[#002133] text-white flex items-center justify-center shrink-0">
+                <div className="bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-4 flex items-center gap-3 text-xs sm:text-sm text-slate-900">
+                  <div className="w-8 h-8 rounded-lg bg-[#f75142] text-white flex items-center justify-center shrink-0">
                     {selectedService === 'DECLARACAO_EFECTIVIDADE' ? (
                       <Building2 className="w-4 h-4" />
                     ) : (
@@ -628,15 +628,15 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                     )}
                   </div>
                   <div>
-                    <span className="font-bold text-[#002133] block">
+                    <span className="font-bold text-[#232529] block">
                       {selectedService === 'DECLARACAO_EFECTIVIDADE'
                         ? 'Destinatário: Administrador Municipal (Gabinete Central)'
-                        : `Destinatário: Diretor Escolar da Escola Selecionada`}
+                        : `Destinatário: Director Escolar da Escola Selecionada`}
                     </span>
                     <span className="text-slate-600 text-xs">
                       {selectedService === 'DECLARACAO_EFECTIVIDADE'
                         ? 'O pedido será enviado diretamente para a conta do Administrador Municipal (beliziodos20@gmail.com).'
-                        : 'O pedido de boletim/documento escolar cai diretamente no painel do Diretor Escolar para emissão.'}
+                        : 'O pedido de boletim/documento escolar cai diretamente no painel do Director Escolar para emissão.'}
                     </span>
                   </div>
                 </div>
@@ -648,9 +648,9 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                   </div>
                 )}
 
-                <form onSubmit={handleSubmit} className="space-y-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
+                <form onSubmit={handleSubmit} className="space-y-5 bg-white p-6 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-xs">
                   <div className="border-b border-slate-100 pb-3">
-                    <h3 className="text-lg font-black text-[#002133]">
+                    <h3 className="text-lg font-bold text-[#232529]">
                       {selectedService === 'BOLETIM_NOTAS' && 'Pedido de Boletim de Notas do Aluno'}
                       {selectedService === 'DECLARACAO_EFECTIVIDADE' && 'Solicitação de Declaração de Efectividade'}
                       {selectedService === 'DECLARACAO_MATRICULA' && 'Declaração de Matrícula / Frequência'}
@@ -665,12 +665,11 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                   {(selectedService === 'BOLETIM_NOTAS' || selectedService === 'DECLARACAO_MATRICULA' || selectedService === 'GUIA_TRANSFERENCIA') && (
                     <div>
                       <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                        Escola onde o aluno estuda *
-                      </label>
+                        Escola onde o aluno estuda</label>
                       <select
                         value={selectedSchoolId}
                         onChange={(e) => handleSelectSchool(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all cursor-pointer"
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:bg-white focus:border-[#f75142] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all cursor-pointer"
                         required
                       >
                         {schools.length > 0 ? (
@@ -684,7 +683,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                         )}
                       </select>
                       <p className="text-[11px] text-slate-500 mt-1">
-                        O Diretor Geral desta escola será notificado instantaneamente para emitir o documento.
+                        O Director Geral desta escola será notificado instantaneamente para emitir o documento.
                       </p>
                     </div>
                   )}
@@ -694,39 +693,37 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                       <div className="sm:col-span-2">
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                          Nome Completo do Aluno *
-                        </label>
+                          Nome Completo do Aluno</label>
                         <input
                           type="text"
                           value={studentName}
                           onChange={(e) => setStudentName(e.target.value)}
                           placeholder="Ex: Manuel António da Silva"
-                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all"
+                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all"
                           required
                         />
                       </div>
 
                       <div>
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                          Nº de Processo ou BI do Aluno
+                          N.º de Processo ou BI do Aluno
                         </label>
                         <input
                           type="text"
                           value={studentBiOrProcesso}
                           onChange={(e) => setStudentBiOrProcesso(e.target.value)}
                           placeholder="Ex: 004928192ME041 ou Proc. 124"
-                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all"
+                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all"
                         />
                       </div>
 
                       <div>
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                          Classe *
-                        </label>
+                          Classe</label>
                         <select
                           value={studentClasse}
                           onChange={(e) => setStudentClasse(e.target.value)}
-                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all cursor-pointer"
+                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] focus:ring-2 focus:ring-slate-900/10 outline-none transition-all cursor-pointer"
                         >
                           <option value="Iniciação">Iniciação</option>
                           <option value="1ª Classe">1ª Classe</option>
@@ -755,12 +752,12 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                             value={studentTurma}
                             onChange={(e) => setStudentTurma(e.target.value)}
                             placeholder="Turma A"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                           />
                           <select
                             value={studentPeriodo}
                             onChange={(e) => setStudentPeriodo(e.target.value)}
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                           >
                             <option value="Manhã">Manhã</option>
                             <option value="Tarde">Tarde</option>
@@ -772,12 +769,11 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                       {selectedService === 'BOLETIM_NOTAS' && (
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Trimestre Solicitado *
-                          </label>
+                            Trimestre Solicitado</label>
                           <select
                             value={trimestre}
                             onChange={(e) => setTrimestre(e.target.value)}
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all cursor-pointer"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-semibold text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all cursor-pointer"
                           >
                             <option value="1º Trimestre">1º Trimestre</option>
                             <option value="2º Trimestre">2º Trimestre</option>
@@ -790,8 +786,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                       {selectedService === 'GUIA_TRANSFERENCIA' && (
                         <div className="sm:col-span-2 space-y-2">
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                            Escola de Destino Pretendida (Consulta de Vaga) *
-                          </label>
+                            Escola de Destino Pretendida (Consulta de Vaga)</label>
                           <select
                             value={
                               schools.some((s) => s.name === destinationSchool)
@@ -808,7 +803,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                                 setDestinationSchool(val);
                               }
                             }}
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all cursor-pointer"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all cursor-pointer"
                             required
                           >
                             <option value="">Selecione a escola de destino para consulta de vaga...</option>
@@ -827,12 +822,12 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                               value={destinationSchool}
                               onChange={(e) => setDestinationSchool(e.target.value)}
                               placeholder="Ou digite o nome da Escola de Destino..."
-                              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                              className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                               required
                             />
                           )}
                           <p className="text-[11px] text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
-                            Nota: Antes da emissão da Guia de Transferência, o Diretor da sua escola consultará a disponibilidade de vaga na escola de destino selecionada.
+                            Nota: Antes da emissão da Guia de Transferência, o Director da sua escola consultará a disponibilidade de vaga na escola de destino selecionada.
                           </p>
                         </div>
                       )}
@@ -843,8 +838,8 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                   {selectedService === 'DECLARACAO_EFECTIVIDADE' && (
                     <div className="space-y-5 pt-2">
                       {autoFilledFromRegistry && (
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs text-slate-800 flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0" />
+                        <div className="bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] px-3.5 py-2.5 text-xs text-slate-800 flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0" />
                           <span>
                             Dados do funcionário preenchidos automaticamente a partir da Base de Dados Oficial da Direcção Municipal.
                           </span>
@@ -855,8 +850,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                         <div className="sm:col-span-2">
                           <div className="flex items-center justify-between mb-1.5">
                             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
-                              Nome Completo do Funcionário *
-                            </label>
+                              Nome Completo do Funcionário</label>
                             <div className="inline-flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
                               <button
                                 type="button"
@@ -866,7 +860,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                                 }}
                                 className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer ${
                                   tratamento === 'Senhor'
-                                    ? 'bg-slate-900 text-white'
+                                    ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                                     : 'text-slate-600'
                                 }`}
                               >
@@ -880,7 +874,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                                 }}
                                 className={`px-2 py-0.5 rounded-md text-[11px] font-bold cursor-pointer ${
                                   tratamento === 'Senhora'
-                                    ? 'bg-slate-900 text-white'
+                                    ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                                     : 'text-slate-600'
                                 }`}
                               >
@@ -898,88 +892,82 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                               }
                             }}
                             placeholder="Ex: João Baptista Domingos"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Nº do Bilhete de Identidade (BI) *
-                          </label>
+                            N.º do Bilhete de Identidade (BI)</label>
                           <input
                             type="text"
                             value={employeeBi}
                             onChange={(e) => setEmployeeBi(e.target.value)}
                             placeholder="Ex: 002941829ME042"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Data de Emissão do BI *
-                          </label>
+                            Data de Emissão do BI</label>
                           <input
                             type="date"
                             value={biEmissao}
                             onChange={(e) => setBiEmissao(e.target.value)}
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Nome do Pai *
-                          </label>
+                            Nome do Pai</label>
                           <input
                             type="text"
                             value={pai}
                             onChange={(e) => setPai(e.target.value)}
                             placeholder="Ex: Manuel Domingos"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Nome da Mãe *
-                          </label>
+                            Nome da Mãe</label>
                           <input
                             type="text"
                             value={mae}
                             onChange={(e) => setMae(e.target.value)}
                             placeholder="Ex: Maria da Conceição"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Naturalidade (Município / Comuna) *
-                          </label>
+                            Naturalidade (Município / Comuna)</label>
                           <input
                             type="text"
                             value={naturalidade}
                             onChange={(e) => setNaturalidade(e.target.value)}
                             placeholder="Ex: Malanje"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Província de Naturalidade *
-                          </label>
+                            Província de Naturalidade</label>
                           <select
                             value={provNat}
                             onChange={(e) => setProvNat(e.target.value)}
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all cursor-pointer"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all cursor-pointer"
                           >
                             {PROVINCIAS_ANGOLA.map((prov) => (
                               <option key={prov} value={prov}>
@@ -991,127 +979,119 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
 
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Data de Nascimento *
-                          </label>
+                            Data de Nascimento</label>
                           <input
                             type="date"
                             value={nascimento}
                             onChange={(e) => setNascimento(e.target.value)}
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Nº de Agente do Estado *
-                          </label>
+                            N.º de Agente do Estado</label>
                           <input
                             type="text"
                             value={employeeAgente}
                             onChange={(e) => setEmployeeAgente(e.target.value)}
                             placeholder="Ex: 4928172"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm font-mono text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
 
                         <div className="sm:col-span-2">
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Escola / Local de Colocação *
-                          </label>
+                            Escola / Local de Colocação</label>
                           <input
                             type="text"
                             value={employeeSchoolOrDepartment}
                             onChange={(e) => setEmployeeSchoolOrDepartment(e.target.value)}
                             placeholder="Ex: Escola Primária n.º 12 do Quêssua"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Função *
-                          </label>
+                            Função</label>
                           <input
                             type="text"
                             value={funcao}
                             onChange={(e) => setFuncao(e.target.value)}
                             placeholder="Ex: Docente"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Categoria Profissional *
-                          </label>
+                            Categoria Profissional</label>
                           <input
                             type="text"
                             value={employeeCategory}
                             onChange={(e) => setEmployeeCategory(e.target.value)}
                             placeholder="Ex: P.E.P.E.S. ou Professor do Ensino Primário e Secundário"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Grau / Escalão *
-                          </label>
+                            Grau / Escalão</label>
                           <input
                             type="text"
                             value={grau}
                             onChange={(e) => setGrau(e.target.value)}
                             placeholder="Ex: 6º Grau ou 13º Grau"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
 
                         <div>
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Data de Emissão *
-                          </label>
+                            Data de Emissão</label>
                           <input
                             type="date"
                             value={referenceMonthYear}
                             onChange={(e) => setReferenceMonthYear(e.target.value)}
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                           />
                         </div>
 
                         <div className="sm:col-span-2">
                           <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                            Finalidade da Declaração *
-                          </label>
+                            Finalidade da Declaração</label>
                           <input
                             type="text"
                             value={purpose}
                             onChange={(e) => setPurpose(e.target.value)}
                             placeholder="Ex: efeitos de candidatura ao Concurso Público de Ingresso no Sector da Educação"
-                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
                       </div>
 
                       {/* Pré-visualização Oficial SIGRE A4 em Tempo Real */}
-                      <div className="border border-slate-200 rounded-2xl overflow-hidden bg-slate-50">
-                        <div className="px-4 py-2.5 bg-slate-900 text-white flex items-center justify-between">
-                          <div className="flex items-center gap-2 text-xs font-bold">
-                            <FileText className="w-4 h-4 text-white" />
+                      <div className="rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] overflow-hidden bg-slate-50">
+                        <div className="px-4 py-2.5 bg-[#F2F2F7] text-[#232529] border-b border-[#E8E8ED] flex items-center justify-between">
+                          <div className="flex items-center gap-2 text-xs font-bold text-[#232529]">
+                            <FileText className="w-4 h-4 text-[#f75142]" />
                             <span>Pré-visualização Oficial A4 (Modelo SIGRE da Direcção Municipal)</span>
                           </div>
                           <button
                             type="button"
                             onClick={() => setShowLiveEfectividadePreview((prev) => !prev)}
-                            className="text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 px-2.5 py-1 rounded-lg border border-slate-700 cursor-pointer"
+                            className="text-[11px] font-semibold bg-white hover:bg-[#E8E8ED] text-[#232529] px-3 py-1.5 rounded-full ring-1 ring-[#232529]/[0.06] cursor-pointer transition-colors"
                           >
-                            {showLiveEfectividadePreview ? 'Ocultar Preview' : 'Mostrar Preview'}
+                            {showLiveEfectividadePreview ? 'Ocultar Pré-visualização' : 'Mostrar Pré-visualização'}
                           </button>
                         </div>
 
@@ -1189,10 +1169,10 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                                     <strong style={{ color: '#c00000' }}>{pNome}</strong>, {fFilha} de <strong>{pai.trim() || '[Nome do Pai]'}</strong> e de{' '}
                                     <strong>{mae.trim() || '[Nome da Mãe]'}</strong>, natural de <strong>{naturalidade.trim() || 'Malanje'}</strong>, Província {prepProv}{' '}
                                     <strong>{provNat || 'Malanje'}</strong>, {nNasc} aos <strong>{dtNascExt}</strong>, {pPort} do Bilhete de Identidade n.º{' '}
-                                    <strong>{employeeBi.trim().toUpperCase() || '[Nº do BI]'}</strong>, emitido aos <strong>{dtBiExt}</strong>, é {fFunc} do Sector da Educação, exercendo{' '}
+                                    <strong>{employeeBi.trim().toUpperCase() || '[N.º do BI]'}</strong>, emitido aos <strong>{dtBiExt}</strong>, é {fFunc} do Sector da Educação, exercendo{' '}
                                     {funcTxt} no Município do Quêssua, onde se encontra {cCol} {prepEsc} <strong>{pEscola}</strong>, {eEnq} na categoria de{' '}
                                     <strong>{adCat}</strong> do <strong>{grau.trim() || '6º Grau'}</strong>, {iInsc} sob o número de agente{' '}
-                                    <strong>{employeeAgente.trim() || '[Nº de Agente]'}</strong>.
+                                    <strong>{employeeAgente.trim() || '[N.º de Agente]'}</strong>.
                                   </p>
 
                                   <p style={{ textIndent: '1.25cm' }}>
@@ -1258,7 +1238,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                             value={requesterName}
                             onChange={(e) => setRequesterName(e.target.value)}
                             placeholder="Nome de quem está a solicitar"
-                            className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
@@ -1266,8 +1246,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
 
                       <div>
                         <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                          Telemóvel / WhatsApp para aviso *
-                        </label>
+                          Telemóvel / WhatsApp para aviso</label>
                         <div className="relative">
                           <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
                           <input
@@ -1275,7 +1254,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                             value={requesterPhone}
                             onChange={(e) => setRequesterPhone(e.target.value)}
                             placeholder="Ex: 923 456 789"
-                            className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                             required
                           />
                         </div>
@@ -1292,7 +1271,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                             value={requesterEmail}
                             onChange={(e) => setRequesterEmail(e.target.value)}
                             placeholder="exemplo@gmail.com"
-                            className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all"
+                            className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all"
                           />
                         </div>
                       </div>
@@ -1306,7 +1285,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                           value={notes}
                           onChange={(e) => setNotes(e.target.value)}
                           placeholder="Indique detalhes adicionais sobre o pedido se necessário..."
-                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none transition-all resize-none"
+                          className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none transition-all resize-none"
                         />
                       </div>
                     </div>
@@ -1317,7 +1296,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full py-3.5 px-6 bg-[#002133] hover:bg-[#00314a] text-white font-bold text-sm sm:text-base rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                      className="w-full py-3.5 px-6 bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-sm sm:text-base rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                     >
                       {isSubmitting ? (
                         <>
@@ -1329,7 +1308,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                           <Send className="w-4 h-4" />
                           <span>
                             {selectedService === 'BOLETIM_NOTAS'
-                              ? 'Enviar Pedido ao Diretor Escolar'
+                              ? 'Enviar Pedido ao Director Escolar'
                               : selectedService === 'DECLARACAO_EFECTIVIDADE'
                               ? 'Enviar Pedido à Administração Municipal'
                               : 'Enviar Solicitação Oficial'}
@@ -1347,7 +1326,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
               /* Services Selection Cards Grid */
               <div className="space-y-6">
                 <div className="text-center max-w-xl mx-auto">
-                  <h3 className="text-xl sm:text-2xl font-black text-[#002133] tracking-tight">
+                  <h3 className="text-xl sm:text-2xl font-bold text-[#232529] tracking-tight">
                     Escolha o serviço pretendido
                   </h3>
                   <p className="text-sm text-slate-600 mt-1">
@@ -1360,29 +1339,29 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                   {/* Card 1: Boletim de Notas */}
                   <div
                     onClick={() => handleSelectServiceCard('BOLETIM_NOTAS')}
-                    className="group bg-white rounded-2xl p-6 border-2 border-slate-200 hover:border-[#002133] shadow-xs hover:shadow-lg transition-all duration-200 cursor-pointer flex flex-col justify-between relative overflow-hidden"
+                    className="group bg-white rounded-2xl p-6 border-2 border-slate-200 hover:border-[#232529] shadow-xs hover:shadow-lg transition-all duration-200 cursor-pointer flex flex-col justify-between relative overflow-hidden"
                   >
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
-                        <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center group-hover:scale-105 transition-transform">
+                        <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#232529] flex items-center justify-center group-hover:scale-105 transition-transform">
                           <GraduationCap className="w-6 h-6" />
                         </div>
-                        <span className="text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md border border-slate-200">
-                          Diretor Escolar
+                        <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md border border-slate-200">
+                          Director Escolar
                         </span>
                       </div>
 
                       <div>
-                        <h4 className="text-lg font-black text-[#002133] transition-colors">
+                        <h4 className="text-lg font-bold text-[#232529] transition-colors">
                           Pedidos de Boletim de Notas
                         </h4>
                         <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
-                          Para encarregados de educação. Peça o boletim de aproveitamento e notas trimestrais ou anuais do seu educando. O pedido é encaminhado diretamente à conta do Diretor Escolar da escola onde o aluno estuda.
+                          Para encarregados de educação. Peça o boletim de aproveitamento e notas trimestrais ou anuais do seu educando. O pedido é encaminhado diretamente à conta do Director Escolar da escola onde o aluno estuda.
                         </p>
                       </div>
                     </div>
 
-                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-[#002133]">
+                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-[#232529]">
                       <span>Pedir Boletim de Notas</span>
                       <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                     </div>
@@ -1391,20 +1370,20 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                   {/* Card 2: Declaração de Efectividade */}
                   <div
                     onClick={() => handleSelectServiceCard('DECLARACAO_EFECTIVIDADE')}
-                    className="group bg-white rounded-2xl p-6 border-2 border-slate-200 hover:border-[#002133] shadow-xs hover:shadow-lg transition-all duration-200 cursor-pointer flex flex-col justify-between relative overflow-hidden"
+                    className="group bg-white rounded-2xl p-6 border-2 border-slate-200 hover:border-[#232529] shadow-xs hover:shadow-lg transition-all duration-200 cursor-pointer flex flex-col justify-between relative overflow-hidden"
                   >
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
-                        <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center group-hover:scale-105 transition-transform">
+                        <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#232529] flex items-center justify-center group-hover:scale-105 transition-transform">
                           <FileCheck className="w-6 h-6" />
                         </div>
-                        <span className="text-[10px] font-black uppercase tracking-wider bg-[#002133] text-white px-2.5 py-1 rounded-md">
+                        <span className="text-[10px] font-bold uppercase tracking-wider bg-[#f75142] text-white px-2.5 py-1 rounded-md">
                           Administração Municipal
                         </span>
                       </div>
 
                       <div>
-                        <h4 className="text-lg font-black text-[#002133] transition-colors">
+                        <h4 className="text-lg font-bold text-[#232529] transition-colors">
                           Declaração de Efectividade
                         </h4>
                         <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
@@ -1413,7 +1392,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-[#002133]">
+                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-[#232529]">
                       <span>Solicitar Declaração</span>
                       <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                     </div>
@@ -1422,20 +1401,20 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                   {/* Card 3: Declaração de Matrícula */}
                   <div
                     onClick={() => handleSelectServiceCard('DECLARACAO_MATRICULA')}
-                    className="group bg-white rounded-2xl p-6 border-2 border-slate-200 hover:border-[#002133] shadow-xs hover:shadow-lg transition-all duration-200 cursor-pointer flex flex-col justify-between relative overflow-hidden"
+                    className="group bg-white rounded-2xl p-6 border-2 border-slate-200 hover:border-[#232529] shadow-xs hover:shadow-lg transition-all duration-200 cursor-pointer flex flex-col justify-between relative overflow-hidden"
                   >
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
-                        <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center group-hover:scale-105 transition-transform">
+                        <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#232529] flex items-center justify-center group-hover:scale-105 transition-transform">
                           <Award className="w-6 h-6" />
                         </div>
-                        <span className="text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md border border-slate-200">
-                          Diretor Escolar
+                        <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md border border-slate-200">
+                          Director Escolar
                         </span>
                       </div>
 
                       <div>
-                        <h4 className="text-lg font-black text-[#002133] transition-colors">
+                        <h4 className="text-lg font-bold text-[#232529] transition-colors">
                           Declaração de Matrícula & Frequência
                         </h4>
                         <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
@@ -1444,7 +1423,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-[#002133]">
+                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-[#232529]">
                       <span>Pedir Declaração de Matrícula</span>
                       <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                     </div>
@@ -1453,20 +1432,20 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                   {/* Card 4: Guia de Transferência */}
                   <div
                     onClick={() => handleSelectServiceCard('GUIA_TRANSFERENCIA')}
-                    className="group bg-white rounded-2xl p-6 border-2 border-slate-200 hover:border-[#002133] shadow-xs hover:shadow-lg transition-all duration-200 cursor-pointer flex flex-col justify-between relative overflow-hidden"
+                    className="group bg-white rounded-2xl p-6 border-2 border-slate-200 hover:border-[#232529] shadow-xs hover:shadow-lg transition-all duration-200 cursor-pointer flex flex-col justify-between relative overflow-hidden"
                   >
                     <div className="space-y-4">
                       <div className="flex items-center justify-between">
-                        <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center group-hover:scale-105 transition-transform">
+                        <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#232529] flex items-center justify-center group-hover:scale-105 transition-transform">
                           <ArrowRightLeft className="w-6 h-6" />
                         </div>
-                        <span className="text-[10px] font-black uppercase tracking-wider bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md border border-slate-200">
-                          Diretor Escolar
+                        <span className="text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-700 px-2.5 py-1 rounded-md border border-slate-200">
+                          Director Escolar
                         </span>
                       </div>
 
                       <div>
-                        <h4 className="text-lg font-black text-[#002133] transition-colors">
+                        <h4 className="text-lg font-bold text-[#232529] transition-colors">
                           Guia de Transferência Escolar
                         </h4>
                         <p className="text-xs sm:text-sm text-slate-600 mt-2 leading-relaxed">
@@ -1475,7 +1454,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-[#002133]">
+                    <div className="mt-5 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-[#232529]">
                       <span>Pedir Transferência</span>
                       <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
                     </div>
@@ -1488,11 +1467,11 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
             /* Search & Track Orders Tab */
             <div className="max-w-2xl mx-auto space-y-6">
               <div className="text-center">
-                <h3 className="text-xl font-black text-[#002133]">
+                <h3 className="text-xl font-bold text-[#232529]">
                   Consultar Estado do Pedido
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-600 mt-1">
-                  Digite o número do protocolo oficial (ex: <span className="font-mono font-bold text-[#002133]">SR-2026-XXXX</span>) ou o número de telemóvel usado no pedido.
+                  Digite o número do protocolo oficial (ex: <span className="font-mono font-bold text-[#232529]">SR-2026-XXXX</span>) ou o número de telemóvel usado no pedido.
                 </p>
               </div>
 
@@ -1505,14 +1484,14 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Código de protocolo ou telemóvel..."
-                    className="w-full pl-10 pr-3.5 py-3 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:border-[#002133] focus:ring-2 focus:ring-slate-200 outline-none transition-all shadow-xs"
+                    className="w-full pl-10 pr-3.5 py-3 bg-white border border-slate-300 rounded-xl text-sm font-medium text-slate-900 focus:border-[#f75142] focus:ring-2 focus:ring-slate-200 outline-none transition-all shadow-xs"
                     required
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={isSearching}
-                  className="px-6 py-3 bg-[#002133] hover:bg-[#00314a] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-2 disabled:opacity-60"
+                  className="px-6 py-3 bg-[#f75142] hover:bg-[#f75142] text-white text-sm font-bold rounded-xl shadow-xs transition-all cursor-pointer flex items-center gap-2 disabled:opacity-60"
                 >
                   {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <span>Consultar</span>}
                 </button>
@@ -1537,7 +1516,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                           <div className="flex items-center gap-2.5">
-                            <span className="font-mono font-black text-sm sm:text-base text-slate-900 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
+                            <span className="font-mono font-bold text-sm sm:text-base text-slate-900 bg-slate-100 px-2.5 py-1 rounded-lg border border-slate-200">
                               {req.protocol}
                             </span>
                             <span className="text-xs text-slate-500 font-medium">
@@ -1548,13 +1527,13 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                           {/* Status Badge */}
                           <div className="flex items-center gap-2">
                             {req.status === 'CONCLUIDO' && (
-                              <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-slate-900 text-white px-3 py-1 rounded-md">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#F2F2F7] text-[#232529] px-3 py-1 rounded-md">
                                 <CheckCircle2 className="w-3.5 h-3.5 text-white" />
                                 Concluído / Disponível
                               </span>
                             )}
                             {req.status === 'VAGA_CONFIRMADA' && (
-                              <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#002133] text-white px-3 py-1 rounded-md">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-[#f75142] text-white px-3 py-1 rounded-md">
                                 <CheckCircle2 className="w-3.5 h-3.5 text-white" />
                                 Vaga Confirmada na Escola Destino ({req.details?.reservedTurma || 'Turma Reservada'})
                               </span>
@@ -1603,7 +1582,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                             <span className="text-slate-400 font-medium block">Destinatário:</span>
                             <span className="text-slate-800 font-bold">
                               {req.targetRole === 'DIRECTOR'
-                                ? `Diretor da Escola (${req.targetSchoolName || 'Escola'})`
+                                ? `Director da Escola (${req.targetSchoolName || 'Escola'})`
                                 : 'Administrador Municipal (Gabinete Central)'}
                             </span>
                           </div>
@@ -1621,13 +1600,13 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
                           )}
 
                           {req.serviceType === 'GUIA_TRANSFERENCIA' && (req.destinationSchoolName || req.details?.destinationSchool) && (
-                            <div className="sm:col-span-2 bg-slate-50 border border-slate-200 rounded-xl p-2.5 flex flex-wrap items-center justify-between gap-2">
+                            <div className="sm:col-span-2 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-2.5 flex flex-wrap items-center justify-between gap-2">
                               <div>
                                 <span className="text-slate-500 font-semibold block text-[11px]">Escola de Destino Solicitada:</span>
                                 <span className="text-slate-900 font-bold">{req.destinationSchoolName || req.details?.destinationSchool}</span>
                               </div>
                               {req.details?.reservedTurma && (
-                                <span className="px-2.5 py-1 rounded-lg bg-[#002133] text-white font-bold text-[11px]">
+                                <span className="px-2.5 py-1 rounded-lg bg-[#f75142] text-white font-bold text-[11px]">
                                   Lugar Reservado: {req.details.reservedTurma} ({req.details.reservedTurno || 'Manhã'})
                                 </span>
                               )}
@@ -1637,7 +1616,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
 
                         {/* Response Note from Director or Admin */}
                         {req.details?.responseMessage && (
-                          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs space-y-1">
+                          <div className="bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-3.5 text-xs space-y-1">
                             <span className="font-bold text-slate-800 block">
                               Resposta da Autoridade ({req.details.resolvedBy || 'Direção'}):
                             </span>
@@ -1664,7 +1643,7 @@ export const QuickServicesModal: React.FC<QuickServicesModalProps> = ({
         <div className="bg-slate-50 border-t border-slate-200 px-6 py-3.5 flex items-center justify-between text-xs text-slate-500 shrink-0">
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-slate-700" />
-            <span>Sistema Municipal SIGRE Quêssua • 2026</span>
+            <span>Sistema Municipal SIGRE Quêssua, 2026</span>
           </div>
           <button
             type="button"

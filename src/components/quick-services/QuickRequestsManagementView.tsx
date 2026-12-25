@@ -37,6 +37,7 @@ import {
   Users,
   BookOpen,
   Eye,
+  Edit3,
 } from 'lucide-react';
 import type { QuickServiceRequest, QuickServiceStatus, QuickServiceType, UserAccount } from '../../types';
 import type { CloudPageCursor } from '../../utils/firestoreSync';
@@ -58,7 +59,14 @@ import {
 import { PAGINATION_PAGE_SIZE } from '../../utils/firestoreSync';
 import { getRegisteredSchoolsFromStorage, getStoredStudents } from '../../utils/studentStorage';
 import { OfficialDocumentModal } from './OfficialDocumentModal';
+import { EditQuickRequestModal } from './EditQuickRequestModal';
+import { PaginationControls } from '../PaginationControls';
 import { isFemaleFirstName } from '../../utils/genderGrammar';
+import {
+  StatusPill,
+  ConfirmDestructiveAction,
+  SoftCard,
+} from '../ui/SigrePrimitives';
 
 const DIRECTOR_ALLOWED_SERVICES: QuickServiceType[] = [
   'BOLETIM_NOTAS',
@@ -98,6 +106,9 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
   const [archiveCursor, setArchiveCursor] = useState<CloudPageCursor | null>(null);
   const [hasMoreArchive, setHasMoreArchive] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [editingRequest, setEditingRequest] = useState<QuickServiceRequest | null>(null);
+  const REQUESTS_PAGE_SIZE = 20;
+  const [currentPage, setCurrentPage] = useState(1);
   const [serverCounts, setServerCounts] = useState<{
     total: number;
     pendentes: number;
@@ -365,6 +376,53 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
     });
   }, [activeListSource, managementTab, typeFilter, statusFilter, searchQuery]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [managementTab, typeFilter, statusFilter, searchQuery]);
+
+  const paginatedRequests = useMemo(() => {
+    const totalPages = Math.max(1, Math.ceil(displayedRequests.length / REQUESTS_PAGE_SIZE));
+    const safePage = Math.min(currentPage, totalPages);
+    const start = (safePage - 1) * REQUESTS_PAGE_SIZE;
+    return displayedRequests.slice(start, start + REQUESTS_PAGE_SIZE);
+  }, [displayedRequests, currentPage]);
+
+  // Precompute student enrollment & boletim previews ONLY for the 20 visible paginated requests (eliminates N x JSON.parse on every render)
+  const visibleRequestChecksMap = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        enrollmentCheck: ReturnType<typeof verifyStudentEnrollmentInSchool> | null;
+        boletimGradesPreview: ReturnType<typeof extractStudentGradesFromPautas> | null;
+      }
+    >();
+    paginatedRequests.forEach((req) => {
+      const details = req.details || {};
+      const isStudentService = STUDENT_ACADEMIC_SERVICES.includes(req.serviceType);
+      const enrollmentCheck = isStudentService
+        ? verifyStudentEnrollmentInSchool({
+            studentName: details.studentName || req.requesterName,
+            studentBiOrProcesso: details.studentBiOrProcesso,
+            schoolName: req.targetSchoolName || activeDirectorSchoolName,
+            studentClasse: details.studentClasse,
+            studentTurma: details.studentTurma,
+          })
+        : null;
+      const boletimGradesPreview =
+        req.serviceType === 'BOLETIM_NOTAS' && enrollmentCheck?.isEnrolled
+          ? extractStudentGradesFromPautas({
+              studentName: enrollmentCheck.matchedName || details.studentName || req.requesterName,
+              schoolName: req.targetSchoolName || activeDirectorSchoolName,
+              classe: enrollmentCheck.classe || details.studentClasse || '7ª Classe',
+              turma: enrollmentCheck.turma || details.studentTurma || 'Turma A',
+              trimestre: details.trimestre || '1º Trimestre',
+            })
+          : null;
+      map.set(req.id, { enrollmentCheck, boletimGradesPreview });
+    });
+    return map;
+  }, [paginatedRequests, activeDirectorSchoolName]);
+
   const counts = useMemo(() => {
     const localTotal = originScopedRequests.length;
     const localPendentes = originScopedRequests.filter((r) => r.status === 'PENDENTE').length;
@@ -455,7 +513,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
       'Escola de Destino';
     const author = isMasterAdmin
       ? 'Administração Municipal DME'
-      : `${currentUser?.firstName || 'Diretor(a)'} ${currentUser?.lastName || ''}`.trim();
+      : `${currentUser?.firstName || 'Director(a)'} ${currentUser?.lastName || ''}`.trim();
 
     const res = await updateQuickRequestStatus(req.id, {
       status: 'AGUARDANDO_VAGA_DESTINO',
@@ -520,7 +578,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
         '7ª Classe';
       const responderName = isMasterAdmin
         ? 'Belízio dos Santos (DME Quêssua)'
-        : `${currentUser?.firstName || 'Diretor(a)'} ${currentUser?.lastName || ''} (${destSchool})`.trim();
+        : `${currentUser?.firstName || 'Director(a)'} ${currentUser?.lastName || ''} (${destSchool})`.trim();
 
       const chosenTurmaObj = destinationTurmaVacancies.find((t) => t.turma === selectedVacancyTurma);
 
@@ -530,7 +588,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           return;
         }
 
-        const msg = `A Direção da escola de destino (${destSchool}) CONFIRMOU A DISPONIBILIDADE DE VAGA para o(a) aluno(a) ${vacancyModalRequest.details?.studentName} na ${classe} e reservou lugar na ${chosenTurmaObj.turma} (${chosenTurmaObj.turno} • ${chosenTurmaObj.sala}). A escola de origem já pode emitir a Guia de Transferência Oficial.`;
+        const msg = `A Direção da escola de destino (${destSchool}) CONFIRMOU A DISPONIBILIDADE DE VAGA para o(a) aluno(a) ${vacancyModalRequest.details?.studentName} na ${classe} e reservou lugar na ${chosenTurmaObj.turma} (${chosenTurmaObj.turno}, ${chosenTurmaObj.sala}). A escola de origem já pode emitir a Guia de Transferência Oficial.`;
 
         const res = await updateQuickRequestStatus(vacancyModalRequest.id, {
           status: 'VAGA_CONFIRMADA',
@@ -921,7 +979,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
         serviceType: directServiceType,
         title,
         requesterName: directGuardianName.trim() || details.studentName!,
-        requesterPhone: directGuardianPhone.trim() || '+244 923 000 000',
+        requesterPhone: directGuardianPhone.trim() || '',
         requesterRoleTitle: 'Pedido / Emissão pela Direção Escolar',
         targetRole: 'DIRECTOR',
         targetSchoolName: activeDirectorSchoolName,
@@ -986,16 +1044,16 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
 
   return (
     <div className="space-y-5">
-      {/* Top Header Card — Clean two-row structure so title and buttons never squeeze */}
-      <div className="bg-white rounded-[14px] p-5 sm:p-6 border border-[#e8e8ea] space-y-4">
+      {/* Top Header Card */}
+      <SoftCard padding="md" className="space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="text-xl sm:text-2xl font-bold text-[#002133] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#232529] tracking-tight">
               {isDirectorOnly
-                ? 'Serviços Rápidos da Direção Escolar'
-                : 'Serviços Rápidos & Despachos'}
+                ? 'Serviços Rápidos da Direcção Escolar'
+                : 'Serviços Rápidos e Despachos'}
             </h1>
-            <p className="text-xs sm:text-sm text-[#52606d] mt-1">
+            <p className="text-xs sm:text-sm text-[#6E6E73] mt-1">
               {isDirectorOnly
                 ? 'Emissão rápida de boletins, matrículas, transferências e resposta às solicitações da escola.'
                 : 'Gestão centralizada de solicitações escolares, declarações e despachos administrativos.'}
@@ -1035,49 +1093,29 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
             )}
 
             {isMasterAdmin && (
-              confirmClearAll ? (
-                <div className="inline-flex items-center gap-1.5 bg-[#fde8ed] border border-[#f5c2cf] px-2.5 py-1.5 rounded-[10px] whitespace-nowrap shrink-0">
-                  <span className="text-xs font-bold text-[#c8002f]">Zerar tudo?</span>
-                  <button
-                    type="button"
-                    onClick={handleClearAll}
-                    className="px-2 py-0.5 rounded bg-[#c8002f] text-white text-xs font-bold cursor-pointer"
-                  >
-                    Sim
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setConfirmClearAll(false)}
-                    className="px-2 py-0.5 rounded bg-white text-[#002133] text-xs font-bold cursor-pointer"
-                  >
-                    Não
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmClearAll(true)}
-                  disabled={isLoading}
-                  className="px-3.5 py-2 bg-[#fde8ed] hover:opacity-90 text-[#c8002f] font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
-                  title="Zerar e eliminar permanentemente todos os pedidos"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  <span>Zerar Pedidos</span>
-                </button>
-              )
+              <button
+                type="button"
+                onClick={() => setConfirmClearAll(true)}
+                disabled={isLoading}
+                className="px-4 py-2 bg-[#F2F2F7] hover:bg-rose-100 border border-[#f75142]/25 text-[#f75142] font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 ml-auto"
+                title="Zerar e eliminar permanentemente todos os pedidos"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Zerar Pedidos</span>
+              </button>
             )}
           </div>
         </div>
 
         {/* Direct Document Emission Action Bar */}
-        <div className="pt-4 border-t border-[#e8e8ea] flex flex-wrap items-center gap-2.5">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[#52606d] mr-1">
-            Emissão Direta:
+        <div className="pt-4 border-t border-[#E8E8ED] flex flex-wrap items-center gap-2.5">
+          <span className="text-[11px] font-bold uppercase tracking-wider text-[#6E6E73] mr-1">
+            Emissão Directa:
           </span>
           <button
             type="button"
             onClick={() => handleOpenDirectEmit('BOLETIM_NOTAS')}
-            className="btn--primary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-4 py-2 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Emitir Boletim de Notas</span>
@@ -1086,32 +1124,45 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           <button
             type="button"
             onClick={() => handleOpenDirectEmit('DECLARACAO_MATRICULA')}
-            className="btn--secondary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-4 py-2 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-[#232529] font-semibold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
-            <FileCheck className="w-3.5 h-3.5 text-[#002133]" />
+            <FileCheck className="w-3.5 h-3.5 text-[#6E6E73]" />
             <span>Emitir Matrícula / Frequência</span>
           </button>
 
           <button
             type="button"
             onClick={() => handleOpenDirectEmit('GUIA_TRANSFERENCIA')}
-            className="btn--secondary text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-4 py-2 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-[#232529] font-semibold text-xs inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
           >
-            <ArrowRightLeft className="w-3.5 h-3.5 text-[#002133]" />
+            <ArrowRightLeft className="w-3.5 h-3.5 text-[#6E6E73]" />
             <span>Nova Transferência / Vaga</span>
           </button>
         </div>
-      </div>
+      </SoftCard>
+
+      {/* Explicit Confirmation Modal for Zerar Pedidos */}
+      {isMasterAdmin && (
+        <ConfirmDestructiveAction
+          isOpen={confirmClearAll}
+          onClose={() => setConfirmClearAll(false)}
+          onConfirm={handleClearAll}
+          title="Zerar Todos os Pedidos"
+          description="Tem a certeza de que deseja eliminar permanentemente todos os pedidos registados no balcão de serviços rápidos?"
+          confirmLabel="Sim, Zerar Pedidos"
+          busyLabel="A eliminar..."
+        />
+      )}
 
       {/* Mode Switcher: Origin School Requests vs Incoming Transfer Vacancy Consultations */}
-      <div className="bg-white rounded-[14px] p-1.5 border border-[#e8e8ea] flex flex-wrap items-center gap-1.5 w-full sm:w-fit">
+      <div className="bg-[#F2F2F7] rounded-full p-1 border border-[#E8E8ED] flex flex-wrap items-center gap-1 w-full sm:w-fit">
         <button
           type="button"
           onClick={() => setManagementTab('PEDIDOS_ORIGEM')}
-          className={`px-4 py-2 rounded-[10px] text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             managementTab === 'PEDIDOS_ORIGEM'
-              ? 'bg-[#002133] text-white shadow-xs'
-              : 'text-[#52606d] hover:bg-[#f4f4f6] hover:text-[#002133]'
+              ? 'bg-white text-[#232529] shadow-2xs'
+              : 'text-[#6E6E73] hover:text-[#232529]'
           }`}
         >
           <School className="w-4 h-4" />
@@ -1121,91 +1172,91 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
         <button
           type="button"
           onClick={() => setManagementTab('CONSULTAS_VAGA_DESTINO')}
-          className={`px-4 py-2 rounded-[10px] text-xs font-bold inline-flex items-center gap-2 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+          className={`px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
             managementTab === 'CONSULTAS_VAGA_DESTINO'
-              ? 'bg-[#002133] text-white shadow-xs'
-              : 'text-[#52606d] hover:bg-[#f4f4f6] hover:text-[#002133]'
+              ? 'bg-white text-[#232529] shadow-2xs'
+              : 'text-[#6E6E73] hover:text-[#232529]'
           }`}
         >
           <ArrowRightLeft className="w-4 h-4" />
-          <span>Vagas Solicitadas — Destino ({destinationVacancyRequests.length})</span>
+          <span>Vagas Solicitadas (Destino) ({destinationVacancyRequests.length})</span>
           {pendingIncomingVacancyCount > 0 && (
-            <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-[#f75142] text-white tabular-nums">
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#f75142] text-white tabular-nums">
               {pendingIncomingVacancyCount}
             </span>
           )}
         </button>
       </div>
 
-      {/* Metric Stat Cards — 4 clean KPI cards with tabular-nums */}
+      {/* Metric Stat Cards — 4 uniform clean KPI cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div
           onClick={() => {
             setStatusFilter('TODOS');
             setTypeFilter('TODOS');
           }}
-          className="kpi kpi--featured cursor-pointer"
+          className="bg-white rounded-[20px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 flex flex-col justify-between text-left cursor-pointer hover:bg-[#F2F2F7] transition-colors"
         >
-          <span className="kpi__label text-xs font-medium">Total de Pedidos</span>
-          <span className="kpi__value numeric tabular-nums text-3xl font-bold tracking-tight mt-1">
+          <span className="text-xs font-medium text-[#6E6E73]">Total de Pedidos</span>
+          <span className="tabular-nums text-3xl font-bold text-[#232529] tracking-tight mt-1">
             {counts.total}
           </span>
         </div>
 
         <div
           onClick={() => setStatusFilter('PENDENTE')}
-          className={`kpi cursor-pointer ${
-            statusFilter === 'PENDENTE' ? 'ring-2 ring-[#002133]' : ''
+          className={`bg-white rounded-[20px] border p-5 flex flex-col justify-between text-left cursor-pointer hover:bg-[#F2F2F7] transition-colors ${
+            statusFilter === 'PENDENTE' ? 'border-[#f75142] ring-2 ring-[#f75142]/15' : 'border-[#E8E8ED]'
           }`}
         >
-          <span className="kpi__label text-xs font-medium text-[#52606d]">Pendentes</span>
-          <span className="kpi__value numeric tabular-nums text-3xl font-bold text-[#002133] tracking-tight mt-1">
+          <span className="text-xs font-medium text-[#6E6E73]">Pendentes</span>
+          <span className={`tabular-nums text-3xl font-bold tracking-tight mt-1 ${counts.pendentes > 0 ? 'text-[#f75142]' : 'text-[#232529]'}`}>
             {counts.pendentes}
           </span>
         </div>
 
         <div
           onClick={() => setStatusFilter('EM_ANALISE')}
-          className={`kpi cursor-pointer ${
-            statusFilter === 'EM_ANALISE' ? 'ring-2 ring-[#002133]' : ''
+          className={`bg-white rounded-[20px] border p-5 flex flex-col justify-between text-left cursor-pointer hover:bg-[#F2F2F7] transition-colors ${
+            statusFilter === 'EM_ANALISE' ? 'border-[#f75142] ring-2 ring-[#f75142]/15' : 'border-[#E8E8ED]'
           }`}
         >
-          <span className="kpi__label text-xs font-medium text-[#52606d]">Em Análise / Vagas</span>
-          <span className="kpi__value numeric tabular-nums text-3xl font-bold text-[#002133] tracking-tight mt-1">
+          <span className="text-xs font-medium text-[#6E6E73]">Em Análise / Vagas</span>
+          <span className="tabular-nums text-3xl font-bold text-[#232529] tracking-tight mt-1">
             {counts.emAnalise}
           </span>
         </div>
 
         <div
           onClick={() => setStatusFilter('CONCLUIDO')}
-          className={`kpi cursor-pointer ${
-            statusFilter === 'CONCLUIDO' ? 'ring-2 ring-[#002133]' : ''
+          className={`bg-white rounded-[20px] border p-5 flex flex-col justify-between text-left cursor-pointer hover:bg-[#F2F2F7] transition-colors ${
+            statusFilter === 'CONCLUIDO' ? 'border-[#f75142] ring-2 ring-[#f75142]/15' : 'border-[#E8E8ED]'
           }`}
         >
-          <span className="kpi__label text-xs font-medium text-[#52606d]">Concluídos / Emitidos</span>
-          <span className="kpi__value numeric tabular-nums text-3xl font-bold text-[#002133] tracking-tight mt-1">
+          <span className="text-xs font-medium text-[#6E6E73]">Concluídos / Emitidos</span>
+          <span className="tabular-nums text-3xl font-bold text-[#232529] tracking-tight mt-1">
             {counts.concluidos}
           </span>
         </div>
       </div>
 
       {/* Unified Search, Status Select & Service Type Filter Toolbar */}
-      <div className="bg-white rounded-[14px] p-4 border border-[#e8e8ea] space-y-3">
+      <div className="bg-white rounded-[20px] p-4 border border-[#E8E8ED] space-y-3">
         <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-[#52606d] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#6E6E73] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Pesquisar protocolo, nome, telefone, aluno, escola ou BI..."
-              className="w-full pl-9 pr-8 py-2.5 bg-[#FAFAFA] border border-[#e8e8ea] rounded-[10px] text-xs sm:text-sm text-[#002133] focus:bg-white focus:border-[#002133] outline-none transition-all"
+              placeholder="Pesquisar protocolo, nome, telefone, aluno, escola ou B.I..."
+              className="w-full pl-9 pr-8 py-2.5 bg-white border border-[#E8E8ED] rounded-[12px] text-xs sm:text-sm text-[#232529] placeholder:text-[#6E6E73] focus:border-[#f75142] outline-none transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#52606d] hover:text-[#002133] cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] cursor-pointer"
                 aria-label="Limpar pesquisa"
               >
                 <X className="w-4 h-4" />
@@ -1214,13 +1265,13 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <div className="flex items-center gap-2 bg-[#FAFAFA] border border-[#e8e8ea] rounded-[10px] px-3 py-2">
-              <Filter className="w-3.5 h-3.5 text-[#52606d] shrink-0" />
+            <div className="flex items-center gap-2 bg-white border border-[#E8E8ED] rounded-[12px] px-3 py-2.5">
+              <Filter className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value as any)}
                 aria-label="Filtrar por estado"
-                className="bg-transparent text-xs font-semibold text-[#002133] outline-none cursor-pointer pr-1"
+                className="bg-transparent text-xs font-semibold text-[#232529] outline-none cursor-pointer pr-1"
               >
                 <option value="TODOS">Todos os Estados</option>
                 <option value="PENDENTE">Pendentes</option>
@@ -1242,7 +1293,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   setStatusFilter('TODOS');
                   setTypeFilter('TODOS');
                 }}
-                className="px-3 py-2 rounded-[10px] border border-[#e8e8ea] bg-white hover:bg-slate-50 text-xs font-semibold text-[#52606d] hover:text-[#002133] cursor-pointer whitespace-nowrap shrink-0"
+                className="px-4 py-2 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-xs font-semibold text-[#232529] cursor-pointer whitespace-nowrap shrink-0"
               >
                 Limpar
               </button>
@@ -1251,11 +1302,11 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
         </div>
 
         {managementTab === 'PEDIDOS_ORIGEM' && (
-          <div className="flex items-center gap-2 overflow-x-auto pt-2 border-t border-[#e8e8ea] no-scrollbar">
+          <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-[#E8E8ED]">
             <button
               type="button"
               onClick={() => setTypeFilter('TODOS')}
-              className={`filter-chip whitespace-nowrap shrink-0 ${typeFilter === 'TODOS' ? 'is-active' : ''}`}
+              className={`filter-chip whitespace-nowrap shrink-0 rounded-full ${typeFilter === 'TODOS' ? 'is-active' : ''}`}
             >
               Todos os Serviços ({counts.total})
             </button>
@@ -1342,7 +1393,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
         <QuickRequestsListSkeleton />
       ) : displayedRequests.length === 0 ? (
         <div className="bg-white rounded-[14px] p-12 border border-[#e8e8ea] text-center space-y-3">
-          <h3 className="text-base font-semibold text-[#002133]">
+          <h3 className="text-base font-semibold text-[#232529]">
             {managementTab === 'CONSULTAS_VAGA_DESTINO'
               ? 'Nenhuma consulta de vaga de transferência recebida para esta escola'
               : 'Nenhuma solicitação encontrada com os filtros actuais'}
@@ -1370,35 +1421,14 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">
-          {displayedRequests.map((req) => {
+          {paginatedRequests.map((req) => {
             const cleanPhone = (req.requesterPhone || '').replace(/\D/g, '');
             const fullPhone = cleanPhone.startsWith('244') ? cleanPhone : `244${cleanPhone}`;
             const details = req.details || {};
             const isStudentService = STUDENT_ACADEMIC_SERVICES.includes(req.serviceType);
-
-            // 1. Automatic Enrollment Verification at the Origin School
-            const enrollmentCheck = isStudentService
-              ? verifyStudentEnrollmentInSchool({
-                  studentName: details.studentName || req.requesterName,
-                  studentBiOrProcesso: details.studentBiOrProcesso,
-                  schoolName: req.targetSchoolName || activeDirectorSchoolName,
-                  studentClasse: details.studentClasse,
-                  studentTurma: details.studentTurma,
-                })
-              : null;
-
-            // 2. Automatic Grades Preview from Mini-Pautas / Pautas for Boletim de Notas
-            const boletimGradesPreview =
-              req.serviceType === 'BOLETIM_NOTAS' && enrollmentCheck?.isEnrolled
-                ? extractStudentGradesFromPautas({
-                    studentName:
-                      enrollmentCheck.matchedName || details.studentName || req.requesterName,
-                    schoolName: req.targetSchoolName || activeDirectorSchoolName,
-                    classe: enrollmentCheck.classe || details.studentClasse || '7ª Classe',
-                    turma: enrollmentCheck.turma || details.studentTurma || 'Turma A',
-                    trimestre: details.trimestre || '1º Trimestre',
-                  })
-                : null;
+            const precomputed = visibleRequestChecksMap.get(req.id);
+            const enrollmentCheck = precomputed?.enrollmentCheck ?? null;
+            const boletimGradesPreview = precomputed?.boletimGradesPreview ?? null;
 
             const destSchoolName =
               req.destinationSchoolName ||
@@ -1443,73 +1473,61 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                       <button
                         type="button"
                         onClick={() => handleCopyProtocol(req.protocol)}
-                        className="font-mono font-semibold text-xs bg-[#f4f4f6] hover:bg-[#e8e8ea] text-[#002133] px-2.5 py-1 rounded-md inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                        className="font-mono font-semibold text-xs bg-[#f4f4f6] hover:bg-[#e8e8ea] text-[#232529] px-2.5 py-1 rounded-md inline-flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                         title="Clique para copiar protocolo"
                       >
                         <span>{req.protocol}</span>
                         <Copy className="w-3 h-3 text-[#52606d]" />
                       </button>
 
-                      <h3 className="text-base font-semibold text-[#002133]">{req.title}</h3>
+                      <h3 className="text-base font-semibold text-[#232529]">{req.title}</h3>
 
                       {req.status === 'PENDENTE' && (
-                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-300 whitespace-nowrap">
-                          Pendente
-                        </span>
+                        <StatusPill tone="warning">Pendente</StatusPill>
                       )}
                       {req.status === 'EM_ANALISE' && (
-                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 whitespace-nowrap">
-                          Em Análise
-                        </span>
+                        <StatusPill tone="warning">Em Análise</StatusPill>
                       )}
                       {req.status === 'AGUARDANDO_VAGA_DESTINO' && (
-                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-[#002133] border border-slate-300 whitespace-nowrap">
-                          Aguardando Vaga na Escola Destino
-                        </span>
+                        <StatusPill tone="warning">Aguardando Vaga na Escola Destino</StatusPill>
                       )}
                       {req.status === 'VAGA_CONFIRMADA' && (
-                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#002133] text-white border border-[#002133] whitespace-nowrap">
+                        <StatusPill tone="neutral" icon="check_circle">
                           Vaga Confirmada ({details.reservedTurma || 'Turma Reservada'})
-                        </span>
+                        </StatusPill>
                       )}
                       {req.status === 'SEM_VAGA_DESTINO' && (
-                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-red-100 text-red-900 border border-red-300 whitespace-nowrap">
-                          Sem Vaga na Escola Destino
-                        </span>
+                        <StatusPill tone="alert-soft">Sem Vaga na Escola Destino</StatusPill>
                       )}
                       {req.status === 'CONCLUIDO' && (
-                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-[#002133] text-white border border-[#002133] whitespace-nowrap">
+                        <StatusPill tone="neutral" icon="task_alt">
                           Concluído / Emitido
-                        </span>
+                        </StatusPill>
                       )}
                       {req.status === 'REJEITADO' && (
-                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-red-100 text-red-900 border border-red-300 whitespace-nowrap">
-                          Indeferido / Rejeitado
-                        </span>
+                        <StatusPill tone="alert-soft">Indeferido / Rejeitado</StatusPill>
                       )}
                       {req.status === 'CANCELADO' && (
-                        <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-red-100 text-red-900 border border-red-300 whitespace-nowrap">
-                          Cancelado pelo Requerente
-                        </span>
+                        <StatusPill tone="alert-soft">Cancelado pelo Requerente</StatusPill>
                       )}
                     </div>
 
-                    <div className="text-xs text-[#52606d] mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <div className="text-xs text-[#6E6E73] mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
                       <span className="numeric tabular-nums">
-                        Submetido: {new Date(req.createdAt).toLocaleDateString('pt-PT')} às{' '}
-                        {new Date(req.createdAt).toLocaleTimeString('pt-PT', {
+                        Submetido: {new Date(req.createdAt).toLocaleDateString('pt-AO')} às{' '}
+                        {new Date(req.createdAt).toLocaleTimeString('pt-AO', {
                           hour: '2-digit',
                           minute: '2-digit',
                         })}
                       </span>
                       {req.targetSchoolName && (
-                        <span className="font-medium text-[#002133]">
-                          • Origem: {req.targetSchoolName}
+                        <span className="font-medium text-[#232529]">
+                          Origem: {req.targetSchoolName}
                         </span>
                       )}
                       {destSchoolName && req.serviceType === 'GUIA_TRANSFERENCIA' && (
-                        <span className="font-semibold text-[#002133]">
-                          • Destino: {destSchoolName}
+                        <span className="font-semibold text-[#232529]">
+                          Destino: {destSchoolName}
                         </span>
                       )}
                     </div>
@@ -1533,25 +1551,25 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   <div
                     className={`rounded-[10px] p-3.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       enrollmentCheck.isEnrolled
-                        ? 'bg-slate-50 border-slate-300 text-[#002133]'
+                        ? 'bg-slate-50 border-slate-300 text-[#232529]'
                         : 'bg-red-50/80 border-red-200 text-red-950'
                     }`}
                   >
                     <div className="flex items-start gap-2.5">
                       {enrollmentCheck.isEnrolled ? (
-                        <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
+                        <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0 mt-0.5" />
                       ) : (
                         <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                       )}
                       <div className="space-y-0.5">
                         <div className="font-bold">
                           {enrollmentCheck.isEnrolled
-                            ? `Matrícula Comprovada na Escola • ${enrollmentCheck.classe} (${enrollmentCheck.turma} • ${enrollmentCheck.turno} • ${enrollmentCheck.sala})`
+                            ? `Matrícula Comprovada na Escola, ${enrollmentCheck.classe} (${enrollmentCheck.turma}, ${enrollmentCheck.turno}, ${enrollmentCheck.sala})`
                             : 'Emissão Bloqueada — Aluno Não Consta como Matriculado nesta Escola'}
                         </div>
                         <p className="text-[11px] opacity-90">
                           {enrollmentCheck.isEnrolled
-                            ? `Vínculo confirmado nos registos da turma (${enrollmentCheck.matchedName}) • Nº Matrícula/Processo: ${enrollmentCheck.codigoMatricula}`
+                            ? `Vínculo confirmado nos registos da turma (${enrollmentCheck.matchedName}), N.º Matrícula/Processo: ${enrollmentCheck.codigoMatricula}`
                             : enrollmentCheck.reason}
                         </p>
                       </div>
@@ -1576,16 +1594,16 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   boletimGradesPreview && (
                     <div className="rounded-[10px] p-3.5 bg-slate-50 border border-slate-200 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div className="flex items-start gap-2.5">
-                        <BookOpen className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
+                        <BookOpen className="w-4 h-4 text-[#232529] shrink-0 mt-0.5" />
                         <div>
-                          <div className="font-bold text-[#002133]">
+                          <div className="font-bold text-[#232529]">
                             Notas Puxadas Automaticamente das Mini-Pautas & Pauta da Turma ({details.trimestre || '1º Trimestre'})
                           </div>
                           <p className="text-[11px] text-[#52606d] mt-0.5">
                             {boletimGradesPreview.launchedDisciplinesCount} de{' '}
-                            {boletimGradesPreview.totalDisciplinesCount} disciplinas com notas lançadas pelos professores •{' '}
+                            {boletimGradesPreview.totalDisciplinesCount} disciplinas com notas lançadas pelos professores, 
                             <strong>Média Geral: {boletimGradesPreview.overallAverage}</strong> (
-                            {boletimGradesPreview.gradingScaleLabel}) • Situação:{' '}
+                            {boletimGradesPreview.gradingScaleLabel}), Situação:{' '}
                             <strong>{boletimGradesPreview.academicStatus}</strong>
                           </p>
                         </div>
@@ -1593,7 +1611,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                       <button
                         type="button"
                         onClick={() => handleOpenOfficialDocumentWithVerification(req, enrollmentCheck)}
-                        className="px-3 py-1.5 bg-[#002133] hover:bg-[#00314a] text-white font-semibold text-xs rounded-lg flex items-center gap-1.5 shrink-0 cursor-pointer"
+                        className="px-3 py-1.5 bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs rounded-lg flex items-center gap-1.5 shrink-0 cursor-pointer"
                       >
                         <Printer className="w-3.5 h-3.5" />
                         <span>Ver / Imprimir Boletim Real</span>
@@ -1606,7 +1624,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   <div
                     className={`rounded-[10px] p-3.5 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       req.status === 'VAGA_CONFIRMADA' || details.reservedTurma
-                        ? 'bg-slate-50 border-[#002133]/40 text-[#002133]'
+                        ? 'bg-slate-50 border-[#E8E8ED] text-[#232529]'
                         : req.status === 'SEM_VAGA_DESTINO'
                         ? 'bg-red-50/80 border-red-200 text-red-950'
                         : 'bg-slate-50 border-slate-300 text-slate-900'
@@ -1617,7 +1635,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         <ArrowRightLeft className="w-4 h-4 shrink-0" />
                         <span>
                           {req.status === 'VAGA_CONFIRMADA' || details.reservedTurma
-                            ? `Vaga Confirmada na Escola Destino (${destSchoolName}) • Lugar Reservado na ${details.reservedTurma} (${details.reservedTurno || 'Manhã'} • ${details.reservedSala || 'Sala 1'})`
+                            ? `Vaga Confirmada na Escola Destino (${destSchoolName}), Lugar Reservado na ${details.reservedTurma} (${details.reservedTurno || 'Manhã'}, ${details.reservedSala || 'Sala 1'})`
                             : req.status === 'SEM_VAGA_DESTINO'
                             ? `Pedido Recusado pela Escola Destino (${destSchoolName}) — Sem Vagas Disponíveis`
                             : req.status === 'AGUARDANDO_VAGA_DESTINO'
@@ -1631,7 +1649,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                           : req.status === 'SEM_VAGA_DESTINO'
                           ? `Motivo: ${details.vacancyNotes || 'Turmas da classe pretendida sem vagas disponíveis.'} Comunique a resposta ao encarregado de educação.`
                           : req.status === 'AGUARDANDO_VAGA_DESTINO'
-                          ? `Solicitação enviada por ${details.vacancyRequestedBy || 'Direção da Escola de Origem'}. O Diretor da escola de destino deve validar as vagas por turma e reservar o lugar.`
+                          ? `Solicitação enviada por ${details.vacancyRequestedBy || 'Direção da Escola de Origem'}. O Director da escola de destino deve validar as vagas por turma e reservar o lugar.`
                           : 'Antes de emitir a Guia de Transferência, envie o pedido de consulta de vaga à escola pretendida.'}
                       </p>
                     </div>
@@ -1641,7 +1659,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         <button
                           type="button"
                           onClick={() => handleOpenNotifyModal(req, 'TRANSFERENCIA_ACEITE')}
-                          className="px-3 py-1.5 bg-[#002133] hover:bg-[#00314a] text-white font-bold text-xs rounded-lg cursor-pointer"
+                          className="px-3 py-1.5 bg-[#f75142] hover:bg-[#f75142] text-white font-bold text-xs rounded-lg cursor-pointer"
                         >
                           Enviar Aceitação ao Encarregado
                         </button>
@@ -1673,7 +1691,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     },
                     {
                       label: 'Contacto',
-                      value: [req.requesterPhone, req.requesterEmail].filter(Boolean).join(' · ') || '—',
+                      value: [req.requesterPhone, req.requesterEmail].filter(Boolean).join(', ') || '—',
                     },
                     {
                       label: 'Entidade Destino',
@@ -1696,7 +1714,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                           enrollmentCheck?.codigoMatricula || details.studentBiOrProcesso,
                         ]
                           .filter(Boolean)
-                          .join(' · ') || '—',
+                          .join(', ') || '—',
                     });
                     if (req.serviceType === 'BOLETIM_NOTAS' && details.trimestre) {
                       summaryFields.push({ label: 'Trimestre', value: details.trimestre });
@@ -1706,7 +1724,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         label: 'Escola Destino / Vaga',
                         value: `${destSchoolName || 'Instituição pretendida'}${
                           details.reservedTurma
-                            ? ` (${details.reservedTurma} · ${details.reservedTurno || 'Manhã'})`
+                            ? ` (${details.reservedTurma}, ${details.reservedTurno || 'Manhã'})`
                             : ''
                         }`,
                       });
@@ -1720,7 +1738,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                           details.employeeBi ? `B.I. ${details.employeeBi}` : '',
                         ]
                           .filter(Boolean)
-                          .join(' · '),
+                          .join(', '),
                       });
                     }
                     if (details.funcao || details.employeeCategory || details.grau) {
@@ -1732,7 +1750,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                           details.grau,
                         ]
                           .filter(Boolean)
-                          .join(' · '),
+                          .join(', '),
                       });
                     }
                     if (details.employeeSchoolOrDepartment || req.targetSchoolName) {
@@ -1753,13 +1771,13 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                             : '',
                         ]
                           .filter(Boolean)
-                          .join(' · '),
+                          .join(', '),
                       });
                     }
                     if (req.serviceType === 'GUIA_FERIAS' && details.sigreGuiaFerias) {
                       summaryFields.push({
                         label: 'Licença / Período',
-                        value: `${details.sigreGuiaFerias.tipolic} (${details.sigreGuiaFerias.dias} dias · ${details.sigreGuiaFerias.ini} a ${details.sigreGuiaFerias.fim})`,
+                        value: `${details.sigreGuiaFerias.tipolic} (${details.sigreGuiaFerias.dias} dias, ${details.sigreGuiaFerias.ini} a ${details.sigreGuiaFerias.fim})`,
                       });
                     }
                   }
@@ -1773,7 +1791,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
 
                   return (
                     <>
-                      <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 bg-[#FAFAFA] border border-[#e8e8ea] rounded-xl p-4 m-0">
+                      <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-3 bg-[#F2F2F7] border border-[#e8e8ea] rounded-xl p-4 m-0">
                         {summaryFields.map((field) => (
                           <div key={field.label} className="min-w-0">
                             <dt className="text-[11px] font-bold uppercase tracking-wider text-[#52606d]">
@@ -1782,7 +1800,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                             <dd
                               className={`m-0 mt-0.5 text-xs sm:text-sm break-words ${
                                 field.tone === 'bold'
-                                  ? 'font-bold text-[#002133]'
+                                  ? 'font-bold text-[#232529]'
                                   : 'font-medium text-[#1e293b]'
                               }`}
                             >
@@ -1799,7 +1817,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                             href={`https://wa.me/${fullPhone}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-[#002133] hover:text-slate-900 font-semibold hover:underline"
+                            className="inline-flex items-center gap-1.5 text-[#232529] hover:text-slate-900 font-semibold hover:underline"
                           >
                             <Phone className="w-3.5 h-3.5" />
                             <span>WhatsApp: {req.requesterPhone}</span>
@@ -1816,11 +1834,23 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                           <button
                             type="button"
                             onClick={() => handleOpenIncomingFormalDocument(req)}
-                            className="px-3 py-2 bg-[#002133] hover:bg-[#00314a] text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                            className="px-3 py-2 bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>Documento Formal</span>
                           </button>
+
+                          {(isMasterAdmin || activeRole === 'diretor') && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingRequest(req)}
+                              className="px-3 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs rounded-full inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                              title="Editar informações do pedido e dados do documento"
+                            >
+                              <Edit3 className="w-3.5 h-3.5 text-[#f75142]" />
+                              <span>Editar Pedido</span>
+                            </button>
+                          )}
 
                           {!isCancelled &&
                             req.serviceType === 'GUIA_TRANSFERENCIA' &&
@@ -1829,7 +1859,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                               <button
                                 type="button"
                                 onClick={() => handleRequestVacancyFromDestination(req, enrollmentCheck)}
-                                className="px-3 py-2 bg-[#002133] hover:bg-slate-800 text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-3 py-2 bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 <ArrowRightLeft className="w-3.5 h-3.5" />
                                 <span>Solicitar Vaga</span>
@@ -1843,7 +1873,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                               <button
                                 type="button"
                                 onClick={() => handleOpenVacancyValidationModal(req)}
-                                className="px-3 py-2 bg-[#f75142] hover:bg-[#e04436] text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
+                                className="px-3 py-2 bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs rounded-[10px] inline-flex items-center gap-1.5 transition-all cursor-pointer whitespace-nowrap shrink-0"
                               >
                                 <Users className="w-3.5 h-3.5" />
                                 <span>Validar Vagas</span>
@@ -1907,13 +1937,25 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
             );
           })}
 
+          {displayedRequests.length > REQUESTS_PAGE_SIZE && (
+            <div className="pt-2">
+              <PaginationControls
+                currentPage={currentPage}
+                totalItems={displayedRequests.length}
+                pageSize={REQUESTS_PAGE_SIZE}
+                onPageChange={setCurrentPage}
+                itemLabel="pedidos"
+              />
+            </div>
+          )}
+
           {hasMoreArchive && (
             <div className="pt-3 flex justify-center">
               <button
                 type="button"
                 disabled={isLoadingMore}
                 onClick={() => loadArchivePage(statusFilter, true)}
-                className="px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-[#e8e8ea] text-xs font-bold text-[#002133] shadow-xs flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60"
+                className="px-5 py-2.5 rounded-full bg-white hover:bg-[#F2F2F7] border border-[#E8E8ED] text-xs font-bold text-[#232529] shadow-xs flex items-center gap-2 transition-all cursor-pointer disabled:opacity-60"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoadingMore ? 'animate-spin' : ''}`} />
                 <span>
@@ -1927,26 +1969,26 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
         </div>
       )}
 
-      {/* Modal de Validação de Vagas por Turma e Reserva de Lugar (Diretor da Escola de Destino) */}
+      {/* Modal de Validação de Vagas por Turma e Reserva de Lugar (Director da Escola de Destino) */}
       {vacancyModalRequest && (
         <div className="fixed inset-0 z-[155] flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
           <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-2xl w-full border border-slate-200 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-slate-100 pb-4">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#002133] bg-slate-100 border border-slate-300 px-2.5 py-0.5 rounded-md">
-                  Consulta Inter-Escolar de Vaga • {vacancyModalRequest.protocol}
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#232529] bg-slate-100 border border-slate-300 px-2.5 py-0.5 rounded-md">
+                  Consulta Inter-Escolar de Vaga, {vacancyModalRequest.protocol}
                 </span>
-                <h3 className="text-lg font-black text-[#002133] mt-1.5">
+                <h3 className="text-lg font-bold text-[#232529] mt-1.5">
                   Validar Vagas por Turma & Reservar Lugar na Escola de Destino
                 </h3>
-                <p className="text-xs text-slate-600 mt-0.5">
-                  Aluno(a): <strong>{vacancyModalRequest.details?.studentName}</strong> • Classe:{' '}
-                  <strong>
+                <p className="text-xs text-[#6E6E73] mt-0.5">
+                  Aluno(a): <strong className="text-[#232529]">{vacancyModalRequest.details?.studentName}</strong> — Classe:{' '}
+                  <strong className="text-[#232529]">
                     {vacancyModalRequest.details?.enrolledClasse ||
                       vacancyModalRequest.details?.studentClasse ||
                       '7ª Classe'}
                   </strong>{' '}
-                  • Escola de Origem: <strong>{vacancyModalRequest.targetSchoolName}</strong>
+                  — Escola de Origem: <strong className="text-[#232529]">{vacancyModalRequest.targetSchoolName}</strong>
                 </p>
               </div>
               <button
@@ -1989,18 +2031,18 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         item.isFull
                           ? 'bg-red-50/50 border-red-200 opacity-70 cursor-not-allowed'
                           : isSelected
-                          ? 'bg-slate-100 border-2 border-[#002133] shadow-xs cursor-pointer'
+                          ? 'bg-slate-100 border-2 border-[#232529] shadow-xs cursor-pointer'
                           : 'bg-slate-50 border-slate-200 hover:border-slate-300 cursor-pointer'
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1.5">
-                        <span className="font-black text-sm text-[#002133]">
+                        <span className="font-bold text-sm text-[#232529]">
                           {item.turma} ({item.turno})
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${
                             !item.isFull
-                              ? 'bg-[#002133] text-white'
+                              ? 'bg-[#f75142] text-white'
                               : 'bg-red-100 text-red-900'
                           }`}
                         >
@@ -2024,7 +2066,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                               ? 'bg-red-600'
                               : occupancyPercent > 85
                               ? 'bg-[#f75142]'
-                              : 'bg-[#002133]'
+                              : 'bg-[#f75142]'
                           }`}
                           style={{ width: `${occupancyPercent}%` }}
                         />
@@ -2044,7 +2086,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 value={vacancyResponseNotes}
                 onChange={(e) => setVacancyResponseNotes(e.target.value)}
                 placeholder="Ex.: Vaga confirmada e lugar reservado na Turma A (Período da Manhã). O encarregado deverá apresentar a Guia de Transferência original na secretaria..."
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none resize-none"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none resize-none"
               />
             </div>
 
@@ -2074,7 +2116,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     isSubmittingVacancyResponse ||
                     !destinationTurmaVacancies.some((t) => !t.isFull)
                   }
-                  className="px-5 py-2.5 bg-[#002133] hover:bg-[#00314a] text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isSubmittingVacancyResponse ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -2095,6 +2137,11 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
         onClose={() => setDocumentModalRequest(null)}
         request={documentModalRequest}
         initialViewMode={docModalInitialMode}
+        onEditRequest={
+          isMasterAdmin || activeRole === 'diretor'
+            ? (req) => setEditingRequest(req)
+            : undefined
+        }
         onOpenNotifyModal={(req) =>
           handleOpenNotifyModal(
             req,
@@ -2145,10 +2192,10 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full border border-slate-200 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <span className="font-mono text-xs font-black bg-slate-900 text-white px-2 py-0.5 rounded">
+                <span className="font-mono text-xs font-bold bg-[#F2F2F7] text-[#232529] px-2.5 py-0.5 rounded-full">
                   {notifyModalRequest.protocol}
                 </span>
-                <h3 className="text-lg font-black text-[#002133] mt-1">
+                <h3 className="text-lg font-bold text-[#232529] mt-1">
                   Responder ao Encarregado / Requerente
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
@@ -2174,18 +2221,18 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 <button
                   type="button"
                   onClick={() => handleOpenNotifyModal(notifyModalRequest, 'LEVANTAMENTO')}
-                  className="p-2.5 bg-slate-50 hover:bg-slate-100 text-[#002133] border border-slate-300 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
+                  className="p-2.5 bg-slate-50 hover:bg-slate-100 text-[#232529] border border-slate-300 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
                 >
-                  <Building2 className="w-4 h-4 text-[#002133] shrink-0" />
+                  <Building2 className="w-4 h-4 text-[#232529] shrink-0" />
                   <span>Levantamento na Secretaria</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => handleOpenNotifyModal(notifyModalRequest, 'TRANSFERENCIA_ACEITE')}
-                  className="p-2.5 bg-slate-50 hover:bg-slate-100 text-[#002133] border border-slate-300 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
+                  className="p-2.5 bg-slate-50 hover:bg-slate-100 text-[#232529] border border-slate-300 rounded-xl text-left font-bold transition-colors cursor-pointer flex items-center gap-2"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0" />
                   <span>Transferência Aceite (Vaga Confirmada)</span>
                 </button>
 
@@ -2217,7 +2264,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
               <select
                 value={targetStatus}
                 onChange={(e) => setTargetStatus(e.target.value as QuickServiceStatus)}
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-bold text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
               >
                 <option value="CONCLUIDO">Concluído (Deferido / Documento emitido)</option>
                 <option value="AGUARDANDO_VAGA_DESTINO">Aguardando Vaga na Escola de Destino</option>
@@ -2232,14 +2279,13 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
             {/* Message Textarea */}
             <div>
               <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                Mensagem Oficial ao Requerente (Visualizada na Consulta & Enviada por WhatsApp) *
-              </label>
+                Mensagem Oficial ao Requerente (Visualizada na Consulta & Enviada por WhatsApp)</label>
               <textarea
                 rows={5}
                 value={notificationMessage}
                 onChange={(e) => setNotificationMessage(e.target.value)}
                 placeholder="Escreva a resposta formal ao encarregado de educação..."
-                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none resize-none leading-relaxed"
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none resize-none leading-relaxed"
                 required
               />
             </div>
@@ -2260,7 +2306,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     type="button"
                     onClick={() => handleSaveDispatchAndNotify(true)}
                     disabled={isDispatching || !notificationMessage.trim()}
-                    className="px-4 py-2.5 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
+                    className="px-4 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer shadow-xs disabled:opacity-50"
                   >
                     <Send className="w-3.5 h-3.5" />
                     <span>Gravar & Abrir WhatsApp</span>
@@ -2271,7 +2317,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   type="button"
                   onClick={() => handleSaveDispatchAndNotify(false)}
                   disabled={isDispatching || !notificationMessage.trim()}
-                  className="px-5 py-2.5 bg-[#002133] hover:bg-[#00314a] text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isDispatching ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -2292,10 +2338,10 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           <div className="bg-white rounded-3xl p-6 sm:p-7 max-w-xl w-full border border-slate-200 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-[#002133] bg-slate-100 border border-slate-300 px-2.5 py-0.5 rounded-md">
-                  Serviços Rápidos • Comprovação de Matrícula Obrigatória
+                <span className="text-[11px] font-bold uppercase tracking-wider text-[#232529] bg-slate-100 border border-slate-300 px-2.5 py-0.5 rounded-md">
+                  Serviços Rápidos, Comprovação de Matrícula Obrigatória
                 </span>
-                <h3 className="text-lg font-black text-[#002133] mt-1.5">
+                <h3 className="text-lg font-bold text-[#232529] mt-1.5">
                   {directServiceType === 'BOLETIM_NOTAS' && 'Emitir Boletim de Notas (Pautas da Turma)'}
                   {directServiceType === 'DECLARACAO_MATRICULA' && 'Emitir Declaração de Matrícula & Frequência'}
                   {directServiceType === 'GUIA_TRANSFERENCIA' && 'Iniciar Transferência & Consulta de Vaga'}
@@ -2314,15 +2360,14 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
               {/* Selector between the 3 allowed student services */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
-                  Tipo de Serviço Escolar *
-                </label>
+                  Tipo de Serviço Escolar</label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <button
                     type="button"
                     onClick={() => setDirectServiceType('BOLETIM_NOTAS')}
                     className={`p-2.5 rounded-xl border text-xs font-bold text-center transition-colors cursor-pointer ${
                       directServiceType === 'BOLETIM_NOTAS'
-                        ? 'bg-[#002133] text-white border-[#002133]'
+                        ? 'bg-[#f75142] text-white border-[#232529]'
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
@@ -2333,7 +2378,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     onClick={() => setDirectServiceType('DECLARACAO_MATRICULA')}
                     className={`p-2.5 rounded-xl border text-xs font-bold text-center transition-colors cursor-pointer ${
                       directServiceType === 'DECLARACAO_MATRICULA'
-                        ? 'bg-[#002133] text-white border-[#002133]'
+                        ? 'bg-[#f75142] text-white border-[#232529]'
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
@@ -2344,7 +2389,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     onClick={() => setDirectServiceType('GUIA_TRANSFERENCIA')}
                     className={`p-2.5 rounded-xl border text-xs font-bold text-center transition-colors cursor-pointer ${
                       directServiceType === 'GUIA_TRANSFERENCIA'
-                        ? 'bg-[#002133] text-white border-[#002133]'
+                        ? 'bg-[#f75142] text-white border-[#232529]'
                         : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
                     }`}
                   >
@@ -2362,12 +2407,12 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   <select
                     defaultValue=""
                     onChange={(e) => handleSelectEnrolledStudentInModal(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
                   >
                     <option value="">-- Escolha um aluno matriculado na escola ({schoolEnrolledStudents.length}) --</option>
                     {schoolEnrolledStudents.map((st) => (
                       <option key={st.id} value={st.id}>
-                        {st.nomeCompleto || st.name} • {st.classe || '7ª Classe'} ({st.turma || 'Turma A'}) • Nº {st.codigoMatricula || st.numeroDocumento || 'S/N'}
+                        {st.nomeCompleto || st.name}, {st.classe || '7ª Classe'} ({st.turma || 'Turma A'}), N.º {st.codigoMatricula || st.numeroDocumento || 'S/N'}
                       </option>
                     ))}
                   </select>
@@ -2377,15 +2422,14 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nome Completo do Aluno(a) *
-                  </label>
+                    Nome Completo do Aluno(a)</label>
                   <input
                     type="text"
                     required
                     value={directStudentName}
                     onChange={(e) => setDirectStudentName(e.target.value)}
                     placeholder="Digite ou selecione o nome completo do aluno matriculado"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
                   />
                 </div>
 
@@ -2394,24 +2438,24 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   <div
                     className={`sm:col-span-2 p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
                       directEnrollmentCheck.isEnrolled
-                        ? 'bg-slate-50 border-slate-300 text-[#002133]'
+                        ? 'bg-slate-50 border-slate-300 text-[#232529]'
                         : 'bg-red-50 border-red-200 text-red-950'
                     }`}
                   >
                     {directEnrollmentCheck.isEnrolled ? (
-                      <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0 mt-0.5" />
                     ) : (
                       <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
                     )}
                     <div>
                       <div className="font-bold">
                         {directEnrollmentCheck.isEnrolled
-                          ? `Aluno Matriculado: ${directEnrollmentCheck.classe} (${directEnrollmentCheck.turma} • ${directEnrollmentCheck.turno})`
+                          ? `Aluno Matriculado: ${directEnrollmentCheck.classe} (${directEnrollmentCheck.turma}, ${directEnrollmentCheck.turno})`
                           : 'Aluno Não Encontrado nos Registos de Matrícula desta Escola'}
                       </div>
                       <p className="text-[11px] opacity-90 mt-0.5">
                         {directEnrollmentCheck.isEnrolled
-                          ? `Vínculo confirmado (${directEnrollmentCheck.matchedName}) • Nº Matrícula: ${directEnrollmentCheck.codigoMatricula}`
+                          ? `Vínculo confirmado (${directEnrollmentCheck.matchedName}), N.º Matrícula: ${directEnrollmentCheck.codigoMatricula}`
                           : directEnrollmentCheck.reason}
                       </p>
                     </div>
@@ -2420,25 +2464,24 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    B.I. ou Nº de Matrícula / Processo
+                    B.I. ou N.º de Matrícula / Processo
                   </label>
                   <input
                     type="text"
                     value={directStudentBi}
                     onChange={(e) => setDirectStudentBi(e.target.value)}
                     placeholder="Ex.: MAT-2026-1001"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Classe *
-                  </label>
+                    Classe</label>
                   <select
                     value={directStudentClasse}
                     onChange={(e) => setDirectStudentClasse(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
                   >
                     {[
                       'Iniciação',
@@ -2469,7 +2512,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   <select
                     value={directStudentTurma}
                     onChange={(e) => setDirectStudentTurma(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
                   >
                     {['Turma A', 'Turma B', 'Turma C', 'Turma D'].map((t) => (
                       <option key={t} value={t}>
@@ -2486,7 +2529,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                   <select
                     value={directStudentPeriodo}
                     onChange={(e) => setDirectStudentPeriodo(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
                   >
                     <option value="Manhã">Manhã</option>
                     <option value="Tarde">Tarde</option>
@@ -2496,12 +2539,11 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 {directServiceType === 'BOLETIM_NOTAS' && (
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Trimestre / Período Avaliativo (Puxado das Mini-Pautas) *
-                    </label>
+                      Trimestre / Período Avaliativo (Puxado das Mini-Pautas)</label>
                     <select
                       value={directTrimestre}
                       onChange={(e) => setDirectTrimestre(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
                     >
                       <option value="1º Trimestre">1º Trimestre</option>
                       <option value="2º Trimestre">2º Trimestre</option>
@@ -2514,15 +2556,14 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 {directServiceType === 'DECLARACAO_MATRICULA' && (
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Finalidade da Declaração de Matrícula / Frequência *
-                    </label>
+                      Finalidade da Declaração de Matrícula / Frequência</label>
                     <input
                       type="text"
                       required
                       value={directPurpose}
                       onChange={(e) => setDirectPurpose(e.target.value)}
                       placeholder="Ex.: Abono de Família / Comprovativo de Frequência Escolar"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
                     />
                   </div>
                 )}
@@ -2530,13 +2571,12 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                 {directServiceType === 'GUIA_TRANSFERENCIA' && (
                   <div className="sm:col-span-2 space-y-2">
                     <label className="block text-xs font-bold text-slate-700">
-                      Escola de Destino Pretendida (Para Consulta de Vaga) *
-                    </label>
+                      Escola de Destino Pretendida (Para Consulta de Vaga)</label>
                     <select
                       required
                       value={directDestinationSchool}
                       onChange={(e) => setDirectDestinationSchool(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
                     >
                       <option value="">-- Selecione a Escola de Destino --</option>
                       {registeredSchools
@@ -2556,7 +2596,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                         value={directCustomDestinationSchool}
                         onChange={(e) => setDirectCustomDestinationSchool(e.target.value)}
                         placeholder="Indique o nome da escola de destino"
-                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                        className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
                       />
                     )}
                   </div>
@@ -2571,7 +2611,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     value={directGuardianName}
                     onChange={(e) => setDirectGuardianName(e.target.value)}
                     placeholder="Nome do Encarregado"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
                   />
                 </div>
 
@@ -2583,8 +2623,8 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     type="text"
                     value={directGuardianPhone}
                     onChange={(e) => setDirectGuardianPhone(e.target.value)}
-                    placeholder="+244 923 000 000"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#002133] outline-none"
+                    placeholder="9XX XXX XXX"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm text-slate-900 focus:bg-white focus:border-[#f75142] outline-none"
                   />
                 </div>
               </div>
@@ -2603,7 +2643,7 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
                     isSubmittingDirect ||
                     Boolean(directEnrollmentCheck && !directEnrollmentCheck.isEnrolled)
                   }
-                  className="px-5 py-2.5 bg-[#002133] hover:bg-[#00314a] text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
+                  className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-bold rounded-xl flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {isSubmittingDirect ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -2623,6 +2663,18 @@ export const QuickRequestsManagementView: React.FC<QuickRequestsManagementViewPr
           </div>
         </div>
       )}
+      {/* Admin / Director Edit Quick Service Request & Document Modal */}
+      <EditQuickRequestModal
+        isOpen={Boolean(editingRequest)}
+        request={editingRequest}
+        onClose={() => setEditingRequest(null)}
+        showToast={showToast}
+        onSaved={(updated) => {
+          setRequests((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+          setDocumentModalRequest((prev) => (prev && prev.id === updated.id ? updated : prev));
+          setEditingRequest(null);
+        }}
+      />
     </div>
   );
 };

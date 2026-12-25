@@ -46,19 +46,19 @@ export const SchoolAnnouncementsBanner: React.FC<SchoolAnnouncementsBannerProps>
 
   return (
     <>
-      <div className={`bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs ${className}`}>
+      <div className={`bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 shadow-2xs ${className}`}>
         {/* Header with toggle */}
         <div 
           className="flex items-center justify-between gap-3 cursor-pointer select-none" 
           onClick={() => setIsOpen(!isOpen)}
         >
           <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs shrink-0">
+            <div className="w-8 h-8 rounded-xl bg-[#F2F2F7] text-[#232529] flex items-center justify-center shadow-xs shrink-0">
               <Megaphone className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
                   Mural Oficial
                 </span>
                 <h4 className="text-xs sm:text-sm font-bold text-slate-900">
@@ -66,7 +66,7 @@ export const SchoolAnnouncementsBanner: React.FC<SchoolAnnouncementsBannerProps>
                 </h4>
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                {activeCount} edital(is) em prazo regular • {expiredCount} prazo(s) encerrado(s)
+                {activeCount} edital(is) em prazo regular, {expiredCount} prazo(s) encerrado(s)
               </p>
             </div>
           </div>

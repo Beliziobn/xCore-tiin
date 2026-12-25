@@ -14,6 +14,7 @@ import {
   initialAdminTeachers,
   initialAdminStudents,
 } from '../data/adminData';
+import { runWithActionProgress } from '../utils/actionProgress';
 
 export interface BackupItem {
   id: string;
@@ -314,76 +315,90 @@ export async function createManualBackup(
   backup?: BackupItem;
   error?: string;
 }> {
-  try {
-    await flushAllLocalDataToCloudAndServer(false);
-
-    if (isExpressApiAvailable()) {
+  return runWithActionProgress(
+    {
+      label: 'A criar Ponto de Restauro na Nuvem',
+      detail: 'A sincronizar registos locais...',
+      doneDetail: 'Backup gravado no Cofre Cloud.',
+      category: 'backup',
+    },
+    async (report) => {
       try {
-        const res = await fetch('/api/backup/create', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ label, actorEmail }),
-        });
-        if (checkExpressApiResponse(res)) {
-          const data = await res.json();
-          if (data?.success && data.backup) {
-            return { success: true, message: data.message, backup: data.backup };
+        report(20, 'A consolidar alterações locais na nuvem...');
+        await flushAllLocalDataToCloudAndServer(false);
+
+        if (isExpressApiAvailable()) {
+          try {
+            report(48, 'A solicitar snapshot ao servidor...');
+            const res = await fetch('/api/backup/create', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ label, actorEmail }),
+            });
+            if (checkExpressApiResponse(res)) {
+              const data = await res.json();
+              if (data?.success && data.backup) {
+                return { success: true, message: data.message, backup: data.backup };
+              }
+            }
+          } catch {
+            // Fallback seamlessly to Cloud Firestore vault
           }
         }
-      } catch {
-        // Fallback seamlessly to Cloud Firestore vault
+
+        report(64, 'A empacotar snapshot compacto...');
+        const nowIso = new Date().toISOString();
+        const safeLabel = String(label || 'manual')
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]/g, '-')
+          .slice(0, 28);
+        const id = `bkp_${Date.now()}_${safeLabel || 'manual'}`;
+        const filename = `${id}.json`;
+        const { payloadJson, sizeBytes, stats } = buildCompactSnapshotPayload();
+
+        const backupItem: BackupItem = {
+          id,
+          filename,
+          timestamp: nowIso,
+          isoDate: nowIso,
+          label: label || 'manual',
+          actor: actorEmail || SUPER_ADMIN_EMAIL,
+          stats,
+          sizeBytes,
+        };
+
+        if (!isSupabaseConfigured()) {
+          return {
+            success: false,
+            error: 'Supabase não configurado para gravar pontos de restauro.',
+          };
+        }
+
+        report(86, `A gravar ${stats.totalRecords} registos no Supabase...`);
+        await supabaseSetDoc(
+          'backups',
+          id,
+          {
+            ...backupItem,
+            payloadJson,
+            createdAt: Date.now(),
+          },
+          false
+        );
+        return {
+          success: true,
+          message: `Ponto de restauro "${filename}" gravado no Cofre Cloud Supabase (${stats.totalRecords} registos).`,
+          backup: backupItem,
+        };
+      } catch (err: any) {
+        console.warn('[BackupService] Falha ao criar backup no Supabase:', err);
+        return {
+          success: false,
+          error: err?.message || 'Falha ao gravar ponto de restauro no Cofre Cloud.',
+        };
       }
     }
-
-    const nowIso = new Date().toISOString();
-    const safeLabel = String(label || 'manual')
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]/g, '-')
-      .slice(0, 28);
-    const id = `bkp_${Date.now()}_${safeLabel || 'manual'}`;
-    const filename = `${id}.json`;
-    const { payloadJson, sizeBytes, stats } = buildCompactSnapshotPayload();
-
-    const backupItem: BackupItem = {
-      id,
-      filename,
-      timestamp: nowIso,
-      isoDate: nowIso,
-      label: label || 'manual',
-      actor: actorEmail || SUPER_ADMIN_EMAIL,
-      stats,
-      sizeBytes,
-    };
-
-    if (!isSupabaseConfigured()) {
-      return {
-        success: false,
-        error: 'Supabase não configurado para gravar pontos de restauro.',
-      };
-    }
-
-    await supabaseSetDoc(
-      'backups',
-      id,
-      {
-        ...backupItem,
-        payloadJson,
-        createdAt: Date.now(),
-      },
-      false
-    );
-    return {
-      success: true,
-      message: `Ponto de restauro "${filename}" gravado no Cofre Cloud Supabase (${stats.totalRecords} registos).`,
-      backup: backupItem,
-    };
-  } catch (err: any) {
-    console.warn('[BackupService] Falha ao criar backup no Supabase:', err);
-    return {
-      success: false,
-      error: err?.message || 'Falha ao gravar ponto de restauro no Cofre Cloud.',
-    };
-  }
+  );
 }
 
 /**
@@ -405,90 +420,107 @@ export async function restoreDatabaseFromBackup(
     };
   }
 
-  try {
-    if (isExpressApiAvailable()) {
+  return runWithActionProgress(
+    {
+      label: 'A restaurar Base de Dados',
+      detail: 'A transferir ponto de restauro...',
+      doneDetail: 'Base de dados restaurada com sucesso.',
+      category: 'backup',
+    },
+    async (report) => {
       try {
-        const res = await fetch('/api/backup/restore', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            backupId: backupIdOrFilename,
-            filename: backupIdOrFilename.endsWith('.json') ? backupIdOrFilename : undefined,
-            adminEmail,
-            confirmationCode,
-          }),
-        });
-        if (checkExpressApiResponse(res)) {
-          const data = await res.json();
-          if (data?.success) {
-            await syncSchoolsFromServer();
-            await flushAllLocalDataToCloudAndServer(false);
-            dispatchRestoreRefreshEvents(data);
-            return { success: true, message: data.message, stats: data.stats };
+        if (isExpressApiAvailable()) {
+          try {
+            report(35, 'A restaurar a partir do servidor...');
+            const res = await fetch('/api/backup/restore', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                backupId: backupIdOrFilename,
+                filename: backupIdOrFilename.endsWith('.json') ? backupIdOrFilename : undefined,
+                adminEmail,
+                confirmationCode,
+              }),
+            });
+            if (checkExpressApiResponse(res)) {
+              const data = await res.json();
+              if (data?.success) {
+                report(75, 'A sincronizar escolas e registos restaurados...');
+                await Promise.all([
+                  syncSchoolsFromServer(),
+                  flushAllLocalDataToCloudAndServer(false),
+                ]);
+                dispatchRestoreRefreshEvents(data);
+                return { success: true, message: data.message, stats: data.stats };
+              }
+            }
+          } catch {
+            // Fallback to Cloud Firestore restore
           }
         }
-      } catch {
-        // Fallback to Cloud Firestore restore
+
+        const cleanId = backupIdOrFilename.replace(/\.json$/i, '');
+        let docData: (BackupItem & { payloadJson?: string }) | null = null;
+        if (!isSupabaseConfigured()) {
+          return {
+            success: false,
+            error: 'Supabase não configurado para restaurar pontos de restauro.',
+          };
+        }
+        report(36, 'A descarregar snapshot do Cofre Cloud...');
+        docData = await supabaseGetDoc<BackupItem & { payloadJson?: string }>('backups', cleanId);
+        if (!docData) {
+          return {
+            success: false,
+            error: `Ponto de restauro "${cleanId}" não encontrado no Cofre Cloud Supabase.`,
+          };
+        }
+        if (!docData.payloadJson) {
+          return {
+            success: false,
+            error: 'O registo selecionado contém apenas metadados e não possui conteúdo restaurável.',
+          };
+        }
+
+        report(68, 'A aplicar registos restaurados...');
+        const parsed = JSON.parse(docData.payloadJson);
+        if (Array.isArray(parsed.schools) && parsed.schools.length > 0) {
+          localStorage.setItem('ucore_admin_schools', JSON.stringify(parsed.schools));
+        }
+        if (Array.isArray(parsed.directors)) {
+          localStorage.setItem('ucore_admin_directors', JSON.stringify(parsed.directors));
+        }
+        if (Array.isArray(parsed.teachers)) {
+          localStorage.setItem('ucore_admin_teachers', JSON.stringify(parsed.teachers));
+        }
+        if (Array.isArray(parsed.students)) {
+          localStorage.setItem('ucore_admin_students', JSON.stringify(parsed.students));
+        }
+        if (Array.isArray(parsed.applications)) {
+          localStorage.setItem('ucore_pending_applications', JSON.stringify(parsed.applications));
+        }
+        if (parsed.efectividade) {
+          localStorage.setItem('sigre_efectividade_db', JSON.stringify(parsed.efectividade));
+        }
+
+        report(88, 'A sincronizar estado restaurado na nuvem...');
+        await flushAllLocalDataToCloudAndServer(false);
+        dispatchRestoreRefreshEvents({ id: cleanId, stats: docData.stats });
+
+        return {
+          success: true,
+          message: `Base de dados restaurada com sucesso a partir do Cofre Cloud (${docData.filename}).`,
+          stats: docData.stats,
+        };
+      } catch (err: any) {
+        console.warn('[BackupService] Falha ao restaurar backup do Supabase:', err);
+        return {
+          success: false,
+          error: err?.message || 'Falha ao restaurar dados a partir do Cofre Cloud.',
+        };
       }
     }
-
-    const cleanId = backupIdOrFilename.replace(/\.json$/i, '');
-    let docData: (BackupItem & { payloadJson?: string }) | null = null;
-    if (!isSupabaseConfigured()) {
-      return {
-        success: false,
-        error: 'Supabase não configurado para restaurar pontos de restauro.',
-      };
-    }
-    docData = await supabaseGetDoc<BackupItem & { payloadJson?: string }>('backups', cleanId);
-    if (!docData) {
-      return {
-        success: false,
-        error: `Ponto de restauro "${cleanId}" não encontrado no Cofre Cloud Supabase.`,
-      };
-    }
-    if (!docData.payloadJson) {
-      return {
-        success: false,
-        error: 'O registo selecionado contém apenas metadados e não possui conteúdo restaurável.',
-      };
-    }
-
-    const parsed = JSON.parse(docData.payloadJson);
-    if (Array.isArray(parsed.schools) && parsed.schools.length > 0) {
-      localStorage.setItem('ucore_admin_schools', JSON.stringify(parsed.schools));
-    }
-    if (Array.isArray(parsed.directors)) {
-      localStorage.setItem('ucore_admin_directors', JSON.stringify(parsed.directors));
-    }
-    if (Array.isArray(parsed.teachers)) {
-      localStorage.setItem('ucore_admin_teachers', JSON.stringify(parsed.teachers));
-    }
-    if (Array.isArray(parsed.students)) {
-      localStorage.setItem('ucore_admin_students', JSON.stringify(parsed.students));
-    }
-    if (Array.isArray(parsed.applications)) {
-      localStorage.setItem('ucore_pending_applications', JSON.stringify(parsed.applications));
-    }
-    if (parsed.efectividade) {
-      localStorage.setItem('sigre_efectividade_db', JSON.stringify(parsed.efectividade));
-    }
-
-    await flushAllLocalDataToCloudAndServer(false);
-    dispatchRestoreRefreshEvents({ id: cleanId, stats: docData.stats });
-
-    return {
-      success: true,
-      message: `Base de dados restaurada com sucesso a partir do Cofre Cloud (${docData.filename}).`,
-      stats: docData.stats,
-    };
-  } catch (err: any) {
-    console.warn('[BackupService] Falha ao restaurar backup do Supabase:', err);
-    return {
-      success: false,
-      error: err?.message || 'Falha ao restaurar dados a partir do Cofre Cloud.',
-    };
-  }
+  );
 }
 
 function dispatchRestoreRefreshEvents(detail: any) {

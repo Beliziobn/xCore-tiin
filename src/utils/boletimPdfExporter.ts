@@ -7,6 +7,7 @@ import {
   isArt35NegativeMention,
   roundOfficialUnit,
 } from './decreto424Engine';
+import { runWithActionProgress } from './actionProgress';
 
 /**
  * Helper to lazily load and obtain the jsPDF constructor on demand
@@ -35,102 +36,118 @@ export async function exportBoletimToPDF(
 ): Promise<void> {
   const { studentName = 'Aluno', matriculaCode = 'MAT-2025', onProgress } = options;
 
-  onProgress?.('Preparando documento A4...');
+  return runWithActionProgress(
+    {
+      label: `A emitir Boletim de Matrícula (${studentName})`,
+      detail: 'A preparar documento A4...',
+      doneDetail: 'Boletim descarregado em PDF.',
+      category: 'pdf',
+    },
+    async (report) => {
+      onProgress?.('Preparando documento A4...');
+      report(18, 'A preparar documento A4...');
 
-  let stage: HTMLDivElement | null = null;
-  try {
-    // Clona offscreen e converte todas as imagens (.webp / etc.) para PNG DataURL inline antes da captura
-    onProgress?.('Renderizando elementos gráficos...');
-    const targetW = element.offsetWidth || 794;
-    const clone = element.cloneNode(true) as HTMLElement;
-    clone.style.width = `${targetW}px`;
-    clone.style.minWidth = `${targetW}px`;
-    clone.style.maxWidth = `${targetW}px`;
-    clone.style.margin = '0';
-    clone.style.border = 'none';
-    clone.style.outline = 'none';
-    clone.style.boxShadow = 'none';
-    clone.style.backgroundColor = '#ffffff';
+      let stage: HTMLDivElement | null = null;
+      try {
+        onProgress?.('Renderizando elementos gráficos...');
+        report(34, 'A carregar recursos e elementos gráficos...');
+        const targetW = element.offsetWidth || 794;
+        const clone = element.cloneNode(true) as HTMLElement;
+        clone.style.width = `${targetW}px`;
+        clone.style.minWidth = `${targetW}px`;
+        clone.style.maxWidth = `${targetW}px`;
+        clone.style.margin = '0';
+        clone.style.border = 'none';
+        clone.style.outline = 'none';
+        clone.style.boxShadow = 'none';
+        clone.style.backgroundColor = '#ffffff';
 
-    stage = document.createElement('div');
-    stage.style.position = 'fixed';
-    stage.style.left = '-10000px';
-    stage.style.top = '0';
-    stage.style.width = `${targetW}px`;
-    stage.style.background = '#ffffff';
-    stage.style.zIndex = '-9999';
-    stage.style.pointerEvents = 'none';
-    stage.appendChild(clone);
-    document.body.appendChild(stage);
+        stage = document.createElement('div');
+        stage.style.position = 'fixed';
+        stage.style.left = '-10000px';
+        stage.style.top = '0';
+        stage.style.width = `${targetW}px`;
+        stage.style.background = '#ffffff';
+        stage.style.zIndex = '-9999';
+        stage.style.pointerEvents = 'none';
+        stage.appendChild(clone);
+        document.body.appendChild(stage);
 
-    await prepareImagesInClone(clone);
-    await new Promise((r) => requestAnimationFrame(() => r(null)));
+        // Load image conversion, html-to-image, and jsPDF in parallel (eliminates sequential waterfall)
+        const [, htmlToImageMod, Ctor] = await Promise.all([
+          prepareImagesInClone(clone),
+          import('html-to-image'),
+          getJsPDFConstructor(),
+        ]);
+        await new Promise((r) => requestAnimationFrame(() => r(null)));
 
-    const { toPng } = await import('html-to-image');
-    const dataUrl = await toPng(clone, {
-      quality: 0.98,
-      pixelRatio: 2.2,
-      backgroundColor: '#ffffff',
-      cacheBust: false,
-      skipFonts: true,
-      fontEmbedCSS: '',
-      style: {
-        border: 'none',
-        boxShadow: 'none',
-        outline: 'none',
-        fontFamily: "'Times New Roman', Times, serif",
-      },
-      filter: (node) => {
-        if (node instanceof HTMLElement && node.classList.contains('no-print')) {
-          return false;
+        report(62, 'A capturar folha oficial A4...');
+        const dataUrl = await htmlToImageMod.toPng(clone, {
+          quality: 0.98,
+          pixelRatio: 2.2,
+          backgroundColor: '#ffffff',
+          cacheBust: false,
+          skipFonts: true,
+          fontEmbedCSS: '',
+          style: {
+            border: 'none',
+            boxShadow: 'none',
+            outline: 'none',
+            fontFamily: "'Times New Roman', Times, serif",
+          },
+          filter: (node) => {
+            if (node instanceof HTMLElement && node.classList.contains('no-print')) {
+              return false;
+            }
+            return true;
+          },
+        });
+
+        onProgress?.('Gerando ficheiro PDF oficial...');
+        report(86, 'A gerar ficheiro PDF oficial...');
+        const pdf = new Ctor({
+          orientation: 'portrait',
+          unit: 'mm',
+          format: 'a4',
+          compress: true,
+        });
+
+        const pageWidth = 210;
+        const pageHeight = 297;
+        const margin = 10;
+        const maxW = pageWidth - margin * 2;
+        const maxH = pageHeight - margin * 2;
+
+        const elW = clone.offsetWidth || targetW;
+        const elH = clone.offsetHeight || element.offsetHeight || 900;
+        const ratio = elH / elW;
+
+        let renderW = maxW;
+        let renderH = renderW * ratio;
+        if (renderH > maxH) {
+          renderH = maxH;
+          renderW = renderH / ratio;
         }
-        return true;
-      },
-    });
+        const offsetX = (pageWidth - renderW) / 2;
 
-    onProgress?.('Gerando ficheiro PDF oficial...');
-    const Ctor = await getJsPDFConstructor();
-    const pdf = new Ctor({
-      orientation: 'portrait',
-      unit: 'mm',
-      format: 'a4',
-      compress: true,
-    });
+        pdf.addImage(dataUrl, 'PNG', offsetX, margin, renderW, renderH, undefined, 'FAST');
 
-    const pageWidth = 210;
-    const pageHeight = 297;
-    const margin = 10;
-    const maxW = pageWidth - margin * 2;
-    const maxH = pageHeight - margin * 2;
+        const safeName = studentName.trim().replace(/[^a-zA-Z0-9À-ÿ_-]/g, '_') || 'Aluno';
+        const safeMatricula = matriculaCode.trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'MAT';
+        const fileName = `Boletim_Matricula_${safeMatricula}_${safeName}.pdf`;
 
-    const elW = clone.offsetWidth || targetW;
-    const elH = clone.offsetHeight || element.offsetHeight || 900;
-    const ratio = elH / elW;
-
-    let renderW = maxW;
-    let renderH = renderW * ratio;
-    if (renderH > maxH) {
-      renderH = maxH;
-      renderW = renderH / ratio;
+        pdf.save(fileName);
+        onProgress?.('Download do PDF concluído!');
+      } catch (error) {
+        console.error('Erro ao gerar PDF do boletim:', error);
+        throw error;
+      } finally {
+        if (stage?.parentNode) {
+          stage.parentNode.removeChild(stage);
+        }
+      }
     }
-    const offsetX = (pageWidth - renderW) / 2;
-
-    pdf.addImage(dataUrl, 'PNG', offsetX, margin, renderW, renderH, undefined, 'FAST');
-
-    const safeName = studentName.trim().replace(/[^a-zA-Z0-9À-ÿ_-]/g, '_') || 'Aluno';
-    const safeMatricula = matriculaCode.trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'MAT';
-    const fileName = `Boletim_Matricula_${safeMatricula}_${safeName}.pdf`;
-
-    pdf.save(fileName);
-    onProgress?.('Download do PDF concluído!');
-  } catch (error) {
-    console.error('Erro ao gerar PDF do boletim:', error);
-    throw error;
-  } finally {
-    if (stage?.parentNode) {
-      stage.parentNode.removeChild(stage);
-    }
-  }
+  );
 }
 
 export interface StudentBoletimNotasOptions {
@@ -171,37 +188,49 @@ export interface StudentBoletimNotasOptions {
 export async function exportStudentBoletimNotasToPDF(
   options: StudentBoletimNotasOptions
 ): Promise<void> {
-  const Ctor = await getJsPDFConstructor();
-  const pdf = new Ctor({
-    orientation: 'portrait',
-    unit: 'mm',
-    format: 'a4',
-    compress: true,
-  });
+  return runWithActionProgress(
+    {
+      label: `A emitir Boletim de Notas (${options.studentName || 'Aluno'})`,
+      detail: 'A carregar motor PDF e insígnia oficial...',
+      doneDetail: 'Boletim de notas descarregado.',
+      category: 'pdf',
+    },
+    async (report) => {
+      report(20, 'A carregar motor PDF e insígnia oficial...');
+      const [Ctor, emblemData] = await Promise.all([
+        getJsPDFConstructor(),
+        getAngolaEmblemPngDataUrl(),
+      ]);
+      report(48, 'A compor pauta individual do estudante...');
+      const pdf = new Ctor({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+        compress: true,
+      });
 
-  const pageWidth = 210;
-  const marginX = 14;
-  const contentW = pageWidth - marginX * 2;
-  const maxScale = options.maxScale || 10;
-  const passing = options.passingThreshold ?? (maxScale === 20 ? 10 : 5);
-  const schoolTitle = (options.schoolName || 'Unidade Escolar').trim();
-  const anoLectivo = options.anoLectivo || '2026/2027';
-  const reportMeta = getOfficialReportMetadata(options.classe || '');
-  const accommodations = getSpecialEvaluationAccommodations({
-    albinismo: options.albinismo,
-    temNecessidadesEspeciais: options.temNecessidadesEspeciais,
-    tiposDeficiencia: options.tiposDeficiencia,
-  });
+      const pageWidth = 210;
+      const marginX = 14;
+      const contentW = pageWidth - marginX * 2;
+      const maxScale = options.maxScale || 10;
+      const passing = options.passingThreshold ?? (maxScale === 20 ? 10 : 5);
+      const schoolTitle = (options.schoolName || 'Unidade Escolar').trim();
+      const anoLectivo = options.anoLectivo || '2026/2027';
+      const reportMeta = getOfficialReportMetadata(options.classe || '');
+      const accommodations = getSpecialEvaluationAccommodations({
+        albinismo: options.albinismo,
+        temNecessidadesEspeciais: options.temNecessidadesEspeciais,
+        tiposDeficiencia: options.tiposDeficiencia,
+      });
 
-  const COLOR_INK: [number, number, number] = [20, 20, 20];
-  const COLOR_MUTED: [number, number, number] = [80, 80, 80];
-  // Art. 35.º, n.º 2 — Vermelho e negrito exclusivamente para classificações e menções negativas
-  const COLOR_DANGER: [number, number, number] = [185, 28, 28];
+      const COLOR_INK: [number, number, number] = [20, 20, 20];
+      const COLOR_MUTED: [number, number, number] = [80, 80, 80];
+      // Art. 35.º, n.º 2 — Vermelho e negrito exclusivamente para classificações e menções negativas
+      const COLOR_DANGER: [number, number, number] = [185, 28, 28];
 
-  const emblemData = await getAngolaEmblemPngDataUrl();
-  let headerY = 14;
+      let headerY = 14;
 
-  if (emblemData) {
+      if (emblemData) {
     const emblemHeight = 14;
     const emblemWidth = emblemHeight * emblemData.ratio;
     pdf.addImage(
@@ -503,5 +532,8 @@ export async function exportStudentBoletimNotasToPDF(
       : reportMeta.code === 'RDEA'
       ? 'RDEA'
       : 'Relatorio_Avaliacao';
+  report(92, 'A iniciar descarga do PDF...');
   pdf.save(`${filePrefix}_${safeName}.pdf`);
+    }
+  );
 }

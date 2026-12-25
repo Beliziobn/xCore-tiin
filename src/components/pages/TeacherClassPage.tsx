@@ -968,12 +968,12 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       </div>
 
       {/* 1. Cabeçalho da Turma */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
+      <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
             {isTeacherUser && teacherAssignedTurmas.length === 0
               ? 'Sem turma atribuída pela Direção'
-              : `${selectedMiniPautaTurma} · ${selectedMiniPautaClasse}`}
+              : `${selectedMiniPautaTurma}, ${selectedMiniPautaClasse}`}
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
             {isTeacherUser && teacherAssignedTurmas.length === 0
@@ -982,15 +982,15 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                   (!isPlaceholderSchoolName(schoolName) ? schoolName : '') ||
                   currentUser?.schoolName ||
                   'Unidade Escolar'
-                } · Ano lectivo 2026/2027 · Aguardando atribuição`
-              : `${activeAssignment?.shift || activeTurmaInfo.turno} · ${
+                }, Ano lectivo 2026/2027, Aguardando atribuição`
+              : `${activeAssignment?.shift || activeTurmaInfo.turno}, ${
                   activeAssignment?.room || activeTurmaInfo.sala
-                } · ${
+                }, ${
                   resolveCanonicalSchool(schools || [], { schoolId, schoolName })?.name ||
                   (!isPlaceholderSchoolName(schoolName) ? schoolName : '') ||
                   currentUser?.schoolName ||
                   'Unidade Escolar'
-                } · Ano lectivo 2026/2027`}
+                }, Ano lectivo 2026/2027`}
           </p>
           <p className="text-xs text-slate-500 mt-0.5">
             Docente: <span className="text-slate-800 font-semibold">{activeTeacherName}</span>
@@ -1038,11 +1038,11 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                     }}
                     className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
                       isCurrent
-                        ? 'bg-[#002133] text-white border-[#002133]'
+                        ? 'bg-[#f75142] text-white border-[#232529]'
                         : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                     }`}
                   >
-                    {normalizeClasseName(asg.gradeClass)} · {normalizeTurmaName(asg.turma)}
+                    {normalizeClasseName(asg.gradeClass)}, {normalizeTurmaName(asg.turma)}
                   </button>
                 );
               })}
@@ -1081,7 +1081,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             type="button"
             disabled={isTeacherUser && teacherAssignedTurmas.length === 0}
             onClick={() => setIsTurmaPdfModalOpen(true)}
-            className="inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-[#002133] hover:bg-[#00314d] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 text-xs font-semibold text-white bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex-1 md:flex-initial whitespace-nowrap"
             title="Emitir Lista Nominal Oficial da Turma (PDF / Impressão A4)"
           >
             <FileText className="w-4 h-4" />
@@ -1114,13 +1114,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
 
       {/* Seletor de Modo da Turma */}
       {isTeacherUser && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-1.5 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-1.5">
+        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-1.5 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-1.5">
           <button
             type="button"
             onClick={() => setActiveWorkspaceTab('alunos')}
             className={`w-full sm:w-auto sm:flex-1 sm:min-w-[200px] inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
               activeWorkspaceTab === 'alunos'
-                ? 'bg-[#002133] text-white'
+                ? 'bg-[#f75142] text-white'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
@@ -1133,15 +1133,14 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             onClick={() => canLaunchGrades && setActiveWorkspaceTab('lancar-notas')}
             className={`w-full sm:w-auto sm:flex-1 sm:min-w-[200px] inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               activeWorkspaceTab === 'lancar-notas'
-                ? 'bg-[#002133] text-white'
+                ? 'bg-[#f75142] text-white'
                 : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
             }`}
           >
             <Award className="w-4 h-4 shrink-0" />
             <span>Lançar Notas</span>
             {Object.keys(gradeInputs).length > 0 && (
-              <span className="ml-1 text-[11px] font-medium opacity-80">
-                · Por guardar
+              <span className="ml-1 text-[11px] font-medium opacity-80">, Por guardar
               </span>
             )}
           </button>
@@ -1152,19 +1151,19 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       {activeWorkspaceTab === 'alunos' && (
         <>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 sm:gap-4">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
+        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
           <span className="text-xs font-medium text-slate-500 truncate">Alunos matriculados</span>
           <div className="mt-2">
             <div className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight tabular-nums">
               {stats.total}
             </div>
             <p className="text-xs text-slate-500 mt-0.5 tabular-nums truncate">
-              {stats.meninas} F · {stats.meninos} M
+              {stats.meninas} F, {stats.meninos} M
             </p>
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
+        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
           <span className="text-xs font-medium text-slate-500 truncate">Sem documento</span>
           <div className="mt-2">
             <div className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight tabular-nums">
@@ -1183,7 +1182,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
+        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
           <span className="text-xs font-medium text-slate-500 truncate">Assiduidade</span>
           <div className="mt-2">
             <div className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight tabular-nums">
@@ -1192,7 +1191,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
+        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 flex flex-col justify-between min-h-[104px] min-w-0">
           <span className="text-xs font-medium text-slate-500 truncate">Média da turma</span>
           <div className="mt-2">
             <div className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight tabular-nums">
@@ -1203,9 +1202,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       </div>
 
       {/* 3. Barra de acções rápidas */}
-      <div className="bg-white border border-slate-200 rounded-2xl px-5 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+      <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] px-5 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <h4 className="text-sm font-semibold text-slate-900">
-          Lançamento de notas · 1.º / 2.º / 3.º Trimestres
+          Lançamento de notas, 1.º / 2.º / 3.º Trimestres
         </h4>
 
         <div className="flex items-center gap-3 text-xs self-end sm:self-center">
@@ -1218,9 +1217,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
               >
                 <span>Abrir Mini-Pauta de Notas</span>
                 <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-              <span className="text-slate-300">·</span>
-            </>
+              </button> </>
           )}
           <button
             type="button"
@@ -1233,15 +1230,14 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       </div>
 
       {/* 4. Lista de alunos */}
-      <div id="alunos-da-turma-section" className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+      <div id="alunos-da-turma-section" className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
           <div className="flex items-baseline gap-2">
             <h2 className="text-lg font-bold text-slate-900 tracking-tight tabular-nums">
-              Alunos da turma · {stats.total}
+              Alunos da turma, {stats.total}
             </h2>
             {filteredAndSortedStudents.length !== activeTurmaStudents.length && (
-              <span className="text-xs text-slate-500 tabular-nums">
-                · {filteredAndSortedStudents.length} filtrados
+              <span className="text-xs text-slate-500 tabular-nums">, {filteredAndSortedStudents.length} filtrados
               </span>
             )}
           </div>
@@ -1252,7 +1248,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
               type="button"
               disabled={isTeacherUser && teacherAssignedTurmas.length === 0}
               onClick={() => setIsTurmaPdfModalOpen(true)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#002133] hover:bg-[#00314d] disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 disabled:cursor-not-allowed px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
               title="Emitir Lista Nominal da Turma em PDF ou A4"
             >
               <FileText className="w-3.5 h-3.5" />
@@ -1299,7 +1295,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         </div>
 
         {/* Barra de Filtros */}
-        <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 sm:p-3.5 space-y-3">
+        <div className="bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-3 sm:p-3.5 space-y-3">
           <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar pt-0.5">
             {[
               { id: 'all', label: `Todos (${stats.total})` },
@@ -1315,7 +1311,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                 onClick={() => handleQuickPreset(chip.id as any)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors shrink-0 cursor-pointer border tabular-nums ${
                   quickFilterPreset === chip.id
-                    ? 'bg-[#002133] text-white border-[#002133]'
+                    ? 'bg-[#f75142] text-white border-[#232529]'
                     : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200'
                 }`}
               >
@@ -1420,7 +1416,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             </div>
 
             {/* Filtro Género */}
-            <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
+            <div className="flex items-center gap-1 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] px-2.5 py-1.5 shadow-2xs">
               <span className="text-[11px] font-bold text-slate-500">Género:</span>
               <select
                 value={filterGender}
@@ -1437,7 +1433,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             </div>
 
             {/* Ordenação */}
-            <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl px-2.5 py-1.5 shadow-2xs">
+            <div className="flex items-center gap-1 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] px-2.5 py-1.5 shadow-2xs">
               <ArrowUpDown className="w-3.5 h-3.5 text-slate-500 shrink-0" />
               <span className="text-[11px] font-bold text-slate-500">Ordenar:</span>
               <select
@@ -1445,7 +1441,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                 onChange={(e) => setSortBy(e.target.value as any)}
                 className="text-xs font-bold text-slate-800 bg-transparent outline-none cursor-pointer"
               >
-                <option value="numero">Nº de chamada (1 → N)</option>
+                <option value="numero">N.º de chamada (1 → N)</option>
                 <option value="nome">Nome do aluno (A - Z)</option>
                 <option value="media">Média: Maior para Menor (20 → 0)</option>
                 <option value="media_asc">Média: Menor para Maior (0 → 20)</option>
@@ -1475,7 +1471,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           <div className="overflow-x-auto border border-slate-200 rounded-xl shadow-2xs max-h-[640px] relative">
             <table className="w-full text-left border-collapse">
               <thead className="sticky top-0 bg-slate-50 z-10 border-b border-slate-200 shadow-2xs">
-                <tr className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+                <tr className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
                   <th className="py-3 px-3 text-center w-14 bg-slate-50">Nº</th>
                   <th className="py-3 px-4 bg-slate-50">Nome do Aluno</th>
                   <th className="py-3 px-4 text-center bg-slate-50 w-32">Sexo</th>
@@ -1495,9 +1491,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                       onClick={() => onSelectStudent(student)}
                       className="hover:bg-slate-50/90 transition-colors cursor-pointer group"
                     >
-                      {/* Nº de Chamada */}
+                      {/* N.º de Chamada */}
                       <td className="py-3 px-3 text-center">
-                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 text-slate-800 font-black text-xs group-hover:bg-[#002133] group-hover:text-white transition-colors">
+                        <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-slate-100 text-slate-800 font-bold text-xs group-hover:bg-[#f75142] group-hover:text-white transition-colors">
                           {student.numeroChamada || '-'}
                         </span>
                       </td>
@@ -1512,7 +1508,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                               className="w-9 h-9 rounded-full object-cover border border-slate-200 shrink-0"
                             />
                           ) : (
-                            <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-black text-xs flex items-center justify-center border border-slate-200 shrink-0 group-hover:border-[#002133] transition-colors">
+                            <div className="w-9 h-9 rounded-full bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center border border-slate-200 shrink-0 group-hover:border-[#232529] transition-colors">
                               {student.name.charAt(0)}
                             </div>
                           )}
@@ -1551,7 +1547,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                               e.stopPropagation();
                               onSelectStudent(student);
                             }}
-                            className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-white hover:bg-[#002133] bg-slate-100 px-3 py-1.5 rounded-lg transition-all cursor-pointer"
+                            className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-white hover:bg-[#f75142] bg-slate-100 px-3 py-1.5 rounded-lg transition-all cursor-pointer"
                           >
                             <span>Ver ficha</span>
                             <ChevronRight className="w-3.5 h-3.5" />
@@ -1590,7 +1586,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                 <div
                   key={student.id}
                   onClick={() => onSelectStudent(student)}
-                  className="bg-white hover:bg-slate-50/60 border border-slate-200 hover:border-[#002133] rounded-2xl p-4 transition-all cursor-pointer hover:shadow-xs group flex flex-col justify-between"
+                  className="bg-white hover:bg-slate-50/60 border border-slate-200 hover:border-[#232529] rounded-2xl p-4 transition-all cursor-pointer hover:shadow-xs group flex flex-col justify-between"
                 >
                   <div>
                     {/* Topo: Foto e Identificação */}
@@ -1604,11 +1600,11 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                               className="w-10 h-10 rounded-full object-cover border border-slate-200"
                             />
                           ) : (
-                            <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-800 font-black text-xs flex items-center justify-center border border-slate-200 group-hover:bg-[#002133] group-hover:text-white transition-colors">
+                            <div className="w-10 h-10 rounded-full bg-slate-100 text-slate-800 font-bold text-xs flex items-center justify-center border border-slate-200 group-hover:bg-[#f75142] group-hover:text-white transition-colors">
                               {student.name.charAt(0)}
                             </div>
                           )}
-                          <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#002133] text-white text-[9px] font-black flex items-center justify-center border border-white">
+                          <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#f75142] text-white text-[9px] font-bold flex items-center justify-center border border-white">
                             {student.numeroChamada || '-'}
                           </span>
                         </div>
@@ -1618,7 +1614,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                             {student.name}
                           </h4>
                           <span className="text-xs text-slate-500 block mt-0.5 tabular-nums">
-                            {student.idade || 9} anos · {student.genero === 'F' ? 'Feminino' : 'Masculino'}
+                            {student.idade || 9} anos, {student.genero === 'F' ? 'Feminino' : 'Masculino'}
                           </span>
                         </div>
                       </div>
@@ -1655,7 +1651,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                         e.stopPropagation();
                         onSelectStudent(student);
                       }}
-                      className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-[#002133] group-hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 hover:text-[#232529] group-hover:underline cursor-pointer"
                     >
                       <span>Ver ficha</span>
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -1670,17 +1666,17 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
         {/* Modal de Confirmação para Apagar Aluno */}
         {studentToDelete && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-150">
-            <div className="bg-white w-full max-w-md rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4">
+            <div className="bg-white w-full max-w-md rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-2xl p-6 space-y-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
                   <Trash2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-black text-slate-900">Apagar Cadastro do Aluno</h3>
+                  <h3 className="text-base font-bold text-slate-900">Apagar Registo do Aluno</h3>
                   <p className="text-xs text-slate-500">Esta ação remove o registo do sistema e atualiza as estatísticas da escola.</p>
                 </div>
               </div>
-              <p className="text-xs text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-200">
+              <p className="text-xs text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 Tem a certeza que deseja apagar o cadastro de <strong className="text-slate-900">{studentToDelete.name}</strong>?
               </p>
               <div className="flex items-center justify-end gap-2 pt-2">
@@ -1718,7 +1714,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             </p>
             <button
               onClick={resetAllFilters}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#002133] hover:bg-[#00314d] px-3.5 py-2 rounded-xl transition-all cursor-pointer shadow-2xs"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#f75142] hover:bg-[#f75142] px-3.5 py-2 rounded-xl transition-all cursor-pointer shadow-2xs"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Restabelecer filtros</span>
@@ -1732,11 +1728,11 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
       {/* Modal: Ver Comunicados (Sem poluir a tela principal) */}
       {isAnnouncementsModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-150">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden">
+          <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-xl w-full max-w-xl max-h-[85vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
             <div className="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-[#002133] text-white flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-[#f75142] text-white flex items-center justify-center">
                   <Megaphone className="w-4 h-4 text-[#f75142]" />
                 </div>
                 <div>
@@ -1756,7 +1752,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
               </button>
             </div>
 
-            {/* Abas: Ativos vs Encerrados */}
+            {/* Abas: Activos vs Encerrados */}
             <div className="px-5 pt-3 border-b border-slate-100 flex gap-4">
               <button
                 onClick={() => setAnnouncementsTab('ativos')}
@@ -1783,9 +1779,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             {/* Modal Body */}
             <div className="p-5 overflow-y-auto space-y-3.5 flex-1">
               {announcementsTab === 'ativos' && activeAnnouncements.map((ad) => (
-                <div key={ad.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 transition-colors">
+                <div key={ad.id} className="p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-slate-50/70 hover:bg-slate-50 transition-colors">
                   <div className="flex items-start justify-between gap-2 mb-1.5">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#002133] bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#232529] bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                       Em vigor
                     </span>
                     <span className="text-[11px] font-semibold text-slate-500">
@@ -1814,9 +1810,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
               ))}
 
               {announcementsTab === 'encerrados' && expiredAnnouncements.map((ad) => (
-                <div key={ad.id} className="p-4 rounded-xl border border-slate-200 bg-slate-50/40 text-slate-500">
+                <div key={ad.id} className="p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-slate-50/40 text-slate-500">
                   <div className="flex items-start justify-between gap-2 mb-1.5">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                       Prazo encerrado
                     </span>
                     <span className="text-[11px] text-slate-400">
@@ -1864,17 +1860,17 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           className="bg-white rounded-2xl border border-neutral-300 shadow-sm overflow-hidden animate-in fade-in duration-150"
         >
           {/* Cabeçalho da Mini-Pauta */}
-          <div className="p-4 sm:p-5 border-b border-neutral-800 flex flex-wrap items-center justify-between gap-3 bg-neutral-900 text-white">
+          <div className="p-4 sm:p-5 border-b border-[#232529]/[0.06] flex flex-wrap items-center justify-between gap-3 bg-[#F2F2F7] text-[#232529]">
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl bg-white/10 text-white flex items-center justify-center border border-white/15">
                 <Award className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-base font-black text-white">
-                  Mini-Pauta de Notas · {selectedTrimestre}º Trimestre ({selectedDiscipline})
+                <h3 className="text-base font-bold text-white">
+                  Mini-Pauta de Notas, {selectedTrimestre}º Trimestre ({selectedDiscipline})
                 </h3>
                 <p className="text-xs text-neutral-300">
-                  {selectedMiniPautaClasse} · {selectedMiniPautaTurma} · {activeTurmaInfo.sala} · Docente:{' '}
+                  {selectedMiniPautaClasse}, {selectedMiniPautaTurma}, {activeTurmaInfo.sala}, Docente:{' '}
                   <strong className="text-white">{activeTeacherName}</strong>
                 </p>
               </div>
@@ -1896,7 +1892,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           <div className="p-4 sm:p-5 bg-neutral-50 border-b border-neutral-200 grid grid-cols-1 lg:grid-cols-3 gap-4">
             {/* Passo 1 */}
             <div className="bg-white border border-neutral-200 rounded-xl p-3 space-y-2">
-              <div className="text-[10px] font-black uppercase tracking-wider text-neutral-900">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-900">
                 1. Selecionar Classe, Turma e Sala
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -1983,7 +1979,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
 
             {/* Passo 2 */}
             <div className="bg-white border border-neutral-200 rounded-xl p-3 space-y-2">
-              <div className="text-[10px] font-black uppercase tracking-wider text-neutral-900">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-900">
                 2. Escolher Disciplina
               </div>
               <select
@@ -2004,7 +2000,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
 
             {/* Passo 3 */}
             <div className="bg-white border border-neutral-200 rounded-xl p-3 space-y-2">
-              <div className="text-[10px] font-black uppercase tracking-wider text-neutral-900">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-neutral-900">
                 3. Escolher Trimestre
               </div>
               <div className="grid grid-cols-3 gap-1.5">
@@ -2017,7 +2013,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                       onClick={() => setSelectedTrimestre(trim)}
                       className={`px-2 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1 border ${
                         selectedTrimestre === trim
-                          ? 'bg-neutral-900 text-white border-neutral-900'
+                          ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                           : 'bg-neutral-50 text-neutral-700 border-neutral-300 hover:bg-neutral-100'
                       }`}
                     >
@@ -2043,7 +2039,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
             return (
               <div className="px-5 py-2.5 bg-neutral-100 border-b border-neutral-200 text-[11px] font-semibold text-neutral-700 flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  {selectedMiniPautaClasse} ·{' '}
+                  {selectedMiniPautaClasse}, 
                   <strong className="text-neutral-900">{modalScale.badgeText}</strong>
                 </span>
                 <div className="flex flex-wrap items-center gap-3">
@@ -2052,7 +2048,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                       <>
                         Anexo III (Classe de Exame):{' '}
                         <strong>
-                          MT3 = (MT1 + MT2 + MAC3) ÷ 3 · MFED = {isTwelfth ? '50% MT3 + 50% EN' : '60% MT3 + 40% EN'}
+                          MT3 = (MT1 + MT2 + MAC3) ÷ 3, MFED = {isTwelfth ? '50% MT3 + 50% EN' : '60% MT3 + 40% EN'}
                         </strong>
                       </>
                     ) : (
@@ -2066,7 +2062,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                     onClick={() => setShowSpecialExamsPanel((v) => !v)}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
                       showSpecialExamsPanel
-                        ? 'bg-neutral-900 text-white border-neutral-900'
+                        ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                         : 'bg-white text-neutral-800 border-neutral-300 hover:bg-neutral-50'
                     }`}
                   >
@@ -2091,7 +2087,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
           )}
 
           {gradeSaveNotification && (
-            <div className="px-5 py-3 bg-neutral-900 border-b border-neutral-800 text-xs font-bold text-white flex items-center gap-2">
+            <div className="px-5 py-3 bg-[#F2F2F7] border-b border-[#232529]/[0.06] text-xs font-bold text-[#232529] flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 text-neutral-300" />
               <span>{gradeSaveNotification}</span>
             </div>
@@ -2103,7 +2099,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
               <div className="text-center py-10 px-4 bg-neutral-50 rounded-xl border border-dashed border-neutral-300">
                 <Users className="w-8 h-8 text-neutral-400 mx-auto mb-2" />
                 <h4 className="text-sm font-bold text-neutral-800 mb-1">
-                  Nenhum aluno matriculado em {selectedMiniPautaClasse} · {selectedMiniPautaTurma}
+                  Nenhum aluno matriculado em {selectedMiniPautaClasse}, {selectedMiniPautaTurma}
                 </h4>
               </div>
             ) : (() => {
@@ -2115,7 +2111,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                 <>
                   <div className="border border-neutral-300 rounded-xl overflow-hidden">
                     <table className="w-full text-left border-collapse text-xs tabular-nums">
-                      <thead className="bg-neutral-100 text-neutral-800 border-b border-neutral-300 font-black uppercase text-[11px]">
+                      <thead className="bg-neutral-100 text-neutral-800 border-b border-neutral-300 font-bold uppercase text-[11px]">
                         <tr>
                           <th className="py-2.5 px-3 text-center w-10">Nº</th>
                           <th className="py-2.5 px-3">Aluno Matriculado</th>
@@ -2239,7 +2235,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
 
                           return (
                             <tr key={stu.studentId || idx} className={`hover:bg-neutral-50 ${isDirtyRow ? 'bg-neutral-100/70' : ''}`}>
-                              <td className="py-2.5 px-3 text-center font-black text-neutral-600">
+                              <td className="py-2.5 px-3 text-center font-bold text-neutral-600">
                                 {idx + 1}
                               </td>
                               <td className="py-2.5 px-3">
@@ -2256,13 +2252,9 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                                   ) : null}
                                 </div>
                                 <div className="text-[10px] text-neutral-500 font-semibold flex items-center gap-2 mt-0.5">
-                                  <span>Cód: {stu.codigo}</span>
-                                  <span>·</span>
-                                  <span className="text-neutral-900 font-bold">{stu.sala || activeTurmaInfo.sala}</span>
+                                  <span>Cód: {stu.codigo}</span> <span className="text-neutral-900 font-bold">{stu.sala || activeTurmaInfo.sala}</span>
                                   {existingDisc && existingDisc.mfd > 0 && (
-                                    <>
-                                      <span>·</span>
-                                      <span
+                                    <> <span
                                         className={
                                           !isPassingGradeForClass(existingDisc.mfd, selectedMiniPautaClasse)
                                             ? 'text-red-700 font-bold'
@@ -2378,7 +2370,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                                             setMacCalcRowKey(null);
                                             setMacCalcRaw('');
                                           }}
-                                          className="px-1.5 py-1 rounded bg-neutral-900 text-white text-[10px] font-bold cursor-pointer"
+                                          className="px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[#232529] text-[10px] font-bold cursor-pointer"
                                         >
                                           OK
                                         </button>
@@ -2422,7 +2414,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                                     />
                                   </td>
                                   <td
-                                    className={`py-2.5 px-2 text-center font-black bg-neutral-100 ${
+                                    className={`py-2.5 px-2 text-center font-bold bg-neutral-100 ${
                                       isEvaluated && !isPassed ? 'text-red-700' : 'text-neutral-900'
                                     }`}
                                   >
@@ -2493,7 +2485,7 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                                   </td>
 
                                   <td
-                                    className={`py-2.5 px-3 text-center font-black bg-neutral-100 ${
+                                    className={`py-2.5 px-3 text-center font-bold bg-neutral-100 ${
                                       isEvaluated && !isPassed ? 'text-red-700' : 'text-neutral-900'
                                     }`}
                                   >
@@ -2555,13 +2547,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                   {showSpecialExamsPanel && (
                     <div className="border border-neutral-300 rounded-xl overflow-hidden bg-white">
                       <div className="px-4 py-2.5 bg-neutral-100 border-b border-neutral-300 flex items-center justify-between">
-                        <span className="text-xs font-black uppercase tracking-wider text-neutral-900">
-                          Época Especial, Exames Combinados (MEC) e Apreciação Descritiva · {selectedDiscipline}
+                        <span className="text-xs font-bold uppercase tracking-wider text-neutral-900">
+                          Época Especial, Exames Combinados (MEC) e Apreciação Descritiva, {selectedDiscipline}
                         </span>
                       </div>
                       <div className="overflow-x-auto">
                         <table className="w-full text-left border-collapse text-xs tabular-nums">
-                          <thead className="bg-neutral-50 border-b border-neutral-200 text-[10px] font-black uppercase text-neutral-700">
+                          <thead className="bg-neutral-50 border-b border-neutral-200 text-[10px] font-bold uppercase text-neutral-700">
                             <tr>
                               <th className="py-2 px-3">Aluno</th>
                               <th className="py-2 px-2 text-center w-24" title="Art. 31.º — Substitui nota anterior">
@@ -2932,13 +2924,13 @@ export const TeacherClassPage: React.FC<TeacherClassPageProps> = ({
                   });
                   setMiniPautasVersion((v) => v + 1);
                   setGradeSaveNotification(
-                    `Notas do ${selectedTrimestre}º Trimestre de ${selectedDiscipline} (${selectedMiniPautaClasse} · ${selectedMiniPautaTurma} · ${modalScale.badgeText}) guardadas e sincronizadas!`
+                    `Notas do ${selectedTrimestre}º Trimestre de ${selectedDiscipline} (${selectedMiniPautaClasse}, ${selectedMiniPautaTurma}, ${modalScale.badgeText}) guardadas e sincronizadas!`
                   );
                   setTimeout(() => {
                     setGradeSaveNotification(null);
                   }, 4500);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-neutral-900 hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-[#f75142] hover:bg-[#f75142] disabled:opacity-50 disabled:cursor-not-allowed px-4 py-2.5 rounded-xl transition-all shadow-2xs cursor-pointer active:scale-95"
               >
                 <Save className="w-3.5 h-3.5 text-white" />
                 <span>Guardar Notas ({selectedTrimestre}º Trimestre) & Sincronizar</span>

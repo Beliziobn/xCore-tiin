@@ -466,7 +466,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
     >
       <div className="bg-white rounded-3xl shadow-2xl border border-neutral-200 w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden animate-in zoom-in-95 duration-150 print:max-h-none print:rounded-none print:border-0 print:shadow-none print:overflow-visible">
         {/* Header Bar */}
-        <div className="no-print print:hidden bg-neutral-900 text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-neutral-800 shrink-0">
+        <div className="no-print print:hidden bg-white text-[#232529] px-5 sm:px-6 py-4 flex items-center justify-between gap-4 border-b border-[#232529]/[0.06] shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-neutral-800 border border-neutral-700 flex items-center justify-center text-white font-bold">
               <Award className="w-4 h-4" />
@@ -506,7 +506,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                   onClick={() => setSelectedPeriodo(p.id)}
                   className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                     selectedPeriodo === p.id
-                      ? 'bg-neutral-900 text-white shadow-xs'
+                      ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                       : 'text-neutral-600 hover:text-neutral-900'
                   }`}
                 >
@@ -640,7 +640,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                   ? 'bg-neutral-400 cursor-not-allowed'
                   : exportSuccess
                   ? 'bg-neutral-800 hover:bg-neutral-700'
-                  : 'bg-neutral-900 hover:bg-neutral-800 active:scale-95'
+                  : 'bg-[#f75142] hover:bg-[#f75142] active:scale-95'
               }`}
             >
               {isExporting ? (
@@ -789,8 +789,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                           rowSpan={2}
                           className="border border-black py-1 px-1 text-center w-[6%] bg-white align-middle"
                         >
-                          Nº
-                        </th>
+                          N.º                         </th>
                         <th
                           rowSpan={2}
                           className="border border-black py-1 px-2 text-center w-[46%] bg-white align-middle"
@@ -829,8 +828,7 @@ export const PautaPdfExportModal: React.FC<PautaPdfExportModalProps> = ({
                           rowSpan={2}
                           className="border border-black py-1 px-0.5 text-center w-[4%] bg-white align-middle"
                         >
-                          Nº
-                        </th>
+                          N.º                         </th>
                         <th
                           rowSpan={2}
                           className="border border-black py-1 px-1.5 text-center w-[26%] bg-white align-middle truncate"

@@ -29,7 +29,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
   schoolId,
   schools,
   lockSchool = true,
-  directorName = 'Diretor de Escola',
+  directorName = 'Director de Escola',
 }) => {
   if (!isOpen) return null;
 

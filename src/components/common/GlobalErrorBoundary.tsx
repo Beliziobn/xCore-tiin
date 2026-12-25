@@ -86,7 +86,7 @@ export class GlobalErrorBoundary extends React.Component<
       <div className="min-h-screen w-full bg-slate-950 text-white flex items-center justify-center p-4 sm:p-6">
         <div className="max-w-lg w-full bg-slate-900/95 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl">
           <div className="flex items-center gap-3.5 mb-5">
-            <div className="w-12 h-12 rounded-2xl bg-[#f75142]/15 border border-[#002133]/30 flex items-center justify-center text-slate-300 shrink-0">
+            <div className="w-12 h-12 rounded-2xl bg-[#f75142]/15 border border-[#E8E8ED] flex items-center justify-center text-slate-300 shrink-0">
               {isChunkError ? (
                 <RefreshCw className="w-6 h-6" />
               ) : (
@@ -94,11 +94,11 @@ export class GlobalErrorBoundary extends React.Component<
               )}
             </div>
             <div>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-300 bg-[#f75142]/10 px-2.5 py-0.5 rounded-full border border-[#002133]/20">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-300 bg-[#f75142]/10 px-2.5 py-0.5 rounded-full border border-[#E8E8ED]">
                 <ShieldAlert className="w-3.5 h-3.5" />
                 Proteção de Carregamento SIGRE
               </span>
-              <h1 className="text-lg sm:text-xl font-extrabold text-white mt-1">
+              <h1 className="text-lg sm:text-xl font-bold text-white mt-1">
                 {isChunkError
                   ? 'Nova Atualização do Sistema Detetada'
                   : 'Recuperação Automática da Interface'}

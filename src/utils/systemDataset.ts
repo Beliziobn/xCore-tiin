@@ -103,6 +103,34 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
       .toLowerCase()
       .replace(/^(usr-|app-|prof-|reg-|dir-|adm-)/i, '');
 
+  // O(1) lookup maps eliminate O(N²) findIndex scans across thousands of teacher records
+  const idxById = new Map<string, number>();
+  const idxByBaseId = new Map<string, number>();
+  const idxByBi = new Map<string, number>();
+  const idxByEmail = new Map<string, number>();
+  const idxByNameSchool = new Map<string, number>();
+  const idxByName = new Map<string, number>();
+
+  const registerTeacherIndex = (t: AdminTeacher, idx: number) => {
+    const uId = String(t.id || '').trim().toLowerCase();
+    if (uId && !idxById.has(uId)) idxById.set(uId, idx);
+    const uBase = stripTId(uId);
+    if (uBase.length >= 4 && !idxByBaseId.has(uBase)) idxByBaseId.set(uBase, idx);
+    const uBi = String(t.registrationData?.biNif || '').trim().replace(/\s+/g, '').toUpperCase();
+    if (uBi.length >= 5 && uBi !== '004928172ME041' && !idxByBi.has(uBi)) idxByBi.set(uBi, idx);
+    const uEmail = String(t.registrationData?.email || '').trim().toLowerCase();
+    if (uEmail && !uEmail.endsWith('@ucore.edu.ao') && !idxByEmail.has(uEmail)) idxByEmail.set(uEmail, idx);
+    const uName = normStr(t.name);
+    const uSchool = normStr(t.schoolName || t.registrationData?.nomeEscola);
+    if (uName.length >= 4) {
+      if (uSchool) {
+        const nsKey = `${uName}::${uSchool}`;
+        if (!idxByNameSchool.has(nsKey)) idxByNameSchool.set(nsKey, idx);
+      }
+      if (!idxByName.has(uName)) idxByName.set(uName, idx);
+    }
+  };
+
   const findMatchingTeacherIndex = (cand: {
     id?: string;
     name?: string;
@@ -112,33 +140,42 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
     schoolId?: string;
   }): number => {
     const cId = String(cand.id || '').trim().toLowerCase();
+    if (cId) {
+      const hit = idxById.get(cId);
+      if (hit !== undefined) return hit;
+    }
     const cBase = stripTId(cId);
+    if (cBase.length >= 4) {
+      const hit = idxByBaseId.get(cBase);
+      if (hit !== undefined) return hit;
+    }
     const cBi = String(cand.biNif || '').trim().replace(/\s+/g, '').toUpperCase();
+    if (cBi.length >= 5 && cBi !== '004928172ME041') {
+      const hit = idxByBi.get(cBi);
+      if (hit !== undefined) return hit;
+    }
     const cEmail = String(cand.email || '').trim().toLowerCase();
+    if (cEmail && !cEmail.endsWith('@ucore.edu.ao')) {
+      const hit = idxByEmail.get(cEmail);
+      if (hit !== undefined) return hit;
+    }
     const cName = normStr(cand.name);
-    const cSchool = normStr(cand.schoolName);
-
-    return unifiedTeachers.findIndex((ut) => {
-      const uId = String(ut.id || '').trim().toLowerCase();
-      if (cId && uId && cId === uId) return true;
-      const uBase = stripTId(uId);
-      if (cBase && uBase && cBase.length >= 4 && cBase === uBase) return true;
-      const uBi = String(ut.registrationData?.biNif || '').trim().replace(/\s+/g, '').toUpperCase();
-      if (cBi.length >= 5 && uBi.length >= 5 && cBi !== '004928172ME041' && uBi !== '004928172ME041' && cBi === uBi) {
-        return true;
+    if (cName.length >= 4) {
+      const cSchool = normStr(cand.schoolName);
+      if (cSchool) {
+        const hitNs = idxByNameSchool.get(`${cName}::${cSchool}`);
+        if (hitNs !== undefined) return hitNs;
       }
-      const uEmail = String(ut.registrationData?.email || '').trim().toLowerCase();
-      if (cEmail && uEmail && !cEmail.endsWith('@ucore.edu.ao') && !uEmail.endsWith('@ucore.edu.ao') && cEmail === uEmail) {
-        return true;
+      const hitName = idxByName.get(cName);
+      if (hitName !== undefined) {
+        const ut = unifiedTeachers[hitName];
+        const uSchool = normStr(ut.schoolName || ut.registrationData?.nomeEscola);
+        if (!cSchool || !uSchool || cSchool === uSchool || (Boolean(cand.schoolId && ut.schoolId) && cand.schoolId === ut.schoolId)) {
+          return hitName;
+        }
       }
-      const uName = normStr(ut.name);
-      const uSchool = normStr(ut.schoolName || ut.registrationData?.nomeEscola);
-      if (cName.length >= 4 && cName === uName) {
-        if (!cSchool || !uSchool) return true;
-        return cSchool === uSchool || (Boolean(cand.schoolId && ut.schoolId) && cand.schoolId === ut.schoolId);
-      }
-      return false;
-    });
+    }
+    return -1;
   };
 
   baseTeachers.forEach((bt) => {
@@ -152,11 +189,13 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
       schoolId: bt.schoolId || bt.registrationData?.escolaId,
     });
     if (idx === -1) {
-      unifiedTeachers.push({
+      const nextTeacher: AdminTeacher = {
         ...bt,
         schoolId: bt.schoolId || bt.registrationData?.escolaId,
         status: bt.status || bt.registrationData?.status || 'Ativo',
-      });
+      };
+      const newIdx = unifiedTeachers.push(nextTeacher) - 1;
+      registerTeacherIndex(nextTeacher, newIdx);
     }
   });
 
@@ -175,7 +214,7 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
       });
       if (existingIdx >= 0) {
         const prev = unifiedTeachers[existingIdx];
-        unifiedTeachers[existingIdx] = {
+        const merged: AdminTeacher = {
           ...prev,
           name: dt.nomeCompleto || prev.name,
           schoolName: tSchool || prev.schoolName,
@@ -190,11 +229,13 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
               : prev.assignedTurmas,
           registrationData: dt,
         };
+        unifiedTeachers[existingIdx] = merged;
+        registerTeacherIndex(merged, existingIdx);
       } else {
-        unifiedTeachers.push({
+        const added: AdminTeacher = {
           id: dt.id,
           name: dt.nomeCompleto,
-          phone: dt.telefone || '+244 923 000 000',
+          phone: dt.telefone || '',
           subject: dt.disciplinas || 'Ensino Geral',
           gradeClass: dt.primaryGradeClass || dt.niveisLecciona?.[0]?.detalhe || dt.niveisLecciona?.[0]?.nome || 'Ensino Primário',
           room: dt.primaryRoom || 'Sala 01',
@@ -207,7 +248,9 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
           presenceRate: 98.5,
           assignedTurmas: dt.assignedTurmas,
           registrationData: dt,
-        });
+        };
+        const newIdx = unifiedTeachers.push(added) - 1;
+        registerTeacherIndex(added, newIdx);
       }
     });
   } catch {}
@@ -230,10 +273,10 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
             schoolId: dt.schoolId || dt.escolaId || dt.registrationData?.escolaId,
           });
           if (existingIdx < 0) {
-            unifiedTeachers.push({
+            const added: AdminTeacher = {
               id: dt.id || `prof-${Date.now()}`,
               name: dt.name,
-              phone: dt.phone || '+244 923 000 000',
+              phone: dt.phone || '',
               subject: dt.subject || 'Ensino Geral',
               gradeClass: dt.gradeClass || 'Ensino Primário',
               room: dt.room || 'Sala 01',
@@ -246,7 +289,9 @@ export function getUnifiedSystemDataset(override?: Partial<SystemDataset>): Syst
               presenceRate: dt.presenceRate ?? 98.5,
               assignedTurmas: dt.assignedTurmas,
               registrationData: dt.registrationData,
-            });
+            };
+            const newIdx = unifiedTeachers.push(added) - 1;
+            registerTeacherIndex(added, newIdx);
           } else if (Array.isArray(dt.assignedTurmas) && dt.assignedTurmas.length > 0 && !unifiedTeachers[existingIdx].assignedTurmas?.length) {
             unifiedTeachers[existingIdx] = {
               ...unifiedTeachers[existingIdx],
@@ -395,7 +440,7 @@ export function filterDatasetForSchoolDirector(
         attendanceRate: 95,
         category: 'Ensino Primário',
         natureza: 'Pública',
-        phone: '+244 923 000 000',
+        phone: '',
         email: 'escola@quessua.med.gov.ao',
       },
     ];

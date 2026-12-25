@@ -62,9 +62,9 @@ export const VideoTile: React.FC<VideoTileProps> = ({
       id={`video-tile-${id}`}
       className={`group relative bg-white rounded-[18px] overflow-hidden flex items-center justify-center border transition-all duration-200 shadow-xs ${
         isSpeaking
-          ? 'ring-2 ring-[#002133]/25 border-[#002133]/60 shadow-md'
+          ? 'ring-2 ring-[#f75142]/25 border-[#E8E8ED] shadow-md'
           : isPinned
-          ? 'ring-2 ring-[#002133]/25 border-[#002133]/60'
+          ? 'ring-2 ring-[#f75142]/25 border-[#E8E8ED]'
           : 'border-[#E2E8F0] hover:border-slate-300'
       } ${className}`}
     >
@@ -100,7 +100,7 @@ export const VideoTile: React.FC<VideoTileProps> = ({
             {isSpeaking && (
               <span className="absolute -bottom-1 -right-1 flex h-5 w-5">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-slate-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-5 w-5 bg-[#002133] border-2 border-white"></span>
+                <span className="relative inline-flex rounded-full h-5 w-5 bg-[#f75142] border-2 border-white"></span>
               </span>
             )}
           </div>
@@ -124,7 +124,7 @@ export const VideoTile: React.FC<VideoTileProps> = ({
             {role}
           </span>
           {isScreenSharing && (
-            <span className="flex items-center gap-1 bg-slate-50 text-[#002133] border border-slate-200 text-[11px] font-semibold px-2.5 py-1 rounded-md">
+            <span className="flex items-center gap-1 bg-slate-50 text-[#232529] border border-slate-200 text-[11px] font-semibold px-2.5 py-1 rounded-md">
               <Monitor className="w-3 h-3" />
               <span>Apresentação</span>
             </span>
@@ -133,8 +133,8 @@ export const VideoTile: React.FC<VideoTileProps> = ({
 
         {/* Hand Raised Banner */}
         {isHandRaised && (
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 text-[#002133] border border-slate-200 text-xs font-semibold shadow-xs animate-bounce">
-            <Hand className="w-3.5 h-3.5 fill-[#002133] text-[#002133]" />
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-50 text-[#232529] border border-slate-200 text-xs font-semibold shadow-xs animate-bounce">
+            <Hand className="w-3.5 h-3.5 fill-[#232529] text-[#232529]" />
             <span>Mão Levantada</span>
           </div>
         )}
@@ -155,7 +155,7 @@ export const VideoTile: React.FC<VideoTileProps> = ({
             className={`w-8 h-8 rounded-full flex items-center justify-center text-xs shadow-xs ${
               isAudioMuted
                 ? 'bg-[#FEF3C7] text-[#B45309] border border-slate-200'
-                : 'bg-slate-50 text-[#002133] border border-slate-200'
+                : 'bg-slate-50 text-[#232529] border border-slate-200'
             }`}
             title={isAudioMuted ? 'Microfone desativado' : 'Microfone ativo'}
           >
@@ -168,7 +168,7 @@ export const VideoTile: React.FC<VideoTileProps> = ({
               onClick={onTogglePin}
               className={`w-8 h-8 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-xs ${
                 isPinned
-                  ? 'bg-[#002133] text-white'
+                  ? 'bg-[#f75142] text-white'
                   : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200 opacity-0 group-hover:opacity-100'
               }`}
               title={isPinned ? 'Desafixar vídeo' : 'Fixar orador em destaque'}

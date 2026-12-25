@@ -85,7 +85,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
   const [codigoEscola, setCodigoEscola] = useState(schools[0]?.codigoSIGE || '');
   const [naturezaEscola, setNaturezaEscola] = useState<TeacherNaturezaEscola>('Pública');
   const [provinciaEscola, setProvinciaEscola] = useState('Malanje');
-  const [municipioEscola, setMunicipioEscola] = useState('Quéssua');
+  const [municipioEscola, setMunicipioEscola] = useState('Quêssua');
   const [niveisEscolaOferece, setNiveisEscolaOferece] = useState<string[]>([
     'Classe de Iniciação',
     'Ensino Primário (1.ª a 6.ª)',
@@ -101,8 +101,8 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
   const [dedicacao, setDedicacao] = useState<DirectorDedicacao>('Tempo Inteiro');
   const [anosExperienciaDirector, setAnosExperienciaDirector] = useState<number>(4);
   const [anosServicoEducacao, setAnosServicoEducacao] = useState<number>(14);
-  const [situacaoMandato, setSituacaoMandato] = useState<'Atual / Em Exercício' | 'Anterior / Histórico'>(
-    'Atual / Em Exercício'
+  const [situacaoMandato, setSituacaoMandato] = useState<'Actual / Em Exercício' | 'Anterior / Histórico'>(
+    'Actual / Em Exercício'
   );
 
   // 4. Formação Pedagógica e Académica
@@ -225,7 +225,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
           `ESC-QSS-${target.id.replace('esc-', '').padStart(3, '0')}`
       );
       setProvinciaEscola(regData.endereco?.provincia || 'Malanje');
-      setMunicipioEscola(regData.endereco?.municipio || 'Quéssua');
+      setMunicipioEscola(regData.endereco?.municipio || 'Quêssua');
       setProfessoresSobDirecao(
         target.teachersCount || regData.pessoal?.totalDocentesProfessores || 0
       );
@@ -271,7 +271,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
       setEmailInstitucional(initialData.emailInstitucional || '');
       setMorada(initialData.morada);
       setProvinciaResidencia(initialData.provinciaResidencia || 'Malanje');
-      setMunicipioResidencia(initialData.municipioResidencia || 'Quéssua');
+      setMunicipioResidencia(initialData.municipioResidencia || 'Quêssua');
 
       if (initialData.escolaId) {
         setSelectedSchoolId(initialData.escolaId);
@@ -280,7 +280,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
       setCodigoEscola(initialData.codigoEscola || '');
       setNaturezaEscola(initialData.naturezaEscola);
       setProvinciaEscola(initialData.provinciaEscola || 'Malanje');
-      setMunicipioEscola(initialData.municipioEscola || 'Quéssua');
+      setMunicipioEscola(initialData.municipioEscola || 'Quêssua');
       setNiveisEscolaOferece(initialData.niveisEscolaOferece || ['Ensino Primário (1.ª a 6.ª)']);
       setNiveisEscolaOutro(initialData.niveisEscolaOutro || '');
 
@@ -295,7 +295,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
       setSituacaoMandato(
         initialData.situacaoMandato === 'Anterior / Histórico'
           ? 'Anterior / Histórico'
-          : 'Atual / Em Exercício'
+          : 'Actual / Em Exercício'
       );
 
       setTemFormacaoPedagogica(initialData.temFormacaoPedagogica);
@@ -670,48 +670,48 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-3 bg-[#132238]/70 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-3 bg-[#232529]/55 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
       <div
-        className="flex flex-col w-full h-[100dvh] sm:h-[94dvh] sm:max-w-[1440px] bg-[#f5f7fa] text-[#26364d] sm:rounded-[10px] overflow-hidden shadow-[0_20px_50px_rgba(19,34,56,0.3)] border border-[#dce3ec]"
+        className="flex flex-col w-full h-[100dvh] sm:h-[94dvh] sm:max-w-[1440px] bg-[#FBFBFD] text-[#232529] sm:rounded-[28px] overflow-hidden shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* ==================== TOPBAR ==================== */}
-        <header className="min-h-[64px] px-4 sm:px-7 bg-[#132238] text-white flex flex-wrap items-center justify-between gap-3 border-b border-white/10 shrink-0 py-2">
+        <header className="min-h-[64px] px-4 sm:px-7 bg-white text-[#232529] flex flex-wrap items-center justify-between gap-3 border-b border-[#E8E8ED] shrink-0 py-2.5">
           <div className="flex items-center gap-3.5">
             <div
-              className="w-[34px] h-[34px] rounded-[7px] bg-[#dbe7f2] text-[#132238] grid place-items-center font-extrabold text-sm tracking-[0.02em] shrink-0"
+              className="w-[38px] h-[38px] rounded-[14px] bg-[#f75142]/10 text-[#f75142] grid place-items-center font-bold text-sm tracking-[0.02em] shrink-0"
               aria-hidden="true"
             >
               GE
             </div>
             <div className="flex flex-col gap-0.5">
-              <strong className="text-[15px] font-bold leading-tight">Gestão Escolar</strong>
-              <span className="text-xs text-white/72">Área de direcção escolar</span>
+              <strong className="text-[15px] font-bold leading-tight text-[#232529]">Gestão Escolar</strong>
+              <span className="text-xs text-[#6E6E73]">Área de direcção escolar</span>
             </div>
           </div>
 
-          <div className="hidden lg:flex items-center gap-2.5 text-[13px] text-white/82">
+          <div className="hidden lg:flex items-center gap-2.5 text-[13px] text-[#6E6E73] font-medium">
             <span>
-              {nomeEscola || 'Direcção Municipal'} · Ano lectivo 2026/2027
+              {nomeEscola || 'Direcção Municipal'} — Ano lectivo 2026/2027
             </span>
           </div>
 
           <div className="flex items-center gap-2.5">
-            <span className="hidden sm:inline-flex items-center gap-2 text-xs text-white/78">
-              <span className="w-2 h-2 rounded-full bg-[#34d399]" />
+            <span className="hidden sm:inline-flex items-center gap-2 text-xs text-[#6E6E73]">
+              <span className="w-2 h-2 rounded-full bg-[#f75142]" />
               <span>{draftStatusText}</span>
             </span>
             <button
               type="button"
               onClick={() => handleSaveDraft(false)}
-              className="px-3.5 py-2 rounded-[6px] text-[13px] font-bold bg-white/10 text-white border border-white/14 hover:bg-white/15 transition cursor-pointer"
+              className="px-4 py-2 rounded-full text-xs font-semibold bg-[#F2F2F7] text-[#232529] hover:bg-[#E8E8ED] transition cursor-pointer"
             >
               Guardar rascunho
             </button>
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-2 rounded-[6px] text-[13px] font-bold bg-white/10 text-white border border-white/14 hover:bg-rose-600/80 hover:border-rose-500 transition cursor-pointer flex items-center gap-1.5"
+              className="px-4 py-2 rounded-full text-xs font-semibold bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] transition cursor-pointer flex items-center gap-1.5"
               title="Fechar formulário"
             >
               <span>Fechar</span>
@@ -724,18 +724,18 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
         <div className="flex-1 grid grid-cols-1 lg:grid-cols-[238px_minmax(0,1fr)] xl:grid-cols-[238px_minmax(0,1fr)_294px] min-h-0 overflow-hidden">
           {/* LEFT SIDEBAR: PROCESS STEPS */}
           <aside
-            className="hidden lg:flex flex-col bg-white border-r border-[#dce3ec] p-6 px-[18px] overflow-y-auto"
-            aria-label="Etapas do cadastro de director"
+            className="hidden lg:flex flex-col bg-white border-r border-[#E8E8ED] p-6 px-[18px] overflow-y-auto"
+            aria-label="Etapas do registo de director"
           >
-            <div className="px-1.5 pb-[18px] border-b border-[#dce3ec] mb-[18px]">
-              <p className="m-0 text-[11px] font-bold uppercase tracking-[0.06em] text-[#6d7c91]">
+            <div className="px-1.5 pb-[18px] border-b border-[#E8E8ED] mb-[18px]">
+              <p className="m-0 text-[11px] font-bold uppercase tracking-[0.06em] text-[#6E6E73]">
                 Processo actual
               </p>
-              <h2 className="mt-1.5 mb-1 text-[18px] font-bold text-[#132238]">
+              <h2 className="mt-1.5 mb-1 text-[18px] font-bold text-[#232529]">
                 {initialData ? 'Actualizar director' : 'Novo director'}
               </h2>
-              <p className="m-0 text-[13px] leading-[1.45] text-[#6d7c91]">
-                Preencha os dados por etapa. O nº do BI é único em todo o sistema.
+              <p className="m-0 text-[13px] leading-[1.45] text-[#6E6E73]">
+                Preencha os dados por etapa. O n.º do B.I. é único em todo o sistema.
               </p>
             </div>
 
@@ -748,19 +748,19 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                     <button
                       type="button"
                       onClick={() => setActiveTab(st.num)}
-                      className={`w-full border-0 rounded-[6px] p-2.5 text-left grid grid-cols-[28px_minmax(0,1fr)] gap-2.5 items-start cursor-pointer transition ${
+                      className={`w-full border-0 rounded-[14px] p-2.5 text-left grid grid-cols-[28px_minmax(0,1fr)] gap-2.5 items-start cursor-pointer transition ${
                         isActive
-                          ? 'bg-[#edf2f7]'
-                          : 'bg-transparent hover:bg-[#f5f7fa]'
+                          ? 'bg-[#F2F2F7]'
+                          : 'bg-transparent hover:bg-[#FBFBFD]'
                       }`}
                     >
                       <span
                         className={`w-[28px] h-[28px] rounded-full grid place-items-center text-xs font-bold border transition ${
                           isActive
-                            ? 'bg-[#132238] border-[#132238] text-white'
+                            ? 'bg-[#f75142] border-[#f75142] text-white'
                             : isDone
-                            ? 'bg-[#f1f5f9] border-[#cbd5e1] text-[#002133]'
-                            : 'bg-white border-[#dce3ec] text-[#6d7c91]'
+                            ? 'bg-[#F2F2F7] border-[#E8E8ED] text-[#232529]'
+                            : 'bg-white border-[#E8E8ED] text-[#6E6E73]'
                         }`}
                       >
                         {isDone ? '✓' : st.num}
@@ -817,7 +817,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
               {/* PAGE HEADER */}
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
                 <div>
-                  <p className="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.06em] text-[#002133]">
+                  <p className="m-0 mb-1.5 text-xs font-bold uppercase tracking-[0.06em] text-[#232529]">
                     Direcção escolar
                   </p>
                   <h1 className="m-0 text-2xl sm:text-[30px] leading-[1.18] font-bold text-[#132238]">
@@ -868,7 +868,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
                       <div className="sm:col-span-2 flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Nome completo do director(a) <span className="text-[#b42318]">*</span>
+                          Nome completo do director(a)
                         </label>
                         <input
                           type="text"
@@ -882,7 +882,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Número do Bilhete de Identidade (BI) <span className="text-[#b42318]">*</span>
+                          Número do Bilhete de Identidade (BI)
                         </label>
                         <input
                           type="text"
@@ -896,7 +896,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Sexo <span className="text-[#b42318]">*</span>
+                          Sexo
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {(['Feminino', 'Masculino', 'Outro'] as const).map((s) => {
@@ -908,7 +908,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                                 onClick={() => setSexo(s)}
                                 className={`min-h-[43px] px-3 py-2 rounded-[6px] border text-[13px] font-bold transition cursor-pointer ${
                                   selected
-                                    ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                    ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                     : 'border-[#cfd8e3] bg-white text-[#26364d]'
                                 }`}
                               >
@@ -921,7 +921,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Data de nascimento <span className="text-[#b42318]">*</span>
+                          Data de nascimento
                         </label>
                         <input
                           type="date"
@@ -934,14 +934,14 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Contacto telefónico <span className="text-[#b42318]">*</span>
+                          Contacto telefónico
                         </label>
                         <input
                           type="tel"
                           required
                           value={telefone}
                           onChange={(e) => setTelefone(e.target.value)}
-                          placeholder="+244 923 000 000"
+                          placeholder="9XX XXX XXX"
                           className="w-full h-[43px] px-3.5 rounded-[6px] border border-[#cfd8e3] bg-white text-[#26364d] text-sm font-mono"
                         />
                       </div>
@@ -953,10 +953,10 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                         Cálculo automático pela data de nascimento:
                       </span>
                       <div className="flex flex-wrap gap-2">
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-[#cbd5e1] text-xs font-bold text-[#002133]">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-[#cbd5e1] text-xs font-bold text-[#232529]">
                           Idade: {calculatedAge} anos
                         </span>
-                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-[#cbd5e1] text-xs font-bold text-[#002133]">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-white border border-[#cbd5e1] text-xs font-bold text-[#232529]">
                           Faixa etária: {calculatedFaixaEtaria}
                         </span>
                       </div>
@@ -988,7 +988,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                             type="text"
                             value={morada}
                             onChange={(e) => setMorada(e.target.value)}
-                            placeholder="Bairro Central de Quéssua"
+                            placeholder="Bairro Central de Quêssua"
                             className="w-full h-[43px] px-3.5 rounded-[6px] border border-[#cfd8e3] bg-white text-[#26364d] text-sm"
                           />
                         </div>
@@ -1085,7 +1085,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                               Salas / Turmas
                             </small>
                             <strong className="text-sm font-bold text-[#132238]">
-                              {currentSc.roomsCount || reg.infraestrutura.totalSalas || 0} salas · {currentSc.turmasCount || reg.infraestrutura.turmasFuncionamento || 0} turmas
+                              {currentSc.roomsCount || reg.infraestrutura.totalSalas || 0} salas, {currentSc.turmasCount || reg.infraestrutura.turmasFuncionamento || 0} turmas
                             </strong>
                           </div>
                           <div>
@@ -1100,7 +1100,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                             <small className="block text-[11px] uppercase tracking-[0.05em] text-[#6d7c91] mb-1">
                               Localização
                             </small>
-                            <strong className="text-sm font-bold text-[#002133] block truncate">
+                            <strong className="text-sm font-bold text-[#232529] block truncate">
                               {currentSc.location}
                             </strong>
                           </div>
@@ -1111,7 +1111,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
                       <div className="sm:col-span-2 flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Escola onde exerce a direcção <span className="text-[#b42318]">*</span>
+                          Escola onde exerce a direcção
                         </label>
                         <select
                           value={selectedSchoolId}
@@ -1143,7 +1143,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Natureza da escola <span className="text-[#b42318]">*</span>
+                          Natureza da escola
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           {(['Pública', 'Público-Privada', 'Privada'] as const).map((nat) => {
@@ -1155,7 +1155,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                                 onClick={() => setNaturezaEscola(nat)}
                                 className={`min-h-[43px] px-2.5 py-2 rounded-[6px] border text-xs font-bold transition cursor-pointer ${
                                   selected
-                                    ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                    ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                     : 'border-[#cfd8e3] bg-white text-[#26364d]'
                                 }`}
                               >
@@ -1169,7 +1169,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
                     <div className="mt-[22px] pt-[18px] border-t border-[#dce3ec]">
                       <label className="block text-[13px] font-bold text-[#132238] mb-2.5">
-                        Níveis que a escola oferece <span className="text-[#b42318]">*</span>
+                        Níveis que a escola oferece
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {ESCOLA_NIVEIS_OPTIONS.map((nivel) => {
@@ -1181,12 +1181,12 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                               onClick={() => toggleNivelEscola(nivel)}
                               className={`p-3 rounded-[6px] border text-left text-[13px] font-bold transition cursor-pointer flex items-center justify-between ${
                                 isChecked
-                                  ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                  ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                   : 'border-[#cfd8e3] bg-white text-[#26364d]'
                               }`}
                             >
                               <span>{nivel}</span>
-                              {isChecked && <Check className="w-4 h-4 text-[#002133]" />}
+                              {isChecked && <Check className="w-4 h-4 text-[#232529]" />}
                             </button>
                           );
                         })}
@@ -1245,7 +1245,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-[18px]">
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Cargo exacto <span className="text-[#b42318]">*</span>
+                          Cargo exacto
                         </label>
                         <select
                           value={cargo}
@@ -1262,7 +1262,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Data de nomeação <span className="text-[#b42318]">*</span>
+                          Data de nomeação
                         </label>
                         <input
                           type="date"
@@ -1274,7 +1274,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Regime funcional <span className="text-[#b42318]">*</span>
+                          Regime funcional
                         </label>
                         <select
                           value={regime}
@@ -1291,7 +1291,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Dedicação à função directiva <span className="text-[#b42318]">*</span>
+                          Dedicação à função directiva
                         </label>
                         <div className="grid grid-cols-2 gap-2">
                           {(['Tempo Inteiro', 'Acumula com leccionação'] as const).map((d) => {
@@ -1303,7 +1303,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                                 onClick={() => setDedicacao(d)}
                                 className={`min-h-[43px] px-3 py-2 rounded-[6px] border text-xs font-bold transition cursor-pointer ${
                                   selected
-                                    ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                    ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                     : 'border-[#cfd8e3] bg-white text-[#26364d]'
                                 }`}
                               >
@@ -1391,7 +1391,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                     <div className="space-y-4">
                       <div>
                         <label className="block text-[13px] font-bold text-[#132238] mb-2">
-                          Possui formação pedagógica? <span className="text-[#b42318]">*</span>
+                          Possui formação pedagógica?
                         </label>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                           <button
@@ -1399,7 +1399,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                             onClick={() => handleToggleFormacaoPedagogica(true)}
                             className={`p-3.5 rounded-[6px] border text-left text-[13px] font-bold transition cursor-pointer ${
                               temFormacaoPedagogica
-                                ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                 : 'border-[#cfd8e3] bg-white text-[#26364d]'
                             }`}
                           >
@@ -1410,7 +1410,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                             onClick={() => handleToggleFormacaoPedagogica(false)}
                             className={`p-3.5 rounded-[6px] border text-left text-[13px] font-bold transition cursor-pointer ${
                               !temFormacaoPedagogica
-                                ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                 : 'border-[#cfd8e3] bg-white text-[#26364d]'
                             }`}
                           >
@@ -1485,7 +1485,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
                       <div className="p-4 rounded-[6px] border border-[#cbd5e1] bg-[#f1f5f9] flex items-center justify-between">
                         <div>
-                          <small className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#002133]">
+                          <small className="block text-[11px] font-bold uppercase tracking-[0.06em] text-[#232529]">
                             Classificação automática (Censo MED)
                           </small>
                           <strong className="text-sm font-bold text-[#132238]">
@@ -1496,7 +1496,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
 
                       <div className="flex flex-col gap-[7px]">
                         <label className="text-[13px] font-bold text-[#132238]">
-                          Nível académico / habilitação literária <span className="text-[#b42318]">*</span>
+                          Nível académico / habilitação literária
                         </label>
                         <select
                           value={nivelAcademico}
@@ -1924,12 +1924,12 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                               onClick={() => toggleDesafioGestao(desafio)}
                               className={`p-3 rounded-[6px] border text-left text-xs font-bold transition cursor-pointer flex items-center justify-between ${
                                 isChecked
-                                  ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                  ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                   : 'border-[#cfd8e3] bg-white text-[#26364d]'
                               }`}
                             >
                               <span>{desafio}</span>
-                              {isChecked && <Check className="w-3.5 h-3.5 text-[#002133] shrink-0" />}
+                              {isChecked && <Check className="w-3.5 h-3.5 text-[#232529] shrink-0" />}
                             </button>
                           );
                         })}
@@ -1950,7 +1950,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                               onClick={() => setDisponibilidadeFormacaoContinua(disp)}
                               className={`min-h-[42px] px-3 py-2 rounded-[6px] border text-xs font-bold transition cursor-pointer ${
                                 selected
-                                  ? 'border-[#132238] bg-[#f2f5f8] text-[#132238] shadow-[0_0_0_1px_#132238]'
+                                  ? 'border-[#132238] bg-[#F2F2F7] text-[#132238] shadow-[0_0_0_1px_#132238]'
                                   : 'border-[#cfd8e3] bg-white text-[#26364d]'
                               }`}
                             >
@@ -2065,7 +2065,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                           <button
                             type="button"
                             onClick={handleAddPreviousDirector}
-                            className="px-3.5 py-1.5 rounded-[6px] bg-[#002133] text-white text-xs font-bold cursor-pointer"
+                            className="px-3.5 py-1.5 rounded-[6px] bg-[#f75142] text-white text-xs font-bold cursor-pointer"
                           >
                             Guardar registo
                           </button>
@@ -2083,7 +2083,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                             <div>
                               <strong className="text-sm font-bold text-[#132238]">{prevDir.nomeCompleto}</strong>
                               <span className="block text-xs text-[#6d7c91]">
-                                {prevDir.cargo} · {prevDir.periodoInicio} – {prevDir.periodoFim}
+                                {prevDir.cargo}, {prevDir.periodoInicio} – {prevDir.periodoFim}
                               </span>
                             </div>
                             <button
@@ -2117,7 +2117,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                             Escola vinculada
                           </small>
                           <strong className="text-sm font-bold text-[#132238]">
-                            {nomeEscola || '—'} · {naturezaEscola}
+                            {nomeEscola || '—'}, {naturezaEscola}
                           </strong>
                         </div>
                         <div className="p-3.5 rounded-[6px] bg-[#f8fafc] border border-[#dce3ec]">
@@ -2125,7 +2125,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                             Cargo e regime
                           </small>
                           <strong className="text-sm font-bold text-[#132238]">
-                            {cargo} · {regime} ({dedicacao})
+                            {cargo}, {regime} ({dedicacao})
                           </strong>
                         </div>
                         <div className="p-3.5 rounded-[6px] bg-[#f8fafc] border border-[#dce3ec]">
@@ -2133,7 +2133,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                             Formação e grau académico
                           </small>
                           <strong className="text-sm font-bold text-[#132238]">
-                            {nivelAcademico} · {calculatedPedagogicalClass}
+                            {nivelAcademico}, {calculatedPedagogicalClass}
                           </strong>
                         </div>
                       </div>
@@ -2157,7 +2157,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                         </button>
                         <button
                           type="submit"
-                          className="min-h-[42px] px-[18px] py-2.5 rounded-[6px] bg-[#002133] hover:bg-[#0f3247] text-white text-[13px] font-bold transition cursor-pointer"
+                          className="min-h-[42px] px-[18px] py-2.5 rounded-[6px] bg-[#f75142] hover:bg-[#0f3247] text-white text-[13px] font-bold transition cursor-pointer"
                         >
                           {initialData ? 'Guardar alterações' : 'Concluir homologação'}
                         </button>
@@ -2189,7 +2189,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                 </div>
                 <div className="h-[7px] rounded-full bg-[#e6edf5] overflow-hidden">
                   <span
-                    className="block h-full bg-[#002133] transition-all duration-200"
+                    className="block h-full bg-[#f75142] transition-all duration-200"
                     style={{ width: `${fillProgressPercent}%` }}
                   />
                 </div>
@@ -2219,7 +2219,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                     Escola
                   </dt>
                   <dd className="m-0 text-[13px] font-bold text-[#132238] leading-[1.4] break-words">
-                    {nomeEscola ? `${nomeEscola} · ${naturezaEscola}` : 'Não seleccionada'}
+                    {nomeEscola ? `${nomeEscola}, ${naturezaEscola}` : 'Não seleccionada'}
                   </dd>
                 </div>
 
@@ -2228,7 +2228,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                     Cargo e regime
                   </dt>
                   <dd className="m-0 text-[13px] font-bold text-[#132238] leading-[1.4] break-words">
-                    {cargo} · {regime}
+                    {cargo}, {regime}
                   </dd>
                 </div>
 
@@ -2237,7 +2237,7 @@ export const DirectorRegistrationModal: React.FC<DirectorRegistrationModalProps>
                     Formação
                   </dt>
                   <dd className="m-0 text-[13px] font-bold text-[#132238] leading-[1.4] break-words">
-                    {nivelAcademico} · {calculatedPedagogicalClass}
+                    {nivelAcademico}, {calculatedPedagogicalClass}
                   </dd>
                 </div>
               </dl>

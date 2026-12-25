@@ -48,7 +48,7 @@ function Calendar({
         range_end: "bg-slate-500/20 rounded-r-full",
         range_middle: "bg-slate-500/20",
         selected: "text-slate-900",
-        today: "font-bold text-[#002133]",
+        today: "font-bold text-[#232529]",
         outside: "text-slate-300 opacity-40 hover:opacity-70 pointer-events-none",
         disabled: "text-slate-300 opacity-30 cursor-not-allowed",
         hidden: "invisible",

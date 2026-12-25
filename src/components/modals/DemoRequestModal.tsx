@@ -35,7 +35,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
     email: '',
     telefone: '',
     escola: '',
-    cargo: 'Diretor(a) Geral',
+    cargo: 'Director(a) Geral',
     numAlunos: '301 a 800 alunos',
     municipio: '',
     mensagem: '',
@@ -84,7 +84,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
       email: '',
       telefone: '',
       escola: '',
-      cargo: 'Diretor(a) Geral',
+      cargo: 'Director(a) Geral',
       numAlunos: '301 a 800 alunos',
       municipio: '',
       mensagem: '',
@@ -126,8 +126,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                 {/* Nome */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Nome Completo *
-                  </label>
+                    Nome Completo</label>
                   <div className="relative">
                     <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input
@@ -136,7 +135,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                       placeholder="Ex: Dra. Maria Santos"
                       value={formData.nome}
                       onChange={(e) => setFormData({ ...formData, nome: e.target.value })}
-                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#002133] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all"
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#232529] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all"
                     />
                   </div>
                 </div>
@@ -144,15 +143,14 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                 {/* Cargo */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Seu Cargo / Função *
-                  </label>
+                    Seu Cargo / Função</label>
                   <select
                     value={formData.cargo}
                     onChange={(e) => setFormData({ ...formData, cargo: e.target.value })}
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#002133] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all"
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#232529] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all"
                   >
-                    <option value="Diretor(a) Geral">Diretor(a) Geral</option>
-                    <option value="Diretor(a) Pedagógico(a)">Diretor(a) Pedagógico(a)</option>
+                    <option value="Director(a) Geral">Director(a) Geral</option>
+                    <option value="Director(a) Pedagógico(a)">Director(a) Pedagógico(a)</option>
                     <option value="Secretário(a) de Educação">Secretário(a) de Educação / SME</option>
                     <option value="Coordenador(a) Pedagógico(a)">Coordenador(a) Pedagógico(a)</option>
                     <option value="Secretário(a) Escolar">Secretário(a) Escolar</option>
@@ -166,8 +164,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                 {/* E-mail */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    E-mail Institucional *
-                  </label>
+                    E-mail Institucional</label>
                   <div className="relative">
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input
@@ -176,7 +173,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                       placeholder="seu.email@escola.gov.ao"
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#002133] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all"
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#232529] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all"
                     />
                   </div>
                 </div>
@@ -184,17 +181,16 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                 {/* Telefone / WhatsApp */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Telefone / WhatsApp *
-                  </label>
+                    Telefone / WhatsApp</label>
                   <div className="relative">
                     <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input
                       type="tel"
                       required
-                      placeholder="+244 923 000 000"
+                      placeholder="9XX XXX XXX"
                       value={formData.telefone}
                       onChange={(e) => setFormData({ ...formData, telefone: e.target.value })}
-                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#002133] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all"
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#232529] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all"
                     />
                   </div>
                 </div>
@@ -204,8 +200,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                 {/* Nome da Escola */}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Escola ou Rede de Ensino *
-                  </label>
+                    Escola ou Rede de Ensino</label>
                   <div className="relative">
                     <School className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
                     <input
@@ -214,7 +209,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                       placeholder="Ex: Complexo Escolar de Quêssua"
                       value={formData.escola}
                       onChange={(e) => setFormData({ ...formData, escola: e.target.value })}
-                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#002133] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all"
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#232529] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all"
                     />
                   </div>
                 </div>
@@ -227,7 +222,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                   <select
                     value={formData.numAlunos}
                     onChange={(e) => setFormData({ ...formData, numAlunos: e.target.value })}
-                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#002133] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all"
+                    className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#232529] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all"
                   >
                     <option value="Até 300 alunos">Até 300 alunos</option>
                     <option value="301 a 800 alunos">301 a 800 alunos</option>
@@ -247,7 +242,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                   placeholder="Ex: Precisamos organizar o livro de ponto dos professores e automatizar boletins de notas."
                   value={formData.mensagem}
                   onChange={(e) => setFormData({ ...formData, mensagem: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#002133] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all resize-none"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-[#232529] font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#f75142] focus:border-transparent transition-all resize-none"
                 />
               </div>
 
@@ -255,7 +250,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
               <div className="pt-2">
                 <button
                   type="submit"
-                  className="w-full py-3 px-6 rounded-xl bg-slate-900 hover:bg-black text-white font-bold text-xs sm:text-sm shadow-2xs active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-3 px-6 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white shadow-[var(--shadow-soft-cta)] font-bold text-xs sm:text-sm shadow-2xs active:scale-98 transition-all flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
                   <span>Enviar Solicitação de Demonstração</span>
@@ -284,22 +279,22 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
         ) : (
           /* Confirmation State */
           <div className="p-5 sm:p-10 text-center animate-in zoom-in-95 duration-200">
-            <div className="w-16 h-16 rounded-2xl bg-slate-100 text-[#002133] border border-slate-200 flex items-center justify-center mx-auto mb-4 shadow-sm">
+            <div className="w-16 h-16 rounded-2xl bg-slate-100 text-[#232529] border border-slate-200 flex items-center justify-center mx-auto mb-4 shadow-sm">
               <CheckCircle2 className="w-9 h-9" />
             </div>
 
             <span className="text-xs font-bold uppercase tracking-widest text-slate-600">
               Solicitação Registada com Sucesso!
             </span>
-            <h3 className="text-2xl sm:text-3xl font-black text-[#002133] mt-1 mb-3">
+            <h3 className="text-2xl sm:text-3xl font-bold text-[#232529] mt-1 mb-3">
               Obrigado, {formData.nome.split(' ')[0] || 'Gestor(a)'}!
             </h3>
             <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
               O pedido da instituição <strong className="text-slate-800">{formData.escola || 'sua escola'}</strong> foi enviado para a Direcção Municipal da Educação do Quêssua.
             </p>
 
-            <div className="mt-8 p-5 bg-slate-50 rounded-2xl border border-slate-200 text-left max-w-md mx-auto">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#002133] mb-2">
+            <div className="mt-8 p-5 bg-slate-50 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] text-left max-w-md mx-auto">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#232529] mb-2">
                 <ShieldCheck className="w-4 h-4 text-[#f75142]" />
                 <span>Acesso Oficial ao SIGRE:</span>
               </div>
@@ -313,7 +308,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                   handleReset();
                   onStartDemoSession('diretor');
                 }}
-                className="w-full py-3 px-4 rounded-xl bg-[#002133] hover:bg-[#001726] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md mb-2.5"
+                className="w-full py-3 px-4 rounded-xl bg-[#f75142] hover:bg-[#232529] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md mb-2.5"
               >
                 <GraduationCap className="w-4 h-4 text-[#f75142]" />
                 <span>Entrar ou Criar Conta Oficial</span>
@@ -326,7 +321,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                   onClick={() => {
                     const recipient = formData.nome || 'Gestor Escolar';
                     const school = formData.escola || 'Instituição de Ensino';
-                    const email = formData.email || 'contato@escola.ao';
+                    const email = formData.email || 'contacto@escola.ao';
                     const ref = `DEMO-${Math.floor(100000 + Math.random() * 900000)}`;
                     handleReset();
                     onOpenThankYouPage({
@@ -338,7 +333,7 @@ export const DemoRequestModal: React.FC<DemoRequestModalProps> = ({
                   }}
                   className="w-full py-2.5 px-4 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-[#002133]" />
+                  <CheckCircle2 className="w-4 h-4 text-[#232529]" />
                   <span>Ver Comprovativo Oficial (Página de Obrigado)</span>
                 </button>
               )}

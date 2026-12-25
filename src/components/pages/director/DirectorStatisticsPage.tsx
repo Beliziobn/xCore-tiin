@@ -8,10 +8,12 @@ import {
 } from 'lucide-react';
 import { Hero } from '../../Hero';
 import { StatCardItem } from '../../StatCardItem';
-import { GenderDonutChart } from '../../charts/GenderDonutChart';
-import { PerformanceBarChart } from '../../charts/PerformanceBarChart';
 import { AttendanceAreaChart } from '../../charts/AttendanceAreaChart';
-import { DocumentStatusChart } from '../../charts/DocumentStatusChart';
+import {
+  RadialPetalChart,
+  CapsulePillBarChart,
+  VariableRadiusSemiDonut,
+} from '../../charts/SigreCharts';
 import { ChartDrillDownModal, DrillDownFilter } from '../../charts/ChartDrillDownModal';
 import { ModalLoadingSkeleton } from '../../common/ViewSkeletons';
 import { SchoolAnnouncementsBanner } from '../../announcements/SchoolAnnouncementsBanner';
@@ -73,7 +75,7 @@ function mapAdminStudentToProfile(st: AdminStudent, idx: number): StudentProfile
     periodo: regAny.turno || regAny.periodo || 'Manhã',
     classe: cl,
     sala: regAny.sala || 'Sala 01',
-    encarregado: `${st.guardianName || regAny.encarregado || regAny.encarregadoNome || 'Encarregado'} (${scName} • ${cl} - ${tu})`,
+    encarregado: `${st.guardianName || regAny.encarregado || regAny.encarregadoNome || 'Encarregado'} (${scName}, ${cl} - ${tu})`,
     telefone: (st as any).guardianPhone || regAny.telefone || '—',
     presencaPercent: presenca,
     faltas: Math.max(0, Math.round(((100 - presenca) / 100) * 180)),
@@ -88,7 +90,7 @@ function mapAdminStudentToProfile(st: AdminStudent, idx: number): StudentProfile
         status: media20 >= 10 ? 'Aprovado' : 'Recuperação',
       },
     ],
-    observacoes: `${scName} • ${cl} (${tu})`,
+    observacoes: `${scName}, ${cl} (${tu})`,
   };
 }
 
@@ -137,7 +139,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
     };
   }, []);
 
-  // Fonte Única da Verdade — Filtrada estritamente para a escola ativa do Diretor (Nível Micro)
+  // Fonte Única da Verdade — Filtrada estritamente para a escola ativa do Director (Nível Micro)
   const activeDirectorSchool = useMemo(() => {
     const raw = getUnifiedSystemDataset({ schools, teachers, students });
     return getActiveDirectorSchool(
@@ -258,8 +260,10 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
     setIsDrillDownOpen(true);
   };
 
+  const [donutMode, setDonutMode] = useState<'genero' | 'docs'>('genero');
+
   return (
-    <div id="director-statistics-page" className="w-full min-h-screen bg-[#f7f3f3]">
+    <div id="director-statistics-page" className="w-full min-h-screen bg-[#F2F2F7]">
       {/* Interactive Drill Down Modal */}
       <ChartDrillDownModal
         isOpen={isDrillDownOpen}
@@ -314,20 +318,18 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
         {/* Painel de Exportação SIGE 2026/2027 */}
         <section
           id="director-sige-export-panel"
-          className="mb-10 bg-white rounded-2xl p-5 sm:p-6 border border-slate-200"
+          className="mb-8 bg-white rounded-[28px] p-5 sm:p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]"
         >
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="space-y-1 max-w-2xl">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                <span>{resolvedSchoolName}</span>
-                <span aria-hidden="true">·</span>
-                <span>SIGE 2026/2027</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#6E6E73]">
+                <span>{resolvedSchoolName}</span> <span>SIGE 2026/2027</span>
               </div>
-              <h3 className="text-sm sm:text-lg font-bold text-slate-900 tracking-tight break-words">
+              <h3 className="text-sm sm:text-lg font-semibold text-[#232529] tracking-tight break-words">
                 {officialSchoolFileName}
               </h3>
-              <p className="text-xs text-slate-600 tabular-nums">
-                {totalStudentsCount} alunos · {totalTeachersCount} docentes · {totalTurmasCount} turmas
+              <p className="text-xs text-[#6E6E73] tabular-nums">
+                {totalStudentsCount} alunos {totalTeachersCount} docentes {totalTurmasCount} turmas
               </p>
             </div>
 
@@ -335,10 +337,10 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
               <button
                 type="button"
                 onClick={() => setIsSigeViewerOpen(true)}
-                className="sigre-icon-btn w-full sm:w-auto h-10 px-4 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                className="sigre-icon-btn w-full sm:w-auto h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer active:scale-[0.97]"
                 title="Visualizar as abas oficiais SIGE 2026/2027 filtradas para esta escola"
               >
-                <Table className="w-4 h-4 text-slate-600 shrink-0" />
+                <Table className="w-4 h-4 text-[#6E6E73] shrink-0" />
                 <span>Pré-visualizar</span>
               </button>
 
@@ -347,21 +349,21 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
                 id="btn-director-export-sige-excel"
                 onClick={handleDirectSchoolSigeExport}
                 disabled={isExportingSige}
-                className="sigre-icon-btn w-full sm:w-auto h-10 px-4 rounded-xl bg-[#002133] hover:bg-[#0b3d5c] text-white font-semibold text-xs transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-                title={`Baixar ${officialSchoolFileName}`}
+                className="sigre-icon-btn w-full sm:w-auto h-10 px-5 rounded-full bg-[#f75142] hover:brightness-95 text-white font-semibold text-xs shadow-[var(--shadow-soft-cta)] transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 active:scale-[0.97]"
+                title={`Descarregar ${officialSchoolFileName}`}
               >
                 <ArrowDownToLine className="w-4 h-4 shrink-0" />
-                <span>{isExportingSige ? 'Gerando Excel...' : 'Exportar Excel (.xlsx)'}</span>
+                <span>{isExportingSige ? 'A gerar Excel...' : 'Exportar Excel (.xlsx)'}</span>
               </button>
 
               {onOpenExcelExport && (
                 <button
                   type="button"
                   onClick={onOpenExcelExport}
-                  className="sigre-icon-btn w-full sm:w-auto h-10 px-3.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="sigre-icon-btn w-full sm:w-auto h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.97]"
                   title="Abrir Central de Exportação da Escola"
                 >
-                  <FileSpreadsheet className="w-4 h-4 text-slate-600 shrink-0" />
+                  <FileSpreadsheet className="w-4 h-4 text-[#6E6E73] shrink-0" />
                   <span>Mais Opções</span>
                 </button>
               )}
@@ -375,7 +377,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
             id="dir-stat-card-alunos"
             card={{
               id: 'alunos',
-              title: 'Nº Alunos',
+              title: 'N.º Alunos',
               value: String(totalStudentsCount),
               icon: 'users',
               isClickable: true,
@@ -387,7 +389,7 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
             id="dir-stat-card-turmas"
             card={{
               id: 'turmas',
-              title: 'Nº Turmas',
+              title: 'N.º Turmas',
               value: String(totalTurmasCount),
               icon: 'home',
               isClickable: false,
@@ -420,142 +422,134 @@ export const DirectorStatisticsPage: React.FC<DirectorStatisticsPageProps> = ({
           />
         </div>
 
-        {/* Statistical Visualizers Grid reproducing exact layout in 5.png with modern interactive charts */}
-        <div className="space-y-8">
-          {/* Row 1: [Alunos - Donut/Colunas] + [Desempenho - Colunas/Linhas] + [Presença - Área/Colunas] */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
-            {/* Chart 1: [Alunos] (Gênero) */}
-            <GenderDonutChart
-              femaleCount={genderBreakdown.female}
-              maleCount={genderBreakdown.male}
-              totalCount={genderBreakdown.total}
-              title="Gênero dos Alunos"
-              badgeText="Alunos"
-              subtitle="Distribuição de alunos da escola por gênero"
-              onSelectGender={(gender) => {
-                openFilter({
-                  type: 'gender',
-                  value: gender,
-                  title: `Estudantes do Gênero ${gender}`,
-                  subtitle: `Alunos da instituição cadastrados no sistema`,
-                });
-              }}
-            />
+        {/* Bento Analytics Grid */}
+        <div className="space-y-6">
+          {/* Row 1 (5/7): Radial Petal + Capsule Pill Performance */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <div className="lg:col-span-5 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between">
+              <div className="flex items-baseline justify-between mb-2">
+                <h3 className="text-base font-semibold text-[#232529]">Indicadores da Escola</h3>
+                <span className="text-xs font-medium text-[#6E6E73] tabular-nums">{totalStudentsCount} alunos</span>
+              </div>
+              <RadialPetalChart
+                centerValue={`${totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0}%`}
+                centerLabel="Assiduidade"
+                data={[
+                  { label: 'Presença', value: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0, icon: 'event_available', color: '#f75142' },
+                  { label: 'Aprovação', value: totalStudentsCount > 0 ? Math.round(schoolApprovalRate) : 0, icon: 'trending_up', color: '#232529' },
+                  { label: 'Docs', value: genderBreakdown.total > 0 ? Math.round((genderBreakdown.totalWithDocs / genderBreakdown.total) * 100) : 0, icon: 'verified_user', color: '#383B42' },
+                  { label: 'Turmas', value: declaredTurmasCount > 0 ? Math.min(100, Math.round((totalTurmasCount / declaredTurmasCount) * 100)) : (totalTurmasCount > 0 ? 100 : 0), icon: 'class', color: '#6E6E73' },
+                  { label: 'Docentes', value: totalTeachersCount > 0 ? 100 : 0, icon: 'groups', color: '#232529' },
+                ]}
+              />
+            </div>
 
-            {/* Chart 2: [Desempenho dos alunos] */}
-            <PerformanceBarChart
-              data={[
-                {
-                  period: '1º Trimestre',
-                  aprovacao: totalStudentsCount > 0 ? Math.min(100, Math.round(schoolApprovalRate * 0.94)) : 0,
-                  reprovacao: totalStudentsCount > 0 ? Math.max(0, 100 - Math.round(schoolApprovalRate * 0.94)) : 0,
-                  distincao: 0,
-                  regular: 0,
-                  recuperacao: 0,
-                  totalAvaliados: totalStudentsCount,
-                },
-                {
-                  period: '2º Trimestre',
-                  aprovacao: totalStudentsCount > 0 ? Math.min(100, Math.round(schoolApprovalRate * 0.98)) : 0,
-                  reprovacao: totalStudentsCount > 0 ? Math.max(0, 100 - Math.round(schoolApprovalRate * 0.98)) : 0,
-                  distincao: 0,
-                  regular: 0,
-                  recuperacao: 0,
-                  totalAvaliados: totalStudentsCount,
-                },
-                {
-                  period: '3º Trimestre',
-                  aprovacao: totalStudentsCount > 0 ? schoolApprovalRate : 0,
-                  reprovacao: totalStudentsCount > 0 ? Math.max(0, 100 - schoolApprovalRate) : 0,
-                  distincao: 0,
-                  regular: 0,
-                  recuperacao: 0,
-                  totalAvaliados: totalStudentsCount,
-                },
-              ]}
-              title="Desempenho da Unidade"
-              badgeText="Desempenho dos alunos"
-              subtitle={`Taxa média de aprovação: ${totalStudentsCount > 0 ? schoolApprovalRate : 0}% (${resolvedSchoolName})`}
-              targetRate={80}
-              onOpenDrillDown={(period) => {
-                openFilter({
-                  type: 'performance',
-                  value: 'aprovados',
-                  title: `Desempenho Acadêmico • ${period}`,
-                  subtitle: `Rendimento escolar verificado em ${resolvedSchoolName} (${period})`,
-                });
-              }}
-            />
-
-            {/* Chart 3: [Presença] */}
-            <AttendanceAreaChart
-              data={[
-                { year: '2022', presencial: totalStudentsCount > 0 ? Math.max(85, Math.round(schoolAttendanceRate - 3)) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos ativos` },
-                { year: '2023', presencial: totalStudentsCount > 0 ? Math.max(85, Math.round(schoolAttendanceRate - 2)) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos ativos` },
-                { year: '2024', presencial: totalStudentsCount > 0 ? Math.max(85, Math.round(schoolAttendanceRate - 1)) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos ativos` },
-                { year: '2025', presencial: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos ativos` },
-                { year: '2026', presencial: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos ativos` },
-              ]}
-              title="Presença & Assiduidade"
-              badgeText="Presença"
-              subtitle={`Presença média: ${totalStudentsCount > 0 ? schoolAttendanceRate : 0}% (${resolvedSchoolName})`}
-              averageRate={totalStudentsCount > 0 ? schoolAttendanceRate : 0}
-              onOpenDrillDown={(period) => {
-                openFilter({
-                  type: 'attendance',
-                  value: 'alto',
-                  title: `Presença & Assiduidade • ${period}`,
-                  subtitle: `Registos de frequência dos alunos de ${resolvedSchoolName} (${period})`,
-                });
-              }}
-            />
+            <div className="lg:col-span-7 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between">
+              <div className="flex items-baseline justify-between mb-3">
+                <h3 className="text-base font-semibold text-[#232529]">Desempenho por Trimestre</h3>
+                <span className="text-xs font-medium text-[#6E6E73] tabular-nums">
+                  Aprovação {totalStudentsCount > 0 ? schoolApprovalRate : 0}%
+                </span>
+              </div>
+              <CapsulePillBarChart
+                height={196}
+                onSelect={(item) => {
+                  openFilter({
+                    type: 'performance',
+                    value: 'aprovados',
+                    title: `Desempenho Académico ${item.label}`,
+                    subtitle: `Rendimento escolar em ${resolvedSchoolName}`,
+                  });
+                }}
+                data={[
+                  {
+                    label: '1.º Trim.',
+                    value: totalStudentsCount > 0 ? Math.min(100, Math.round(schoolApprovalRate * 0.94)) : 0,
+                    displayValue: `${totalStudentsCount > 0 ? Math.min(100, Math.round(schoolApprovalRate * 0.94)) : 0}%`,
+                    color: '#232529',
+                  },
+                  {
+                    label: '2.º Trim.',
+                    value: totalStudentsCount > 0 ? Math.min(100, Math.round(schoolApprovalRate * 0.98)) : 0,
+                    displayValue: `${totalStudentsCount > 0 ? Math.min(100, Math.round(schoolApprovalRate * 0.98)) : 0}%`,
+                    color: '#383B42',
+                  },
+                  {
+                    label: '3.º Trim.',
+                    value: totalStudentsCount > 0 ? schoolApprovalRate : 0,
+                    displayValue: `${totalStudentsCount > 0 ? schoolApprovalRate : 0}%`,
+                    color: '#f75142',
+                  },
+                ]}
+              />
+            </div>
           </div>
 
-          {/* Row 2: [Alunos sem documentos] & [Alunos com documentos] matching bottom of 5.png */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
-            {/* Chart 4: Alunos sem documentos */}
-            <DocumentStatusChart
-              totalWithDocs={genderBreakdown.totalWithDocs}
-              totalWithoutDocs={genderBreakdown.totalWithoutDocs}
-              femaleWithDocs={genderBreakdown.withDocsFemale}
-              maleWithDocs={genderBreakdown.withDocsMale}
-              femaleWithoutDocs={genderBreakdown.withoutDocsFemale}
-              maleWithoutDocs={genderBreakdown.withoutDocsMale}
-              title="Pendências Documentais"
-              badgeText="Alunos sem documentos"
-              subtitle="Alunos em processo de emissão de cédula ou BI"
-              isFocusWithoutDocs={true}
-              onSelectDocStatus={(status) => {
-                openFilter({
-                  type: 'docs',
-                  value: status,
-                  title: status === 'sem_docs' ? 'Pendências de Documentos' : 'Documentos Regularizados',
-                  subtitle: `Alunos identificados no censo documental da escola`,
-                });
-              }}
-            />
+          {/* Row 2 (5/7): VariableRadiusSemiDonut (Género / Docs) + Attendance */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <div className="lg:col-span-5 bg-white rounded-[28px] p-6 shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] flex flex-col justify-between">
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <h3 className="text-base font-semibold text-[#232529]">Composição</h3>
+                <div className="inline-flex items-center gap-1 p-1 rounded-full bg-[#F2F2F7]">
+                  <button
+                    type="button"
+                    onClick={() => setDonutMode('genero')}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                      donutMode === 'genero' ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]' : 'text-[#6E6E73]'
+                    }`}
+                  >
+                    Género
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDonutMode('docs')}
+                    className={`px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer ${
+                      donutMode === 'docs' ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]' : 'text-[#6E6E73]'
+                    }`}
+                  >
+                    Docs
+                  </button>
+                </div>
+              </div>
+              <VariableRadiusSemiDonut
+                height={180}
+                segments={
+                  donutMode === 'genero'
+                    ? [
+                        { label: 'Feminino', value: genderBreakdown.female, count: genderBreakdown.female, color: '#f75142' },
+                        { label: 'Masculino', value: genderBreakdown.male, count: genderBreakdown.male, color: '#232529' },
+                      ]
+                    : [
+                        { label: 'Com Docs', value: genderBreakdown.totalWithDocs, count: genderBreakdown.totalWithDocs, color: '#232529' },
+                        { label: 'Sem Docs', value: genderBreakdown.totalWithoutDocs, count: genderBreakdown.totalWithoutDocs, color: '#f75142' },
+                      ]
+                }
+              />
+            </div>
 
-            {/* Chart 5: Alunos com documentos */}
-            <DocumentStatusChart
-              totalWithDocs={genderBreakdown.totalWithDocs}
-              totalWithoutDocs={genderBreakdown.totalWithoutDocs}
-              femaleWithDocs={genderBreakdown.withDocsFemale}
-              maleWithDocs={genderBreakdown.withDocsMale}
-              femaleWithoutDocs={genderBreakdown.withoutDocsFemale}
-              maleWithoutDocs={genderBreakdown.withoutDocsMale}
-              title="Regularidade Registral"
-              badgeText="Alunos com documentos"
-              subtitle="Documentação completa validada pela secretaria"
-              isFocusWithoutDocs={false}
-              onSelectDocStatus={(status) => {
-                openFilter({
-                  type: 'docs',
-                  value: status,
-                  title: status === 'com_docs' ? 'Documentos Regularizados' : 'Pendências de Documentos',
-                  subtitle: `Alunos com documentação civil completa validada`,
-                });
-              }}
-            />
+            <div className="lg:col-span-7">
+              <AttendanceAreaChart
+                data={[
+                  { year: '2022', presencial: totalStudentsCount > 0 ? Math.max(85, Math.round(schoolAttendanceRate - 3)) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos activos` },
+                  { year: '2023', presencial: totalStudentsCount > 0 ? Math.max(85, Math.round(schoolAttendanceRate - 2)) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos activos` },
+                  { year: '2024', presencial: totalStudentsCount > 0 ? Math.max(85, Math.round(schoolAttendanceRate - 1)) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos activos` },
+                  { year: '2025', presencial: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos activos` },
+                  { year: '2026', presencial: totalStudentsCount > 0 ? Math.round(schoolAttendanceRate) : 0, ead: 0, totalPresentes: totalStudentsCount, totalFaltas: 0, detalhe: `${totalStudentsCount} alunos activos` },
+                ]}
+                title="Presença e Assiduidade"
+                badgeText="Presença"
+                subtitle={`Presença média: ${totalStudentsCount > 0 ? schoolAttendanceRate : 0}% (${resolvedSchoolName})`}
+                averageRate={totalStudentsCount > 0 ? schoolAttendanceRate : 0}
+                onOpenDrillDown={(period) => {
+                  openFilter({
+                    type: 'attendance',
+                    value: 'alto',
+                    title: `Presença e Assiduidade ${period}`,
+                    subtitle: `Registos de frequência em ${resolvedSchoolName} (${period})`,
+                  });
+                }}
+              />
+            </div>
           </div>
         </div>
       </div>

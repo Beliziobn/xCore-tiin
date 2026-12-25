@@ -103,7 +103,7 @@ export function normalizeDirectorRegistrationRecord(raw: any): DirectorRegistrat
     dataNascimento,
     idade: typeof base.idade === 'number' ? base.idade : calculateAge(dataNascimento),
     faixaEtaria: base.faixaEtaria || calculateFaixaEtaria(dataNascimento),
-    telefone: String(base.telefone || base.phone || '+244 923 000 000'),
+    telefone: String(base.telefone || base.phone || ''),
     emailPessoal: String(base.emailPessoal || base.email || ''),
     emailInstitucional: String(base.emailInstitucional || base.email || ''),
     morada: String(base.morada || 'Bairro Central de Quêssua'),
@@ -263,7 +263,7 @@ export function saveDirector(
       const adminEntry = {
         id: updatedDirector.id,
         name: updatedDirector.nomeCompleto,
-        phone: updatedDirector.telefone || '+244 923 000 000',
+        phone: updatedDirector.telefone || '',
         email: updatedDirector.emailInstitucional || updatedDirector.emailPessoal || '',
         schoolName: updatedDirector.nomeEscola || 'Escola Municipal de Quêssua',
         schoolId: updatedDirector.escolaId,
@@ -320,7 +320,7 @@ export function buildInitialDirectorDossier(
 ): DirectorRegistrationData {
   const safeSchool: AdminSchool = school || {
     id: 'esc-quessua-01',
-    name: 'Direcção Municipal da Educação de Quessua',
+    name: 'Direcção Municipal da Educação de Quêssua',
     directorName: 'Director Municipal da Educação',
     location: 'Quêssua - Zona Central',
     category: 'Ensino Primário',
@@ -332,7 +332,7 @@ export function buildInitialDirectorDossier(
     studentsWithoutDocs: 0,
     performanceRate: 0,
     attendanceRate: 0,
-    phone: '+244 923 000 000',
+    phone: '',
     email: 'dmedoquessua@gmail.com',
   };
 
@@ -360,7 +360,7 @@ export function buildInitialDirectorDossier(
   );
 
   const dirName = safeSchool.directorName || 'Director Municipal da Educação';
-  const schName = safeSchool.name || 'Direcção Municipal da Educação de Quessua';
+  const schName = safeSchool.name || 'Direcção Municipal da Educação de Quêssua';
   const schId = safeSchool.id || 'esc-quessua-01';
 
   return {

@@ -1,19 +1,13 @@
 import React from 'react';
-import { 
-  GraduationCap, 
-  ShieldCheck, 
-  Sparkles, 
-  Target, 
-  Users, 
-  Building2, 
-  CheckCircle2, 
-  Award, 
-  FileCheck, 
-  Cpu, 
-  ArrowRight,
-  BookOpen,
+import {
+  ShieldCheck,
+  Sparkles,
+  Target,
+  Building2,
+  CheckCircle2,
+  Award,
   Lock,
-  FileText
+  FileText,
 } from 'lucide-react';
 
 interface AboutPlatformPageProps {
@@ -27,44 +21,37 @@ interface AboutPlatformPageProps {
 }
 
 export const AboutPlatformPage: React.FC<AboutPlatformPageProps> = ({
-  onNavigateHome,
   onNavigateTerms,
   onNavigatePrivacy,
   onNavigateSecurity,
-  onOpenSupport,
-  onOpenGetStarted,
-  isLoggedIn = false,
 }) => {
   return (
-    <div id="page-sobre-plataforma" className="w-full bg-[#f7f3f3] py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-5xl mx-auto space-y-10">
-        
+    <div id="page-sobre-plataforma" className="w-full bg-[#F2F2F7] py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
+      <div className="max-w-7xl mx-auto space-y-8">
         {/* Top Header Card */}
-        <div className="bg-white rounded-3xl p-8 sm:p-12 border border-slate-200/80 shadow-[0_10px_35px_rgba(0,0,0,0.04)] relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-bl from-[#f75142]/10 to-transparent rounded-bl-full pointer-events-none" />
-          
-          <div className="relative z-10 space-y-4 max-w-3xl">
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#002133] text-white text-xs font-bold shadow-xs">
-              <Sparkles className="w-3.5 h-3.5 text-[#f75142]" />
-              <span>Plataforma Oficial de Inovação Pedagógica</span>
+        <div className="bg-white rounded-[24px] p-8 sm:p-10 border border-[#E8E8ED] shadow-xs relative overflow-hidden">
+          <div className="relative z-10 space-y-4 max-w-3xl text-left">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/20 text-xs font-semibold">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Plataforma Oficial de Gestão Escolar</span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight leading-tight">
+            <h1 className="text-3xl sm:text-4xl font-bold text-[#232529] tracking-tight leading-tight">
               Sobre a Plataforma <span className="text-[#f75142]">Sigre</span>
             </h1>
 
-            <p className="text-base sm:text-lg text-slate-600 leading-relaxed font-normal">
-              O <strong className="text-slate-900">Sigre</strong> é o sistema integrado de governação e modernização escolar desenvolvido para unificar directores, professores, secretarias e direcções municipais de educação num ecossistema digital seguro, transparente e centrado no sucesso dos alunos.
+            <p className="text-base sm:text-lg text-[#383B42] leading-relaxed font-normal">
+              O <strong className="text-[#232529]">Sigre</strong> é o sistema integrado de gestão e modernização escolar utilizado pela Direcção Municipal da Educação do Quêssua para unificar directores, professores, secretarias escolares e equipa municipal num único ambiente digital seguro e transparente.
             </p>
 
             <div className="pt-2 flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200">
-                <Building2 className="w-3.5 h-3.5 text-[#002133]" />
-                Iniciativa Piloto: Quêssua & Municípios de Angola
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#383B42] bg-[#F2F2F7] px-3.5 py-1.5 rounded-full border border-[#E8E8ED]">
+                <Building2 className="w-3.5 h-3.5 text-[#f75142]" />
+                Município do Quêssua, Malanje
               </span>
-              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 bg-slate-100 px-3 py-1.5 rounded-xl border border-slate-200">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#002133]" />
-                Ano Letivo 2026 Homologado
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-[#383B42] bg-[#F2F2F7] px-3.5 py-1.5 rounded-full border border-[#E8E8ED]">
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#f75142]" />
+                Ano Lectivo 2026
               </span>
             </div>
           </div>
@@ -72,176 +59,156 @@ export const AboutPlatformPage: React.FC<AboutPlatformPageProps> = ({
 
         {/* Missão, Visão e Valores */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          <div className="bg-white rounded-2xl p-6 sm:p-7 border border-slate-200/80 shadow-xs space-y-3">
-            <div className="w-12 h-12 rounded-xl bg-[#002133] text-white flex items-center justify-center">
-              <Target className="w-6 h-6 text-[#f75142]" />
+          <div className="bg-white rounded-[20px] p-6 sm:p-7 border border-[#E8E8ED] shadow-xs space-y-3 text-left">
+            <div className="w-11 h-11 rounded-[14px] bg-[#F2F2F7] text-[#f75142] flex items-center justify-center border border-[#f75142]/15">
+              <Target className="w-5 h-5" />
             </div>
-            <h3 className="text-lg font-black text-slate-900 tracking-tight">Nossa Missão</h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Eliminar o peso da burocracia manual nas escolas angolanas, proporcionando aos docentes mais tempo para ensinar e aos gestores dados analíticos em tempo real para tomada de decisões pedagógicas assertivas.
+            <h3 className="text-lg font-bold text-[#232529] tracking-tight">Nossa Missão</h3>
+            <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+              Reduzir a burocracia manual nas escolas do Município do Quêssua, proporcionando aos docentes mais tempo para o ensino e aos gestores dados reais e actualizados para decisões pedagógicas rigorosas.
             </p>
           </div>
 
-          <div className="bg-white rounded-2xl p-6 sm:p-7 border border-slate-200/80 shadow-xs space-y-3">
-            <div className="w-12 h-12 rounded-xl bg-[#f75142] text-white flex items-center justify-center">
-              <Award className="w-6 h-6 text-white" />
+          <div className="bg-white rounded-[20px] p-6 sm:p-7 border border-[#E8E8ED] shadow-xs space-y-3 text-left">
+            <div className="w-11 h-11 rounded-[14px] bg-[#f75142] text-white flex items-center justify-center">
+              <Award className="w-5 h-5" />
             </div>
-            <h3 className="text-lg font-black text-slate-900 tracking-tight">Nossa Visão</h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Ser o padrão nacional de infraestrutura tecnológica educacional em Angola, conectando cada sala de aula desde o ensino primário até às escolas de referência com rigor e equidade.
+            <h3 className="text-lg font-bold text-[#232529] tracking-tight">Nossa Visão</h3>
+            <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+              Consolidar um padrão moderno de gestão educativa na província de Malanje, conectando cada escola da rede municipal do Quêssua com transparência, rigor e equidade.
             </p>
           </div>
 
-          <div className="bg-white rounded-2xl p-6 sm:p-7 border border-slate-200/80 shadow-xs space-y-3">
-            <div className="w-12 h-12 rounded-xl bg-slate-100 text-[#002133] flex items-center justify-center border border-slate-200">
-              <ShieldCheck className="w-6 h-6 text-[#002133]" />
+          <div className="bg-white rounded-[20px] p-6 sm:p-7 border border-[#E8E8ED] shadow-xs space-y-3 text-left">
+            <div className="w-11 h-11 rounded-[14px] bg-[#F2F2F7] text-[#232529] flex items-center justify-center border border-[#E8E8ED]">
+              <ShieldCheck className="w-5 h-5 text-[#f75142]" />
             </div>
-            <h3 className="text-lg font-black text-slate-900 tracking-tight">Nossos Valores</h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Transparência pública, integridade de dados civis e académicos de menores, rigor no cumprimento dos horários lectivos e valorização contínua da carreira dos professores.
+            <h3 className="text-lg font-bold text-[#232529] tracking-tight">Nossos Valores</h3>
+            <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+              Transparência pública, integridade de dados civis e académicos de menores, rigor no cumprimento dos calendários lectivos e valorização contínua da carreira docente.
             </p>
           </div>
         </div>
 
         {/* Pilares Funcionais da Plataforma */}
-        <div className="bg-white rounded-3xl p-8 sm:p-10 border border-slate-200/80 shadow-xs space-y-8">
+        <div className="bg-white rounded-[24px] p-8 sm:p-10 border border-[#E8E8ED] shadow-xs space-y-8 text-left">
           <div>
-            <span className="text-xs font-black uppercase tracking-widest text-[#f75142] block mb-1">
-              Arquitetura de Soluções
+            <span className="text-xs font-semibold uppercase tracking-widest text-[#f75142] block mb-1">
+              Arquitectura de Soluções
             </span>
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-bold text-[#232529] tracking-tight">
               Os 4 Pilares Centrais do Sistema Sigre
             </h2>
-            <p className="text-sm text-slate-600 mt-2 max-w-2xl">
-              Cada módulo foi estruturado para refletir a realidade das escolas municipais e provinciais com facilidade de adoção:
+            <p className="text-sm text-[#383B42] mt-2 max-w-2xl">
+              Cada módulo foi estruturado para responder à realidade operacional das escolas municipais:
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div className="p-5 rounded-[18px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-2.5">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#002133] text-white flex items-center justify-center font-bold text-xs">
+                <div className="w-8 h-8 rounded-full bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/20 flex items-center justify-center font-mono font-bold text-xs">
                   01
                 </div>
-                <h4 className="font-bold text-slate-900 text-base">Livro de Ponto & Validação Biométrica</h4>
+                <h4 className="font-bold text-[#232529] text-base">Livro de Ponto e Efectividade Docente</h4>
               </div>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Controlo diário da assiduidade docente com carimbo de tempo, justificativo digital de faltas médicas ou pedagógicas e homologação direta pela Direção Escolar.
+              <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+                Controlo diário da assiduidade docente com registo de presenças, justificativos de faltas e homologação directa pela Direcção Escolar.
               </p>
             </div>
 
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div className="p-5 rounded-[18px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-2.5">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#002133] text-white flex items-center justify-center font-bold text-xs">
+                <div className="w-8 h-8 rounded-full bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/20 flex items-center justify-center font-mono font-bold text-xs">
                   02
                 </div>
-                <h4 className="font-bold text-slate-900 text-base">Censo Discente & Resolução Documental</h4>
+                <h4 className="font-bold text-[#232529] text-base">Censo Discente e Regularização Documental</h4>
               </div>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Fichas completas com monitorização de alunos com Bilhete de Identidade e apoio ativo para regularização de crianças que ainda se encontram sem registo civil.
+              <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+                Fichas completas com acompanhamento de alunos com Bilhete de Identidade ou Cédula Pessoal e identificação de estudantes pendentes de registo civil.
               </p>
             </div>
 
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div className="p-5 rounded-[18px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-2.5">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#002133] text-white flex items-center justify-center font-bold text-xs">
+                <div className="w-8 h-8 rounded-full bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/20 flex items-center justify-center font-mono font-bold text-xs">
                   03
                 </div>
-                <h4 className="font-bold text-slate-900 text-base">Pauta Curricular & Rendimento Escolar</h4>
+                <h4 className="font-bold text-[#232529] text-base">Pauta Curricular e Rendimento Escolar</h4>
               </div>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Lançamento seguro de notas por trimestre (P1, P2, Trabalhos e Médias), cálculo automático de percentagem de aproveitamento e geração de termos de avaliação.
+              <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+                Lançamento de notas por trimestre (MAC, NPT e Médias), cálculo automático de aproveitamento e geração de mini-pautas e pautas finais em formato oficial.
               </p>
             </div>
 
-            <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
+            <div className="p-5 rounded-[18px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-2.5">
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-lg bg-[#002133] text-white flex items-center justify-center font-bold text-xs">
+                <div className="w-8 h-8 rounded-full bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/20 flex items-center justify-center font-mono font-bold text-xs">
                   04
                 </div>
-                <h4 className="font-bold text-slate-900 text-base">Governação Multinível com Regras de Acesso (RBAC)</h4>
+                <h4 className="font-bold text-[#232529] text-base">Governação Multinível com Regras de Acesso</h4>
               </div>
-              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                Separação rigorosa de atribuições: Administradores municipais supervisionam toda a rede, Directores gerem a sua unidade, e Professores gerem exclusivamente a sua turma.
+              <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+                Separação rigorosa de atribuições: a Direcção Municipal supervisiona toda a rede, Directores gerem a sua unidade escolar e Professores gerem exclusivamente as suas turmas.
               </p>
             </div>
           </div>
         </div>
 
-        {/* Quadro Institucional de Governança */}
-        <div className="bg-[#002133] text-white rounded-3xl p-8 sm:p-10 border border-white/10 shadow-lg space-y-6">
+        {/* Quadro Institucional de Governança (Light Surface) */}
+        <div className="bg-white rounded-[24px] p-8 sm:p-10 border border-[#E8E8ED] shadow-xs space-y-6 text-left">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <span className="text-[11px] uppercase font-bold tracking-widest text-[#f75142]">
-                Institucional & Regulatório
+              <span className="text-[11px] uppercase font-semibold tracking-widest text-[#f75142]">
+                Institucional e Regulatório
               </span>
-              <h3 className="text-2xl font-black text-white mt-1">
+              <h3 className="text-2xl font-bold text-[#232529] mt-1">
                 Alinhamento com o Sistema Nacional de Ensino
               </h3>
             </div>
-            <div className="px-4 py-2 rounded-xl bg-white/10 border border-white/20 text-xs font-semibold self-start">
+            <div className="px-4 py-2 rounded-full bg-[#F2F2F7] border border-[#E8E8ED] text-xs font-medium text-[#383B42] self-start">
               Lei de Bases do Sistema de Educação de Angola
             </div>
           </div>
 
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-3xl">
-            A plataforma <strong className="text-white">Sigre</strong> é parametrizada de acordo com o calendário oficial e normas técnico-pedagógicas vigentes no país. Todos os relatórios de pauta, frequência e registo de professores seguem os modelos exigidos pelas Direcções Municipais e Gabinetes Provinciais da Educação.
+          <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed max-w-3xl">
+            A plataforma <strong className="text-[#232529]">Sigre</strong> é parametrizada de acordo com o calendário oficial e normas técnico-pedagógicas vigentes na República de Angola. Os relatórios de pauta, efectividade e registo de professores seguem os modelos oficiais exigidos pelas Direcções Municipais e Gabinetes Provinciais da Educação.
           </p>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center">
-              <div className="text-2xl font-black text-[#f75142]">100%</div>
-              <div className="text-[11px] text-slate-400 mt-1 font-medium">Digitalização de Pautas</div>
-            </div>
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center">
-              <div className="text-2xl font-black text-slate-300">96%+</div>
-              <div className="text-[11px] text-slate-400 mt-1 font-medium">Taxa Média de Assiduidade</div>
-            </div>
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center">
-              <div className="text-2xl font-black text-slate-300">Zero</div>
-              <div className="text-[11px] text-slate-400 mt-1 font-medium">Perda de Histórico de Notas</div>
-            </div>
-            <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center">
-              <div className="text-2xl font-black text-slate-300">24/7</div>
-              <div className="text-[11px] text-slate-400 mt-1 font-medium">Disponibilidade e Backups</div>
-            </div>
-          </div>
         </div>
 
         {/* Links Rápidos Legais */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs flex flex-col md:flex-row items-center justify-between gap-6">
-          <div>
-            <h4 className="font-black text-slate-900 text-lg">Consulte os Documentos Oficiais Sigre</h4>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Conheça as normas de utilização, nossa política de privacidade e os protocolos de segurança activa.
+        <div className="bg-white rounded-[24px] p-6 sm:p-8 border border-[#E8E8ED] shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+          <div className="text-left">
+            <h4 className="font-bold text-[#232529] text-lg">Consulte os Documentos Oficiais Sigre</h4>
+            <p className="text-xs sm:text-sm text-[#6E6E73] mt-0.5">
+              Conheça as normas de utilização, a política de privacidade e os procedimentos de protecção de dados.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
             <button
               onClick={onNavigateTerms}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+              className="px-4 py-2.5 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-[#232529] text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
             >
               <FileText className="w-3.5 h-3.5 text-[#f75142]" />
               <span>Termos de Utilização</span>
             </button>
             <button
               onClick={onNavigatePrivacy}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+              className="px-4 py-2.5 rounded-full border border-[#E8E8ED] bg-white hover:bg-[#F2F2F7] text-[#232529] text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5"
             >
-              <Lock className="w-3.5 h-3.5 text-[#002133]" />
+              <Lock className="w-3.5 h-3.5 text-[#383B42]" />
               <span>Política de Privacidade</span>
             </button>
             <button
               onClick={onNavigateSecurity}
-              className="px-4 py-2.5 rounded-xl bg-[#002133] hover:bg-[#001726] text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-slate-300" />
-              <span>Segurança e Proteção de Dados</span>
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Segurança e Protecção de Dados</span>
             </button>
           </div>
         </div>
-
       </div>
     </div>
   );

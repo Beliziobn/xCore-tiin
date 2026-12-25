@@ -4,7 +4,6 @@ import {
   ChevronDown,
   ChevronUp,
   Search,
-  BookOpen,
   Calculator,
   Users,
   WifiOff,
@@ -16,7 +15,7 @@ import {
   ArrowRight,
   ShieldCheck,
   Building2,
-  CalendarCheck
+  CalendarCheck,
 } from 'lucide-react';
 
 export interface FAQItem {
@@ -34,87 +33,87 @@ export const FAQ_QUESTIONS: FAQItem[] = [
     id: 'visao-geral',
     category: 'Gestão Escolar Integrada',
     categoryIcon: <Building2 className="w-4 h-4 text-[#f75142]" />,
-    question: '1. O que é o Sigre Angola e como transforma a gestão das instituições de ensino?',
-    summary: 'Plataforma oficial integrada de modernização escolar desenhada para as particularidades do ensino angolano.',
+    question: '1. O que é o Sigre e como organiza a gestão das escolas do Município do Quêssua?',
+    summary: 'Plataforma oficial integrada de gestão escolar desenhada para a rede educativa de Quêssua, Malanje.',
     answer: [
-      'O Sigre (Sistema Integrado de Gestão Escolar) é a plataforma de inovação pedagógica desenvolvida especificamente para a realidade de Angola, atendendo desde o Ensino Primário, I Ciclo, II Ciclo até aos Institutos Médios Politécnicos e Magistérios.',
-      'A solução centraliza numa única interface a secretaria virtual, livros de sumários digitais, controlo rigoroso de assiduidade de alunos e professores, emissão de certidões com código QR de autenticidade e arquivo digital à prova de extravios.',
-      'Com o Sigre, direções de escolas e gabinetes provinciais de educação reduzem em mais de 70% o tempo gasto com tarefas burocráticas manuais, eliminando o uso de livros de papel vulneráveis e garantindo dados fidedignos em tempo real.'
+      'O Sigre (Sistema Integrado de Gestão Escolar) é a plataforma de modernização pedagógica e administrativa concebida para apoiar as instituições de ensino do Município do Quêssua, desde a Iniciação e Ensino Primário até ao I e II Ciclos do Ensino Secundário.',
+      'A solução centraliza numa única interface o registo de escolas, directores, professores e alunos, o livro de ponto diário, a emissão de declarações de efectividade e serviço, e o arquivo digital de mini-pautas e pautas finais.',
+      'Com o Sigre, direcções de escola e a Direcção Municipal da Educação do Quêssua reduzem o trabalho administrativo manual e dispõem de indicadores actualizados para apoiar a gestão pedagógica.'
     ],
     keyHighlights: [
-      'Conformidade integral com normas do Ministério da Educação (MED)',
-      'Cartões de estudante e diplomas com QR Code de verificação antifraude',
-      'Painéis em tempo real para Direção Pedagógica e Gabinetes Provinciais'
+      'Conformidade com as normas do Ministério da Educação (MED)',
+      'Emissão de declarações institucionais e pautas oficiais em formato de impressão',
+      'Painéis operacionais separados para Direcção Municipal, Direcção Escolar e Professores'
     ]
   },
   {
     id: 'pautas-medias',
-    category: 'Avaliação & Pautas Oficiais',
-    categoryIcon: <Calculator className="w-4 h-4 text-neutral-700" />,
-    question: '2. Como funciona o cálculo automático de médias trimestrais e exportação das pautas oficiais?',
-    summary: 'Automação rigorosa do Decreto Executivo n.º 424/25: escalas oficiais, MAC, NPT, MT, MFD, MFED e RDEC/RDEA.',
+    category: 'Avaliação e Pautas Oficiais',
+    categoryIcon: <Calculator className="w-4 h-4 text-[#383B42]" />,
+    question: '2. Como funciona o cálculo de médias trimestrais e exportação das pautas oficiais?',
+    summary: 'Aplicação das regras do Decreto Executivo n.º 424/25: escalas oficiais, MAC, NPT, MT, MFD, MFED e RDEC/RDEA.',
     answer: [
-      'O motor de cálculo do Sigre opera em estrita conformidade com o Decreto Executivo n.º 424/25, de 18 de Junho de 2025 (Regulamento da Avaliação das Aprendizagens — RAA). A avaliação na Pré-Escolar e 1.ª à 4.ª Classe é qualitativa (Anexo I: Excelente, Bom, Suficiente, Insuficiente), na 5.ª e 6.ª Classe é mista de 1 a 10 valores e no Secundário (7.ª à 13.ª) é de 0 a 20 valores, com arredondamento oficial às unidades (Art. 16.º, n.º 2).',
-      'Em cada trimestre o professor lança a Média das Avaliações Contínuas (MAC) e a Nota da Prova Trimestral (NPT), apurando automaticamente MT = (MAC + NPT) / 2. Nas classes de Exame Nacional (6.ª, 9.ª e 12.ª), o sistema aplica MT3 = MAC e calcula a MFED (60/40 na 6.ª/9.ª e 50/50 na 12.ª), bem como Exames Combinados, Recurso, Extraordinário e Melhoria de Nota.',
-      'As mini-pautas, pautas finais (com destaque a vermelho e negrito exclusivo para negativas — Art. 35.º, n.º 2) e relatórios oficiais (RDEC, RDEA e Relatório de Avaliação, incluindo adaptações do Art. 29.º para Albinismo e NEE) são exportados em PDF e Excel compatíveis com o SIGE.'
+      'O motor de cálculo do Sigre opera em conformidade com o Decreto Executivo n.º 424/25, de 18 de Junho de 2025 (Regulamento da Avaliação das Aprendizagens — RAA). A avaliação na Pré-Escolar e 1.ª à 4.ª Classe segue escala qualitativa, na 5.ª e 6.ª Classe utiliza a escala de 1 a 10 valores e no Ensino Secundário (7.ª à 13.ª) a escala de 0 a 20 valores, com arredondamento oficial às unidades.',
+      'Em cada trimestre, o professor lança a Média das Avaliações Contínuas (MAC) e a Nota da Prova Trimestral (NPT), apurando automaticamente MT = (MAC + NPT) / 2. Nas classes de Exame Nacional (6.ª, 9.ª e 12.ª), o sistema aplica MT3 = MAC e calcula a MFED segundo as ponderações oficiais.',
+      'As mini-pautas, pautas finais e relatórios oficiais (RDEC, RDEA e Relatório de Avaliação) podem ser exportados em PDF e folhas de cálculo compatíveis com o SIGE.'
     ],
     keyHighlights: [
-      'Conformidade integral com o Decreto Executivo n.º 424/25 (RAA — MED Angola)',
-      'Emissão automática de Mini-Pautas, Pautas Finais, RDEC, RDEA e Relatórios de Avaliação',
-      'Exportação oficial em PDF e Excel compatível com o Instrumento Complementar SIGE'
+      'Alinhamento com o Decreto Executivo n.º 424/25 (RAA — MED Angola)',
+      'Emissão de Mini-Pautas, Pautas Finais, RDEC, RDEA e Relatórios de Avaliação',
+      'Exportação em PDF e Excel compatível com o instrumento complementar SIGE'
     ]
   },
   {
-    id: 'encarregados-acompanhamento',
-    category: 'Portal do Encarregado',
-    categoryIcon: <Users className="w-4 h-4 text-[#002133]" />,
-    question: '3. Como os Encarregados de Educação acompanham faltas, notas e propinas em tempo real?',
-    summary: 'Aproximação direta entre família e escola através de alertas instantâneos e boletim digital.',
+    id: 'acompanhamento-escolar',
+    category: 'Acompanhamento Pedagógico',
+    categoryIcon: <Users className="w-4 h-4 text-[#383B42]" />,
+    question: '3. Como funciona o acompanhamento de presenças, notas e documentos dos alunos?',
+    summary: 'Registo centralizado de fichas de alunos, documentação civil, presenças e rendimento escolar.',
     answer: [
-      'Através do Portal do Encarregado Sigre (acessível por telemóvel, tablet ou computador), os pais e tutores legais têm acesso seguro e reservado ao dossiê escolar dos seus educandos.',
-      'Sempre que um professor assinala uma falta no livro de presenças ou publica a nota de um teste, o encarregado pode receber um alerta imediato (via notificação e canais institucionais), evitando surpresas no final do trimestre.',
-      'O portal permite ainda consultar o extrato de propinas escolares, emitir referências Multicaixa / Pagamentos GPO para liquidação bancária rápida e solicitar justificação médica de faltas diretamente à coordenação de turma.'
+      'Cada escola regista os seus estudantes com identificação civil (Bilhete de Identidade, Cédula Pessoal ou estado de pendência documental), turma, turno e dados do encarregado de educação.',
+      'Os professores lançam avaliações trimestrais e presenças directamente no módulo da sua turma, permitindo à direcção da escola e à Direcção Municipal acompanhar o estado documental e o aproveitamento académico.',
+      'Os boletins individuais e pautas homologadas podem ser impressos pela secretaria escolar sempre que solicitados pelo encarregado de educação.'
     ],
     keyHighlights: [
-      'Alertas preventivos de faltas injustificadas para reduzir o abandono escolar',
-      'Boletim trimestral digital atualizado a cada avaliação contínua',
-      'Emissão de referências de pagamento bancário com conciliação imediata'
+      'Monitorização de alunos com e sem documento de identificação civil',
+      'Boletim trimestral gerado a partir das notas lançadas pelos docentes',
+      'Controlo de presenças docentes homologado pela Direcção Escolar'
     ]
   },
   {
-    id: 'offline-conectividade',
-    category: 'Infraestrutura & Modo Offline',
-    categoryIcon: <WifiOff className="w-4 h-4 text-[#e04436]" />,
-    question: '4. A plataforma opera em regiões com instabilidade de internet ou cortes elétricos nas províncias?',
-    summary: 'Arquitetura híbrida offline-first com sincronização bidirecional resiliente.',
+    id: 'conectividade',
+    category: 'Conectividade e Sincronização',
+    categoryIcon: <WifiOff className="w-4 h-4 text-[#f75142]" />,
+    question: '4. Como o Sigre lida com oscilações de rede móvel no Município do Quêssua?',
+    summary: 'Sincronização resiliente na nuvem com cache local no navegador para reduzir interrupções.',
     answer: [
-      'Sim. Sabemos que a infraestrutura de telecomunicações varia entre províncias e municípios de Angola (como nas zonas suburbanas e rurais de Malanje, Luanda, Benguela, Huambo ou Uíge). Por isso, o Sigre foi concebido com arquitetura Offline-First.',
-      'Professores e funcionários administrativos podem abrir o sistema, realizar a chamada diária da turma, lançar sumários e introduzir notas parciais sem necessitarem de qualquer ligação à internet ativa no momento da aula.',
-      'Os dados ficam armazenados com encriptação no dispositivo local e, assim que o aparelho deteta qualquer rede (seja Wi-Fi escolar ou dados móveis 3G/4G), sincronizam-se automaticamente com os servidores centrais sem duplicidade de registos.'
+      'Sabemos que a ligação de rede móvel pode oscilar entre as diferentes localidades do Município do Quêssua, em Malanje. O Sigre utiliza sincronização resiliente com reconexão automática quando o sinal regressa.',
+      'O sistema mantém cache temporário no navegador durante a sessão activa e alerta de forma explícita caso uma gravação na nuvem não possa ser confirmada, permitindo tentar novamente sem perda silenciosa de dados.',
+      'Para garantir a persistência permanente na base de dados partilhada com a Direcção Municipal, recomenda-se confirmar a ligação de rede ao finalizar o lançamento de pautas ou declarações.'
     ],
     keyHighlights: [
-      'Trabalho sem interrupções durante oscilações de sinal ou apagões',
-      'Armazenamento local seguro e criptografado no navegador / dispositivo',
-      'Sincronização inteligente em segundo plano quando a rede é restabelecida'
+      'Reconexão automática em caso de queda temporária de rede móvel',
+      'Avisos claros caso uma gravação na base de dados falhe',
+      'Carregamento sob demanda por módulo para reduzir o consumo de dados móveis'
     ]
   },
   {
     id: 'adesao-capacitacao',
-    category: 'Adesão & Formação',
-    categoryIcon: <GraduationCap className="w-4 h-4 text-[#002133]" />,
-    question: '5. Qual é o procedimento para uma escola pública ou colégio privado aderir ao sistema Sigre?',
-    summary: 'Processo ágil em 4 passos com acompanhamento pedagógico e técnico dedicado.',
+    category: 'Acesso e Homologação',
+    categoryIcon: <GraduationCap className="w-4 h-4 text-[#383B42]" />,
+    question: '5. Como uma escola ou docente solicita acesso e homologação no portal Sigre?',
+    summary: 'Registo institucional em 4 passos validado pela Direcção Escolar e pela Direcção Municipal da Educação.',
     answer: [
-      'O processo de integração no ecossistema Sigre foi desenhado para ser rápido, sem atritos e sem sobrecarregar a rotina dos professores. Divide-se em 4 etapas práticas:',
-      'Passo 1: Manifestação de interesse no portal público Sigre ou contacto com o nosso gabinete técnico em Luanda/Malanje.',
-      'Passo 2: Parametrização institucional — a nossa equipa carrega a estrutura curricular da escola, turmas, cursos e lista de professores sem custos de implantação pesados.',
-      'Passo 3: Capacitação pedagógica prática — realizamos sessões de formação (presenciais ou via salas virtuais interativas) para secretários, diretores e professores.',
-      'Passo 4: Entrada em produção assistida — acompanhamento diário durante os primeiros lançamentos de pautas e apoio permanente via Helpdesk e WhatsApp institucional.'
+      'O processo de integração no portal Sigre segue a hierarquia institucional da rede educativa do Município do Quêssua:',
+      'Passo 1: O utilizador efectua o registo no portal indicando o seu perfil (Director, Subdirector, Secretário Escolar ou Professor) e a escola correspondente.',
+      'Passo 2: A Direcção Municipal da Educação do Quêssua homologa o acesso dos directores e equipas técnicas municipais; a Direcção da Escola homologa os professores afectos à sua unidade.',
+      'Passo 3: Após a aprovação, o utilizador acede aos módulos correspondentes ao seu cargo, respeitando as regras de separação de permissões (RBAC).',
+      'Passo 4: Em caso de dúvidas técnicas ou pedagógicas, a equipa da DME presta apoio através do canal institucional dmedoquessua@gmail.com.'
     ],
     keyHighlights: [
-      'Implantação assistida pela equipa técnica local em qualquer província',
-      'Formação certificada para professores e secretários pedagógicos',
-      'Linha direta de suporte técnico e pedagógico 7 dias por semana'
+      'Homologação nominal controlada por escola e por cargo',
+      'Permissões diferenciadas para DME, Direcção Escolar e Docentes',
+      'Apoio institucional directo pela Direcção Municipal da Educação do Quêssua'
     ]
   }
 ];
@@ -132,9 +131,8 @@ export const FAQPage: React.FC<FAQPageProps> = ({
   onNavigateHome,
   onNavigateMeetings,
   onNavigateMaps,
-  onNavigateCases,
   onOpenDemoRequest,
-  onOpenSupportModal
+  onOpenSupportModal,
 }) => {
   const [openQuestionId, setOpenQuestionId] = useState<string | null>('visao-geral');
   const [searchQuery, setSearchQuery] = useState('');
@@ -159,7 +157,7 @@ export const FAQPage: React.FC<FAQPageProps> = ({
 
   const handleCopyQuestionLink = (id: string) => {
     try {
-      const url = `${window.location.origin}${window.location.pathname}?page=faq#${id}`;
+      const url = `${window.location.origin}${window.location.pathname}#/faq`;
       navigator.clipboard.writeText(url);
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2500);
@@ -169,51 +167,50 @@ export const FAQPage: React.FC<FAQPageProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-slate-100 text-slate-800 pb-20 pt-8 sm:pt-12">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Navigation Breadcrumb */}
-        <div className="flex items-center justify-between gap-4 mb-8">
+    <div className="min-h-screen bg-[#F2F2F7] text-[#232529] pb-20 pt-8 sm:pt-12">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        {/* Top bar */}
+        <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
           <button
             onClick={onNavigateHome}
-            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600 hover:text-[#f75142] transition-colors cursor-pointer bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-xs"
+            className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold text-[#383B42] hover:text-[#f75142] transition-colors cursor-pointer bg-white px-4 py-2 rounded-full border border-[#E8E8ED] shadow-xs"
           >
             <span>&larr; Voltar à Página Inicial</span>
           </button>
 
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span className="inline-block w-2 h-2 rounded-full bg-[#002133] animate-pulse"></span>
-            <span>Central de Ajuda & FAQ Oficial</span>
+          <div className="inline-flex items-center gap-2 text-xs text-[#6E6E73] font-medium">
+            <HelpCircle className="w-4 h-4 text-[#f75142]" />
+            <span>Central de Ajuda e Perguntas Frequentes</span>
           </div>
         </div>
 
-        {/* Hero Section */}
-        <div className="text-center max-w-2xl mx-auto mb-10">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-red-50 text-[#f75142] border border-red-100 text-xs font-bold uppercase tracking-wider mb-4">
+        {/* Header */}
+        <div className="max-w-3xl mb-10 text-left">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#F2F2F7] text-[#f75142] border border-[#f75142]/20 text-xs font-semibold mb-4">
             <HelpCircle className="w-3.5 h-3.5" />
-            <span>Perguntas Frequentes (FAQ)</span>
+            <span>Perguntas Frequentes</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-[#002133] tracking-tight leading-tight mb-4">
-            Esclarecimento Direto sobre o <span className="text-[#f75142]">Sigre Angola</span>
+          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-bold text-[#232529] tracking-tight leading-tight mb-3">
+            Esclarecimento Directo sobre o <span className="text-[#f75142]">Sigre Quêssua</span>
           </h1>
-          <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
-            Consulte as 5 principais dúvidas operacionais e pedagógicas sobre o funcionamento da plataforma,
-            cálculo de médias do MED, modo offline nas províncias e processo de adesão institucional.
+          <p className="text-sm sm:text-base text-[#383B42] leading-relaxed">
+            Consulte as principais dúvidas operacionais e pedagógicas sobre o funcionamento da plataforma, cálculo de médias do MED, conectividade na rede municipal e homologação institucional.
           </p>
 
           {/* Search Box */}
-          <div className="mt-6 relative max-w-lg mx-auto">
-            <Search className="w-5 h-5 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="mt-6 relative max-w-xl">
+            <Search className="w-4 h-4 text-[#6E6E73] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Pesquisar por notas, pautas SIGE, modo offline, encarregados..."
-              className="w-full pl-11 pr-4 py-3 rounded-xl border border-slate-200 bg-white text-sm text-slate-800 placeholder-slate-400 shadow-sm focus:outline-none focus:ring-2 focus:ring-[#f75142]/40 focus:border-[#f75142] transition-all"
+              placeholder="Pesquisar por notas, pautas SIGE, conectividade, homologação..."
+              className="w-full pl-11 pr-20 py-3 rounded-[12px] border border-[#E8E8ED] bg-white text-sm text-[#232529] placeholder:text-[#6E6E73] shadow-xs focus:outline-none focus:ring-2 focus:ring-[#f75142]/25 focus:border-[#f75142] transition-all"
             />
             {searchQuery && (
               <button
                 onClick={() => setSearchQuery('')}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-slate-400 hover:text-slate-600 bg-slate-100 px-2 py-1 rounded"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-[#383B42] hover:text-[#232529] bg-[#F2F2F7] px-3 py-1 rounded-full cursor-pointer"
               >
                 Limpar
               </button>
@@ -224,13 +221,13 @@ export const FAQPage: React.FC<FAQPageProps> = ({
         {/* 5 Questions Accordion Container */}
         <div className="space-y-4">
           {filteredQuestions.length === 0 ? (
-            <div className="bg-white rounded-2xl p-8 text-center border border-slate-200 shadow-sm">
-              <HelpCircle className="w-12 h-12 text-slate-300 mx-auto mb-3" />
-              <h3 className="text-base font-bold text-slate-800 mb-1">Nenhuma pergunta encontrada para "{searchQuery}"</h3>
-              <p className="text-xs text-slate-500 mb-4">Tente utilizar termos como "pautas", "offline", "MED", "médias" ou "adesão".</p>
+            <div className="bg-white rounded-[20px] p-8 text-left border border-[#E8E8ED] shadow-xs">
+              <HelpCircle className="w-10 h-10 text-[#6E6E73] mb-3" />
+              <h3 className="text-base font-bold text-[#232529] mb-1">Nenhuma pergunta encontrada para &ldquo;{searchQuery}&rdquo;</h3>
+              <p className="text-xs text-[#6E6E73] mb-4">Tente utilizar termos como pautas, MED, médias, conectividade ou homologação.</p>
               <button
                 onClick={() => setSearchQuery('')}
-                className="text-xs font-bold text-[#f75142] hover:underline"
+                className="text-xs font-semibold text-[#f75142] hover:underline cursor-pointer"
               >
                 Ver todas as 5 perguntas fundamentais
               </button>
@@ -242,65 +239,64 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                 <div
                   key={item.id}
                   id={item.id}
-                  className={`bg-white rounded-2xl border transition-all duration-200 overflow-hidden shadow-xs ${
-                    isOpen ? 'border-[#f75142]/60 ring-2 ring-[#f75142]/10 shadow-md' : 'border-slate-200 hover:border-slate-300'
+                  className={`bg-white rounded-[20px] border transition-all duration-200 overflow-hidden shadow-xs ${
+                    isOpen ? 'border-[#f75142]/50 ring-2 ring-[#f75142]/10' : 'border-[#E8E8ED] hover:border-[#E8E8ED]'
                   }`}
                 >
-                  {/* Header / Clickable bar */}
                   <button
                     onClick={() => toggleQuestion(item.id)}
                     className="w-full text-left p-5 sm:p-6 flex items-start justify-between gap-4 cursor-pointer select-none"
                     aria-expanded={isOpen}
                   >
                     <div className="space-y-1.5 flex-1 pr-2">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-[#F2F2F7] text-[#383B42] text-[11px] font-semibold">
                           {item.categoryIcon}
                           <span>{item.category}</span>
                         </span>
-                        <span className="text-[11px] font-semibold text-slate-400">
-                          Pergunta #{index + 1} de 5
+                        <span className="text-[11px] font-medium text-[#6E6E73]">
+                          Pergunta {index + 1} de {FAQ_QUESTIONS.length}
                         </span>
                       </div>
 
-                      <h2 className="text-base sm:text-lg font-bold text-[#002133] leading-snug">
+                      <h2 className="text-base sm:text-lg font-bold text-[#232529] leading-snug">
                         {item.question}
                       </h2>
 
                       {!isOpen && (
-                        <p className="text-xs text-slate-500 line-clamp-1">
+                        <p className="text-xs text-[#6E6E73] line-clamp-1">
                           {item.summary}
                         </p>
                       )}
                     </div>
 
                     <div className="shrink-0 pt-1">
-                      <div className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
-                        isOpen ? 'bg-[#f75142] text-white' : 'bg-slate-100 text-slate-600'
-                      }`}>
+                      <div
+                        className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${
+                          isOpen ? 'bg-[#f75142] text-white' : 'bg-[#F2F2F7] text-[#383B42]'
+                        }`}
+                      >
                         {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                       </div>
                     </div>
                   </button>
 
-                  {/* Body Content */}
                   {isOpen && (
-                    <div className="px-5 sm:px-6 pb-6 pt-1 border-t border-slate-100 bg-slate-50/40">
-                      <div className="space-y-3.5 text-xs sm:text-sm text-slate-600 leading-relaxed mb-5">
+                    <div className="px-5 sm:px-6 pb-6 pt-3 border-t border-[#E8E8ED] bg-[#F2F2F7]">
+                      <div className="space-y-3.5 text-xs sm:text-sm text-[#383B42] leading-relaxed mb-5">
                         {item.answer.map((paragraph, pIdx) => (
                           <p key={pIdx}>{paragraph}</p>
                         ))}
                       </div>
 
-                      {/* Key Highlights box */}
-                      <div className="bg-white rounded-xl p-4 border border-slate-200/80 mb-4">
-                        <div className="text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
+                      <div className="bg-white rounded-[16px] p-4 border border-[#E8E8ED] mb-4">
+                        <div className="text-[11px] font-semibold text-[#383B42] uppercase tracking-wider mb-2.5 flex items-center gap-1.5">
                           <Sparkles className="w-3.5 h-3.5 text-[#f75142]" />
-                          <span>Pontos Essenciais & Garantias</span>
+                          <span>Pontos Essenciais</span>
                         </div>
                         <ul className="space-y-2">
                           {item.keyHighlights.map((highlight, hIdx) => (
-                            <li key={hIdx} className="flex items-start gap-2 text-xs text-slate-700 font-medium">
+                            <li key={hIdx} className="flex items-start gap-2.5 text-xs text-[#232529] font-medium">
                               <span className="w-1.5 h-1.5 rounded-full bg-[#f75142] shrink-0 mt-1.5"></span>
                               <span>{highlight}</span>
                             </li>
@@ -308,22 +304,21 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                         </ul>
                       </div>
 
-                      {/* Action buttons inside accordion */}
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-200/60 flex-wrap gap-2">
+                      <div className="flex items-center justify-between pt-2 border-t border-[#E8E8ED] flex-wrap gap-2">
                         <button
                           type="button"
                           onClick={() => handleCopyQuestionLink(item.id)}
-                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 transition-colors py-1 px-2.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6E6E73] hover:text-[#232529] transition-colors py-1.5 px-3 rounded-full hover:bg-[#F2F2F7] cursor-pointer"
                         >
                           {copiedId === item.id ? (
                             <>
-                              <Check className="w-3.5 h-3.5 text-[#002133]" />
-                              <span className="text-[#002133]">Link copiado!</span>
+                              <Check className="w-3.5 h-3.5 text-[#f75142]" />
+                              <span className="text-[#232529]">Ligação copiada</span>
                             </>
                           ) : (
                             <>
                               <Copy className="w-3.5 h-3.5" />
-                              <span>Copiar link desta resposta</span>
+                              <span>Copiar ligação</span>
                             </>
                           )}
                         </button>
@@ -332,9 +327,9 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                           <button
                             type="button"
                             onClick={onOpenDemoRequest}
-                            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#f75142] hover:text-[#d4382a] transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f75142] hover:text-[#f75142] transition-colors cursor-pointer"
                           >
-                            <span>Testar esta funcionalidade na prática</span>
+                            <span>Contactar equipa técnica</span>
                             <ArrowRight className="w-3.5 h-3.5" />
                           </button>
                         )}
@@ -347,33 +342,31 @@ export const FAQPage: React.FC<FAQPageProps> = ({
           )}
         </div>
 
-        {/* Bottom Institutional Contact & Quick Actions */}
-        <div className="mt-12 bg-gradient-to-br from-[#002133] to-[#011420] text-white rounded-3xl p-6 sm:p-8 shadow-xl relative overflow-hidden">
-          <div className="absolute right-0 top-0 w-64 h-64 bg-[#f75142]/10 rounded-full blur-3xl pointer-events-none"></div>
-
-          <div className="relative z-10 flex flex-col md:flex-row items-center justify-between gap-6">
-            <div className="space-y-2 text-center md:text-left">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 text-white/90 text-xs font-semibold">
+        {/* Bottom Institutional Contact Card (Light Unified Surface) */}
+        <div className="mt-10 bg-white rounded-[24px] p-6 sm:p-8 border border-[#E8E8ED] shadow-xs">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
+            <div className="space-y-2 text-left">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] text-xs font-semibold">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#f75142]" />
-                <span>Apoio Institucional às Escolas de Angola</span>
+                <span>Apoio Institucional — Município do Quêssua</span>
               </div>
-              <h3 className="text-xl sm:text-2xl font-bold tracking-tight">
-                A sua instituição precisa de apoio personalizado?
+              <h3 className="text-xl sm:text-2xl font-bold text-[#232529] tracking-tight">
+                A sua escola precisa de apoio técnico ou pedagógico?
               </h3>
-              <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
-                A nossa equipa de consultores pedagógicos e técnicos está disponível para apresentar uma demonstração personalizada da plataforma Sigre à sua Direção Escolar.
+              <p className="text-xs sm:text-sm text-[#383B42] max-w-xl leading-relaxed">
+                A equipa da Direcção Municipal da Educação do Quêssua está disponível para apoiar directores, secretários escolares e professores na utilização da plataforma Sigre.
               </p>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full md:w-auto shrink-0">
               {onOpenDemoRequest && (
                 <button
                   type="button"
                   onClick={onOpenDemoRequest}
-                  className="w-full sm:w-auto px-5 py-3 rounded-xl bg-[#f75142] hover:bg-[#d4382a] text-white font-bold text-xs sm:text-sm transition-all shadow-md cursor-pointer flex items-center justify-center gap-2"
+                  className="px-5 py-3 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs sm:text-sm transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2"
                 >
                   <CalendarCheck className="w-4 h-4" />
-                  <span>Agendar Demonstração</span>
+                  <span>Solicitar Apoio</span>
                 </button>
               )}
 
@@ -381,30 +374,24 @@ export const FAQPage: React.FC<FAQPageProps> = ({
                 <button
                   type="button"
                   onClick={onOpenSupportModal}
-                  className="w-full sm:w-auto px-5 py-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm transition-all border border-white/20 cursor-pointer flex items-center justify-center gap-2"
+                  className="px-5 py-3 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-xs sm:text-sm transition-all border border-[#E8E8ED] cursor-pointer flex items-center justify-center gap-2"
                 >
-                  <MessageSquare className="w-4 h-4" />
+                  <MessageSquare className="w-4 h-4 text-[#f75142]" />
                   <span>Falar com o Suporte</span>
                 </button>
               )}
             </div>
           </div>
 
-          {/* Quick links to other public sections */}
-          <div className="mt-6 pt-6 border-t border-white/10 flex flex-wrap items-center justify-center md:justify-start gap-4 text-xs text-slate-300">
-            <span className="font-semibold text-white">Explorar também:</span>
+          <div className="mt-6 pt-5 border-t border-[#E8E8ED] flex flex-wrap items-center gap-5 text-xs text-[#6E6E73]">
+            <span className="font-semibold text-[#232529]">Explorar também:</span>
             {onNavigateMaps && (
-              <button onClick={onNavigateMaps} className="hover:text-white underline cursor-pointer">
-                Rede de Escolas & Rotas
-              </button>
-            )}
-            {onNavigateCases && (
-              <button onClick={onNavigateCases} className="hover:text-white underline cursor-pointer">
-                Casos de Sucesso Escolar
+              <button onClick={onNavigateMaps} className="hover:text-[#f75142] underline cursor-pointer">
+                Rede de Escolas e Rotas
               </button>
             )}
             {onNavigateMeetings && (
-              <button onClick={onNavigateMeetings} className="hover:text-white underline cursor-pointer">
+              <button onClick={onNavigateMeetings} className="hover:text-[#f75142] underline cursor-pointer">
                 Salas Virtuais de Reunião
               </button>
             )}

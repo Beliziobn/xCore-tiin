@@ -138,66 +138,14 @@ export interface GoogleSignInOptions {
 }
 
 /**
- * Perform real Sign in with Google using Supabase Auth (when configured) or Firebase Auth popup.
+ * Perform real Sign in with Google using Firebase Auth popup.
+ * Never calls Supabase signInWithOAuth({ provider: 'google' }) because that redirects
+ * the browser to /auth/v1/authorize?provider=google and returns HTTP 400
+ * ("Unsupported provider: provider is not enabled") whenever Google OAuth is not enabled in Supabase.
  */
 export const googleSignIn = async (
   options?: GoogleSignInOptions
 ): Promise<GoogleSignInResult | null> => {
-  const sbClient = getSupabaseClient();
-  if (isSupabaseConfigured() && sbClient && !options?.requireWorkspaceScopes) {
-    try {
-      isSigningIn = true;
-      const existing = await sbClient.auth.getSession();
-      if (existing.data?.session?.user) {
-        const mapped = mapSupabaseUserToFirebaseLike(existing.data.session.user);
-        const token = existing.data.session.access_token || '';
-        cachedAccessToken = token || null;
-        return {
-          user: mapped,
-          accessToken: token,
-          cancelled: false,
-        };
-      }
-
-      try {
-        if (typeof sessionStorage !== 'undefined') {
-          sessionStorage.setItem('sigre_supabase_oauth_pending', '1');
-        }
-      } catch {}
-
-      const { error } = await sbClient.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: typeof window !== 'undefined' ? window.location.origin : undefined,
-          queryParams: {
-            prompt: 'select_account',
-          },
-        },
-      });
-      if (error) {
-        return {
-          user: null,
-          accessToken: '',
-          error: error.message || 'Não foi possível iniciar sessão Google via Supabase.',
-        };
-      }
-      return {
-        user: null,
-        accessToken: '',
-        redirected: true,
-        cancelled: false,
-      };
-    } catch (error: any) {
-      return {
-        user: null,
-        accessToken: '',
-        error: error?.message || 'Não foi possível concluir a autenticação Google via Supabase.',
-      };
-    } finally {
-      isSigningIn = false;
-    }
-  }
-
   try {
     isSigningIn = true;
     const provider = options?.requireWorkspaceScopes ? getWorkspaceProvider() : googleProvider;
@@ -227,6 +175,20 @@ export const googleSignIn = async (
 
     if (isPopupClosedByUser) {
       return { user: null, accessToken: '', cancelled: true };
+    }
+
+    const isProviderDisabled =
+      errorCode === 'auth/operation-not-allowed' ||
+      errorCode === 'validation_failed' ||
+      /unsupported provider|provider is not enabled|operation-not-allowed/i.test(errorMsg);
+
+    if (isProviderDisabled) {
+      return {
+        user: null,
+        accessToken: '',
+        error:
+          'O início de sessão com Google não está activo neste ambiente. Utilize o seu e-mail e palavra-passe institucionais.',
+      };
     }
 
     const isUnauthorizedDomain =
@@ -259,7 +221,8 @@ export const googleSignIn = async (
     return {
       user: null,
       accessToken: '',
-      error: errorMsg || 'Não foi possível concluir a autenticação Google.',
+      error:
+        'Não foi possível concluir a autenticação Google neste momento. Utilize o seu e-mail e palavra-passe institucionais.',
     };
   } finally {
     isSigningIn = false;

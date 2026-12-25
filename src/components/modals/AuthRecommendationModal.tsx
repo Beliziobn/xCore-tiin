@@ -39,14 +39,14 @@ export const AuthRecommendationModal: React.FC<AuthRecommendationModalProps> = (
         <div className="p-5 sm:p-8">
           {/* Top Icon and Badge */}
           <div className="flex items-center gap-3 mb-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#fef2f1] text-[#f75142] flex items-center justify-center shadow-inner">
+            <div className="w-12 h-12 rounded-2xl bg-[#F2F2F7] text-[#f75142] flex items-center justify-center shadow-inner">
               <Lock className="w-6 h-6 text-[#f75142]" />
             </div>
             <div>
-              <span className="inline-block bg-slate-100 text-[#002133] border border-slate-200 text-[10px] font-black uppercase tracking-wider px-2.5 py-0.5 rounded-md">
+              <span className="inline-block bg-slate-100 text-[#232529] border border-slate-200 text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md">
                 Sessão Necessária
               </span>
-              <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight mt-0.5">
+              <h3 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
                 Inicie Sessão para Continuar
               </h3>
             </div>
@@ -54,7 +54,7 @@ export const AuthRecommendationModal: React.FC<AuthRecommendationModalProps> = (
 
           {/* Action notice */}
           {attemptedAction && (
-            <div className="bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2.5 mb-4 text-xs flex items-center gap-2">
+            <div className="bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] px-3.5 py-2.5 mb-4 text-xs flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-[#f75142] shrink-0" />
               <span className="text-slate-600">
                 Tentou aceder a: <strong className="text-slate-900">{attemptedAction}</strong>
@@ -69,10 +69,10 @@ export const AuthRecommendationModal: React.FC<AuthRecommendationModalProps> = (
           </p>
 
           {/* Key Advantages */}
-          <div className="space-y-2 mb-6 bg-[#fef2f1] border border-[#f75142]/20 rounded-2xl p-4">
+          <div className="space-y-2 mb-6 bg-[#F2F2F7] border border-[#f75142]/20 rounded-2xl p-4">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
               <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
-              <span>Acesso completo ao painel de Diretor, Professor ou Administrador</span>
+              <span>Acesso completo ao painel de Director, Professor ou Administrador</span>
             </div>
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-700">
               <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
@@ -89,7 +89,7 @@ export const AuthRecommendationModal: React.FC<AuthRecommendationModalProps> = (
             <button
               id="modal-auth-login-btn"
               onClick={onLogin}
-              className="flex-1 bg-[#002133] hover:bg-[#001726] text-white font-black text-xs uppercase tracking-wider py-3.5 px-5 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer flex items-center justify-center gap-2 active:scale-98"
+              className="flex-1 bg-[#f75142] hover:bg-[#232529] text-white font-bold text-xs uppercase tracking-wider py-3.5 px-5 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer flex items-center justify-center gap-2 active:scale-98"
             >
               <LogIn className="w-4 h-4" />
               <span>Iniciar Sessão</span>
@@ -99,7 +99,7 @@ export const AuthRecommendationModal: React.FC<AuthRecommendationModalProps> = (
             <button
               id="modal-auth-register-btn"
               onClick={onRegister}
-              className="flex-1 bg-[#f75142] hover:bg-[#e04436] text-[#002133] font-black text-xs uppercase tracking-wider py-3.5 px-5 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer flex items-center justify-center gap-2 active:scale-98"
+              className="flex-1 bg-[#f75142] hover:bg-[#f75142] text-[#232529] font-bold text-xs uppercase tracking-wider py-3.5 px-5 rounded-xl shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer flex items-center justify-center gap-2 active:scale-98"
             >
               <UserPlus className="w-4 h-4" />
               <span>Criar Conta</span>

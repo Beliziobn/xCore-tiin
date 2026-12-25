@@ -383,7 +383,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
         targetId: `${normClasse}::${normTurma}::${selectedDiscipline}`,
         targetType: 'GRADE',
         schoolId: schoolName,
-        details: `Lançamento de notas pela Direcção (${leadershipRole}) — ${normClasse} ${normTurma} · ${selectedDiscipline} (${selectedTrimestre}º Trimestre)`,
+        details: `Lançamento de notas pela Direcção (${leadershipRole}) — ${normClasse} ${normTurma}, ${selectedDiscipline} (${selectedTrimestre}º Trimestre)`,
         metadata: {
           launchedByLeadership: true,
           leadershipName,
@@ -398,7 +398,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
     setDrafts({});
     setRawStrings({});
     setVersion((v) => v + 1);
-    const msg = `Notas do ${selectedTrimestre}º Trimestre (${selectedDiscipline} · ${normClasse} ${normTurma}) guardadas pela Direcção.`;
+    const msg = `Notas do ${selectedTrimestre}º Trimestre (${selectedDiscipline}, ${normClasse} ${normTurma}) guardadas pela Direcção.`;
     setSaveNotice(msg);
     onSaved?.(msg);
     setTimeout(() => setSaveNotice(null), 4000);
@@ -411,26 +411,26 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
     responsibleTeacherName || rosterInfo?.responsibleTeacherName || 'Sem docente atribuído';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-slate-950/65 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#232529]/55 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-150">
       <div
         role="dialog"
         aria-modal="true"
-        className="w-full max-w-5xl bg-white rounded-2xl sm:rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92dvh]"
+        className="w-full max-w-5xl bg-white rounded-[28px] shadow-[var(--shadow-soft-modal)] ring-1 ring-[#232529]/[0.06] overflow-hidden flex flex-col max-h-[92dvh]"
       >
         {/* Header locked to the specific Classe & Turma */}
-        <div className="px-4 py-3.5 sm:px-6 sm:py-4 bg-[#002133] text-white flex items-start sm:items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-4 sm:px-6 bg-white text-[#232529] flex items-start sm:items-center justify-between gap-3 shrink-0 border-b border-[#E8E8ED]">
           <div className="min-w-0 space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm sm:text-base font-bold text-white truncate">
-                Lançar Notas · {normClasse} · {normTurma}
+              <h3 className="text-sm sm:text-base font-bold text-[#232529] truncate">
+                Lançar Notas — {normClasse} ({normTurma})
               </h3>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider bg-white/15 text-white border border-white/20 px-2 py-0.5 rounded-md">
-                <ShieldCheck className="w-3 h-3" />
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold bg-[#F2F2F7] text-[#383B42] px-2.5 py-0.5 rounded-full">
+                <ShieldCheck className="w-3 h-3 text-[#f75142]" />
                 <span>{leadershipRoleLabel}</span>
               </span>
             </div>
-            <p className="text-xs text-slate-300 truncate">
-              {sala || rosterInfo?.sala || 'Sala 01'} · {turno || rosterInfo?.turno || 'Manhã'} · Prof.: {displayTeacherName}
+            <p className="text-xs text-[#6E6E73] truncate">
+              {sala || rosterInfo?.sala || 'Sala 01'} — {turno || rosterInfo?.turno || 'Manhã'} — Prof.: {displayTeacherName}
             </p>
           </div>
 
@@ -438,9 +438,9 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#383B42] flex items-center justify-center transition-colors shrink-0 cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4.5 h-4.5" />
           </button>
         </div>
 
@@ -463,7 +463,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                 <select
                   value={selectedDiscipline}
                   onChange={(e) => setSelectedDiscipline(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-[#002133] cursor-pointer"
+                  className="w-full h-10 px-3 rounded-xl border border-slate-300 bg-white text-xs font-bold text-slate-900 outline-none focus:border-[#f75142] cursor-pointer"
                 >
                   {availableDisciplines.map((disc) => {
                     const submittedTrims = submittedDisciplinesMap.get(disc) || [];
@@ -492,14 +492,14 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                         onClick={() => setSelectedTrimestre(trim)}
                         className={`h-10 rounded-xl text-xs font-bold border transition-colors cursor-pointer flex items-center justify-center gap-1 ${
                           active
-                            ? 'bg-[#002133] text-white border-[#002133]'
+                            ? 'bg-[#f75142] text-white border-[#232529]'
                             : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
                         }`}
                       >
                         <span>{trim}º Trim</span>
                         {submitted && (
                           <CheckCircle2
-                            className={`w-3 h-3 ${active ? 'text-[#f75142]' : 'text-[#002133]'}`}
+                            className={`w-3 h-3 ${active ? 'text-[#f75142]' : 'text-[#232529]'}`}
                           />
                         )}
                       </button>
@@ -519,7 +519,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Nome ou código..."
-                    className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 outline-none focus:border-[#002133]"
+                    className="w-full h-10 pl-8 pr-3 rounded-xl border border-slate-300 bg-white text-xs text-slate-900 outline-none focus:border-[#f75142]"
                   />
                 </div>
               </div>
@@ -532,13 +532,13 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
               </span>
               <span className="tabular-nums">
                 {isExamThirdTrim
-                  ? `MT3 = (MT1 + MT2 + MAC3) ÷ 3 · MFED = ${isTwelfth ? '50/50' : '60/40'}`
+                  ? `MT3 = (MT1 + MT2 + MAC3) ÷ 3, MFED = ${isTwelfth ? '50/50' : '60/40'}`
                   : 'MT = (MAC + NPT) ÷ 2'}
               </span>
             </div>
 
             {saveNotice && (
-              <div className="px-4 sm:px-6 py-2.5 bg-[#002133] border-b border-[#002133] text-xs font-semibold text-white flex items-center gap-2 shrink-0">
+              <div className="px-4 sm:px-6 py-2.5 bg-[#F2F2F7] border-b border-[#E8E8ED] text-xs font-semibold text-[#232529] flex items-center gap-2 shrink-0">
                 <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0" />
                 <span>{saveNotice}</span>
               </div>
@@ -550,7 +550,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                 <div className="py-10 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-300">
                   <Users className="w-8 h-8 text-slate-400 mx-auto mb-2" />
                   <p className="text-sm font-bold text-slate-800">
-                    Nenhum aluno matriculado em {normClasse} · {normTurma}
+                    Nenhum aluno matriculado em {normClasse}, {normTurma}
                   </p>
                 </div>
               ) : (
@@ -695,7 +695,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                                   className="w-14 h-8 px-1.5 text-center rounded-lg border border-slate-200 bg-white text-xs text-slate-800"
                                 />
                               </td>
-                              <td className="px-3 py-2 text-center bg-slate-50 font-black">
+                              <td className="px-3 py-2 text-center bg-slate-50 font-bold">
                                 <span
                                   className={
                                     mt <= 0
@@ -735,7 +735,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                       return (
                         <div
                           key={stu.studentId}
-                          className="p-3 rounded-xl border border-slate-200 bg-white space-y-2.5"
+                          className="p-3 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-white space-y-2.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0">
@@ -747,7 +747,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                               </span>
                             </div>
                             <span
-                              className={`text-xs font-black px-2 py-0.5 rounded-md border shrink-0 tabular-nums ${
+                              className={`text-xs font-bold px-2 py-0.5 rounded-md border shrink-0 tabular-nums ${
                                 mt <= 0
                                   ? 'bg-slate-50 text-slate-400 border-slate-200'
                                   : isPass
@@ -775,7 +775,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                                   <option value="">—</option>
                                   {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
                                     <option key={opt.sigla} value={opt.score}>
-                                      {opt.sigla} · {opt.label}
+                                      {opt.sigla}, {opt.label}
                                     </option>
                                   ))}
                                 </select>
@@ -810,7 +810,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                                   <option value="">—</option>
                                   {QUALITATIVE_SCALE_OPTIONS.map((opt) => (
                                     <option key={opt.sigla} value={opt.score}>
-                                      {opt.sigla} · {opt.label}
+                                      {opt.sigla}, {opt.label}
                                     </option>
                                   ))}
                                 </select>
@@ -889,7 +889,7 @@ export const DirectorTurmaGradeLaunchModal: React.FC<DirectorTurmaGradeLaunchMod
                   type="button"
                   onClick={handleSaveGrades}
                   disabled={students.length === 0 || !selectedDiscipline}
-                  className="h-10 px-4 rounded-xl bg-[#f75142] hover:bg-[#e04436] disabled:opacity-45 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-10 px-4 rounded-xl bg-[#f75142] hover:bg-[#f75142] disabled:opacity-45 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>Guardar Notas ({selectedTrimestre}º Trim.)</span>

@@ -234,16 +234,16 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
   }, [filters.schools, schools]);
 
   return (
-    <div id="admin-advanced-filter-panel" className="w-full bg-white rounded-2xl border border-slate-200/90 shadow-xs mb-8 transition-all">
+    <div id="admin-advanced-filter-panel" className="w-full bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-xs mb-8 transition-all">
       {/* Top Header Bar */}
       <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#002133] text-white flex items-center justify-center shrink-0 shadow-xs">
+          <div className="w-10 h-10 rounded-xl bg-[#f75142] text-white flex items-center justify-center shrink-0 shadow-xs">
             <Filter className="w-5 h-5" />
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-semibold text-[#002133] tracking-tight">
+              <h2 className="text-base font-semibold text-[#232529] tracking-tight">
                 Filtros Avançados de Estatísticas
               </h2>
               {activeFilterCount > 0 && (
@@ -262,7 +262,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               id="btn-limpar-todos-filtros"
               type="button"
               onClick={onResetFilters}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
+              className="px-3 py-1.5 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer shadow-2xs"
             >
               <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
               <span>Limpar Filtros</span>
@@ -275,7 +275,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
             onClick={() => setIsMoreFiltersOpen(!isMoreFiltersOpen)}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs ${
               isMoreFiltersOpen || activeFilterCount > 3
-                ? 'bg-slate-900 text-white shadow-xs'
+                ? 'bg-[#F2F2F7] text-[#232529] shadow-xs'
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-800'
             }`}
           >
@@ -290,7 +290,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               type="button"
               onClick={onExportFilteredExcel}
               disabled={isExporting}
-              className="px-3.5 py-1.5 rounded-xl bg-[#002133] hover:bg-[#003049] text-white text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="px-3.5 py-1.5 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer disabled:opacity-50"
               title="Exportar exatamente os dados filtrados para Excel"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -300,7 +300,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
         </div>
       </div>
 
-      {/* Main Visible Filters Grid (Escola, Ano letivo, Período, Classe, Turma, Turno) */}
+      {/* Main Visible Filters Grid (Escola, Ano lectivo, Período, Classe, Turma, Turno) */}
       <div className="p-4 sm:p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 bg-slate-50/40">
         {/* 1. Escola (Multi-select Dropdown) */}
         <div className="relative" ref={schoolDropdownRef}>
@@ -310,7 +310,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               Escola(s)
             </span>
             {!filters.schools.includes('all') && (
-              <span className="text-[11px] text-[#002133] font-semibold lowercase tabular-nums">
+              <span className="text-[11px] text-[#232529] font-semibold lowercase tabular-nums">
                 {filters.schools.length} sel.
               </span>
             )}
@@ -318,7 +318,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
           <button
             type="button"
             onClick={() => setIsSchoolDropdownOpen(!isSchoolDropdownOpen)}
-            className="w-full h-10 px-3 text-left bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-medium text-slate-800 flex items-center justify-between focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer"
+            className="w-full h-10 px-3 text-left bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-medium text-slate-800 flex items-center justify-between focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 cursor-pointer"
           >
             <span className="truncate pr-2 font-semibold">{schoolButtonLabel}</span>
             <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isSchoolDropdownOpen ? 'rotate-180' : ''}`} />
@@ -326,14 +326,14 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
 
           {/* School Dropdown Popup */}
           {isSchoolDropdownOpen && (
-            <div className="absolute z-40 top-full left-0 mt-1.5 w-80 max-w-[90vw] bg-white border border-slate-200 rounded-2xl shadow-lg p-3 animate-in fade-in zoom-in-95 duration-150">
+            <div className="absolute z-40 top-full left-0 mt-1.5 w-80 max-w-[90vw] bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-lg p-3 animate-in fade-in zoom-in-95 duration-150">
               <div className="mb-2">
                 <input
                   type="text"
                   placeholder="Pesquisar escola..."
                   value={schoolSearchQuery}
                   onChange={(e) => setSchoolSearchQuery(e.target.value)}
-                  className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
+                  className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#f75142]/20"
                   autoFocus
                 />
               </div>
@@ -343,11 +343,11 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                   type="button"
                   onClick={() => handleToggleSchool('all')}
                   className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-left transition-colors ${
-                    filters.schools.includes('all') ? 'bg-slate-100 text-[#002133] font-semibold' : 'hover:bg-slate-50 text-slate-700'
+                    filters.schools.includes('all') ? 'bg-slate-100 text-[#232529] font-semibold' : 'hover:bg-slate-50 text-slate-700'
                   }`}
                 >
                   <span>Toda a Rede ({schools.length} Escolas)</span>
-                  {filters.schools.includes('all') && <Check className="w-3.5 h-3.5 text-[#002133]" />}
+                  {filters.schools.includes('all') && <Check className="w-3.5 h-3.5 text-[#232529]" />}
                 </button>
 
                 <div className="h-px bg-slate-100 my-1" />
@@ -360,14 +360,14 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                       type="button"
                       onClick={() => handleToggleSchool(s.id)}
                       className={`w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-left transition-colors ${
-                        isChecked ? 'bg-slate-100 text-[#002133] font-semibold' : 'hover:bg-slate-50 text-slate-700'
+                        isChecked ? 'bg-slate-100 text-[#232529] font-semibold' : 'hover:bg-slate-50 text-slate-700'
                       }`}
                     >
                       <div className="truncate pr-2">
                         <p className="truncate text-xs">{s.name}</p>
                         <p className="text-[11px] text-slate-400 truncate">{s.location.split('-')[0].trim()}</p>
                       </div>
-                      {isChecked && <Check className="w-3.5 h-3.5 text-[#002133] shrink-0" />}
+                      {isChecked && <Check className="w-3.5 h-3.5 text-[#232529] shrink-0" />}
                     </button>
                   );
                 })}
@@ -380,7 +380,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSchoolDropdownOpen(false)}
-                  className="px-2.5 py-1 bg-[#002133] hover:bg-[#003049] text-white rounded-lg text-[11px] font-semibold cursor-pointer"
+                  className="px-2.5 py-1 bg-[#f75142] hover:bg-[#f75142] text-white rounded-lg text-[11px] font-semibold cursor-pointer"
                 >
                   Concluir
                 </button>
@@ -389,16 +389,16 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
           )}
         </div>
 
-        {/* 2. Ano Letivo */}
+        {/* 2. Ano Lectivo */}
         <div>
           <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5 flex items-center gap-1.5">
             <Calendar className="w-3.5 h-3.5 text-slate-500" />
-            Ano Letivo
+            Ano Lectivo
           </label>
           <select
             value={filters.academicYear}
             onChange={(e) => handleUpdate('academicYear', e.target.value)}
-            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer shadow-2xs"
+            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 cursor-pointer shadow-2xs"
           >
             <option value="2026/2027">2026 / 2027 (Ano Corrente)</option>
             <option value="2025/2026">2025 / 2026 (Ano Anterior)</option>
@@ -407,7 +407,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
           </select>
         </div>
 
-        {/* 3. Período Letivo */}
+        {/* 3. Período Lectivo */}
         <div>
           <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5 flex items-center gap-1.5">
             <Clock className="w-3.5 h-3.5 text-slate-500" />
@@ -423,7 +423,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
                 periodDetail: pDetail,
               });
             }}
-            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer shadow-2xs"
+            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 cursor-pointer shadow-2xs"
           >
             <option value="anual|Ano Completo">Anual (Ano Completo)</option>
             <option value="trimestre|1º Trimestre">1º Trimestre</option>
@@ -444,7 +444,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
           <select
             value={filters.gradeClass}
             onChange={(e) => handleUpdate('gradeClass', e.target.value)}
-            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer shadow-2xs"
+            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 cursor-pointer shadow-2xs"
           >
             <option value="all">Todas as Classes</option>
             {availableClasses.map((cls) => (
@@ -464,7 +464,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
           <select
             value={filters.turma}
             onChange={(e) => handleUpdate('turma', e.target.value)}
-            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer shadow-2xs"
+            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 cursor-pointer shadow-2xs"
           >
             <option value="all">Todas as Turmas</option>
             {availableTurmas.map((tur) => (
@@ -484,7 +484,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
           <select
             value={filters.shift}
             onChange={(e) => handleUpdate('shift', e.target.value as any)}
-            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#002133]/20 cursor-pointer shadow-2xs"
+            className="w-full h-10 px-3 bg-white border border-slate-200 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 cursor-pointer shadow-2xs"
           >
             <option value="all">Todos os Turnos</option>
             <option value="Manhã">Manhã</option>
@@ -514,12 +514,12 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.userType}
                 onChange={(e) => handleUpdate('userType', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#f75142]/20"
               >
-                <option value="all">Todos (Alunos, Professores, Diretores)</option>
+                <option value="all">Todos (Alunos, Professores, Directores)</option>
                 <option value="alunos">Apenas Alunos</option>
                 <option value="professores">Apenas Professores</option>
-                <option value="diretores">Apenas Diretores</option>
+                <option value="diretores">Apenas Directores</option>
               </select>
             </div>
 
@@ -531,7 +531,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.gender}
                 onChange={(e) => handleUpdate('gender', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#f75142]/20"
               >
                 <option value="all">Todos os Géneros</option>
                 <option value="F">Feminino</option>
@@ -547,7 +547,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.ageRange}
                 onChange={(e) => handleUpdate('ageRange', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#f75142]/20"
               >
                 <option value="all">Todas as Idades</option>
                 <option value="<6">Menor de 6 anos</option>
@@ -566,10 +566,10 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.enrollmentStatus}
                 onChange={(e) => handleUpdate('enrollmentStatus', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#f75142]/20"
               >
                 <option value="all">Todos os Estados</option>
-                <option value="ativo">Ativo / Regular</option>
+                <option value="ativo">Activo / Regular</option>
                 <option value="transferido">Transferido</option>
                 <option value="concluido">Concluído</option>
                 <option value="inativo">Inativo / Pendente</option>
@@ -584,7 +584,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.documentStatus}
                 onChange={(e) => handleUpdate('documentStatus', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#f75142]/20"
               >
                 <option value="all">Todos (Com e Sem Documentos)</option>
                 <option value="com_documento">Com Documento (BI / Cédula / Assento)</option>
@@ -601,7 +601,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.performanceStatus}
                 onChange={(e) => handleUpdate('performanceStatus', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#f75142]/20"
               >
                 <option value="all">Todas as Faixas</option>
                 <option value="aprovacao">Aprovação (Nota ≥ 7.0 ou ≥ 70%)</option>
@@ -618,7 +618,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
               <select
                 value={filters.attendanceRange}
                 onChange={(e) => handleUpdate('attendanceRange', e.target.value as any)}
-                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#002133]/20"
+                className="w-full h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-[#f75142]/20"
               >
                 <option value="all">Todas as Frequências</option>
                 <option value="95-100">Excelente (95% - 100%)</option>
@@ -658,7 +658,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
       {activeChips.length > 0 && (
         <div className="px-4 sm:px-5 py-3 border-t border-slate-100 bg-slate-50/50 flex flex-wrap items-center gap-2">
           <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider mr-1">
-            Filtros Ativos:
+            Filtros Activos:
           </span>
           {activeChips.map((chip) => (
             <span
@@ -690,7 +690,7 @@ export const AdminAdvancedFilter: React.FC<AdminAdvancedFilterProps> = ({
 
       {/* Feedback Banner with Live Result Counter */}
       <div className="px-4 sm:px-5 py-3 border-t border-slate-100 flex items-center justify-between gap-3 text-xs">
-        <span className="font-semibold text-[#002133] tabular-nums">{feedbackText}</span>
+        <span className="font-semibold text-[#232529] tabular-nums">{feedbackText}</span>
       </div>
     </div>
   );

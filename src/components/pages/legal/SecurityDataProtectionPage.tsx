@@ -1,20 +1,5 @@
-import React, { useState } from 'react';
-import { 
-  ShieldCheck, 
-  Lock, 
-  KeyRound, 
-  Server, 
-  FileCheck, 
-  Activity, 
-  CheckCircle2, 
-  RefreshCw, 
-  AlertCircle, 
-  Database, 
-  Eye, 
-  UserCheck, 
-  ArrowRight,
-  Sparkles
-} from 'lucide-react';
+import React from 'react';
+import { ShieldCheck, Lock, KeyRound, Server, Activity, CheckCircle2 } from 'lucide-react';
 
 interface SecurityDataProtectionPageProps {
   onNavigateHome: () => void;
@@ -26,221 +11,155 @@ interface SecurityDataProtectionPageProps {
 }
 
 export const SecurityDataProtectionPage: React.FC<SecurityDataProtectionPageProps> = ({
-  onNavigateHome,
-  onNavigateAbout,
-  onNavigateTerms,
   onNavigatePrivacy,
   onOpenSupport,
-  currentUserRole = 'convidado',
 }) => {
-  const [isRunningCheck, setIsRunningCheck] = useState(false);
-  const [checkCompleted, setCheckCompleted] = useState(false);
-
-  const handleRunDiagnostics = () => {
-    setIsRunningCheck(true);
-    setCheckCompleted(false);
-    setTimeout(() => {
-      setIsRunningCheck(false);
-      setCheckCompleted(true);
-    }, 1200);
-  };
-
   return (
-    <div id="page-seguranca-protecao" className="w-full bg-[#f7f3f3] py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-5xl mx-auto space-y-8">
-
+    <div id="page-seguranca-protecao" className="w-full bg-[#F2F2F7] py-8 sm:py-12 px-4 sm:px-6 lg:px-8 text-left">
+      <div className="max-w-7xl mx-auto space-y-8">
         {/* Top Header Card */}
-        <div className="bg-white rounded-3xl p-8 sm:p-10 border border-slate-200/80 shadow-[0_10px_35px_rgba(0,0,0,0.04)] flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden">
+        <div className="bg-white rounded-[24px] p-6 sm:p-8 border border-[#E8E8ED] flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#002133] text-white text-xs font-bold shadow-xs">
-              <ShieldCheck className="w-3.5 h-3.5 text-slate-300" />
-              <span>Infraestrutura Blindada • Padrão Governamental</span>
+            <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] text-xs font-medium">
+              <ShieldCheck className="w-3.5 h-3.5 text-[#f75142]" />
+              <span>Protecção de Dados Institucionais</span>
             </div>
 
-            <h1 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
-              Segurança & Proteção de Dados <span className="text-[#f75142]">Sigre</span>
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#232529] tracking-[-0.02em]">
+              Segurança e Protecção de Dados SIGRE
             </h1>
 
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Mecanismos avançados de criptografia, isolamento criptográfico de permissões por perfil (RBAC) e auditoria forense para salvaguardar o registo civil e escolar em Angola.
+            <p className="text-sm text-[#383B42] leading-relaxed">
+              Controlo de acesso por perfil (RBAC), comunicações cifradas via HTTPS e separação rigorosa das permissões entre Administração Municipal, Direcção Escolar e Corpo Docente.
             </p>
-
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 font-medium">
-              <span className="text-[#002133] font-semibold bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200">
-                ✓ Criptografia AES-256 & TLS 1.3
-              </span>
-              <span>•</span>
-              <span className="text-slate-700 font-semibold">Trilha de Auditoria Digital Ativa</span>
-            </div>
           </div>
 
-          <div className="flex md:flex-col items-stretch gap-2 shrink-0">
+          <div className="flex flex-wrap md:flex-col items-stretch gap-2.5 shrink-0">
             <button
-              onClick={handleRunDiagnostics}
-              disabled={isRunningCheck}
-              className="px-5 py-2.5 rounded-xl bg-[#002133] hover:bg-[#001726] text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 text-[#f75142] ${isRunningCheck ? 'animate-spin' : ''}`} />
-              <span>{isRunningCheck ? 'Diagnosticando...' : 'Diagnóstico de Segurança'}</span>
-            </button>
-            <button
+              type="button"
               onClick={onNavigatePrivacy}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+              className="px-5 py-2.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
             >
-              <Lock className="w-3.5 h-3.5 text-slate-600" />
+              <Lock className="w-3.5 h-3.5 text-[#383B42]" />
               <span>Política de Privacidade</span>
             </button>
+            <button
+              type="button"
+              onClick={onOpenSupport}
+              className="px-5 py-2.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-2"
+            >
+              <span>Contactar Suporte</span>
+            </button>
           </div>
         </div>
 
-        {/* Security Diagnostics Live Card */}
-        {checkCompleted && (
-          <div className="p-6 bg-slate-50 border border-slate-200 rounded-3xl animate-in fade-in zoom-in-95 duration-200 space-y-3">
-            <div className="flex items-center gap-2.5 text-[#002133] font-bold text-sm">
-              <CheckCircle2 className="w-5 h-5 text-[#002133]" />
-              <span>Verificação de Segurança da Sessão: Todos os Parâmetros Estão Conformes</span>
+        {/* Os 4 Pilares de Segurança Técnica (Honestos e verificáveis no código) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div className="bg-white rounded-[20px] p-6 border border-[#E8E8ED] space-y-3">
+            <div className="w-10 h-10 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center">
+              <Lock className="w-5 h-5" />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-[#002133]">
-              <div className="p-3 bg-white/80 rounded-xl border border-slate-200">
-                <span className="text-[10px] text-[#002133] font-bold uppercase block">Canal de Comunicação</span>
-                <strong>TLS 1.3 Criptografado</strong>
-              </div>
-              <div className="p-3 bg-white/80 rounded-xl border border-slate-200">
-                <span className="text-[10px] text-[#002133] font-bold uppercase block">Isolamento de Perfil</span>
-                <strong>Protegido (Regra RBAC Ativa)</strong>
-              </div>
-              <div className="p-3 bg-white/80 rounded-xl border border-slate-200">
-                <span className="text-[10px] text-[#002133] font-bold uppercase block">Integridade de Dados</span>
-                <strong>Zero Adulteração Detetada</strong>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Os 4 Pilares de Segurança Técnica */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          
-          <div className="bg-white rounded-3xl p-7 border border-slate-200/80 shadow-xs space-y-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-[#002133] text-white flex items-center justify-center">
-              <Lock className="w-6 h-6 text-[#f75142]" />
-            </div>
-            <h3 className="text-lg font-black text-slate-900 tracking-tight">
-              1. Criptografia de Ponta a Ponta & Repouso
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Todas as comunicações entre o navegador e os servidores centrais utilizam certificados digitais de chave pública com cifra TLS 1.3 de 256 bits. Dados em repouso (palavras-passe com salting, relatórios de pautas e registos biométricos) encontram-se cifrados sob o padrão internacional AES-256.
+            <h2 className="text-base font-bold text-[#232529]">
+              1. Comunicações Cifradas em Trânsito
+            </h2>
+            <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+              Todas as ligações entre o navegador dos utilizadores e a base de dados em nuvem operam exclusivamente através de HTTPS/TLS, protegendo credenciais de acesso e registos académicos durante a transmissão.
             </p>
-            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-[#002133]">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Resistente a ataques Man-in-the-Middle (MITM)</span>
+            <div className="pt-1 flex items-center gap-2 text-xs font-medium text-[#232529]">
+              <CheckCircle2 className="w-4 h-4 text-[#f75142]" />
+              <span>Ligação segura HTTPS obrigatória</span>
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl p-7 border border-slate-200/80 shadow-xs space-y-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-[#002133] text-white flex items-center justify-center">
-              <KeyRound className="w-6 h-6 text-slate-300" />
+          <div className="bg-white rounded-[20px] p-6 border border-[#E8E8ED] space-y-3">
+            <div className="w-10 h-10 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center">
+              <KeyRound className="w-5 h-5" />
             </div>
-            <h3 className="text-lg font-black text-slate-900 tracking-tight">
-              2. Princípio do Menor Privilégio (RBAC)
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              A regra fundamental do Sigre é categórica: <em>um utilizador nunca pode nem deve mexer ou aceder aos perfis de outros utilizadores</em>. Os professores só visualizam as turmas e pautas a que foram formalmente atribuídos pela Direcção Escolar; os directores gerem a sua escola; os administradores municipais mantêm a supervisão agregada.
+            <h2 className="text-base font-bold text-[#232529]">
+              2. Isolamento de Permissões por Perfil (RBAC)
+            </h2>
+            <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+              Cada conta acede apenas às funcionalidades correspondentes ao seu cargo homologado: professores gerem as suas turmas, directores administram a sua unidade escolar e a Direcção Municipal supervisiona a rede de Quêssua.
             </p>
-            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-[#002133]">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Barreiras lógicas invioláveis em todas as rotas</span>
+            <div className="pt-1 flex items-center gap-2 text-xs font-medium text-[#232529]">
+              <CheckCircle2 className="w-4 h-4 text-[#f75142]" />
+              <span>Validação de acesso por perfil e escola</span>
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl p-7 border border-slate-200/80 shadow-xs space-y-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-[#002133] text-white flex items-center justify-center">
-              <Activity className="w-6 h-6 text-slate-300" />
+          <div className="bg-white rounded-[20px] p-6 border border-[#E8E8ED] space-y-3">
+            <div className="w-10 h-10 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center">
+              <Activity className="w-5 h-5" />
             </div>
-            <h3 className="text-lg font-black text-slate-900 tracking-tight">
-              3. Auditoria Forense e Imutabilidade
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Cada alteração de nota de aluno, justificativa médica anexada ou despacho de ponto gera um carimbo de data e hora inviolável associado ao número do utilizador autenticado. Qualquer tentativa de alteração extemporânea após o encerramento do trimestre é prontamente bloqueada e registada em log para auditoria municipal.
+            <h2 className="text-base font-bold text-[#232529]">
+              3. Homologação e Registo de Alterações
+            </h2>
+            <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+              Novas contas de directores, subdirectores e docentes requerem aprovação institucional antes da activação, mantendo a integridade dos registos escolares e das declarações oficiais emitidas.
             </p>
-            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-[#002133]">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Rastreabilidade completa de atos pedagógicos</span>
+            <div className="pt-1 flex items-center gap-2 text-xs font-medium text-[#232529]">
+              <CheckCircle2 className="w-4 h-4 text-[#f75142]" />
+              <span>Fluxo formal de homologação de contas</span>
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl p-7 border border-slate-200/80 shadow-xs space-y-3.5">
-            <div className="w-12 h-12 rounded-2xl bg-[#002133] text-white flex items-center justify-center">
-              <Server className="w-6 h-6 text-slate-300" />
+          <div className="bg-white rounded-[20px] p-6 border border-[#E8E8ED] space-y-3">
+            <div className="w-10 h-10 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center">
+              <Server className="w-5 h-5" />
             </div>
-            <h3 className="text-lg font-black text-slate-900 tracking-tight">
-              4. Continuidade, Tolerância a Falhas & Backups
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-              Cópias de segurança são geradas diariamente de forma automatizada e replicadas em ambientes geograficamente redundantes. O sistema dispõe de arquitetura tolerante a quebras de rede para funcionamento em modo offline nas áreas escolares do interior sem perda de pautas ou dados de presença.
+            <h2 className="text-base font-bold text-[#232529]">
+              4. Persistência em Nuvem e Exportação de Cópias
+            </h2>
+            <p className="text-xs sm:text-sm text-[#383B42] leading-relaxed">
+              Os dados escolares são guardados de forma persistente na nuvem com sincronização em tempo real e suporte a exportação de pautas e cópias de segurança pela administração municipal.
             </p>
-            <div className="pt-1 flex items-center gap-2 text-xs font-semibold text-[#002133]">
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Recuperação de desastres em menos de 15 minutos</span>
+            <div className="pt-1 flex items-center gap-2 text-xs font-medium text-[#232529]">
+              <CheckCircle2 className="w-4 h-4 text-[#f75142]" />
+              <span>Sincronização contínua com a base de dados</span>
             </div>
           </div>
-
         </div>
 
-        {/* Diretrizes para o Corpo Docente e Directores */}
-        <div className="bg-white rounded-3xl p-8 sm:p-10 border border-slate-200/80 shadow-xs space-y-6">
+        {/* Boas práticas */}
+        <div className="bg-white rounded-[20px] p-6 sm:p-8 border border-[#E8E8ED] space-y-5">
           <div>
-            <span className="text-xs font-black uppercase tracking-widest text-[#f75142] block mb-1">
+            <span className="text-xs font-semibold text-[#f75142] block mb-1">
               Boas Práticas Institucionais
             </span>
-            <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-              Recomendações de Segurança para os Usuários da Escola
-            </h3>
-            <p className="text-xs sm:text-sm text-slate-600 mt-1">
-              A segurança do sistema é uma responsabilidade partilhada entre a tecnologia e os agentes da educação:
-            </p>
+            <h2 className="text-lg sm:text-xl font-bold text-[#232529]">
+              Recomendações de Segurança para os Utilizadores da Escola
+            </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs sm:text-sm">
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
-              <strong className="text-slate-900 block font-bold">1. Nunca Partilhe a Palavra-passe:</strong>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                A sua palavra-passe é a sua assinatura digital no Livro de Ponto. Não a escreva em cadernos ou papéis na sala dos professores.
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="p-4 rounded-[16px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-1.5">
+              <strong className="text-[#232529] block text-sm font-semibold">
+                1. Proteja a sua palavra-passe
+              </strong>
+              <p className="text-xs text-[#6E6E73] leading-relaxed">
+                Não partilhe as suas credenciais de acesso com terceiros nem as deixe anotadas em computadores públicos.
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
-              <strong className="text-slate-900 block font-bold">2. Encerre Sempre a Sessão:</strong>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Ao utilizar computadores partilhados na secretaria ou sala de professores, clique sempre no botão de "Terminar Sessão".
+            <div className="p-4 rounded-[16px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-1.5">
+              <strong className="text-[#232529] block text-sm font-semibold">
+                2. Encerre a sessão ao sair
+              </strong>
+              <p className="text-xs text-[#6E6E73] leading-relaxed">
+                Em equipamentos partilhados na secretaria ou sala dos professores, termine sempre a sessão após o trabalho.
               </p>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
-              <strong className="text-slate-900 block font-bold">3. Reporte Anomalias Imediatamente:</strong>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                Caso note lançamentos de notas ou presenças não efetuados por si, contacte de imediato a Direcção da Escola.
+            <div className="p-4 rounded-[16px] bg-[#F2F2F7] border border-[#E8E8ED] space-y-1.5">
+              <strong className="text-[#232529] block text-sm font-semibold">
+                3. Comunique anomalias de imediato
+              </strong>
+              <p className="text-xs text-[#6E6E73] leading-relaxed">
+                Se detectar alterações indevidas em notas ou presenças, informe imediatamente a Direcção da Escola ou a DME de Quêssua.
               </p>
             </div>
           </div>
         </div>
-
-        {/* Suporte e Certificação */}
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200/80 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="space-y-1 text-center sm:text-left">
-            <h4 className="font-bold text-slate-900 text-base">Gabinete de Resposta a Incidentes (CSIRT Escolar)</h4>
-            <p className="text-xs text-slate-500">
-              Canal de prontidão para apoio a directores municipais e escolas com suspeitas de segurança.
-            </p>
-          </div>
-
-          <button
-            onClick={onOpenSupport}
-            className="px-5 py-2.5 rounded-xl bg-[#002133] hover:bg-[#001726] text-white text-xs font-bold transition-all shadow-xs cursor-pointer shrink-0"
-          >
-            Contactar Equipa de Segurança
-          </button>
-        </div>
-
       </div>
     </div>
   );

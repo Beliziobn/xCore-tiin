@@ -159,10 +159,17 @@ function emitEvent(name: string, detail?: any): void {
   } catch {}
 }
 
-function emitCloudWriteError(table: string, message: string): void {
+function emitCloudWriteError(table: string, message: string, code?: string, details?: string): void {
+  const parts = [message || `Erro ao gravar na tabela "${table}" no Supabase.`];
+  if (code && !parts[0].includes(code)) parts.push(`[${code}]`);
+  if (details && !parts[0].includes(details)) parts.push(`Detalhes: ${details}`);
+  const full = parts.join(' ');
+  console.error(`[PedagogicalSupabase] Falha em ${table}:`, { code, message: full, details });
   emitEvent('sigre-cloud-write-error', {
     collection: table,
-    message: message || `Erro ao gravar na tabela "${table}" no Supabase.`,
+    message: full,
+    code,
+    details,
     timestamp: Date.now(),
   });
 }
@@ -219,7 +226,7 @@ export async function savePeriodoToSupabase(
   const res = await supabaseSetDocDetailed('periodos', id, payload, true);
   if (!res.ok) {
     const errMsg = `Erro ao gravar período "${payload.nome}" no Supabase: ${res.error || 'falha desconhecida'}`;
-    emitCloudWriteError('periodos', errMsg);
+    emitCloudWriteError('periodos', errMsg, res.code, res.details);
     return { ok: false, error: errMsg };
   }
   emitEvent('sigre-periodos-updated', { record: payload });
@@ -284,7 +291,7 @@ export async function saveTurmaToSupabase(
   const res = await supabaseSetDocDetailed('turmas', id, payload, true);
   if (!res.ok) {
     const errMsg = `Erro ao gravar turma "${payload.nome}" no Supabase: ${res.error || 'falha desconhecida'}`;
-    emitCloudWriteError('turmas', errMsg);
+    emitCloudWriteError('turmas', errMsg, res.code, res.details);
     return { ok: false, error: errMsg };
   }
   emitEvent('sigre-turmas-updated', { record: payload });
@@ -364,7 +371,7 @@ export async function savePautaFinalToSupabase(
   const res = await supabaseSetDocDetailed('pautas_finais', id, payload, true);
   if (!res.ok) {
     const errMsg = `Erro ao gravar pauta final (${payload.classe} ${payload.turma}) no Supabase: ${res.error || 'falha desconhecida'}`;
-    emitCloudWriteError('pautas_finais', errMsg);
+    emitCloudWriteError('pautas_finais', errMsg, res.code, res.details);
     return { ok: false, error: errMsg };
   }
   emitEvent('sigre-pautas-finais-updated', { record: payload });
@@ -446,7 +453,7 @@ export async function syncMiniPautaBundleToSupabase(record: Record<string, any>)
   if (!discRes.ok) {
     const errMsg = `mini_pautas_disciplinas: ${discRes.error || 'falha desconhecida'}`;
     errors.push(errMsg);
-    emitCloudWriteError('mini_pautas_disciplinas', `Erro ao gravar mini-pauta por disciplina no Supabase: ${discRes.error || 'falha desconhecida'}`);
+    emitCloudWriteError('mini_pautas_disciplinas', `Erro ao gravar mini-pauta por disciplina no Supabase: ${discRes.error || 'falha desconhecida'}`, discRes.code, discRes.details);
   }
 
   // 2. Mini-pautas trimestrais (I, II, III)
@@ -622,7 +629,7 @@ export async function mirrorApplicationToHomologacoes(
     true
   );
   if (!res.ok) {
-    emitCloudWriteError('homologacoes', `Erro ao sincronizar homologação no Supabase: ${res.error || 'falha desconhecida'}`);
+    emitCloudWriteError('homologacoes', `Erro ao sincronizar homologação no Supabase: ${res.error || 'falha desconhecida'}`, res.code, res.details);
   }
   return res.ok;
 }

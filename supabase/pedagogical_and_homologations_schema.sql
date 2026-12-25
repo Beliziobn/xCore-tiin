@@ -46,8 +46,18 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  NEW.updated_at = now();
-  NEW.updated_at_ms = (extract(epoch from now()) * 1000)::bigint;
+  NEW.updated_at := now();
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.sigre_set_updated_at_ms()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at := now();
+  NEW.updated_at_ms := (extract(epoch from now()) * 1000)::bigint;
   RETURN NEW;
 END;
 $$;
@@ -335,7 +345,7 @@ BEGIN
   LOOP
     EXECUTE format('DROP TRIGGER IF EXISTS trg_%I_updated_at ON public.%I;', t, t);
     EXECUTE format(
-      'CREATE TRIGGER trg_%I_updated_at BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.sigre_set_updated_at();',
+      'CREATE TRIGGER trg_%I_updated_at BEFORE UPDATE ON public.%I FOR EACH ROW EXECUTE FUNCTION public.sigre_set_updated_at_ms();',
       t, t
     );
   END LOOP;

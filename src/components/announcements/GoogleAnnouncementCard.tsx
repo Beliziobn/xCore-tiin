@@ -32,7 +32,7 @@ interface GoogleAnnouncementCardProps {
   compact?: boolean;
 }
 
-// Format readable date range: e.g. "15 mar - 30 mar · 23:59"
+// Format readable date range: e.g. "15 mar - 30 mar, 23:59"
 function formatDateRange(startDateStr?: string, endDateStr?: string): string {
   try {
     if (!endDateStr) return 'Prazo regulamentar';
@@ -53,7 +53,7 @@ function formatDateRange(startDateStr?: string, endDateStr?: string): string {
     const endHours = end.getHours().toString().padStart(2, '0');
     const endMinutes = end.getMinutes().toString().padStart(2, '0');
 
-    return `${startDay} ${startMonth} - ${endDay} ${endMonth} · ${endHours}:${endMinutes}`;
+    return `${startDay} ${startMonth} - ${endDay} ${endMonth}, ${endHours}:${endMinutes}`;
   } catch {
     return 'Prazo em vigor';
   }
@@ -189,20 +189,20 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
                   ? 'bg-slate-100 text-slate-700 border-slate-300'
                   : progressPct > 80
                   ? 'bg-rose-50 text-rose-700 border-rose-200'
-                  : 'bg-slate-100 text-[#002133] border-slate-200'
+                  : 'bg-slate-100 text-[#232529] border-slate-200'
               }`}
             >
               {isExpired ? (
                 <Lock className="w-3 h-3 text-slate-600 shrink-0" />
               ) : (
-                <Clock className="w-3 h-3 text-[#002133] shrink-0" />
+                <Clock className="w-3 h-3 text-[#232529] shrink-0" />
               )}
               <span>{remainingTimeText}</span>
             </span>
           </div>
 
-          {/* Title in Sigre dark navy (#002133) */}
-          <h3 className="text-base sm:text-lg font-bold tracking-tight text-[#002133] leading-snug">
+          {/* Title in Sigre dark navy (#232529) */}
+          <h3 className="text-base sm:text-lg font-bold tracking-tight text-[#232529] leading-snug">
             <button
               type="button"
               onClick={handlePrimaryClick}
@@ -256,7 +256,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
                     }}
                     className="w-full text-left px-3 py-2 hover:bg-slate-50 flex items-center gap-2 cursor-pointer font-medium"
                   >
-                      <RotateCcw className="w-3.5 h-3.5 text-[#002133]" />
+                      <RotateCcw className="w-3.5 h-3.5 text-[#232529]" />
                       <span>Prorrogar prazo (+7 dias)</span>
                     </button>
                   )}
@@ -272,8 +272,8 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
                     >
                       {isExpired ? (
                         <>
-                          <Unlock className="w-3.5 h-3.5 text-[#002133]" />
-                          <span className="text-[#002133]">Reativar no sistema</span>
+                          <Unlock className="w-3.5 h-3.5 text-[#232529]" />
+                          <span className="text-[#232529]">Reativar no sistema</span>
                         </>
                       ) : (
                         <>
@@ -309,7 +309,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
       <div className="flex flex-col md:flex-row items-stretch md:items-start gap-4 sm:gap-6">
         <div className="flex-1 min-w-0 space-y-3">
           {/* Heart of the Card: Dedicated Deadline Block */}
-          <div className="bg-slate-50/90 border border-slate-200/70 rounded-xl p-3 sm:p-3.5 space-y-2">
+          <div className="bg-slate-50/90 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-3 sm:p-3.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-2 font-semibold text-slate-700">
                 <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -319,7 +319,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
               </div>
 
               <span className={`text-[11px] font-bold ${
-                isExpired ? 'text-slate-500' : progressPct > 80 ? 'text-rose-600' : 'text-[#002133]'
+                isExpired ? 'text-slate-500' : progressPct > 80 ? 'text-rose-600' : 'text-[#232529]'
               }`}>
                 {isExpired ? '100% transcorrido' : `${progressPct}% do prazo`}
               </span>
@@ -333,7 +333,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
                     ? 'bg-slate-400'
                     : progressPct > 85
                     ? 'bg-rose-500'
-                    : 'bg-[#002133]'
+                    : 'bg-[#f75142]'
                 }`}
                 style={{ width: `${progressPct}%` }}
               />
@@ -417,7 +417,7 @@ export const GoogleAnnouncementCard: React.FC<GoogleAnnouncementCardProps> = ({
             className={`w-full sm:w-auto px-5 py-2.5 text-xs sm:text-sm font-bold rounded-xl transition-all cursor-pointer inline-flex items-center justify-center gap-2 ${
               isExpired
                 ? 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 shadow-2xs'
-                : 'bg-[#002133] hover:bg-[#001726] text-white shadow-xs hover:shadow-md active:scale-98'
+                : 'bg-[#f75142] hover:bg-[#232529] text-white shadow-xs hover:shadow-md active:scale-98'
             }`}
           >
             {isExpired ? (

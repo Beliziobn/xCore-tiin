@@ -455,7 +455,7 @@ export function getStudentsForTurma(options: GetTurmaStudentsOptions = {}): Turm
         reg?.encarregado ||
         existing?.encarregado ||
         'Encarregado Institucional',
-      telefone: candidate.telefone || candidate.phone || reg?.telefone || existing?.telefone || '+244 923 000 000',
+      telefone: candidate.telefone || candidate.phone || reg?.telefone || existing?.telefone || '',
       condicaoMatricula: condicao,
       endereco: candidate.endereco || candidate.location || reg?.endereco || existing?.endereco || 'Quêssua, Malanje',
       sala: candidateSala ? String(candidateSala) : existing?.sala,

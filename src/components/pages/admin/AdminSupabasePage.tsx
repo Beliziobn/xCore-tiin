@@ -319,8 +319,8 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
   if (!isAuthorizedAdmin) {
     return (
       <main className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-4">
-          <div className="flex items-center gap-3 text-[#002133]">
+        <div className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-6 sm:p-8 space-y-4">
+          <div className="flex items-center gap-3 text-[#232529]">
             <Lock className="w-5 h-5 shrink-0" />
             <h1 className="text-lg font-bold">Acesso restrito</h1>
           </div>
@@ -330,7 +330,7 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
           <button
             type="button"
             onClick={onBackToHome}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#002133] text-white text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#f75142] text-white text-xs font-bold cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Voltar</span>
@@ -343,7 +343,7 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 pb-24">
       {/* Cabeçalho */}
-      <header className="bg-[#002133] text-white rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <header className="bg-[#f75142] text-white rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center shrink-0">
             <Database className="w-5 h-5 text-white" />
@@ -372,7 +372,7 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
           <button
             type="button"
             onClick={onBackToHome}
-            className="px-3.5 py-2 rounded-xl bg-white text-[#002133] hover:bg-slate-100 text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-white text-[#232529] hover:bg-slate-100 text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Painel</span>
@@ -385,12 +385,12 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
         <div
           className={`p-4 rounded-2xl border text-xs font-semibold flex items-start gap-2.5 ${
             feedback.type === 'success'
-              ? 'bg-slate-50 border-slate-300 text-[#002133]'
+              ? 'bg-slate-50 border-slate-300 text-[#232529]'
               : 'bg-rose-50 border-rose-200 text-rose-900'
           }`}
         >
           {feedback.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-[#002133] shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-4 h-4 text-[#232529] shrink-0 mt-0.5" />
           ) : (
             <AlertTriangle className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5" />
           )}
@@ -399,10 +399,10 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
       )}
 
       {/* Bloco 1: Estrutura e Migração Automática */}
-      <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+      <section className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-          <h2 className="text-base font-bold text-[#002133]">Estrutura e migração</h2>
-          <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-[#002133]">
+          <h2 className="text-base font-bold text-[#232529]">Estrutura e migração</h2>
+          <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-[#232529]">
             {supabaseReady ? 'Credenciais configuradas' : 'Aguardando credenciais'}
           </span>
         </div>
@@ -411,7 +411,7 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
           <button
             type="button"
             onClick={handleCopySchemaSql}
-            className="min-h-[44px] px-3 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-[#002133] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="min-h-[44px] px-3 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-[#232529] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             {copiedSchema ? <Check className="w-4 h-4 shrink-0" /> : <Copy className="w-4 h-4 shrink-0" />}
             <span>{copiedSchema ? 'Copiado' : 'Copiar schema'}</span>
@@ -420,7 +420,7 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
           <button
             type="button"
             onClick={handleDownloadSchemaSql}
-            className="min-h-[44px] px-3 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-[#002133] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="min-h-[44px] px-3 py-2.5 rounded-xl bg-white border border-slate-300 hover:bg-slate-50 text-[#232529] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             <Download className="w-4 h-4 shrink-0" />
             <span>Baixar schema</span>
@@ -430,7 +430,7 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
             type="button"
             onClick={handleMigrateToSupabase}
             disabled={!supabaseReady || isMigrating}
-            className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#002133] hover:bg-[#00314d] disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#f75142] hover:bg-[#f75142] disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             {isMigrating && migrationMode === 'server' ? (
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -444,7 +444,7 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
             type="button"
             onClick={handleMigrateFromCacheToSupabase}
             disabled={!supabaseReady || isMigrating}
-            className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#f75142] hover:bg-[#e04436] disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[#f75142] hover:bg-[#f75142] disabled:opacity-45 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             {isMigrating && migrationMode === 'cache' ? (
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -458,7 +458,7 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
             type="button"
             onClick={handleExportCacheSql}
             disabled={isMigrating}
-            className="min-h-[44px] px-3 py-2.5 rounded-xl bg-white border border-[#002133] hover:bg-slate-50 disabled:opacity-45 text-[#002133] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+            className="min-h-[44px] px-3 py-2.5 rounded-xl bg-white border border-[#232529] hover:bg-slate-50 disabled:opacity-45 text-[#232529] text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
           >
             {isMigrating && migrationMode === 'sql_export' ? (
               <Loader2 className="w-4 h-4 animate-spin shrink-0" />
@@ -483,7 +483,7 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
             <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
               <div
                 className={`h-full transition-all duration-200 ${
-                  migrationMode === 'cache' ? 'bg-[#f75142]' : 'bg-[#002133]'
+                  migrationMode === 'cache' ? 'bg-[#f75142]' : 'bg-[#f75142]'
                 }`}
                 style={{
                   width: `${Math.round(
@@ -498,21 +498,21 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
         {migrationReport && (
           <div className="pt-3 border-t border-slate-100 space-y-3">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <div className="text-[11px] font-bold text-slate-500">Lidos</div>
-                <div className="text-lg font-bold text-[#002133]">{migrationReport.totalFirestoreRead}</div>
+                <div className="text-lg font-bold text-[#232529]">{migrationReport.totalFirestoreRead}</div>
               </div>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <div className="text-[11px] font-bold text-slate-500">Enviados</div>
-                <div className="text-lg font-bold text-[#002133]">{migrationReport.totalMigrated}</div>
+                <div className="text-lg font-bold text-[#232529]">{migrationReport.totalMigrated}</div>
               </div>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <div className="text-[11px] font-bold text-slate-500">Confirmados</div>
-                <div className="text-lg font-bold text-[#002133]">{migrationReport.totalConfirmed}</div>
+                <div className="text-lg font-bold text-[#232529]">{migrationReport.totalConfirmed}</div>
               </div>
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+              <div className="p-3 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
                 <div className="text-[11px] font-bold text-slate-500">Erros</div>
-                <div className={`text-lg font-bold ${migrationReport.errors.length > 0 ? 'text-[#f75142]' : 'text-[#002133]'}`}>
+                <div className={`text-lg font-bold ${migrationReport.errors.length > 0 ? 'text-[#f75142]' : 'text-[#232529]'}`}>
                   {migrationReport.errors.length}
                 </div>
               </div>
@@ -533,14 +533,14 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
                   <tbody className="divide-y divide-slate-100">
                     {migrationReport.collections.map((row) => (
                       <tr key={row.table} className="hover:bg-slate-50">
-                        <td className="py-2 px-3 font-medium text-[#002133] whitespace-nowrap">{row.table}</td>
+                        <td className="py-2 px-3 font-medium text-[#232529] whitespace-nowrap">{row.table}</td>
                         <td className="py-2 px-2 text-right text-slate-600">{row.firestoreCount}</td>
-                        <td className="py-2 px-2 text-right font-semibold text-[#002133]">{row.transferredCount}</td>
-                        <td className="py-2 px-2 text-right font-semibold text-[#002133]">
+                        <td className="py-2 px-2 text-right font-semibold text-[#232529]">{row.transferredCount}</td>
+                        <td className="py-2 px-2 text-right font-semibold text-[#232529]">
                           {row.supabaseConfirmedCount === null ? '' : row.supabaseConfirmedCount}
                         </td>
                         <td className="py-2 px-3 text-right font-bold">
-                          <span className={row.status === 'error' || row.status === 'partial' ? 'text-[#f75142]' : 'text-[#002133]'}>
+                          <span className={row.status === 'error' || row.status === 'partial' ? 'text-[#f75142]' : 'text-[#232529]'}>
                             {row.status === 'ok' ? 'OK' : row.status === 'empty' ? 'Vazio' : row.status === 'partial' ? 'Parcial' : 'Erro'}
                           </span>
                         </td>
@@ -555,18 +555,18 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
       </section>
 
       {/* Bloco 2: SQL Real do Servidor em 24 Partes */}
-      <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
+      <section className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2 min-w-0">
-            <Lock className="w-4 h-4 text-[#002133] shrink-0" />
-            <h2 className="text-base font-bold text-[#002133] truncate">
+            <Lock className="w-4 h-4 text-[#232529] shrink-0" />
+            <h2 className="text-base font-bold text-[#232529] truncate">
               SQL real do servidor
             </h2>
           </div>
 
           <div className="flex items-center gap-2">
             {manifest && (
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-[#002133]">
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-[#232529]">
                 {manifest.totalDomainRows} registos em {manifest.files.length} partes
               </span>
             )}
@@ -574,10 +574,10 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
               type="button"
               onClick={loadManifest}
               disabled={loadingManifest}
-              aria-label="Atualizar lista"
+              aria-label="Actualizar lista"
               className="w-8 h-8 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 flex items-center justify-center cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-[#002133] ${loadingManifest ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 text-[#232529] ${loadingManifest ? 'animate-spin' : ''}`} />
             </button>
           </div>
         </div>
@@ -589,14 +589,14 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
             value={authCode}
             onChange={(e) => setAuthCode(e.target.value)}
             placeholder="Código de autorização"
-            className="w-full sm:flex-1 h-11 px-3.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs font-mono font-bold text-[#002133] outline-none focus:border-[#002133]"
+            className="w-full sm:flex-1 h-11 px-3.5 rounded-xl border border-slate-300 bg-slate-50 focus:bg-white text-xs font-mono font-bold text-[#232529] outline-none focus:border-[#f75142]"
           />
           {manifest && (
             <button
               type="button"
               onClick={() => handleDownloadServerSql('supabase_dados_reais_completo.sql')}
               disabled={!isCodeValid || Boolean(busyFile)}
-              className="w-full sm:w-auto justify-center h-11 px-5 rounded-xl bg-[#f75142] hover:bg-[#e04436] disabled:opacity-45 text-white text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer shrink-0"
+              className="w-full sm:w-auto justify-center h-11 px-5 rounded-xl bg-[#f75142] hover:bg-[#f75142] disabled:opacity-45 text-white text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer shrink-0"
             >
               {busyFile === 'supabase_dados_reais_completo.sql' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -626,11 +626,11 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
                 className="p-3 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 hover:bg-slate-50"
               >
                 <div className="min-w-0 flex-1 flex items-start sm:items-center gap-3">
-                  <span className="w-7 h-7 rounded-lg bg-slate-100 text-[#002133] text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums">
+                  <span className="w-7 h-7 rounded-lg bg-slate-100 text-[#232529] text-[11px] font-bold flex items-center justify-center shrink-0 tabular-nums">
                     {index + 1}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="font-mono text-xs font-bold text-[#002133] break-all">
+                    <div className="font-mono text-xs font-bold text-[#232529] break-all">
                       {f.filename}
                     </div>
                     <div className="text-[11px] text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
@@ -646,7 +646,7 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
                     type="button"
                     onClick={() => handleCopyServerSql(f.filename)}
                     disabled={!isCodeValid || Boolean(busyFile)}
-                    className="flex-1 sm:flex-initial justify-center h-9 px-3 rounded-lg border border-[#002133] bg-white hover:bg-slate-100 disabled:opacity-40 text-[#002133] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="flex-1 sm:flex-initial justify-center h-9 px-3 rounded-lg border border-[#232529] bg-white hover:bg-slate-100 disabled:opacity-40 text-[#232529] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     {copiedFile === f.filename ? (
                       <Check className="w-3.5 h-3.5 shrink-0" />
@@ -660,7 +660,7 @@ export const AdminSupabasePage: React.FC<AdminSupabasePageProps> = ({
                     type="button"
                     onClick={() => handleDownloadServerSql(f.filename)}
                     disabled={!isCodeValid || Boolean(busyFile)}
-                    className="flex-1 sm:flex-initial justify-center h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 text-[#002133] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="flex-1 sm:flex-initial justify-center h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 disabled:opacity-40 text-[#232529] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     {busyFile === f.filename ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />

@@ -235,7 +235,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
     setRecords(updated);
     setPendingMarks({});
     setConfirmModalOpen(false);
-    showToast(`${newRecordsToSave.length} registros foram selados e trancados permanentemente!`);
+    showToast(`${newRecordsToSave.length} registos foram selados e trancados permanentemente!`);
   };
 
   const formattedDateFriendly = useMemo(() => {
@@ -257,7 +257,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
     <div id="teacher-attendance-page" className="attendance-page w-full min-h-screen bg-[#f7f5f4] pb-24 md:pb-20 font-sans">
       {/* Toast message */}
       {toastMessage && (
-        <div className="fixed bottom-[76px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 bg-slate-900 text-white text-xs font-bold px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
+        <div className="fixed bottom-[76px] left-3 right-3 sm:left-auto sm:bottom-6 sm:right-6 z-50 bg-[#F2F2F7] text-[#232529] text-xs font-bold px-4 py-3 rounded-xl shadow-2xl border border-slate-700 flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
           <ShieldCheck className="w-4 h-4 text-slate-300 shrink-0" />
           <span className="min-w-0 break-words">{toastMessage}</span>
         </div>
@@ -275,17 +275,17 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
               <span>Turma</span>
             </button>
             <div className="min-w-0">
-              <h1 className="text-lg sm:text-xl font-black text-slate-900 tracking-tight flex items-center gap-2 break-words">
+              <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2 break-words">
                 <span>Chamada Diária</span>
               </h1>
               <p className="text-xs text-slate-500 font-medium mt-0.5 break-words">
-                {turmaName} · Docente: <strong className="text-slate-700">Prof. {teacherName}</strong>
+                {turmaName}, Docente: <strong className="text-slate-700">Prof. {teacherName}</strong>
               </p>
             </div>
           </div>
 
           {/* Date Selector aligned to the right */}
-          <div className="flex items-center justify-between sm:justify-start gap-2 bg-white px-3.5 py-2 min-h-[40px] rounded-xl border border-slate-200/80 shadow-2xs w-full sm:w-auto">
+          <div className="flex items-center justify-between sm:justify-start gap-2 bg-white px-3.5 py-2 min-h-[40px] rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] shadow-2xs w-full sm:w-auto">
             <div className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-[#f75142] shrink-0" />
               <span className="text-xs font-bold text-slate-700">Data Letiva:</span>
@@ -304,33 +304,33 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
           {/* Total Card */}
           <div className="summary-card min-h-[112px] p-4 rounded-2xl bg-white border border-[#e3e8ef] shadow-[0_8px_24px_rgba(10,35,52,0.04)] flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total de Alunos</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total de Alunos</span>
               <Users className="w-4 h-4 text-slate-400" />
             </div>
             <div className="my-0.5">
-              <p className="text-2xl sm:text-3xl font-black text-[#002133] leading-none">{metrics.total}</p>
+              <p className="text-2xl sm:text-3xl font-bold text-[#232529] leading-none">{metrics.total}</p>
               <span className="text-[11px] text-slate-500 font-medium">Matriculados na turma</span>
             </div>
             <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-              <div className="bg-[#002133] h-1.5 rounded-full w-full" />
+              <div className="bg-[#f75142] h-1.5 rounded-full w-full" />
             </div>
           </div>
 
           {/* Presentes Card */}
           <div className="summary-card min-h-[112px] p-4 rounded-2xl bg-white border border-[#e3e8ef] shadow-[0_8px_24px_rgba(10,35,52,0.04)] flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-wider text-[#002133]">Presentes</span>
-              <CheckCircle2 className="w-4 h-4 text-[#002133]" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#232529]">Presentes</span>
+              <CheckCircle2 className="w-4 h-4 text-[#232529]" />
             </div>
             <div className="my-0.5">
-              <p className="text-2xl sm:text-3xl font-black text-[#002133] leading-none">{metrics.presentes}</p>
-              <span className="text-[11px] text-[#002133] font-bold">
+              <p className="text-2xl sm:text-3xl font-bold text-[#232529] leading-none">{metrics.presentes}</p>
+              <span className="text-[11px] text-[#232529] font-bold">
                 {metrics.total > 0 ? Math.round((metrics.presentes / metrics.total) * 100) : 0}% da turma
               </span>
             </div>
             <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
               <div
-                className="bg-[#002133] h-1.5 rounded-full transition-all duration-300"
+                className="bg-[#f75142] h-1.5 rounded-full transition-all duration-300"
                 style={{ width: `${metrics.total > 0 ? Math.round((metrics.presentes / metrics.total) * 100) : 0}%` }}
               />
             </div>
@@ -339,11 +339,11 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
           {/* Faltas Card */}
           <div className="summary-card min-h-[112px] p-4 rounded-2xl bg-white border border-[#e3e8ef] shadow-[0_8px_24px_rgba(10,35,52,0.04)] flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-black uppercase tracking-wider text-rose-700">Faltas</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700">Faltas</span>
               <XCircle className="w-4 h-4 text-[#ef4444]" />
             </div>
             <div className="my-0.5">
-              <p className="text-2xl sm:text-3xl font-black text-[#ef4444] leading-none">{metrics.faltas}</p>
+              <p className="text-2xl sm:text-3xl font-bold text-[#ef4444] leading-none">{metrics.faltas}</p>
               <span className="text-[11px] text-rose-600 font-bold">
                 {metrics.total > 0 ? Math.round((metrics.faltas / metrics.total) * 100) : 0}% ausências
               </span>
@@ -359,11 +359,11 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
           {/* Pendentes Card */}
           <div className="summary-card min-h-[112px] p-4 rounded-2xl bg-white border border-[#e3e8ef] shadow-[0_8px_24px_rgba(10,35,52,0.04)] flex flex-col justify-between min-w-0">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-black uppercase tracking-wider text-[#002133] truncate">Pendentes</span>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#232529] truncate">Pendentes</span>
               <Clock className="w-4 h-4 text-[#f75142] shrink-0" />
             </div>
             <div className="my-0.5">
-              <p className="text-2xl sm:text-3xl font-black text-[#f75142] leading-none tabular-nums">{metrics.pendentes}</p>
+              <p className="text-2xl sm:text-3xl font-bold text-[#f75142] leading-none tabular-nums">{metrics.pendentes}</p>
             </div>
             <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
               <div
@@ -380,16 +380,16 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
           <div className="attendance-toolbar p-4 sm:p-5 border-b border-[#e8edf2]">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-black text-slate-900 capitalize">
+                <span className="text-sm font-bold text-slate-900 capitalize">
                   {formattedDateFriendly}
                 </span>
                 {metrics.isDayFullyClosed ? (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-50 text-[#002133] border border-slate-200">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-50 text-[#232529] border border-slate-200">
                     <Lock className="w-3 h-3" />
                     <span>Diário Selado</span>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-50 text-[#002133] border border-slate-200">
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-slate-50 text-[#232529] border border-slate-200">
                     <Clock className="w-3 h-3" />
                     <span>Em Preenchimento</span>
                   </span>
@@ -414,7 +414,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                       disabled={Object.keys(pendingMarks).length === 0}
                       className={`inline-flex items-center justify-center gap-1.5 text-xs font-bold px-4 py-2.5 min-h-[42px] rounded-xl transition-all shadow-xs ${
                         Object.keys(pendingMarks).length > 0
-                          ? 'bg-[#f75142] hover:bg-[#e04436] text-white cursor-pointer active:scale-98 ring-2 ring-[#f75142]/20'
+                          ? 'bg-[#f75142] hover:bg-[#f75142] text-white cursor-pointer active:scale-98 ring-2 ring-[#f75142]/20'
                           : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                       }`}
                     >
@@ -445,7 +445,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                   onClick={() => setStatusFilter('all')}
                   className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     statusFilter === 'all'
-                      ? 'bg-[#002133] text-white'
+                      ? 'bg-[#f75142] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -456,7 +456,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                   onClick={() => setStatusFilter('pending')}
                   className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     statusFilter === 'pending'
-                      ? 'bg-[#002133] text-white'
+                      ? 'bg-[#f75142] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -467,7 +467,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                   onClick={() => setStatusFilter('presente')}
                   className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     statusFilter === 'presente'
-                      ? 'bg-[#002133] text-white'
+                      ? 'bg-[#f75142] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -478,7 +478,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                   onClick={() => setStatusFilter('falta')}
                   className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
                     statusFilter === 'falta'
-                      ? 'bg-[#002133] text-white'
+                      ? 'bg-[#f75142] text-white'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                   }`}
                 >
@@ -515,7 +515,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                       </span>
 
                       {/* Slightly larger avatar (42px) */}
-                      <div className="student-avatar w-[42px] h-[42px] shrink-0 rounded-full flex items-center justify-center font-bold text-sm bg-[#002133] text-white relative overflow-hidden border border-slate-200">
+                      <div className="student-avatar w-[42px] h-[42px] shrink-0 rounded-full flex items-center justify-center font-bold text-sm bg-[#f75142] text-white relative overflow-hidden border border-slate-200">
                         {student.foto ? (
                           <img
                             src={student.foto}
@@ -527,7 +527,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                         )}
                         {isLocked && (
                           <div
-                            className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-slate-900 text-white flex items-center justify-center shadow-xs"
+                            className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center shadow-xs"
                             title="Registro trancado permanentemente"
                           >
                             <Lock className="w-2.5 h-2.5 text-slate-300" />
@@ -545,20 +545,19 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                           >
                             {student.name}
                           </button>
-                          <span className="text-xs text-slate-500">
-                            · {student.genero === 'F' ? 'Feminino' : 'Masculino'} ·{' '}
-                            <span className={student.temDocumentos ? 'text-[#002133] font-medium' : 'text-[#002133] font-medium'}>
+                          <span className="text-xs text-slate-500">, {student.genero === 'F' ? 'Feminino' : 'Masculino'}, 
+                            <span className={student.temDocumentos ? 'text-[#232529] font-medium' : 'text-[#232529] font-medium'}>
                               {student.temDocumentos ? 'Doc OK' : 'Sem Doc'}
                             </span>
                           </span>
                         </div>
 
                         <div className="student-meta text-xs text-slate-500 truncate mt-1">
-                          Encarregado: {student.encarregado} · Tel: {student.telefone}
+                          Encarregado: {student.encarregado}, Tel: {student.telefone}
                         </div>
 
                         {observacao && (
-                          <p className="text-[11px] text-[#002133] bg-slate-50 px-2 py-0.5 rounded border border-slate-200 mt-1 inline-block">
+                          <p className="text-[11px] text-[#232529] bg-slate-50 px-2 py-0.5 rounded border border-slate-200 mt-1 inline-block">
                             Obs: {observacao}
                           </p>
                         )}
@@ -572,14 +571,14 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                         <div className="flex flex-col items-start sm:items-end gap-1 w-full sm:w-auto">
                           <div className="flex flex-wrap items-center gap-2">
                             {isMarkedPresent ? (
-                              <span className="inline-flex items-center gap-1.5 text-xs font-black px-3.5 py-1.5 rounded-xl bg-slate-50 text-[#002133] border border-slate-300 shadow-2xs">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-[#002133]" />
+                              <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-xl bg-slate-50 text-[#232529] border border-slate-300 shadow-2xs">
+                                <CheckCircle2 className="w-3.5 h-3.5 text-[#232529]" />
                                 <span>PRESENÇA CONFIRMADA</span>
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1.5 text-xs font-black px-3.5 py-1.5 rounded-xl bg-rose-100 text-rose-800 border border-rose-300 shadow-2xs">
+                              <span className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-1.5 rounded-xl bg-rose-100 text-rose-800 border border-rose-300 shadow-2xs">
                                 <XCircle className="w-3.5 h-3.5 text-rose-700" />
-                                <span>FALTA REGISTRADA</span>
+                                <span>FALTA REGISTADA</span>
                               </span>
                             )}
 
@@ -594,7 +593,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
 
                           <span className="text-[10px] text-slate-400 font-mono">
                             {recordedAt
-                              ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} • ${recordedBy || 'Docente'}`
+                              ? `Selado às ${new Date(recordedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}, ${recordedBy || 'Docente'}`
                               : 'Registro definitivo'}
                           </span>
                         </div>
@@ -606,8 +605,8 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                             onClick={() => handleSelectStatus(student.id, 'presente')}
                             className={`attendance-button flex-1 sm:flex-initial min-w-[96px] min-h-[38px] px-3.5 rounded-[9px] text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 border ${
                               isMarkedPresent
-                                ? 'attendance-button--present is-active bg-[#002133] border-[#002133] text-white shadow-2xs'
-                                : 'bg-white text-[#18344a] border-[#dce4ed] hover:border-[#002133] hover:text-[#002133]'
+                                ? 'attendance-button--present is-active bg-[#f75142] border-[#232529] text-white shadow-2xs'
+                                : 'bg-white text-[#18344a] border-[#dce4ed] hover:border-[#232529] hover:text-[#232529]'
                             }`}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -646,7 +645,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                             <button
                               type="button"
                               onClick={() => handleLockSingleRecord(student)}
-                              className="px-3 py-2 min-h-[38px] rounded-lg text-xs font-bold bg-[#002133] hover:bg-[#001726] text-white transition-all shadow-2xs cursor-pointer flex items-center gap-1"
+                              className="px-3 py-2 min-h-[38px] rounded-lg text-xs font-bold bg-[#f75142] hover:bg-[#232529] text-white transition-all shadow-2xs cursor-pointer flex items-center gap-1"
                               title="Gravar este registro definitivamente e trancar"
                             >
                               <Lock className="w-3 h-3 text-slate-300" />
@@ -668,11 +667,11 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
       {confirmModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white rounded-3xl p-5 sm:p-8 max-w-md w-full max-h-[92dvh] overflow-y-auto shadow-2xl border border-slate-200 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-[#f75142]/10 text-[#e04436] flex items-center justify-center mx-auto mb-4">
-              <Lock className="w-7 h-7 text-[#e04436]" />
+            <div className="w-14 h-14 rounded-2xl bg-[#f75142]/10 text-[#f75142] flex items-center justify-center mx-auto mb-4">
+              <Lock className="w-7 h-7 text-[#f75142]" />
             </div>
 
-            <h3 className="text-lg font-black text-slate-900 tracking-tight">
+            <h3 className="text-lg font-bold text-slate-900 tracking-tight">
               Confirmar Gravação Definitiva?
             </h3>
             <p className="text-xs text-slate-600 mt-2 leading-relaxed">
@@ -696,7 +695,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
               </button>
               <button
                 onClick={handleBatchLockAll}
-                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-bold bg-[#f75142] hover:bg-[#e04436] text-white transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full sm:w-auto px-5 py-2.5 min-h-[42px] rounded-xl text-xs font-bold bg-[#f75142] hover:bg-[#f75142] text-white transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
               >
                 <Lock className="w-3.5 h-3.5 text-white" />
                 <span>Gravar Chamada</span>
@@ -710,7 +709,7 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
       {justificationModalStudent && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-slate-950/60 backdrop-blur-xs animate-in fade-in">
           <div className="bg-white rounded-3xl p-5 sm:p-6 max-w-sm w-full max-h-[92dvh] overflow-y-auto shadow-2xl border border-slate-200">
-            <h3 className="text-sm font-black text-slate-900 mb-1">
+            <h3 className="text-sm font-bold text-slate-900 mb-1">
               Justificativa de Falta
             </h3>
             <p className="text-xs text-slate-500 mb-3">
@@ -744,9 +743,9 @@ export const TeacherAttendancePage: React.FC<TeacherAttendancePageProps> = ({
                   setJustificationModalStudent(null);
                   showToast('Justificativa anotada. Não se esqueça de gravar a chamada.');
                 }}
-                className="w-full sm:w-auto px-4 py-2 min-h-[40px] text-xs font-bold bg-slate-900 text-white rounded-lg cursor-pointer hover:bg-slate-800"
+                className="w-full sm:w-auto px-4 py-2 min-h-[40px] text-xs font-semibold bg-[#f75142] hover:brightness-95 text-white rounded-full cursor-pointer transition-all"
               >
-                Salvar Nota
+                Guardar Nota
               </button>
             </div>
           </div>

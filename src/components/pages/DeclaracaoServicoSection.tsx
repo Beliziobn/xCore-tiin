@@ -236,7 +236,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
       profissao: formData.profissao.trim() || 'Professor do Ensino Primário',
       grau: formData.grau.trim() || '11º Grau',
       categoria: formData.categoria.trim() || 'P.E.P.E.S do 11º',
-      agente: formData.agente.trim() || '[Nº Agente]',
+      agente: formData.agente.trim() || '[N.º Agente]',
       municipio: formData.municipio.trim() || 'Quêssua',
       escola:
         formData.escola.trim() ||
@@ -710,7 +710,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
     <div id="declaracao-servico-module" className="w-full space-y-6 animate-in fade-in duration-150">
       {/* Toast Feedback */}
       {toastMsg && (
-        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
+        <div className="no-print fixed top-20 left-4 right-4 sm:left-auto sm:right-6 z-50 bg-[#F2F2F7] text-[#232529] px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-2.5 text-xs sm:text-sm font-semibold">
           <Check className="w-4 h-4 text-slate-300 shrink-0" />
           <span className="min-w-0 break-words">{toastMsg}</span>
         </div>
@@ -744,7 +744,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             <button
               type="button"
               onClick={() => downloadDeclaracaoServicoPdf(livePreviewRecord)}
-              className="h-10 px-4 rounded-full bg-[#002133] hover:bg-[#002133] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Baixar PDF</span>
@@ -752,15 +752,15 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             <button
               type="button"
               onClick={() => printSinglePageA4Clean('declaracao-servico-a4-sheet')}
-              className="h-10 px-4 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              className="h-10 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimir A4</span>
             </button>
           </div>
         ) : (
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 text-[#002133] border border-slate-200 text-xs font-bold">
-            <ShieldCheck className="w-3.5 h-3.5 text-[#002133]" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-50 text-[#232529] border border-slate-200 text-xs font-bold">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#232529]" />
             <span>Envio Direto para a Admin Municipal</span>
           </div>
         )}
@@ -861,7 +861,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             </div>
           </div>
 
-          <div className="overflow-x-auto max-h-[460px] overflow-y-auto border border-slate-200 rounded-2xl">
+          <div className="overflow-x-auto max-h-[460px] overflow-y-auto rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
             <table className="w-full border-collapse text-xs min-w-[780px]">
               <thead className="sticky top-0 z-10 bg-[#f8f9fa]">
                 <tr>
@@ -875,7 +875,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                     B.I.
                   </th>
                   <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
-                    Nº Agente
+                    N.º Agente
                   </th>
                   <th className="text-left px-3.5 py-2.5 border-b border-slate-200 font-semibold text-slate-600">
                     Banco & Conta
@@ -916,7 +916,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                         {r.agente}
                       </td>
                       <td className="px-3.5 py-2.5 whitespace-nowrap text-slate-700">
-                        <span className="font-medium">{r.bancoNome}</span> •{' '}
+                        <span className="font-medium">{r.bancoNome}</span>, 
                         <span className="font-mono text-[11px] text-slate-500">{r.conta}</span>
                       </td>
                       <td className="px-3.5 py-2.5 font-mono text-xs whitespace-nowrap text-right font-semibold text-slate-900 tabular-nums">
@@ -930,7 +930,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                               handleEditRecord(r);
                               setServicoSubView('preview');
                             }}
-                            className="px-2.5 py-1 rounded-full bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-800 cursor-pointer inline-flex items-center gap-1"
+                            className="px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[#232529] text-[11px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer inline-flex items-center gap-1"
                             title="Ver pré-visualização da declaração"
                           >
                             <Eye className="w-3 h-3" />
@@ -944,7 +944,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                                 downloadDeclaracaoServicoPdf(r);
                               }, 60);
                             }}
-                            className="px-2.5 py-1 rounded-full bg-[#002133] text-white text-[11px] font-semibold hover:bg-[#002133] cursor-pointer inline-flex items-center gap-1"
+                            className="px-2.5 py-1 rounded-full bg-[#f75142] text-white text-[11px] font-semibold hover:bg-[#f75142] cursor-pointer inline-flex items-center gap-1"
                             title="Baixar PDF (1 Página A4)"
                           >
                             <FileDown className="w-3 h-3" />
@@ -997,8 +997,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                 <h2 className="text-sm sm:text-base font-bold text-slate-900">
                   Pré-visualização em Tempo Real — Declaração de Serviço
                 </h2>
-                <span className="text-xs font-bold text-[#c00000]">
-                  · {livePreviewRecord.nome}
+                <span className="text-xs font-bold text-[#c00000]">, {livePreviewRecord.nome}
                 </span>
               </div>
               <p className="text-xs text-slate-500">
@@ -1036,7 +1035,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             <button
               type="button"
               onClick={() => downloadDeclaracaoServicoPdf(livePreviewRecord)}
-              className="h-9 px-3.5 rounded-full bg-[#002133] hover:bg-[#002133] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <FileDown className="w-3.5 h-3.5" />
               <span>Baixar PDF</span>
@@ -1045,7 +1044,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             <button
               type="button"
               onClick={() => printSinglePageA4Clean('declaracao-servico-a4-sheet')}
-              className="h-9 px-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="h-9 px-3.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Imprimir A4</span>
@@ -1196,9 +1195,9 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
         {duplicateWarning && duplicateWarning.duplicateRecord && (
           <div
             role="alert"
-            className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex items-start gap-3 text-[#002133]"
+            className="bg-slate-50 border border-slate-300 rounded-2xl p-4 flex items-start gap-3 text-[#232529]"
           >
-            <AlertTriangle className="w-5 h-5 text-[#e04436] shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 text-[#f75142] shrink-0 mt-0.5" />
             <div className="text-xs sm:text-sm space-y-1 flex-1">
               <p className="font-bold">
                 Registo já existente na Declaração de Serviço ({duplicateWarning.duplicateRecord.ref})
@@ -1211,7 +1210,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                 <button
                   type="button"
                   onClick={() => handleEditRecord(duplicateWarning.duplicateRecord!)}
-                  className="px-3.5 py-1.5 bg-slate-900 text-white rounded-full text-xs font-semibold cursor-pointer"
+                  className="px-3.5 py-1.5 bg-[#F2F2F7] text-[#232529] rounded-full text-xs font-semibold cursor-pointer"
                 >
                   Carregar Registo Existente
                 </button>
@@ -1221,11 +1220,10 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
         )}
 
         <div className="flex items-center justify-between gap-4">
-          <p className="text-xs text-slate-600 m-0">
-            <span className="text-[#d92d20] font-bold">*</span> Campo obrigatório
+          <p className="text-xs text-slate-600 m-0"> Campo obrigatório
           </p>
           {formData.id && (
-            <span className="text-xs font-semibold text-[#002133]">
+            <span className="text-xs font-semibold text-[#232529]">
               A editar registo {formData.ref}
             </span>
           )}
@@ -1244,7 +1242,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
               <div>
                 <label htmlFor="f-servico-nome" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Nome completo <span className="text-[#d92d20]">*</span>
+                  Nome completo
                 </label>
                 <input
                   id="f-servico-nome"
@@ -1260,7 +1258,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
               <div>
                 <label htmlFor="f-servico-tratamento" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Tratamento oficial <span className="text-[#d92d20]">*</span>
+                  Tratamento oficial
                 </label>
                 <select
                   id="f-servico-tratamento"
@@ -1294,7 +1292,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
               <div>
                 <label htmlFor="f-servico-mae" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Nome da mãe <span className="text-[#d92d20]">*</span>
+                  Nome da mãe
                 </label>
                 <input
                   id="f-servico-mae"
@@ -1310,7 +1308,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
               <div>
                 <label htmlFor="f-servico-nascimento" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Data de nascimento <span className="text-[#d92d20]">*</span>
+                  Data de nascimento
                 </label>
                 <input
                   id="f-servico-nascimento"
@@ -1329,7 +1327,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="f-servico-naturalidade" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                    Natural de (município) <span className="text-[#d92d20]">*</span>
+                    Natural de (município)
                   </label>
                   <input
                     id="f-servico-naturalidade"
@@ -1347,7 +1345,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
                 <div>
                   <label htmlFor="f-servico-provNat" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                    Província <span className="text-[#d92d20]">*</span>
+                    Província
                   </label>
                   <select
                     id="f-servico-provNat"
@@ -1383,7 +1381,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
               <div>
                 <label htmlFor="f-servico-bi" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Número do Bilhete de Identidade (BI) <span className="text-[#d92d20]">*</span>
+                  Número do Bilhete de Identidade (BI)
                 </label>
                 <input
                   id="f-servico-bi"
@@ -1400,7 +1398,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
               <div>
                 <label htmlFor="f-servico-biData" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Data de emissão do BI <span className="text-[#d92d20]">*</span>
+                  Data de emissão do BI
                 </label>
                 <input
                   id="f-servico-biData"
@@ -1416,7 +1414,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
               <div>
                 <label htmlFor="f-servico-profissao" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Profissão / Carreira docente <span className="text-[#d92d20]">*</span>
+                  Profissão / Carreira docente
                 </label>
                 <input
                   id="f-servico-profissao"
@@ -1452,7 +1450,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                       onClick={() => handleFieldChange('profissao', opcao)}
                       className={`text-[11px] font-medium rounded-full px-3 py-1 transition-colors cursor-pointer ${
                         formData.profissao === opcao
-                          ? 'bg-slate-900 text-white'
+                          ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
                           : 'bg-[#f2f4f7] hover:bg-slate-200/80 text-slate-800'
                       }`}
                     >
@@ -1468,7 +1466,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="f-servico-grau" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                    Grau <span className="text-[#d92d20]">*</span>
+                    Grau
                   </label>
                   <input
                     id="f-servico-grau"
@@ -1484,7 +1482,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
                 <div>
                   <label htmlFor="f-servico-categoria" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                    Categoria <span className="text-[#d92d20]">*</span>
+                    Categoria
                   </label>
                   <input
                     id="f-servico-categoria"
@@ -1503,7 +1501,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
               <div>
                 <label htmlFor="f-servico-agente" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Número de Agente <span className="text-[#d92d20]">*</span>
+                  Número de Agente
                 </label>
                 <input
                   id="f-servico-agente"
@@ -1520,7 +1518,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
               <div>
                 <label htmlFor="f-servico-municipio" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Município de colocação <span className="text-[#d92d20]">*</span>
+                  Município de colocação
                 </label>
                 <input
                   id="f-servico-municipio"
@@ -1538,7 +1536,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
               <div className="md:col-span-2">
                 <label htmlFor="f-servico-escola" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Escola ou local de trabalho <span className="text-[#d92d20]">*</span>
+                  Escola ou local de trabalho
                 </label>
                 <input
                   id="f-servico-escola"
@@ -1565,7 +1563,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                   <option value="Complexo Escolar n.º 292 MJE – Samora Machel – Quêssua" />
                   <option value="Escola Primária Metodista n.º 209 MJE – São Paulo – Quêssua" />
                   <option value="Escola Primária Metodista Sião n.º 207 MJE – Rei Salomão – Quêssua" />
-                  <option value="Escola Primária Católica n.º 202 MJE – Edith Al MJEida De Sousa - Quéssua" />
+                  <option value="Escola Primária Católica n.º 202 MJE – Edith Al MJEida De Sousa - Quêssua" />
                   <option value="Escola Primária Católica n.º 208 MJE – Santa Teresinha – Quêssua" />
                   <option value="Escola Primária Católica n.º 210 MJE – Vila Matilde – Quêssua" />
                   <option value="Escola Primária IEPA n.º 163 MJE – Rev. Ferreira Francisco – Quêssua" />
@@ -1599,7 +1597,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                         'Complexo Escolar n.º 292 MJE – Samora Machel – Quêssua',
                         'Escola Primária Metodista n.º 209 MJE – São Paulo – Quêssua',
                         'Escola Primária Metodista Sião n.º 207 MJE – Rei Salomão – Quêssua',
-                        'Escola Primária Católica n.º 202 MJE – Edith Al MJEida De Sousa - Quéssua',
+                        'Escola Primária Católica n.º 202 MJE – Edith Al MJEida De Sousa - Quêssua',
                         'Escola Primária Católica n.º 208 MJE – Santa Teresinha – Quêssua',
                         'Escola Primária Católica n.º 210 MJE – Vila Matilde – Quêssua',
                         'Escola Primária IEPA n.º 163 MJE – Rev. Ferreira Francisco – Quêssua',
@@ -1639,7 +1637,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
                     <option value="Complexo Escolar n.º 292 MJE – Samora Machel – Quêssua">Complexo Escolar n.º 292 MJE – Samora Machel – Quêssua</option>
                     <option value="Escola Primária Metodista n.º 209 MJE – São Paulo – Quêssua">Escola Primária Metodista n.º 209 MJE – São Paulo – Quêssua</option>
                     <option value="Escola Primária Metodista Sião n.º 207 MJE – Rei Salomão – Quêssua">Escola Primária Metodista Sião n.º 207 MJE – Rei Salomão – Quêssua</option>
-                    <option value="Escola Primária Católica n.º 202 MJE – Edith Al MJEida De Sousa - Quéssua">Escola Primária Católica n.º 202 MJE – Edith Al MJEida De Sousa - Quéssua</option>
+                    <option value="Escola Primária Católica n.º 202 MJE – Edith Al MJEida De Sousa - Quêssua">Escola Primária Católica n.º 202 MJE – Edith Al MJEida De Sousa - Quêssua</option>
                     <option value="Escola Primária Católica n.º 208 MJE – Santa Teresinha – Quêssua">Escola Primária Católica n.º 208 MJE – Santa Teresinha – Quêssua</option>
                     <option value="Escola Primária Católica n.º 210 MJE – Vila Matilde – Quêssua">Escola Primária Católica n.º 210 MJE – Vila Matilde – Quêssua</option>
                     <option value="Escola Primária IEPA n.º 163 MJE – Rev. Ferreira Francisco – Quêssua">Escola Primária IEPA n.º 163 MJE – Rev. Ferreira Francisco – Quêssua</option>
@@ -1672,7 +1670,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
               <div>
                 <label htmlFor="f-servico-banco" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Instituição bancária <span className="text-[#d92d20]">*</span>
+                  Instituição bancária
                 </label>
                 <select
                   id="f-servico-banco"
@@ -1694,7 +1692,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
               {formData.banco === 'Outro' ? (
                 <div>
                   <label htmlFor="f-servico-bancoOutro" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                    Nome do banco <span className="text-[#d92d20]">*</span>
+                    Nome do banco
                   </label>
                   <input
                     id="f-servico-bancoOutro"
@@ -1712,7 +1710,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
               ) : (
                 <div>
                   <label htmlFor="f-servico-conta" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                    Número da conta bancária <span className="text-[#d92d20]">*</span>
+                    Número da conta bancária
                   </label>
                   <input
                     id="f-servico-conta"
@@ -1730,7 +1728,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
               {formData.banco === 'Outro' && (
                 <div>
                   <label htmlFor="f-servico-conta" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                    Número da conta bancária <span className="text-[#d92d20]">*</span>
+                    Número da conta bancária
                   </label>
                   <input
                     id="f-servico-conta"
@@ -1760,7 +1758,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
 
               <div>
                 <label htmlFor="f-servico-salario" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Salário líquido mensal (Kz) <span className="text-[#d92d20]">*</span>
+                  Salário líquido mensal (Kz)
                 </label>
                 <input
                   id="f-servico-salario"
@@ -1791,7 +1789,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
               <div className="md:col-span-2">
                 <label htmlFor="f-servico-finalidade" className="block text-[13px] font-semibold text-slate-800 mb-1.5">
-                  Finalidade da declaração (A presente declaração destina-se...) <span className="text-[#d92d20]">*</span>
+                  Finalidade da declaração (A presente declaração destina-se...)
                 </label>
                 <input
                   id="f-servico-finalidade"
@@ -1891,7 +1889,7 @@ export const DeclaracaoServicoSection: React.FC<DeclaracaoServicoSectionProps> =
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="submit"
-                className="h-11 px-7 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-xs"
+                className="h-11 px-7 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] font-semibold text-sm transition-all cursor-pointer flex items-center gap-2 shadow-xs"
               >
                 <Check className="w-4 h-4" />
                 <span>

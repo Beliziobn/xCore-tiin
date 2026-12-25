@@ -37,6 +37,8 @@ import {
 import { DirectorDetailModal } from '../../modals/DirectorDetailModal';
 import { DirectorRegistrationModal } from '../../modals/DirectorRegistrationModal';
 import { DirectorApplicationModal } from '../../modals/DirectorApplicationModal';
+import { countCanonicalDirectors } from '../../../utils/networkCounts';
+import { VariableRadiusSemiDonut } from '../../charts/SigreCharts';
 
 interface AdminDirectorsPageProps {
   onOpenGetStarted: () => void;
@@ -109,7 +111,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
     if (res.success && res.app) {
       const updated = res.app;
       refreshPending();
-      setApprovalToast(`Candidatura de ${updated.fullName} homologada com sucesso! Diretor(a) credenciado(a).`);
+      setApprovalToast(`Candidatura de ${updated.fullName} homologada com sucesso! Director(a) credenciado(a).`);
       setTimeout(() => setApprovalToast(null), 4500);
 
       if (onAddDirector) {
@@ -124,7 +126,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
           performanceRating: 9.8,
           teachersCount: 0,
           studentsCount: 0,
-          location: updated.municipality || 'Luanda',
+          location: updated.municipality || 'Quêssua',
         };
         onAddDirector(newDirector);
       }
@@ -155,9 +157,9 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
 
     const matchedSchool: AdminSchool = schools.find((s) => s.name === d.schoolName) || schools[0] || {
       id: d.id || 'esc-quessua-01',
-      name: d.schoolName || 'Direcção Municipal da Educação de Quessua',
+      name: d.schoolName || 'Direcção Municipal da Educação do Quêssua',
       directorName: d.name || 'Director Municipal da Educação',
-      location: d.location || 'Município de Quessua',
+      location: d.location || 'Município do Quêssua',
       category: 'Ensino Primário',
       teachersCount: d.teachersCount || 0,
       roomsCount: 0,
@@ -166,7 +168,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
       studentsWithoutDocs: 0,
       performanceRate: (d.performanceRating || 0) * 10,
       attendanceRate: 100,
-      phone: d.phone || '+244 923 000 000',
+      phone: d.phone || '',
       email: d.email || 'dmedoquessua@gmail.com',
     };
     return buildInitialDirectorDossier(matchedSchool, 0);
@@ -193,8 +195,8 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
     });
   }, [directors, detailedDirectors, searchTerm, statusFilter, naturezaFilter, formacaoFilter]);
 
-  // Dynamic summary metrics calculated from actual data
-  const totalDirectors = directors.length;
+  // Dynamic summary metrics calculated from canonical single source of truth
+  const totalDirectors = countCanonicalDirectors(directors, schools);
   const activeDirectorsCount = useMemo(() => {
     return directors.filter((d) => d.status === 'Ativo').length;
   }, [directors]);
@@ -282,7 +284,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
   };
 
   return (
-    <div id="admin-directors-page" className="w-full min-h-screen bg-[#f8f9fb]">
+    <div id="admin-directors-page" className="w-full min-h-screen bg-[#F2F2F7]">
       {/* Hero Header */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -293,49 +295,72 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
         
-        {/* 1. Resumo compacto */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4 sm:gap-6 flex-wrap">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-medium text-slate-500">Total:</span>
-              <span className="text-base sm:text-lg font-bold text-[#002133] tabular-nums">{totalDirectors}</span>
+        {/* 1. Bento Row 1 (8/4): Resumo & Acções | Distribuição de Situação */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          <div className="lg:col-span-8 bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 sm:p-6 flex flex-col justify-between gap-5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <span className="text-xs font-medium text-[#6E6E73] block">Directores da Rede</span>
+                <div className="text-3xl font-semibold text-[#232529] tabular-nums tracking-tight mt-0.5">
+                  {totalDirectors}
+                </div>
+              </div>
+
+              <button
+                id="admin-btn-cadastrar-director"
+                onClick={() => setIsRegisterModalOpen(true)}
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#f75142] hover:brightness-95 text-white text-xs font-semibold px-5 py-2.5 rounded-full shadow-[var(--shadow-soft-cta)] transition-all active:scale-[0.97] cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Novo registo</span>
+              </button>
             </div>
 
-            <div className="h-4 w-px bg-slate-200 hidden sm:block" />
-
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-[#002133] border border-slate-200 tabular-nums">
-                {activeDirectorsCount} Ativos
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-50 text-slate-700 border border-slate-200 tabular-nums">
-                {evaluatingDirectorsCount} Em avaliação
-              </span>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="rounded-[20px] bg-[#FBFBFD] p-4 ring-1 ring-[#E8E8ED]">
+                <span className="text-[11px] font-medium text-[#6E6E73] block">Activos</span>
+                <span className="text-xl font-semibold text-[#232529] tabular-nums mt-0.5 block">{activeDirectorsCount}</span>
+              </div>
+              <div className="rounded-[20px] bg-[#FBFBFD] p-4 ring-1 ring-[#E8E8ED]">
+                <span className="text-[11px] font-medium text-[#6E6E73] block">Em avaliação</span>
+                <span className={`text-xl font-semibold tabular-nums mt-0.5 block ${evaluatingDirectorsCount > 0 ? 'text-[#f75142]' : 'text-[#6E6E73]'}`}>
+                  {evaluatingDirectorsCount}
+                </span>
+              </div>
+              <div className="col-span-2 sm:col-span-1 rounded-[20px] bg-[#FBFBFD] p-4 ring-1 ring-[#E8E8ED]">
+                <span className="text-[11px] font-medium text-[#6E6E73] block">Candidaturas</span>
+                <span className={`text-xl font-semibold tabular-nums mt-0.5 block ${pendingApplications.length > 0 ? 'text-[#f75142]' : 'text-[#6E6E73]'}`}>
+                  {pendingApplications.length}
+                </span>
+              </div>
             </div>
           </div>
 
-          <button
-            id="admin-btn-cadastrar-director"
-            onClick={() => setIsRegisterModalOpen(true)}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#f75142] hover:bg-[#e04436] text-white text-xs font-semibold px-5 py-2.5 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Novo cadastro</span>
-          </button>
+          <div className="lg:col-span-4 bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-5 flex flex-col justify-between">
+            <h2 className="text-sm font-semibold text-[#232529] mb-2">Situação dos Mandatos</h2>
+            <VariableRadiusSemiDonut
+              height={138}
+              segments={[
+                { label: 'Activos', value: activeDirectorsCount, count: activeDirectorsCount, color: '#f75142' },
+                { label: 'Em avaliação', value: evaluatingDirectorsCount, count: evaluatingDirectorsCount, color: '#383B42' },
+                { label: 'Outros', value: Math.max(0, totalDirectors - activeDirectorsCount - evaluatingDirectorsCount), count: Math.max(0, totalDirectors - activeDirectorsCount - evaluatingDirectorsCount), color: '#6E6E73' },
+              ]}
+            />
+          </div>
         </div>
 
         {/* Notificação de Homologação */}
         {approvalToast && (
-          <div className="p-4 bg-white border border-slate-300 rounded-xl flex items-center justify-between animate-in fade-in">
+          <div className="p-4 bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.05] flex items-center justify-between gap-3 animate-in fade-in">
             <div className="flex items-center gap-3">
-              <CheckCircle2 className="w-5 h-5 text-[#002133] shrink-0" />
-              <p className="text-sm font-medium text-[#002133]">{approvalToast}</p>
+              <div className="w-8 h-8 rounded-full bg-[#F2F2F7] text-[#232529] flex items-center justify-center shrink-0">
+                <CheckCircle2 className="w-4 h-4" />
+              </div>
+              <p className="text-sm font-medium text-[#232529]">{approvalToast}</p>
             </div>
             <button
               onClick={() => setApprovalToast(null)}
-              className="text-[#002133] hover:underline text-xs font-semibold px-2 py-1 cursor-pointer"
+              className="px-3 py-1.5 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold cursor-pointer transition-colors"
             >
               Fechar
             </button>
@@ -343,53 +368,55 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
         )}
 
         {/* Tab Switcher */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-slate-200 scrollbar-none">
-          <button
-            id="tab-diretores-homologados"
-            onClick={() => setActiveTab('diretores')}
-            className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-2 ${
-              activeTab === 'diretores'
-                ? 'bg-[#002133] text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
-            }`}
-          >
-            <Users className="w-4 h-4" />
-            <span>Diretores Homologados</span>
-            <span className={`ml-1 text-[11px] px-1.5 py-0.5 rounded tabular-nums ${
-              activeTab === 'diretores' ? 'bg-white/15 text-white' : 'bg-slate-100 text-slate-700'
-            }`}>
-              {filteredDirectors.length}
-            </span>
-          </button>
-
-          <button
-            id="tab-candidaturas-pendentes"
-            onClick={() => {
-              setActiveTab('candidaturas');
-              syncApplicationsFromServer(false)
-                .then(() => refreshPending())
-                .catch((err) => console.error('[AdminDirectors] Erro ao sincronizar candidaturas na aba:', err));
-            }}
-            className={`px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-2 ${
-              activeTab === 'candidaturas'
-                ? 'bg-[#f75142] text-white'
-                : 'bg-white text-slate-600 hover:bg-slate-50 border border-slate-200'
-            }`}
-          >
-            <Clock className="w-4 h-4" />
-            <span>Candidaturas Pendentes</span>
-            {pendingApplications.length > 0 && (
-              <span className="ml-1 text-[11px] px-1.5 py-0.5 rounded bg-white text-[#f75142] font-semibold tabular-nums">
-                {pendingApplications.length}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-1 p-1.5 rounded-full bg-[#F2F2F7]/85 overflow-x-auto max-w-full scrollbar-none">
+            <button
+              id="tab-diretores-homologados"
+              onClick={() => setActiveTab('diretores')}
+              className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+                activeTab === 'diretores'
+                  ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
+                  : 'text-[#6E6E73] hover:text-[#232529]'
+              }`}
+            >
+              <Users className="w-4 h-4" />
+              <span>Directores Homologados</span>
+              <span className={`text-[11px] px-2 py-0.5 rounded-full tabular-nums ${
+                activeTab === 'diretores' ? 'bg-[#F2F2F7] text-[#232529]' : 'bg-white/60 text-[#6E6E73]'
+              }`}>
+                {filteredDirectors.length}
               </span>
-            )}
-          </button>
+            </button>
+
+            <button
+              id="tab-candidaturas-pendentes"
+              onClick={() => {
+                setActiveTab('candidaturas');
+                syncApplicationsFromServer(false)
+                  .then(() => refreshPending())
+                  .catch((err) => console.error('[AdminDirectors] Erro ao sincronizar candidaturas na aba:', err));
+              }}
+              className={`px-4 py-2 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+                activeTab === 'candidaturas'
+                  ? 'bg-white text-[#232529] shadow-[var(--shadow-soft-pill)]'
+                  : 'text-[#6E6E73] hover:text-[#232529]'
+              }`}
+            >
+              <Clock className="w-4 h-4" />
+              <span>Candidaturas Pendentes</span>
+              {pendingApplications.length > 0 && (
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-[#f75142] text-white font-semibold tabular-nums">
+                  {pendingApplications.length}
+                </span>
+              )}
+            </button>
+          </div>
 
           {onNavigateToApprovals && (
             <button
               id="btn-goto-full-admin-approvals"
               onClick={onNavigateToApprovals}
-              className="sm:ml-auto px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer flex items-center gap-2 bg-[#002133] hover:bg-slate-800 text-white"
+              className="px-4 py-2.5 text-xs font-semibold rounded-full transition-all cursor-pointer flex items-center gap-2 bg-[#f75142] hover:bg-[#f75142] text-white shadow-[var(--shadow-soft-cta)]"
             >
               <ShieldCheck className="w-4 h-4" />
               <span>Central de Homologação</span>
@@ -397,13 +424,13 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
           )}
         </div>
 
-        {/* Seção de Candidaturas Pendentes */}
+        {/* Secção de Candidaturas Pendentes */}
         {activeTab === 'candidaturas' && (
           <div className="space-y-4">
-            <div className="bg-white p-5 rounded-xl border border-slate-200">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-100">
-                <h3 className="text-sm font-semibold text-[#002133]">
-                  Inscrições de Diretores Pendentes
+            <div className="bg-white p-5 sm:p-6 rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04]">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-5 pb-4 border-b border-[#232529]/[0.06]">
+                <h3 className="text-sm font-semibold text-[#232529]">
+                  Inscrições de Directores Pendentes
                 </h3>
                 <button
                   onClick={() => {
@@ -411,75 +438,75 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                       .then(() => refreshPending())
                       .catch((err) => console.error('[AdminDirectors] Erro ao atualizar candidaturas:', err));
                   }}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-[#002133] bg-slate-100 hover:bg-slate-200 px-3 py-1.5 min-h-[36px] rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#232529] bg-[#F2F2F7] hover:bg-[#E8E8ED] px-4 py-2 rounded-full transition-colors cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Atualizar
+                  <span>Actualizar</span>
                 </button>
               </div>
 
               {pendingApplications.length === 0 ? (
-                <div className="p-8 text-center bg-slate-50 rounded-xl border border-dashed border-slate-200">
-                  <CheckCircle2 className="w-9 h-9 text-slate-400 mx-auto mb-2" />
-                  <p className="text-sm font-semibold text-[#002133]">Sem candidaturas pendentes</p>
+                <div className="p-10 text-center bg-[#FBFBFD] rounded-[24px]">
+                  <CheckCircle2 className="w-9 h-9 text-[#6E6E73] mx-auto mb-2" />
+                  <p className="text-sm font-semibold text-[#232529]">Sem candidaturas pendentes</p>
                 </div>
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {pendingApplications.map((app) => (
                     <div
                       key={app.id}
-                      className="p-4 rounded-xl border border-slate-200 bg-white flex flex-col justify-between gap-3 min-w-0"
+                      className="p-5 rounded-[24px] bg-[#FBFBFD] hover:bg-white shadow-[0_6px_20px_-14px_rgba(35,37,41,0.16)] ring-1 ring-[#232529]/[0.04] transition-all flex flex-col justify-between gap-4 min-w-0"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-lg bg-[#002133] text-white flex items-center justify-center font-semibold text-sm shrink-0">
+                          <div className="w-10 h-10 rounded-full bg-[#f75142]/12 text-[#f75142] flex items-center justify-center font-bold text-sm shrink-0">
                             {app.fullName.charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <h4 className="text-sm font-semibold text-[#002133] break-words">{app.fullName}</h4>
-                            <p className="text-xs text-slate-500 break-all">{app.email}</p>
+                            <h4 className="text-sm font-semibold text-[#232529] break-words">{app.fullName}</h4>
+                            <p className="text-xs text-[#6E6E73] break-all">{app.email}</p>
                           </div>
                         </div>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] shrink-0">
                           <Clock className="w-3 h-3" />
                           Pendente
                         </span>
                       </div>
 
-                      <div className="divide-y divide-slate-100 border-t border-b border-slate-100 text-xs">
-                        <div className="py-1.5 flex items-center justify-between gap-3">
-                          <span className="text-slate-500 shrink-0">Unidade Escolar:</span>
-                          <span className="font-semibold text-[#002133] text-right break-words min-w-0">{app.schoolName}</span>
+                      <div className="space-y-2 rounded-[18px] bg-white p-3.5 text-xs ring-1 ring-[#232529]/[0.04]">
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-[#6E6E73] shrink-0">Unidade Escolar:</span>
+                          <span className="font-semibold text-[#232529] text-right break-words min-w-0">{app.schoolName}</span>
                         </div>
-                        <div className="py-1.5 flex items-center justify-between gap-3">
-                          <span className="text-slate-500 shrink-0">Jurisdição:</span>
-                          <span className="font-medium text-slate-700 text-right break-words min-w-0">{app.municipality}</span>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-[#6E6E73] shrink-0">Jurisdição:</span>
+                          <span className="font-medium text-[#383B42] text-right break-words min-w-0">{app.municipality}</span>
                         </div>
-                        <div className="py-1.5 flex items-center justify-between gap-3">
-                          <span className="text-slate-500 shrink-0">Bilhete de Identidade:</span>
-                          <span className="font-mono text-[#002133] text-right break-all min-w-0">{app.biNumber || '008921045LA044'}</span>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-[#6E6E73] shrink-0">Bilhete de Identidade:</span>
+                          <span className="font-mono text-[#232529] text-right break-all min-w-0">{app.biNumber || '008921045LA044'}</span>
                         </div>
-                        <div className="py-1.5 flex items-center justify-between gap-3">
-                          <span className="text-slate-500 shrink-0">Submetido em:</span>
-                          <span className="text-slate-600 text-right">{app.createdAt}</span>
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="text-[#6E6E73] shrink-0">Submetido em:</span>
+                          <span className="text-[#6E6E73] text-right">{app.createdAt}</span>
                         </div>
                       </div>
 
                       {app.isPreRegistered && (
-                        <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#002133] bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-lg">
-                          <Sparkles className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                          <span>Censo Escolar Pré-Cadastrado</span>
+                        <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#232529] bg-[#F2F2F7] px-3 py-1.5 rounded-full w-fit">
+                          <Sparkles className="w-3.5 h-3.5 text-[#6E6E73] shrink-0" />
+                          <span>Censo Escolar Pré-Registado</span>
                         </div>
                       )}
 
                       <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-[#6E6E73]">
                           Autoridade: Administrador Central
                         </span>
                         <button
                           id={`btn-validar-candidatura-${app.id}`}
                           onClick={() => setSelectedApplication(app)}
-                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2 min-h-[40px] rounded-lg bg-[#002133] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer"
                         >
                           <UserCheck className="w-4 h-4 shrink-0" />
                           <span>Validar Candidatura</span>
@@ -496,125 +523,110 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
         {/* 2. Conteúdo do Quadro Homologado (pesquisa, filtros e tabela) */}
         {activeTab === 'diretores' && (
           <>
-        {/* 2. Pesquisa com mais espaço e filtros organizados */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-xs space-y-4">
-          {/* Campo amplo de pesquisa */}
-          <div>
-            <label
-              htmlFor="director-search-input"
-              className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2"
-            >
-              Pesquisar diretor
-            </label>
-            <div className="relative">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+        {/* 2. Pesquisa e filtros em barra suave */}
+        <div className="bg-white rounded-[28px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-5 space-y-3.5">
+          <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+            {/* Campo de pesquisa */}
+            <div className="relative flex-1 min-w-0">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6E6E73] pointer-events-none" />
               <input
                 id="director-search-input"
                 type="text"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Nome, BI ou escola"
-                className="w-full h-11 sm:h-12 pl-10 pr-10 bg-slate-50 hover:bg-slate-100/60 focus:bg-white border border-slate-200 rounded-xl text-sm placeholder-slate-400 text-slate-800 transition-all focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142]"
+                placeholder="Pesquisar director por nome, B.I. ou escola"
+                className="soft-toolbar-search w-full"
               />
               {searchTerm && (
                 <button
                   type="button"
                   onClick={() => setSearchTerm('')}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6E6E73] hover:text-[#232529] p-1 rounded-full hover:bg-[#E8E8ED] transition-colors cursor-pointer"
                   title="Limpar pesquisa"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
               )}
             </div>
-          </div>
 
-          {/* Filtros em linha abaixo da pesquisa */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-2 border-t border-slate-100">
-            <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap min-w-0">
-              <span className="text-xs font-bold text-slate-600 whitespace-nowrap w-full sm:w-auto">Filtrar por:</span>
-
-              {/* Situação */}
+            {/* Filtros */}
+            <div className="flex items-center gap-2 flex-wrap">
               <select
                 id="director-status-filter"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="w-full sm:w-auto max-w-full h-10 sm:h-9 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold px-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142] cursor-pointer"
+                className="soft-toolbar-select w-full sm:w-auto max-w-full cursor-pointer"
               >
                 <option value="all">Situação (Todas)</option>
-                <option value="Ativo">Ativo ({activeDirectorsCount})</option>
+                <option value="Ativo">Activo ({activeDirectorsCount})</option>
                 <option value="Em Avaliação">Em avaliação ({evaluatingDirectorsCount})</option>
                 <option value="Anterior">Anterior</option>
               </select>
 
-              {/* Natureza da Escola */}
               <select
                 id="director-natureza-filter"
                 value={naturezaFilter}
                 onChange={(e) => setNaturezaFilter(e.target.value)}
-                className="w-full sm:w-auto max-w-full h-10 sm:h-9 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold px-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142] cursor-pointer"
+                className="soft-toolbar-select w-full sm:w-auto max-w-full cursor-pointer"
               >
-                <option value="all">Natureza da escola (Todas)</option>
+                <option value="all">Natureza (Todas)</option>
                 <option value="Pública">Pública</option>
                 <option value="Privada">Privada</option>
                 <option value="Público-Privada">Público-Privada</option>
               </select>
 
-              {/* Classificação Pedagógica */}
               <select
                 id="director-formacao-filter"
                 value={formacaoFilter}
                 onChange={(e) => setFormacaoFilter(e.target.value)}
-                className="w-full sm:w-auto max-w-full h-10 sm:h-9 bg-slate-50 hover:bg-slate-100 text-slate-800 text-xs font-semibold px-3 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#f75142]/20 focus:border-[#f75142] cursor-pointer truncate"
+                className="soft-toolbar-select w-full sm:w-auto max-w-full sm:max-w-[230px] truncate cursor-pointer"
               >
-                <option value="all">Classificação pedagógica (Todas)</option>
+                <option value="all">Formação pedagógica (Todas)</option>
                 <option value="Com magistério e com IMNE completo">Magistério / IMNE Completo</option>
                 <option value="Sem Magistério e com formação Pedagógica">Com Formação Pedagógica</option>
                 <option value="Sem Magistério e sem Formação pedagógica">Sem Formação Pedagógica</option>
               </select>
-            </div>
 
-            {/* Limpar filtros visível quando houver filtros aplicados */}
-            {hasActiveFilters && (
-              <button
-                id="director-clear-filters-btn"
-                onClick={handleClearFilters}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold text-[#f75142] hover:bg-[#fef2f1] border border-[#fee4e2] transition-colors cursor-pointer self-start sm:self-auto"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Limpar filtros</span>
-              </button>
-            )}
+              {hasActiveFilters && (
+                <button
+                  id="director-clear-filters-btn"
+                  onClick={handleClearFilters}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-semibold text-[#f75142] bg-[#F2F2F7] hover:bg-[#E8E8ED] transition-colors cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Limpar</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* 3. Tabela mais legível e menos carregada (sem cartão fixo superior) */}
-        <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
-          {/* Header da listagem com contador e seletor de registros */}
-          <div className="p-4 sm:p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white">
+        {/* 3. Tabela suave e legível */}
+        <div className="soft-table-wrap overflow-hidden">
+          {/* Cabeçalho da listagem com contador e selector de registos */}
+          <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-base font-bold text-slate-900">
-                Listagem de Diretores
+              <h2 className="text-base font-bold text-[#232529]">
+                Listagem de Directores
               </h2>
-              <p className="text-xs text-slate-500 font-normal mt-0.5">
+              <p className="text-xs text-[#6E6E73] font-normal mt-0.5">
                 {totalFiltered === 0 ? (
-                  <span>Nenhum diretor encontrado com os filtros selecionados</span>
+                  <span>Nenhum director encontrado com os filtros seleccionados</span>
                 ) : (
                   <span>
-                    A exibir {startIndex + 1}–{endIndex} de {totalFiltered} diretores
+                    A exibir {startIndex + 1}–{endIndex} de {totalFiltered} directores
                     {hasActiveFilters && ' (filtrados)'}
                   </span>
                 )}
               </p>
             </div>
 
-            {/* Seletor de registros por página */}
             <div className="flex items-center gap-2 self-start sm:self-auto">
-              <span className="text-xs text-slate-500 font-medium">Por página:</span>
+              <span className="text-xs text-[#6E6E73] font-medium">Por página:</span>
               <select
                 value={pageSize}
                 onChange={(e) => setPageSize(Number(e.target.value))}
-                className="h-8 bg-slate-50 text-slate-700 text-xs font-semibold px-2 rounded-lg border border-slate-200 focus:outline-none focus:ring-1 focus:ring-[#f75142] cursor-pointer"
+                className="soft-toolbar-select !h-8 !py-1 !text-xs !min-w-[78px] cursor-pointer"
               >
                 <option value={10}>10</option>
                 <option value={20}>20</option>
@@ -623,38 +635,38 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
             </div>
           </div>
 
-          {/* Visualização Desktop: Tabela de alta legibilidade (~14px) */}
-          <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          {/* Visualização Desktop */}
+          <div className="hidden md:block overflow-x-auto px-2 sm:px-3 pb-3">
+            <table className="soft-table w-full min-w-[980px] text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                  <th className="py-3.5 px-4">Diretor</th>
-                  <th className="py-3.5 px-4">Escola</th>
-                  <th className="py-3.5 px-4">Mandato</th>
-                  <th className="py-3.5 px-4">Comunidade escolar</th>
-                  <th className="py-3.5 px-4">Formação</th>
-                  <th className="py-3.5 px-4">Situação</th>
-                  <th className="py-3.5 px-4 text-right">Ações</th>
+                <tr>
+                  <th>Director</th>
+                  <th>Escola</th>
+                  <th>Mandato</th>
+                  <th>Comunidade escolar</th>
+                  <th>Formação</th>
+                  <th>Situação</th>
+                  <th className="text-right">Acções</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 text-sm text-slate-800">
+              <tbody>
                 {paginatedDirectors.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-12 px-4 text-center">
                       <div className="max-w-md mx-auto text-center space-y-3">
-                        <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
-                          <Search className="w-6 h-6" />
+                        <div className="w-12 h-12 rounded-full bg-[#F2F2F7] text-[#6E6E73] mx-auto flex items-center justify-center">
+                          <Search className="w-5 h-5" />
                         </div>
-                        <p className="text-sm font-semibold text-slate-800">
-                          Nenhum diretor corresponde aos critérios de pesquisa
+                        <p className="text-sm font-semibold text-[#232529]">
+                          Nenhum director corresponde aos critérios de pesquisa
                         </p>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-[#6E6E73]">
                           Tente ajustar o termo digitado ou redefinir os filtros de situação e formação.
                         </p>
                         {hasActiveFilters && (
                           <button
                             onClick={handleClearFilters}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#f75142] text-white rounded-xl text-xs font-bold hover:bg-[#e04436] transition-colors"
+                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#f75142] text-white rounded-full text-xs font-semibold hover:bg-[#f75142] shadow-[var(--shadow-soft-cta)] transition-all cursor-pointer"
                           >
                             <RotateCcw className="w-3.5 h-3.5" />
                             <span>Limpar todos os filtros</span>
@@ -672,90 +684,88 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                     return (
                       <tr
                         key={d.id}
-                        className="hover:bg-slate-50/90 transition-colors group cursor-pointer"
+                        className="group cursor-pointer"
                         onClick={() => setDetailModalDirector(dossier)}
                       >
-                        {/* 1. Diretor: Nome em destaque (14px) e BI como secundária */}
-                        <td className="py-3.5 px-4">
-                          <div className="font-bold text-slate-900 text-sm group-hover:text-[#f75142] transition-colors">
+                        {/* 1. Director */}
+                        <td>
+                          <div className="font-semibold text-[#232529] text-sm">
                             {d.name}
                           </div>
-                          <div className="text-xs text-slate-500 font-mono mt-0.5">
+                          <div className="text-xs text-[#6E6E73] font-mono mt-0.5">
                             BI: {dossier?.biNif || '004819234LA042'}
                           </div>
                         </td>
 
-                        {/* 2. Escola: Nome e natureza da instituição */}
-                        <td className="py-3.5 px-4">
-                          <div className="font-semibold text-slate-800 text-sm">
+                        {/* 2. Escola */}
+                        <td>
+                          <div className="font-medium text-[#232529] text-sm">
                             {d.schoolName}
                           </div>
-                          <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
-                            <span className="inline-block px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-100 text-slate-600">
+                          <div className="text-xs text-[#6E6E73] mt-0.5 flex items-center gap-1.5">
+                            <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F2F2F7] text-[#6E6E73]">
                               {dossier?.naturezaEscola || 'Pública'}
                             </span>
-                            <span>•</span>
                             <span>{dossier?.municipioEscola || 'Quêssua'}</span>
                           </div>
                         </td>
 
-                        {/* 3. Mandato: Ano de início */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className="text-sm font-medium text-slate-700">
+                        {/* 3. Mandato */}
+                        <td className="whitespace-nowrap">
+                          <span className="text-sm font-medium text-[#383B42]">
                             Desde {d.appointmentYear}
                           </span>
                         </td>
 
-                        {/* 4. Comunidade escolar: Docentes e alunos claramente identificados */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <div className="text-sm font-medium text-slate-800">
-                            <span className="font-semibold text-slate-900">{d.teachersCount}</span> docentes
-                            <span className="text-slate-400 mx-1.5">•</span>
-                            <span className="font-semibold text-slate-900">{d.studentsCount}</span> alunos
+                        {/* 4. Comunidade escolar */}
+                        <td className="whitespace-nowrap">
+                          <div className="text-sm text-[#6E6E73]">
+                            <span className="font-semibold text-[#232529]">{d.teachersCount}</span> docentes{' '}
+                            <span className="font-semibold text-[#232529]">{d.studentsCount}</span> alunos
                           </div>
                         </td>
 
-                        {/* 5. Formação: Resumo pedagógico */}
-                        <td className="py-3.5 px-4 max-w-[200px]">
+                        {/* 5. Formação */}
+                        <td className="max-w-[210px]">
                           <div
-                            className="text-xs font-semibold text-slate-800 truncate"
+                            className="text-xs font-semibold text-[#232529] truncate"
                             title={dossier?.classificacaoPedagogica}
                           >
                             {dossier?.classificacaoPedagogica || 'Magistério / IMNE Completo'}
                           </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5 truncate">
+                          <div className="text-[11px] text-[#6E6E73] mt-0.5 truncate">
                             {dossier?.nivelAcademico || 'Licenciatura'}
                           </div>
                         </td>
 
                         {/* 6. Situação */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        <td className="whitespace-nowrap">
                           {isAtivo && (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-[#002133] border border-slate-200">
-                              Ativo
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#F2F2F7] text-[#232529]">
+                              Activo
                             </span>
                           )}
                           {isEmAvaliacao && (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-50 text-slate-700 border border-slate-200">
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#F2F2F7] text-[#383B42]">
                               Em avaliação
                             </span>
                           )}
                           {!isAtivo && !isEmAvaliacao && (
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-[#F2F2F7] text-[#6E6E73]">
                               {d.status}
                             </span>
                           )}
                         </td>
 
-                        {/* 7. Ações: Ver ficha e Editar */}
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        {/* 7. Acções */}
+                        <td className="text-right whitespace-nowrap">
                           <div
                             className="inline-flex items-center gap-1.5 justify-end"
                             onClick={(e) => e.stopPropagation()}
                           >
                             <button
                               onClick={() => setDetailModalDirector(dossier)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-slate-100 hover:bg-[#002133] hover:text-white text-slate-700 transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] transition-colors cursor-pointer"
                               title="Ver ficha completa no painel lateral"
                             >
                               <Eye className="w-3.5 h-3.5" />
@@ -763,7 +773,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                             </button>
                             <button
                               onClick={() => setEditingDirectorData(dossier)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-slate-200 hover:border-[#fee4e2] hover:bg-[#fef2f1] text-slate-600 hover:text-[#f75142] transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-semibold bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#f75142] transition-colors cursor-pointer"
                               title="Editar ficha"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
@@ -779,18 +789,18 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
             </table>
           </div>
 
-          {/* 6. Layout próprio para telemóvel: cartões compactos */}
-          <div className="md:hidden divide-y divide-slate-100">
+          {/* Layout telemóvel: cartões suaves */}
+          <div className="md:hidden px-3 pb-3 space-y-3">
             {paginatedDirectors.length === 0 ? (
-              <div className="p-8 text-center space-y-3">
-                <Search className="w-8 h-8 text-slate-300 mx-auto" />
-                <p className="text-sm font-semibold text-slate-800">
-                  Nenhum diretor encontrado
+              <div className="p-8 text-center space-y-3 rounded-[20px] bg-[#FBFBFD]">
+                <Search className="w-8 h-8 text-[#6E6E73] mx-auto" />
+                <p className="text-sm font-semibold text-[#232529]">
+                  Nenhum director encontrado
                 </p>
                 {hasActiveFilters && (
                   <button
                     onClick={handleClearFilters}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#f75142] text-white rounded-xl text-xs font-bold"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#f75142] text-white rounded-full text-xs font-semibold cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Limpar filtros</span>
@@ -806,74 +816,67 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                 return (
                   <div
                     key={d.id}
-                    className="p-4 space-y-3 hover:bg-slate-50 transition-colors"
+                    className="p-4 space-y-3 rounded-[22px] bg-[#FBFBFD] ring-1 ring-[#232529]/[0.04]"
                   >
-                    {/* Linha superior: Nome e Situação */}
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <h3 className="text-sm font-bold text-slate-900 leading-tight">
+                        <h3 className="text-sm font-bold text-[#232529] leading-tight">
                           {d.name}
                         </h3>
-                        <p className="text-xs text-slate-500 font-mono mt-0.5">
+                        <p className="text-xs text-[#6E6E73] font-mono mt-0.5">
                           BI: {dossier?.biNif || '004819234LA042'}
                         </p>
                       </div>
 
-                      {/* Situação */}
                       {isAtivo && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-[#002133] border border-slate-200 shrink-0">
-                          Ativo
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F2F2F7] text-[#232529] shrink-0">
+                          Activo
                         </span>
                       )}
                       {isEmAvaliacao && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-50 text-slate-700 border border-slate-200 shrink-0">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F2F2F7] text-[#383B42] shrink-0">
                           Em avaliação
                         </span>
                       )}
                       {!isAtivo && !isEmAvaliacao && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#F2F2F7] text-[#6E6E73] shrink-0">
                           {d.status}
                         </span>
                       )}
                     </div>
 
-                    {/* Escola e natureza */}
-                    <div className="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-xl border border-slate-100 space-y-1">
-                      <div className="font-semibold text-slate-900 flex items-center gap-1.5">
+                    <div className="text-xs text-[#383B42] bg-white p-3 rounded-[16px] ring-1 ring-[#232529]/[0.04] space-y-1">
+                      <div className="font-semibold text-[#232529] flex items-center gap-1.5">
                         <School className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
                         <span className="truncate">{d.schoolName}</span>
                       </div>
-                      <div className="flex items-center gap-2 text-slate-500 text-[11px]">
+                      <div className="flex items-center gap-2 text-[#6E6E73] text-[11px]">
                         <span>{dossier?.naturezaEscola || 'Pública'}</span>
-                        <span>•</span>
                         <span>Mandato desde {d.appointmentYear}</span>
                       </div>
                     </div>
 
-                    {/* Comunidade e formação */}
-                    <div className="flex items-center justify-between text-xs text-slate-600 pt-1">
+                    <div className="flex items-center justify-between text-xs text-[#6E6E73]">
                       <div>
-                        <span className="font-semibold text-slate-900">{d.teachersCount}</span> docentes
-                        <span className="mx-1">•</span>
-                        <span className="font-semibold text-slate-900">{d.studentsCount}</span> alunos
+                        <span className="font-semibold text-[#232529]">{d.teachersCount}</span> docentes {' '}
+                        <span className="font-semibold text-[#232529]">{d.studentsCount}</span> alunos
                       </div>
-                      <span className="text-[11px] text-slate-500 truncate max-w-[140px]">
+                      <span className="text-[11px] text-[#6E6E73] truncate max-w-[140px]">
                         {dossier?.classificacaoPedagogica}
                       </span>
                     </div>
 
-                    {/* Ações no telemóvel */}
-                    <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
+                    <div className="flex items-center gap-2 pt-1">
                       <button
                         onClick={() => setDetailModalDirector(dossier)}
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-[#002133] hover:bg-[#00314d] text-white text-xs font-bold transition-colors cursor-pointer"
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-semibold transition-colors cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>Ver ficha</span>
                       </button>
                       <button
                         onClick={() => setEditingDirectorData(dossier)}
-                        className="inline-flex items-center justify-center gap-1 py-2 px-3 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold transition-colors cursor-pointer"
+                        className="inline-flex items-center justify-center gap-1 py-2.5 px-4 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#f75142] text-xs font-semibold transition-colors cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                         <span>Editar</span>
@@ -885,38 +888,32 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
             )}
           </div>
 
-          {/* 5. Paginação e controles de rodapé */}
+          {/* 5. Paginação */}
           {totalFiltered > 0 && (
-            <div className="p-4 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3 bg-white">
-              <span className="text-xs text-slate-500 font-medium">
-                Página {safeCurrentPage} de {totalPages} ({totalFiltered} diretores no total)
+            <div className="px-5 py-4 border-t border-[#232529]/[0.06] flex flex-col sm:flex-row items-center justify-between gap-3">
+              <span className="text-xs text-[#6E6E73] font-medium">
+                Página {safeCurrentPage} de {totalPages} ({totalFiltered} directores no total)
               </span>
 
-              <div className="flex items-center gap-1">
-                {/* Botão Anterior */}
+              <div className="flex items-center gap-1.5">
                 <button
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   disabled={safeCurrentPage <= 1}
-                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                    safeCurrentPage <= 1
-                      ? 'border-slate-200 text-slate-300 cursor-not-allowed'
-                      : 'border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer'
-                  }`}
+                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs font-semibold bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   <span>Anterior</span>
                 </button>
 
-                {/* Páginas numeradas */}
                 <div className="flex items-center gap-1">
                   {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => (
                     <button
                       key={pageNum}
                       onClick={() => setCurrentPage(pageNum)}
-                      className={`w-8 h-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      className={`w-8 h-8 rounded-full text-xs font-semibold transition-all cursor-pointer tabular-nums ${
                         pageNum === safeCurrentPage
-                          ? 'bg-[#002133] text-white'
-                          : 'text-slate-600 hover:bg-slate-100'
+                          ? 'bg-[#f75142] text-white shadow-[0_8px_18px_-8px_rgba(247,81,66,0.55)]'
+                          : 'bg-[#F2F2F7] text-[#232529] hover:bg-[#E8E8ED]'
                       }`}
                     >
                       {pageNum}
@@ -924,15 +921,10 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
                   ))}
                 </div>
 
-                {/* Botão Seguinte */}
                 <button
                   onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
                   disabled={safeCurrentPage >= totalPages}
-                  className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
-                    safeCurrentPage >= totalPages
-                      ? 'border-slate-200 text-slate-300 cursor-not-allowed'
-                      : 'border-slate-200 text-slate-700 hover:bg-slate-100 cursor-pointer'
-                  }`}
+                  className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs font-semibold bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
                 >
                   <span>Seguinte</span>
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -945,7 +937,7 @@ export const AdminDirectorsPage: React.FC<AdminDirectorsPageProps> = ({
         )}
       </div>
 
-      {/* Modal: Validação de Candidatura Específica do Diretor */}
+      {/* Modal: Validação de Candidatura Específica do Director */}
       {selectedApplication && (
         <DirectorApplicationModal
           isOpen={selectedApplication !== null}

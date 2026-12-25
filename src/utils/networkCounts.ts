@@ -1,4 +1,5 @@
 import type { AdminSchool, AdminStudent, AdminTeacher } from '../types';
+import { getSupabaseClient } from '../supabase';
 import { getSubdirectorRoleProfile } from './teacherStorage';
 import { doesStudentBelongToSchool, doesTeacherBelongToSchool, resolveCanonicalSchool } from './schoolMatcher';
 
@@ -86,6 +87,95 @@ export function getRealActiveTeachingProfessors(teachers: AdminTeacher[]): Admin
  */
 export function countRealActiveTeachers(teachers: AdminTeacher[]): number {
   return getRealActiveTeachingProfessors(teachers).length;
+}
+
+/**
+ * Single Source of Truth for counting canonical schools across all dashboards and admin pages.
+ */
+export function countCanonicalSchools(schools: AdminSchool[]): number {
+  const seen = new Set<string>();
+  (schools || []).forEach((s) => {
+    if (!s) return;
+    const key = (s.id || s.name || '').trim().toLowerCase();
+    if (key) seen.add(key);
+  });
+  return seen.size;
+}
+
+/**
+ * Single Source of Truth for counting canonical directors across all dashboards and admin pages.
+ * Counts unique active/registered directors from the directors list; falls back to schools with assigned directorName only if directors list is empty.
+ */
+export function countCanonicalDirectors(
+  directors?: Array<{ id?: string; name?: string; email?: string; schoolName?: string }>,
+  schools?: AdminSchool[]
+): number {
+  if (Array.isArray(directors) && directors.length > 0) {
+    const seen = new Set<string>();
+    directors.forEach((d) => {
+      if (!d) return;
+      const key = (d.id || d.email || `${d.name || ''}::${d.schoolName || ''}`).trim().toLowerCase();
+      if (key) seen.add(key);
+    });
+    return seen.size;
+  }
+  if (Array.isArray(schools) && schools.length > 0) {
+    return schools.filter((s) => Boolean(s?.directorName && s.directorName.trim() && s.directorName.trim().toLowerCase() !== 'a designar')).length;
+  }
+  return 0;
+}
+
+/**
+ * Single Source of Truth for counting canonical registered students across all dashboards and admin pages.
+ */
+export function countCanonicalStudents(students: AdminStudent[]): number {
+  const seen = new Set<string>();
+  (students || []).forEach((st, idx) => {
+    if (!st) return;
+    const key = (st.id || `${st.name || ''}::${st.schoolName || ''}::${idx}`).trim().toLowerCase();
+    if (key) seen.add(key);
+  });
+  return seen.size;
+}
+
+export interface CanonicalStudentsCountFilters {
+  schoolId?: string;
+  schoolName?: string;
+  classe?: string;
+  turma?: string;
+  status?: string;
+}
+
+/**
+ * Exact server-side Supabase student count using `.select('*', { count: 'exact', head: true })`
+ * without downloading rows. Falls back to `null` if Supabase is unavailable or errors.
+ */
+export async function fetchCanonicalStudentsCountFromSupabase(
+  filters?: CanonicalStudentsCountFilters
+): Promise<number | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+  try {
+    let query = client.from('students').select('*', { count: 'exact', head: true });
+    if (filters?.schoolId) query = query.eq('school_id', filters.schoolId.trim());
+    if (filters?.schoolName) query = query.eq('school_name', filters.schoolName.trim());
+    if (filters?.classe) query = query.eq('classe', filters.classe.trim());
+    if (filters?.turma) query = query.eq('turma', filters.turma.trim());
+    if (filters?.status) query = query.eq('status', filters.status.trim());
+    const { count, error } = await query;
+    if (error) {
+      console.error('[networkCounts] Falha ao contar alunos no Supabase:', {
+        code: error.code,
+        message: error.message,
+        details: error.details,
+      });
+      return null;
+    }
+    return Number(count ?? 0);
+  } catch (err: any) {
+    console.error('[networkCounts] Erro inesperado ao contar alunos no Supabase:', err?.message || err);
+    return null;
+  }
 }
 
 export interface RealTurmasBreakdown {

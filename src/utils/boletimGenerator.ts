@@ -260,14 +260,14 @@ export function generateBoletimHTML(
     .header-text h3 {
       margin: 2px 0;
       font-size: 12px;
-      font-weight: 800;
+      font-weight: 700;
       color: #0b3d5c;
       text-transform: uppercase;
     }
     .header-text h2 {
       margin: 2px 0;
       font-size: 14px;
-      font-weight: 900;
+      font-weight: 700;
       color: #0b3d5c;
       text-transform: uppercase;
     }
@@ -278,7 +278,7 @@ export function generateBoletimHTML(
       background: #0b3d5c;
       color: #ffffff;
       font-size: 11px;
-      font-weight: 800;
+      font-weight: 700;
       border-radius: 4px;
       letter-spacing: 0.5px;
       text-transform: uppercase;
@@ -299,7 +299,7 @@ export function generateBoletimHTML(
     }
     .section-title {
       font-size: 10.5px;
-      font-weight: 800;
+      font-weight: 700;
       text-transform: uppercase;
       background: #e2e8f0;
       color: #0b3d5c;
@@ -390,7 +390,7 @@ export function generateBoletimHTML(
       text-align: center;
       padding: 3px;
       font-size: 6px;
-      font-weight: 800;
+      font-weight: 700;
       color: #0b3d5c;
       text-transform: uppercase;
       line-height: 1.1;
@@ -479,7 +479,7 @@ export function generateBoletimHTML(
       <span><strong>N.º DE MATRÍCULA:</strong> ${student.codigoMatricula || 'MAT-2026'}</span>
       <span><strong>ANO LECTIVO:</strong> 2026 / 2027</span>
       <span><strong>EMISSÃO:</strong> ${dataExtensoEmissao}</span>
-      <span><strong>SITUAÇÃO:</strong> <span style="color: #059669; font-weight: 800;">CONFIRMADA</span></span>
+      <span><strong>SITUAÇÃO:</strong> <span style="color: #059669; font-weight: 700;">CONFIRMADA</span></span>
     </div>
 
     <!-- 1. Identificação do Aluno -->
@@ -487,7 +487,7 @@ export function generateBoletimHTML(
     <div class="info-grid">
       <div class="info-item" style="grid-column: span 2;">
         <span class="info-label">Nome Completo do Aluno</span>
-        <div class="info-value" style="font-weight: 800; color: #0b3d5c;">${student.nomeCompleto || student.name}</div>
+        <div class="info-value" style="font-weight: 700; color: #0b3d5c;">${student.nomeCompleto || student.name}</div>
       </div>
       <div class="info-item">
         <span class="info-label">Sexo / Género</span>
@@ -612,7 +612,7 @@ export function generateBoletimHTML(
 
       <!-- Assinatura Manuscrita Vetorial -->
       <div style="flex: 1; text-align: center;">
-        <span style="font-size: 8.5px; font-weight: 800; text-transform: uppercase; color: #0b3d5c;">
+        <span style="font-size: 8.5px; font-weight: 700; text-transform: uppercase; color: #0b3d5c;">
           Despacho de Deferimento da Matrícula
         </span>
         <div style="height: 38px; display: flex; align-items: center; justify-content: center; margin: 2px 0;">
@@ -623,20 +623,20 @@ export function generateBoletimHTML(
           </svg>
         </div>
         <div style="border-top: 1.5px solid #334155; padding-top: 2px; max-width: 240px; margin: 0 auto;">
-          <span style="font-size: 10px; font-weight: 900; color: #0f172a; display: block;">${schoolDirectorName}</span>
+          <span style="font-size: 10px; font-weight: 700; color: #0f172a; display: block;">${schoolDirectorName}</span>
           <span style="font-size: 8px; font-weight: 700; color: #475569; text-transform: uppercase;">O Director da Escola</span>
         </div>
       </div>
 
       <!-- Selo Institucional de Verificação -->
       <div class="director-seal">
-        <div style="font-weight: 900; border-bottom: 1px solid #a7f3d0; padding-bottom: 2px; margin-bottom: 3px; display: flex; align-items: center; gap: 4px;">
+        <div style="font-weight: 700; border-bottom: 1px solid #a7f3d0; padding-bottom: 2px; margin-bottom: 3px; display: flex; align-items: center; gap: 4px;">
           <span>🔒 REGISTO OFICIAL VERIFICADO</span>
         </div>
         <div>Sistema: SIGRE • DME Quêssua</div>
         <div>Processo: ${student.codigoMatricula || student.id || 'MAT-2026'}</div>
         <div>Emissão: ${new Date().toLocaleDateString('pt-AO')} ${new Date().toLocaleTimeString('pt-AO', { hour: '2-digit', minute: '2-digit' })}</div>
-        <div style="color: #059669; font-weight: 800; margin-top: 2px;">● DOCUMENTO AUTÊNTICO</div>
+        <div style="color: #059669; font-weight: 700; margin-top: 2px;">● DOCUMENTO AUTÊNTICO</div>
       </div>
     </div>
 
@@ -651,7 +651,7 @@ export function generateBoletimHTML(
         <div style="font-size: 8px; color: #64748b; margin-top: 2px;">O(A) Director(a) da Escola</div>
       </div>
       <div style="display: flex; flex-direction: column; align-items: center; justify-content: center;">
-        <div style="padding: 4px 6px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 4px; font-size: 7.5px; font-mono: monospace; color: #0b3d5c; font-weight: 800; text-align: center;">
+        <div style="padding: 4px 6px; border: 1px solid #cbd5e1; background: #f8fafc; border-radius: 4px; font-size: 7.5px; font-mono: monospace; color: #0b3d5c; font-weight: 700; text-align: center;">
           CÓD. VERIFICAÇÃO<br>${(student.codigoMatricula || student.id || 'SIGRE').slice(0, 14).toUpperCase()}
         </div>
         <span style="font-size: 7px; color: #64748b; margin-top: 2px;">Autenticidade SIGRE</span>

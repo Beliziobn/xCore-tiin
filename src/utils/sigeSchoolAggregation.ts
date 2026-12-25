@@ -271,7 +271,7 @@ export function aggregateSigeDatasetWithSchoolAttribution(dataset: SystemDataset
         performanceRate: 0,
         attendanceRate: 0,
         directorName: 'Direcção Escolar',
-        phone: '+244 923 000 000',
+        phone: '',
         email: 'escola@educacao.gov.ao',
         studentsWithDocs: 0,
         studentsWithoutDocs: 0,

@@ -111,7 +111,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
   const [dedicacao, setDedicacao] = useState<DirectorDedicacao>('Tempo Inteiro');
   const [anosExperienciaDirector, setAnosExperienciaDirector] = useState<number>(4);
   const [anosServicoEducacao, setAnosServicoEducacao] = useState<number>(15);
-  const [situacaoMandato, setSituacaoMandato] = useState<'Atual / Em Exercício' | 'Anterior / Histórico'>('Atual / Em Exercício');
+  const [situacaoMandato, setSituacaoMandato] = useState<'Actual / Em Exercício' | 'Anterior / Histórico'>('Actual / Em Exercício');
 
   // 4. Formação Pedagógica e Académica (igual aos professores para comparações)
   const [temFormacaoPedagogica, setTemFormacaoPedagogica] = useState<boolean>(true);
@@ -231,7 +231,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
       setDedicacao(initialData.dedicacao || 'Tempo Inteiro');
       setAnosExperienciaDirector(initialData.anosExperienciaDirector ?? 4);
       setAnosServicoEducacao(initialData.anosServicoEducacao ?? 15);
-      setSituacaoMandato(initialData.situacaoMandato || 'Atual / Em Exercício');
+      setSituacaoMandato(initialData.situacaoMandato || 'Actual / Em Exercício');
 
       setTemFormacaoPedagogica(initialData.temFormacaoPedagogica ?? true);
       setTemMagisterioCompleto(initialData.temMagisterioCompleto ?? true);
@@ -428,7 +428,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
   ];
 
   return (
-    <div className={`w-full ${isEmbedded ? '' : 'bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden'}`}>
+    <div className={`w-full ${isEmbedded ? '' : 'bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-xs overflow-hidden'}`}>
       {/* Top Banner if not embedded */}
       {!isEmbedded && (
         <div className="bg-[#f75142] px-6 py-5 flex items-center justify-between text-white">
@@ -489,7 +489,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
       )}
 
       {successNotice && (
-        <div className="mx-6 mt-4 p-3.5 bg-[#002133] border border-[#002133] rounded-xl flex items-center gap-2 text-xs text-white">
+        <div className="mx-6 mt-4 p-3.5 bg-[#f75142] border border-[#232529] rounded-xl flex items-center gap-2 text-xs text-white">
           <CheckCircle2 className="w-4 h-4 shrink-0 text-[#f75142]" />
           <span className="font-semibold">{successNotice}</span>
         </div>
@@ -504,7 +504,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
           <div className="space-y-5 animate-in fade-in duration-150">
             <div className="border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-black">
+                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-bold">
                   1
                 </span>
                 Identificação do Director(a)
@@ -517,7 +517,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="md:col-span-2">
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nome Completo do Director(a) <span className="text-red-500">*</span>
+                  Nome Completo do Director(a)
                 </label>
                 <input
                   type="text"
@@ -531,7 +531,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Número de Bilhete de Identidade / NIF <span className="text-red-500">*</span>
+                  Número de Bilhete de Identidade / NIF
                 </label>
                 <input
                   type="text"
@@ -545,7 +545,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Sexo / Gênero <span className="text-red-500">*</span>
+                  Sexo / Género
                 </label>
                 <select
                   value={sexo}
@@ -560,7 +560,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Data de Nascimento <span className="text-red-500">*</span>
+                  Data de Nascimento
                 </label>
                 <input
                   type="date"
@@ -572,7 +572,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
               </div>
 
               {/* Automatic Age Calculation Pill */}
-              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
+              <div className="p-3.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-center justify-between">
                 <div>
                   <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                     Cálculo Automático
@@ -585,7 +585,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                   <span className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                     Faixa Etária Oficial
                   </span>
-                  <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-[#fef2f1] text-[#f75142] border border-[#fee4e2]">
+                  <span className="inline-block px-3 py-1 rounded-full text-xs font-bold bg-[#F2F2F7] text-[#f75142] border border-[#E8E8ED]">
                     {calculatedFaixaEtaria}
                   </span>
                 </div>
@@ -593,7 +593,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Contacto Telefónico <span className="text-red-500">*</span>
+                  Contacto Telefónico
                 </label>
                 <div className="relative">
                   <Phone className="w-3.5 h-3.5 absolute left-3 top-3 text-slate-400" />
@@ -602,7 +602,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                     required
                     value={telefone}
                     onChange={(e) => setTelefone(e.target.value)}
-                    placeholder="+244 923 000 000"
+                    placeholder="9XX XXX XXX"
                     className="w-full pl-9 pr-3.5 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#f75142] bg-white font-mono"
                   />
                 </div>
@@ -610,7 +610,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  E-mail Pessoal <span className="text-red-500">*</span>
+                  E-mail Pessoal
                 </label>
                 <div className="relative">
                   <Mail className="w-3.5 h-3.5 absolute left-3 top-3 text-slate-400" />
@@ -643,7 +643,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Morada Actual de Residência <span className="text-red-500">*</span>
+                  Morada Actual de Residência
                 </label>
                 <div className="relative">
                   <MapPin className="w-3.5 h-3.5 absolute left-3 top-3 text-slate-400" />
@@ -692,7 +692,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
           <div className="space-y-5 animate-in fade-in duration-150">
             <div className="border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-black">
+                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-bold">
                   2
                 </span>
                 Ligação à Escola
@@ -702,10 +702,10 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
               </p>
             </div>
 
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-4">
+            <div className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] space-y-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Selecionar Escola Cadastrada <span className="text-red-500">*</span>
+                  Selecionar Escola Cadastrada
                 </label>
                 <select
                   value={selectedSchoolId}
@@ -751,7 +751,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Natureza da Escola (Herdada e confirmável) <span className="text-red-500">*</span>
+                    Natureza da Escola (Herdada e confirmável)
                   </label>
                   <select
                     value={naturezaEscola}
@@ -781,7 +781,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
             {/* Níveis que a escola oferece */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-2">
-                Tipo de Escola / Níveis que a Escola Oferece <span className="text-red-500">*</span>
+                Tipo de Escola / Níveis que a Escola Oferece
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 {ESCOLA_NIVEIS_OPTIONS.map((nivel) => {
@@ -792,7 +792,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                       onClick={() => toggleNivelEscola(nivel)}
                       className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs cursor-pointer transition-all ${
                         isChecked
-                          ? 'bg-[#fef2f1] border-[#f75142] text-slate-900 font-bold'
+                          ? 'bg-[#F2F2F7] border-[#f75142] text-slate-900 font-bold'
                           : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                       }`}
                     >
@@ -831,7 +831,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
           <div className="space-y-5 animate-in fade-in duration-150">
             <div className="border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-black">
+                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-bold">
                   3
                 </span>
                 Situação na Direcção
@@ -844,7 +844,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Cargo Exacto <span className="text-red-500">*</span>
+                  Cargo Exacto
                 </label>
                 <select
                   value={cargo}
@@ -862,7 +862,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
               {cargo === 'Outro' && (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Especificar Cargo <span className="text-red-500">*</span>
+                    Especificar Cargo
                   </label>
                   <input
                     type="text"
@@ -877,7 +877,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Data de Nomeação / Início de Funções nesta Escola <span className="text-red-500">*</span>
+                  Data de Nomeação / Início de Funções nesta Escola
                 </label>
                 <input
                   type="date"
@@ -890,7 +890,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Regime Contratual / Vínculo <span className="text-red-500">*</span>
+                  Regime Contratual / Vínculo
                 </label>
                 <select
                   value={regime}
@@ -922,7 +922,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Dedicação ao Cargo <span className="text-red-500">*</span>
+                  Dedicação ao Cargo
                 </label>
                 <select
                   value={dedicacao}
@@ -946,7 +946,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                   onChange={(e) => setSituacaoMandato(e.target.value as any)}
                   className="w-full px-3.5 py-2.5 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#f75142] bg-white cursor-pointer font-medium"
                 >
-                  <option value="Atual / Em Exercício">Atual / Em Exercício</option>
+                  <option value="Actual / Em Exercício">Actual / Em Exercício</option>
                   <option value="Anterior / Histórico">Anterior / Cessou Funções</option>
                 </select>
               </div>
@@ -989,7 +989,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
           <div className="space-y-5 animate-in fade-in duration-150">
             <div className="border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-black">
+                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-bold">
                   4
                 </span>
                 Formação Pedagógica e Académica
@@ -1000,7 +1000,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
             </div>
 
             {/* Formação Pedagógica Switch */}
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+            <div className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] space-y-3">
               <div className="flex items-center justify-between">
                 <div>
                   <span className="text-xs font-bold text-slate-900 block">
@@ -1030,10 +1030,10 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                       setTemImneCompleto(false);
                       setTemOutraFormacaoPedagogica(false);
                     }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                    className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                       !temFormacaoPedagogica
-                        ? 'bg-slate-800 text-white shadow-xs'
-                        : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                        ? 'bg-[#f75142] text-white shadow-[0_4px_12px_-3px_rgba(247,81,66,0.3)]'
+                        : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
                     }`}
                   >
                     Não
@@ -1043,7 +1043,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
               {temFormacaoPedagogica && (
                 <div className="pt-3 border-t border-slate-200/80 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <label className="flex items-center gap-2 p-3 bg-white rounded-xl border border-slate-200 text-xs cursor-pointer">
+                  <label className="flex items-center gap-2 p-3 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs cursor-pointer">
                     <input
                       type="checkbox"
                       checked={temMagisterioCompleto}
@@ -1053,7 +1053,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                     <span className="font-semibold text-slate-800">Magistério Completo</span>
                   </label>
 
-                  <label className="flex items-center gap-2 p-3 bg-white rounded-xl border border-slate-200 text-xs cursor-pointer">
+                  <label className="flex items-center gap-2 p-3 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs cursor-pointer">
                     <input
                       type="checkbox"
                       checked={temImneCompleto}
@@ -1063,7 +1063,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                     <span className="font-semibold text-slate-800">IMNE Completo</span>
                   </label>
 
-                  <label className="flex items-center gap-2 p-3 bg-white rounded-xl border border-slate-200 text-xs cursor-pointer">
+                  <label className="flex items-center gap-2 p-3 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs cursor-pointer">
                     <input
                       type="checkbox"
                       checked={temOutraFormacaoPedagogica}
@@ -1089,7 +1089,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
             </div>
 
             {/* Calculated Pedagogical Classification Display */}
-            <div className="p-4 bg-[#fef2f1] border border-[#fee4e2] rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+            <div className="p-4 bg-[#F2F2F7] border border-[#E8E8ED] rounded-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-wider text-[#f75142] block">
                   Classificação Pedagógica Calculada (Norma MED)
@@ -1098,7 +1098,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                   {calculatedPedagogicalClass}
                 </span>
               </div>
-              <span className="text-[11px] font-semibold text-slate-600 bg-white/80 px-2.5 py-1 rounded-lg border border-[#fee4e2]">
+              <span className="text-[11px] font-semibold text-slate-600 bg-white/80 px-2.5 py-1 rounded-lg border border-[#E8E8ED]">
                 Compatível com Quadro de Professores
               </span>
             </div>
@@ -1107,7 +1107,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Nível Académico Mais Alto Concluído <span className="text-red-500">*</span>
+                  Nível Académico Mais Alto Concluído
                 </label>
                 <select
                   value={nivelAcademico}
@@ -1147,7 +1147,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
           <div className="space-y-5 animate-in fade-in duration-150">
             <div className="border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-black">
+                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-bold">
                   5
                 </span>
                 Formação Específica em Gestão / Liderança Escolar
@@ -1158,7 +1158,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
             </div>
 
             <div className="space-y-4">
-              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+              <div className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-center justify-between">
                 <div>
                   <span className="text-xs font-bold text-slate-800 block">
                     Formação em Administração / Gestão Escolar
@@ -1178,7 +1178,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                 </label>
               </div>
 
-              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+              <div className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-center justify-between">
                 <div>
                   <span className="text-xs font-bold text-slate-800 block">
                     Formação em Liderança e Supervisão Pedagógica
@@ -1237,7 +1237,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
           <div className="space-y-5 animate-in fade-in duration-150">
             <div className="border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-black">
+                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-bold">
                   6
                 </span>
                 Experiência Prévia, Validação e Documentos
@@ -1248,7 +1248,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
             </div>
 
             <div className="space-y-4">
-              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+              <div className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="text-xs font-bold text-slate-800 block">
@@ -1276,10 +1276,10 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                         setFoiDirectorOutrasEscolas(false);
                         setExperienciaOutrasEscolasDetalhe('');
                       }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                      className={`px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer ${
                         !foiDirectorOutrasEscolas
-                          ? 'bg-slate-800 text-white shadow-xs'
-                          : 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                          ? 'bg-[#f75142] text-white shadow-[0_4px_12px_-3px_rgba(247,81,66,0.3)]'
+                          : 'bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED]'
                       }`}
                     >
                       Não
@@ -1304,7 +1304,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
               </div>
 
               {/* Validação Formal */}
-              <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 flex items-center justify-between">
+              <div className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-center justify-between">
                 <div>
                   <span className="text-xs font-bold text-slate-800 block">
                     Possui Validação Formal das Habilitações para o Cargo
@@ -1320,12 +1320,12 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                     onChange={(e) => setPossuiValidacaoHabilitacoesCargo(e.target.checked)}
                     className="w-4 h-4 rounded text-[#f75142] focus:ring-[#f75142]"
                   />
-                  <span className="text-xs font-semibold text-[#002133]">Homologado</span>
+                  <span className="text-xs font-semibold text-[#232529]">Homologado</span>
                 </label>
               </div>
 
               {/* Documentos Anexos */}
-              <div className="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
+              <div className="rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] p-4 bg-white space-y-3">
                 <div className="flex items-center justify-between">
                   <div>
                     <span className="text-xs font-bold text-slate-800 block">
@@ -1344,7 +1344,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                     />
                     <label
                       htmlFor={fileInputId}
-                      className="px-3 py-1.5 bg-[#f75142] hover:bg-[#e04436] text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
+                      className="px-3 py-1.5 bg-[#f75142] hover:bg-[#f75142] text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
                     >
                       <Upload className="w-3.5 h-3.5" />
                       <span>Anexar Documento</span>
@@ -1361,7 +1361,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                     {documentosAnexos.map((doc) => (
                       <div
                         key={doc.id}
-                        className="flex items-center justify-between p-2.5 bg-slate-50 rounded-xl border border-slate-200 text-xs"
+                        className="flex items-center justify-between p-2.5 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs"
                       >
                         <div className="flex items-center gap-2">
                           <FileText className="w-4 h-4 text-[#f75142]" />
@@ -1409,7 +1409,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
           <div className="space-y-5 animate-in fade-in duration-150">
             <div className="border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-black">
+                <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-bold">
                   7
                 </span>
                 Dados Complementares da Gestão
@@ -1463,7 +1463,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                       onClick={() => toggleDesafioGestao(desafio)}
                       className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs cursor-pointer transition-all ${
                         isChecked
-                          ? 'bg-[#fef2f1] border-[#f75142] text-slate-900 font-bold'
+                          ? 'bg-[#F2F2F7] border-[#f75142] text-slate-900 font-bold'
                           : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                       }`}
                     >
@@ -1482,7 +1482,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
             </div>
 
             {/* Disponibilidade Formação Contínua */}
-            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl">
+            <div className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04]">
               <label className="block text-xs font-bold text-slate-700 mb-2">
                 Disponibilidade do Director(a) para Programas de Formação Contínua
               </label>
@@ -1513,7 +1513,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
             <div className="border-b border-slate-100 pb-3 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
-                  <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-black">
+                  <span className="w-6 h-6 rounded-lg bg-red-100 text-[#f75142] flex items-center justify-center text-xs font-bold">
                     8
                   </span>
                   Registo de Directores Anteriores & Auditoria
@@ -1526,7 +1526,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
               <button
                 type="button"
                 onClick={() => setShowAddPrevDirector(true)}
-                className="px-3 py-1.5 bg-[#f75142] hover:bg-[#e04436] text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
+                className="px-3 py-1.5 bg-[#f75142] hover:bg-[#f75142] text-white rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 shadow-xs"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Adicionar Director(a) Anterior</span>
@@ -1535,7 +1535,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
 
             {/* Add previous director sub-form */}
             {showAddPrevDirector && (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+              <div className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] space-y-3">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                   <span className="text-xs font-bold text-slate-800">
                     Cadastrar Mandato Anterior nesta Unidade
@@ -1552,15 +1552,14 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <div className="md:col-span-2">
                     <label className="block text-[11px] font-bold text-slate-700 mb-1">
-                      Nome do(a) Director(a) Anterior *
-                    </label>
+                      Nome do(a) Director(a) Anterior</label>
                     <input
                       type="text"
                       required
                       value={prevNome}
                       onChange={(e) => setPrevNome(e.target.value)}
                       placeholder="Ex.: Prof. Bernardo Kassanje Vunge"
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                      className="w-full px-3 py-2 text-xs rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-white"
                     />
                   </div>
 
@@ -1569,7 +1568,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                     <select
                       value={prevCargo}
                       onChange={(e) => setPrevCargo(e.target.value as any)}
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                      className="w-full px-3 py-2 text-xs rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-white"
                     >
                       {DIRECTOR_CARGO_OPTIONS.map((opt) => (
                         <option key={opt} value={opt}>
@@ -1587,7 +1586,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                         value={prevInicio}
                         onChange={(e) => setPrevInicio(e.target.value)}
                         placeholder="2018"
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-mono"
+                        className="w-full px-3 py-2 text-xs rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-white font-mono"
                       />
                     </div>
                     <div>
@@ -1597,7 +1596,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                         value={prevFim}
                         onChange={(e) => setPrevFim(e.target.value)}
                         placeholder="2022"
-                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white font-mono"
+                        className="w-full px-3 py-2 text-xs rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-white font-mono"
                       />
                     </div>
                   </div>
@@ -1611,7 +1610,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                       value={prevMotivo}
                       onChange={(e) => setPrevMotivo(e.target.value)}
                       placeholder="Ex.: Fim de Comissão de Serviço / Aposentadoria"
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                      className="w-full px-3 py-2 text-xs rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-white"
                     />
                   </div>
 
@@ -1624,7 +1623,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                       value={prevObs}
                       onChange={(e) => setPrevObs(e.target.value)}
                       placeholder="Ex.: Transição pacífica com entrega formal do inventário escolar"
-                      className="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white"
+                      className="w-full px-3 py-2 text-xs rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-white"
                     />
                   </div>
                 </div>
@@ -1642,7 +1641,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                     onClick={handleAddPreviousDirector}
                     className="px-3 py-1.5 bg-[#f75142] text-white text-xs font-bold rounded-xl"
                   >
-                    Salvar Director Anterior
+                    Guardar Director Anterior
                   </button>
                 </div>
               </div>
@@ -1658,7 +1657,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                 directoresAnteriores.map((prev) => (
                   <div
                     key={prev.id}
-                    className="p-4 bg-slate-50 border border-slate-200 rounded-xl flex items-start justify-between gap-3 text-xs"
+                    className="p-4 bg-slate-50 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] flex items-start justify-between gap-3 text-xs"
                   >
                     <div>
                       <div className="flex items-center gap-2">
@@ -1702,7 +1701,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
                   {initialData.historicoAlteracoes.map((log) => (
                     <div
                       key={log.id}
-                      className="p-3 bg-white border border-slate-200 rounded-xl text-xs flex items-center justify-between"
+                      className="p-3 bg-white rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] text-xs flex items-center justify-between"
                     >
                       <div>
                         <span className="font-bold text-slate-800">{log.acao}</span> por{' '}
@@ -1737,7 +1736,7 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
               <button
                 type="button"
                 onClick={() => setActiveTab((prev) => Math.min(tabsConfig.length, prev + 1))}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
+                className="px-4 py-2 bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <span>Próximo Passo</span>
                 <ChevronRight className="w-4 h-4" />
@@ -1757,10 +1756,10 @@ export const DirectorRegistrationForm: React.FC<DirectorRegistrationFormProps> =
             )}
             <button
               type="submit"
-              className="px-5 py-2.5 bg-[#f75142] hover:bg-[#e04436] text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-xs flex items-center gap-2"
+              className="px-5 py-2.5 bg-[#f75142] hover:bg-[#f75142] text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-xs flex items-center gap-2"
             >
               <Save className="w-4 h-4" />
-              <span>{initialData ? 'Salvar Alterações' : 'Homologar & Cadastrar Director(a)'}</span>
+              <span>{initialData ? 'Guardar Alterações' : 'Homologar & Cadastrar Director(a)'}</span>
             </button>
           </div>
         </div>

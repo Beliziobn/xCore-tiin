@@ -1,30 +1,28 @@
 import React, { useState, useEffect } from 'react';
-import {
-  X,
-  ShieldCheck,
-  FileText,
-  AlertTriangle,
-  Info,
-  Clock,
-  User,
-  Filter,
-  Download,
-  RefreshCw,
-  Search,
-  Lock,
-  RotateCcw,
-  CheckCircle2,
-  Undo2,
-  ShieldAlert,
-} from 'lucide-react';
 import { AuditLogger } from '../../../services/auditLogger';
 import { RollbackManager, StateTransaction } from '../../../services/rollbackManager';
 import { AuditLog, AuditSeverity } from '../../../types/audit';
+import { SigreIcon } from '../../ui/SigreIcon';
+import {
+  ModalShell,
+  SoftCard,
+  SoftTabs,
+  FilterToolbar,
+  StatusPill,
+  ActionProgressButton,
+} from '../../ui/SigrePrimitives';
 
 interface AdminAuditLogsModalProps {
   isOpen: boolean;
   onClose: () => void;
 }
+
+const SEVERITY_LABELS: Record<AuditSeverity | 'ALL', string> = {
+  ALL: 'Todos',
+  INFO: 'Informação',
+  WARNING: 'Aviso',
+  CRITICAL: 'Crítico',
+};
 
 export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen, onClose }) => {
   const [activeTab, setActiveTab] = useState<'audit' | 'rollback'>('audit');
@@ -40,12 +38,10 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
   const loadData = () => {
     setIsRefreshing(true);
     try {
-      const fetchedLogs = AuditLogger.getAuditLogs();
-      setLogs(fetchedLogs);
-      const fetchedTx = RollbackManager.getTransactions();
-      setTransactions(fetchedTx);
+      setLogs(AuditLogger.getAuditLogs());
+      setTransactions(RollbackManager.getTransactions());
     } finally {
-      setTimeout(() => setIsRefreshing(false), 300);
+      setTimeout(() => setIsRefreshing(false), 260);
     }
   };
 
@@ -63,7 +59,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
 
     const result = RollbackManager.rollback(txId, {
       id: 'admin-current',
-      name: 'Super Administrador',
+      name: 'Administrador Municipal',
       role: 'admin',
     });
 
@@ -76,7 +72,7 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
       setTimeout(() => setRollbackStatusMessage(null), 5000);
     } else {
       setRollbackStatusMessage(null);
-      setRollbackErrorMessage(`Falha no rollback: ${result.message}`);
+      setRollbackErrorMessage(`Falha no restauro: ${result.message}`);
       setTimeout(() => setRollbackErrorMessage(null), 6000);
     }
   };
@@ -108,400 +104,345 @@ export const AdminAuditLogsModal: React.FC<AdminAuditLogsModalProps> = ({ isOpen
     );
   });
 
-  const getSeverityBadge = (severity: AuditSeverity) => {
-    switch (severity) {
-      case 'CRITICAL':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-rose-50 text-rose-800 border border-rose-200">
-            <AlertTriangle className="w-3 h-3" /> Crítico
-          </span>
-        );
-      case 'WARNING':
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-800 border border-slate-300">
-            <AlertTriangle className="w-3 h-3" /> Aviso
-          </span>
-        );
-      case 'INFO':
-      default:
-        return (
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-white text-slate-700 border border-slate-200">
-            <Info className="w-3 h-3" /> Info
-          </span>
-        );
+  const renderSeverityPill = (severity: AuditSeverity) => {
+    if (severity === 'CRITICAL') {
+      return (
+        <StatusPill tone="alert" icon="error">
+          Crítico
+        </StatusPill>
+      );
     }
+    if (severity === 'WARNING') {
+      return (
+        <StatusPill tone="warning" icon="warning">
+          Aviso
+        </StatusPill>
+      );
+    }
+    return (
+      <StatusPill tone="neutral" icon="info">
+        Informação
+      </StatusPill>
+    );
   };
 
-  const exportLogsAsJson = () => {
+  const exportLogsAsJson = async () => {
     const exportData = activeTab === 'audit' ? logs : transactions;
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(exportData, null, 2));
+    const dataStr =
+      'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(exportData, null, 2));
     const downloadAnchor = document.createElement('a');
     downloadAnchor.setAttribute('href', dataStr);
     downloadAnchor.setAttribute(
       'download',
-      `ucore_${activeTab}_export_${new Date().toISOString().slice(0, 10)}.json`
+      `sigre_${activeTab}_export_${new Date().toISOString().slice(0, 10)}.json`
     );
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
   };
 
+  const formatActionLabel = (action: string) => {
+    if (action === 'CREATE') return 'Criação';
+    if (action === 'UPDATE') return 'Actualização';
+    if (action === 'DELETE') return 'Eliminação';
+    return action;
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white w-full max-w-5xl rounded-2xl shadow-2xl border border-slate-200 flex flex-col max-h-[90vh] overflow-hidden">
-        {/* Header */}
-        <div className="p-6 bg-[#002133] text-white flex items-center justify-between border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-white/10 rounded-xl border border-white/15">
-              <Lock className="w-6 h-6 text-[#f75142]" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-xl font-bold tracking-tight text-white">
-                  Histórico de Segurança, Registos e Restauro
-                </h2>
-                <span className="px-2 py-0.5 bg-white/15 text-white border border-white/20 rounded-md text-xs font-mono">
-                  Proteção Ativa
-                </span>
-              </div>
-              <p className="text-sm text-slate-300">
-                Consulte quem realizou cada operação no sistema e restaure registos alterados ou apagados por engano
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <button
-              onClick={loadData}
-              title="Atualizar dados"
-              className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 transition-colors cursor-pointer"
-            >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-            </button>
-            <button
-              onClick={exportLogsAsJson}
-              title="Exportar JSON"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs text-white border border-white/15 transition-colors cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5" /> Exportar
-            </button>
-            <button
-              onClick={onClose}
-              className="p-2 text-slate-300 hover:text-white rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Security Metrics Banner */}
-        <div className="bg-slate-50 px-6 py-2.5 border-b border-slate-200 grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
-          <div className="flex items-center gap-2 text-slate-700">
-            <ShieldCheck className="w-4 h-4 text-slate-700 shrink-0" />
-            <span>
-              <strong>Acesso:</strong> Por Perfil
-            </span>
-          </div>
-          <div className="flex items-center gap-2 text-slate-700">
-            <ShieldAlert className="w-4 h-4 text-slate-700 shrink-0" />
-            <span>
-              <strong>Escolas:</strong> Isoladas
-            </span>
-          </div>
-          <div className="flex items-center gap-2 text-slate-700">
-            <CheckCircle2 className="w-4 h-4 text-slate-700 shrink-0" />
-            <span>
-              <strong>Validação:</strong> Dupla
-            </span>
-          </div>
-          <div className="flex items-center gap-2 text-slate-700">
-            <RotateCcw className="w-4 h-4 text-slate-700 shrink-0" />
-            <span>
-              <strong>Restauro:</strong> Ativo ({transactions.length})
-            </span>
-          </div>
-          <div className="flex items-center gap-2 text-slate-700">
-            <Lock className="w-4 h-4 text-slate-700 shrink-0" />
-            <span>
-              <strong>Proteção:</strong> Ativa
-            </span>
-          </div>
-        </div>
-
-        {/* Navigation Tabs */}
-        <div className="flex border-b border-slate-200 bg-slate-100/70 px-6 pt-2">
+    <ModalShell
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Histórico de Segurança, Registos e Restauro"
+      subtitle="Auditoria de operações e restauro de registos alterados"
+      icon="shield_lock"
+      maxWidthClass="max-w-5xl"
+      headerRight={
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => setActiveTab('audit')}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-colors ${
-              activeTab === 'audit'
-                ? 'border-[#f75142] text-[#f75142] bg-white rounded-t-lg'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
+            type="button"
+            onClick={loadData}
+            title="Actualizar registos"
+            className="w-9 h-9 rounded-full bg-[#F2F2F7] text-[#383B42] hover:bg-[#E8E8ED] hover:text-[#232529] flex items-center justify-center transition-colors cursor-pointer"
           >
-            <FileText className="w-4 h-4" /> Registo de Atividades ({logs.length})
+            <SigreIcon name="refresh" size={18} spinning={isRefreshing} />
           </button>
-          <button
-            onClick={() => setActiveTab('rollback')}
-            className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition-colors ${
-              activeTab === 'rollback'
-                ? 'border-[#f75142] text-[#f75142] bg-white rounded-t-lg'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
+          <ActionProgressButton
+            variant="secondary"
+            size="sm"
+            icon="download"
+            busyLabel="A transferir..."
+            actionKey="audit-export-json"
+            onClick={exportLogsAsJson}
           >
-            <RotateCcw className="w-4 h-4" /> Histórico de Alterações & Restauro ({transactions.length})
-          </button>
+            Exportar
+          </ActionProgressButton>
         </div>
-
-        {/* Rollback Notification Message */}
-        {rollbackStatusMessage && (
-          <div className="mx-6 mt-3 p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 text-xs flex items-center gap-2 animate-in fade-in">
-            <CheckCircle2 className="w-4 h-4 text-slate-800 shrink-0" />
-            <span>{rollbackStatusMessage}</span>
-          </div>
-        )}
-
-        {/* Search & Filter Bar */}
-        <div className="p-4 border-b border-slate-200 bg-white flex flex-col sm:flex-row gap-3 items-center justify-between">
-          <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              placeholder={activeTab === 'audit' ? 'Pesquisar ação, ator ou detalhes...' : 'Pesquisar transação, entidade, autor...'}
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
-            />
-          </div>
-
-          {activeTab === 'audit' && (
-            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-              <Filter className="w-3.5 h-3.5 text-slate-400" />
-              <span className="text-xs text-slate-500 font-medium">Severidade:</span>
-              <div className="flex gap-1">
-                {(['ALL', 'INFO', 'WARNING', 'CRITICAL'] as const).map((sev) => (
-                  <button
-                    key={sev}
-                    onClick={() => setSelectedSeverity(sev)}
-                    className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors ${
-                      selectedSeverity === sev
-                        ? 'bg-slate-900 text-white shadow-sm'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
-                  >
-                    {sev === 'ALL' ? 'Todos' : sev}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Tab 1: Trilha de Auditoria */}
-        {activeTab === 'audit' && (
-          <div className="flex-1 overflow-y-auto p-6">
-            {filteredLogs.length === 0 ? (
-              <div className="text-center py-12 text-slate-400">
-                <FileText className="w-12 h-12 mx-auto mb-3 stroke-1 text-slate-300" />
-                <p className="text-base font-medium text-slate-600">Nenhum registo de auditoria encontrado</p>
-                <p className="text-xs text-slate-400 mt-1">Ajuste os filtros de pesquisa ou gere uma ação no sistema.</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {filteredLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="p-4 rounded-xl border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50/50 transition-colors shadow-sm text-left flex flex-col gap-2"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {getSeverityBadge(log.severity)}
-                        <span className="font-mono text-xs font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded">
-                          {log.action}
-                        </span>
-                        {log.targetType && (
-                          <span className="text-xs text-slate-500">
-                            Alvo: <strong className="text-slate-700">{log.targetType}</strong>
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-right whitespace-nowrap">
-                        <span className="text-xs font-mono text-slate-400">
-                          {new Date(log.timestamp).toLocaleString('pt-AO')}
-                        </span>
-                      </div>
-                    </div>
-
-                    <p className="text-sm text-slate-700 font-sans">{log.details}</p>
-
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-mono">
-                      <div className="flex items-center gap-4">
-                        <span className="flex items-center gap-1">
-                          <User className="w-3.5 h-3.5 text-slate-400" />
-                          {log.actorEmail || log.actorId} ({log.actorRole})
-                        </span>
-                        {log.checksum && (
-                          <span className="hidden sm:inline text-slate-400">
-                            Assinatura: {log.checksum}
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-slate-400">ID: {log.id}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Tab 2: Histórico de Transações & Rollback */}
-        {activeTab === 'rollback' && (
-          <div className="flex-1 overflow-y-auto p-6">
-            <div className="mb-4 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 flex items-start gap-2">
-              <RotateCcw className="w-4 h-4 text-slate-700 shrink-0 mt-0.5" />
-              <div>
-                <strong>Restauro de Registos</strong>
-              </div>
-            </div>
-
-            {rollbackErrorMessage && (
-              <div className="mb-4 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-medium text-rose-800 flex items-center justify-between gap-2">
-                <span className="flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                  {rollbackErrorMessage}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setRollbackErrorMessage(null)}
-                  className="text-rose-500 hover:text-rose-700"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            )}
-
-            {filteredTransactions.length === 0 ? (
-              <div className="text-center py-12 text-slate-400">
-                <RotateCcw className="w-12 h-12 mx-auto mb-3 stroke-1 text-slate-300" />
-                <p className="text-base font-medium text-slate-600">Nenhuma transação registada para reversão</p>
-                <p className="text-xs text-slate-400 mt-1">Operações de cadastro, atualização ou exclusão aparecerão aqui automaticamente.</p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {filteredTransactions.map((tx) => (
-                  <div
-                    key={tx.id}
-                    className={`p-4 rounded-xl border transition-colors shadow-sm text-left flex flex-col gap-2 ${
-                      tx.rolledBack
-                        ? 'border-slate-200 bg-slate-50/60 opacity-80'
-                        : 'border-slate-200 hover:border-slate-300 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          className={`font-mono text-xs font-bold px-2 py-0.5 rounded ${
-                            tx.action === 'CREATE'
-                              ? 'bg-[#002133] text-white'
-                              : tx.action === 'UPDATE'
-                              ? 'bg-slate-200 text-slate-900'
-                              : 'bg-rose-100 text-rose-800'
-                          }`}
-                        >
-                          {tx.action}
-                        </span>
-
-                        <span className="text-xs font-bold text-slate-700 uppercase">
-                          Entidade: {tx.entityType}
-                        </span>
-
-                        <span className="text-xs font-mono text-slate-500">
-                          ID: {tx.entityId}
-                        </span>
-
-                        {tx.rolledBack ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-300">
-                            <Undo2 className="w-3 h-3" /> Revertido
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-200">
-                            Ativo
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {!tx.rolledBack && (
-                          pendingRollbackTxId === tx.id ? (
-                            <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded-lg px-2 py-1">
-                              <span className="text-[11px] font-semibold text-rose-800">Confirmar reversão?</span>
-                              <button
-                                type="button"
-                                onClick={() => handleConfirmRollback(tx.id)}
-                                className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded text-[11px] font-bold transition-colors cursor-pointer"
-                              >
-                                Sim, reverter
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setPendingRollbackTxId(null)}
-                                className="px-2 py-0.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded text-[11px] font-semibold transition-colors cursor-pointer"
-                              >
-                                Cancelar
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setPendingRollbackTxId(tx.id)}
-                              className="flex items-center gap-1 px-3 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
-                            >
-                              <RotateCcw className="w-3.5 h-3.5" /> Desfazer Alteração
-                            </button>
-                          )
-                        )}
-                        <span className="text-xs font-mono text-slate-400 whitespace-nowrap">
-                          {new Date(tx.timestamp).toLocaleString('pt-AO')}
-                        </span>
-                      </div>
-                    </div>
-
-                    <p className="text-sm text-slate-800 font-sans font-medium">{tx.description}</p>
-
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500 font-mono">
-                      <span className="flex items-center gap-1">
-                        <User className="w-3.5 h-3.5 text-slate-400" />
-                        Autor: {tx.authorName} ({tx.authorRole})
-                      </span>
-
-                      {tx.rolledBack && tx.rolledBackBy && (
-                        <span className="text-slate-700">
-                          Restaurado por: {tx.rolledBackBy} às {tx.rolledBackAt ? new Date(tx.rolledBackAt).toLocaleTimeString('pt-AO') : ''}
-                        </span>
-                      )}
-
-                      <span className="text-slate-400">Código: {tx.id}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Footer */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-          <span className="text-xs text-slate-500">
-            Apenas administradores credenciados podem executar reversão e inspecionar trilhas atómicas.
+      }
+      footer={
+        <>
+          <span className="text-[12px] text-[#6E6E73]">
+            Apenas administradores credenciados podem restaurar operações.
           </span>
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold rounded-lg transition-colors"
+            className="h-10 px-5 rounded-full bg-[#F2F2F7] text-[#232529] text-[13px] font-semibold hover:bg-[#E8E8ED] transition-colors cursor-pointer"
           >
             Fechar Painel
           </button>
+        </>
+      }
+      bodyClassName="flex-1 flex flex-col overflow-hidden"
+    >
+      {/* Top Controls */}
+      <div className="px-6 sm:px-7 py-4 bg-[#FBFBFD] border-b border-[#E8E8ED] space-y-3.5 shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <SoftTabs
+            activeId={activeTab}
+            onChange={setActiveTab}
+            items={[
+              {
+                id: 'audit',
+                label: 'Registo de Actividades',
+                icon: 'description',
+                badge: logs.length,
+              },
+              {
+                id: 'rollback',
+                label: 'Alterações e Restauro',
+                icon: 'history',
+                badge: transactions.length,
+              },
+            ]}
+          />
+
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusPill tone="neutral" icon="verified_user">
+              Protecção Activa
+            </StatusPill>
+            <StatusPill tone="neutral" icon="domain_verification">
+              Escolas Isoladas
+            </StatusPill>
+          </div>
         </div>
+
+        <FilterToolbar
+          searchValue={searchTerm}
+          onSearchChange={setSearchTerm}
+          searchPlaceholder={
+            activeTab === 'audit'
+              ? 'Pesquisar acção, utilizador ou detalhes...'
+              : 'Pesquisar operação, entidade ou autor...'
+          }
+          rightSlot={
+            activeTab === 'audit' ? (
+              <SoftTabs
+                size="sm"
+                activeId={selectedSeverity}
+                onChange={setSelectedSeverity}
+                items={(['ALL', 'INFO', 'WARNING', 'CRITICAL'] as const).map((sev) => ({
+                  id: sev,
+                  label: SEVERITY_LABELS[sev],
+                }))}
+              />
+            ) : undefined
+          }
+        />
       </div>
-    </div>
+
+      {/* Feedback banners */}
+      {rollbackStatusMessage && (
+        <div className="mx-6 sm:mx-7 mt-4 p-3.5 rounded-[16px] bg-[#F2F2F7] text-[#232529] text-[12.5px] font-medium flex items-center gap-2">
+          <SigreIcon name="check_circle" size={18} filled className="text-[#f75142] shrink-0" />
+          <span>{rollbackStatusMessage}</span>
+        </div>
+      )}
+
+      {rollbackErrorMessage && (
+        <div className="mx-6 sm:mx-7 mt-4 p-3.5 rounded-[16px] bg-[#f75142]/10 text-[#f75142] text-[12.5px] font-medium flex items-center justify-between gap-2">
+          <span className="flex items-center gap-2">
+            <SigreIcon name="error" size={18} className="shrink-0" />
+            {rollbackErrorMessage}
+          </span>
+          <button
+            type="button"
+            onClick={() => setRollbackErrorMessage(null)}
+            className="text-[#f75142] hover:opacity-75 cursor-pointer"
+          >
+            <SigreIcon name="close" size={16} />
+          </button>
+        </div>
+      )}
+
+      {/* Tab 1: Audit Trail */}
+      {activeTab === 'audit' && (
+        <div className="flex-1 overflow-y-auto px-6 sm:px-7 py-5">
+          {filteredLogs.length === 0 ? (
+            <div className="text-center py-12 text-[#6E6E73]">
+              <div className="w-12 h-12 rounded-full bg-[#F2F2F7] flex items-center justify-center mx-auto mb-3">
+                <SigreIcon name="description" size={24} className="text-[#6E6E73]" />
+              </div>
+              <p className="text-[15px] font-semibold text-[#232529]">
+                Nenhum registo de auditoria encontrado
+              </p>
+              <p className="text-[12.5px] text-[#6E6E73] mt-1">
+                Ajuste os filtros ou execute uma acção no sistema.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredLogs.map((log) => (
+                <SoftCard key={log.id} variant="inset" padding="sm" className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {renderSeverityPill(log.severity)}
+                      <span className="font-mono text-[12px] font-semibold text-[#232529] bg-white px-2.5 py-0.5 rounded-full ring-1 ring-[#E8E8ED]">
+                        {log.action}
+                      </span>
+                      {log.targetType && (
+                        <span className="text-[12px] text-[#6E6E73]">
+                          Alvo: <strong className="text-[#232529]">{log.targetType}</strong>
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-[11.5px] font-mono text-[#6E6E73] tabular-nums whitespace-nowrap">
+                      {new Date(log.timestamp).toLocaleString('pt-AO')}
+                    </span>
+                  </div>
+
+                  <p className="text-[13.5px] text-[#383B42] leading-relaxed">{log.details}</p>
+
+                  <div className="pt-2 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6E6E73] font-mono">
+                    <span className="inline-flex items-center gap-1.5">
+                      <SigreIcon name="person" size={14} />
+                      {log.actorEmail || log.actorId} ({log.actorRole})
+                    </span>
+                    <span className="tabular-nums">ID: {log.id}</span>
+                  </div>
+                </SoftCard>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab 2: Rollback History */}
+      {activeTab === 'rollback' && (
+        <div className="flex-1 overflow-y-auto px-6 sm:px-7 py-5">
+          {filteredTransactions.length === 0 ? (
+            <div className="text-center py-12 text-[#6E6E73]">
+              <div className="w-12 h-12 rounded-full bg-[#F2F2F7] flex items-center justify-center mx-auto mb-3">
+                <SigreIcon name="history" size={24} className="text-[#6E6E73]" />
+              </div>
+              <p className="text-[15px] font-semibold text-[#232529]">
+                Nenhuma operação registada para restauro
+              </p>
+              <p className="text-[12.5px] text-[#6E6E73] mt-1">
+                Operações de criação, actualização ou eliminação aparecerão aqui.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredTransactions.map((tx) => (
+                <SoftCard
+                  key={tx.id}
+                  variant="inset"
+                  padding="sm"
+                  className={`space-y-2.5 ${tx.rolledBack ? 'opacity-75' : ''}`}
+                >
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <StatusPill
+                        tone={
+                          tx.action === 'DELETE'
+                            ? 'alert-soft'
+                            : tx.action === 'CREATE'
+                            ? 'warning'
+                            : 'neutral'
+                        }
+                      >
+                        {formatActionLabel(tx.action)}
+                      </StatusPill>
+
+                      <span className="text-[12px] font-semibold text-[#232529]">
+                        {tx.entityType}
+                      </span>
+
+                      <span className="text-[11.5px] font-mono text-[#6E6E73]">
+                        ID: {tx.entityId}
+                      </span>
+
+                      {tx.rolledBack ? (
+                        <StatusPill tone="neutral" icon="undo">
+                          Revertido
+                        </StatusPill>
+                      ) : (
+                        <StatusPill tone="neutral">Activo</StatusPill>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {!tx.rolledBack &&
+                        (pendingRollbackTxId === tx.id ? (
+                          <div className="flex items-center gap-1.5 bg-white ring-1 ring-[#E8E8ED] rounded-full px-2.5 py-1">
+                            <span className="text-[11.5px] font-semibold text-[#232529] px-1">
+                              Confirmar restauro?
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleConfirmRollback(tx.id)}
+                              className="px-3 py-1 rounded-full bg-[#f75142] text-white text-[11.5px] font-semibold cursor-pointer"
+                            >
+                              Sim, reverter
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPendingRollbackTxId(null)}
+                              className="px-3 py-1 rounded-full bg-[#F2F2F7] text-[#383B42] text-[11.5px] font-semibold cursor-pointer"
+                            >
+                              Cancelar
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setPendingRollbackTxId(tx.id)}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#f75142]/10 text-[#f75142] hover:bg-[#f75142] hover:text-white text-[12px] font-semibold transition-colors cursor-pointer"
+                          >
+                            <SigreIcon name="undo" size={14} />
+                            Desfazer alteração
+                          </button>
+                        ))}
+                      <span className="text-[11.5px] font-mono text-[#6E6E73] tabular-nums whitespace-nowrap">
+                        {new Date(tx.timestamp).toLocaleString('pt-AO')}
+                      </span>
+                    </div>
+                  </div>
+
+                  <p className="text-[13.5px] text-[#232529] font-medium">{tx.description}</p>
+
+                  <div className="pt-2 border-t border-[#E8E8ED] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#6E6E73] font-mono">
+                    <span className="inline-flex items-center gap-1.5">
+                      <SigreIcon name="person" size={14} />
+                      Autor: {tx.authorName} ({tx.authorRole})
+                    </span>
+                    {tx.rolledBack && tx.rolledBackBy && (
+                      <span className="text-[#383B42]">
+                        Restaurado por: {tx.rolledBackBy}{' '}
+                        {tx.rolledBackAt
+                          ? `às ${new Date(tx.rolledBackAt).toLocaleTimeString('pt-AO')}`
+                          : ''}
+                      </span>
+                    )}
+                    <span>Código: {tx.id}</span>
+                  </div>
+                </SoftCard>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </ModalShell>
   );
 };
+

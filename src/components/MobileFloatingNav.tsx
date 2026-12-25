@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import type { UserAccount, RoleType } from '../types';
 import { canUserAccessView, getOwnProfileViewForUser } from '../utils/authGuard';
+import { prefetchRoute } from '../utils/routePrefetch';
 
 interface MobileFloatingNavProps {
   currentUser: UserAccount | null;
@@ -42,6 +43,7 @@ interface DockTab {
 
 interface QuickFabAction {
   id: string;
+  viewKey?: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   onClick: () => void;
@@ -98,7 +100,7 @@ export function getMobileDockPinnedViews(
   return pinned;
 }
 
-export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
+export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = React.memo(({
   currentUser,
   activeRole,
   currentView,
@@ -226,19 +228,9 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
     }
   }
 
-  // Contextual quick actions (non-redundant modal/shortcut triggers)
+  // Contextual quick actions (authenticated users only; guests do not see a redundant + button)
   const quickActions: QuickFabAction[] = [];
-  if (!currentUser) {
-    quickActions.push({
-      id: 'fab-register',
-      label: 'Inscrever-se',
-      icon: UserPlus,
-      onClick: () => {
-        setFabOpen(false);
-        onOpenAuth('register');
-      },
-    });
-  } else if (activeRole === 'admin') {
+  if (currentUser && activeRole === 'admin') {
     if (onOpenAdminModal && canUserAccessView(currentUser, 'admin-alunos').allowed) {
       quickActions.push({
         id: 'fab-add-aluno',
@@ -275,15 +267,17 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
     if (canUserAccessView(currentUser, 'admin-aprovacoes').allowed) {
       quickActions.push({
         id: 'fab-aprovacoes',
+        viewKey: 'admin-aprovacoes',
         label: 'Homologações',
         icon: ShieldCheck,
         onClick: () => navigateClean('admin-aprovacoes'),
       });
     }
-  } else if (activeRole === 'diretor') {
+  } else if (currentUser && activeRole === 'diretor') {
     if (canUserAccessView(currentUser, 'diretor-presenca').allowed) {
       quickActions.push({
         id: 'fab-dir-ponto',
+        viewKey: 'diretor-presenca',
         label: 'Livro de Ponto',
         icon: ClipboardCheck,
         onClick: () => navigateClean('diretor-presenca'),
@@ -292,7 +286,8 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
     if (canUserAccessView(currentUser, 'diretor-pautas').allowed) {
       quickActions.push({
         id: 'fab-dir-pautas',
-        label: 'Pautas & Notas',
+        viewKey: 'diretor-pautas',
+        label: 'Pautas e Notas',
         icon: FileText,
         onClick: () => navigateClean('diretor-pautas'),
       });
@@ -300,6 +295,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
     if (canUserAccessView(currentUser, 'diretor-servicos-rapidos').allowed) {
       quickActions.push({
         id: 'fab-dir-servicos',
+        viewKey: 'diretor-servicos-rapidos',
         label: 'Serviços Rápidos',
         icon: Zap,
         onClick: () => navigateClean('diretor-servicos-rapidos'),
@@ -307,20 +303,23 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
     }
     quickActions.push({
       id: 'fab-dir-perfil',
+      viewKey: ownProfileView,
       label: 'Meu Perfil',
       icon: User,
       onClick: () => navigateClean(ownProfileView),
     });
-  } else {
+  } else if (currentUser) {
     quickActions.push(
       {
         id: 'fab-prof-servicos',
+        viewKey: 'servicos-rapidos',
         label: 'Serviços Rápidos',
         icon: Zap,
         onClick: () => navigateClean('servicos-rapidos'),
       },
       {
         id: 'fab-prof-perfil',
+        viewKey: ownProfileView,
         label: 'Meu Perfil',
         icon: User,
         onClick: () => navigateClean(ownProfileView),
@@ -340,7 +339,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
       {/* Subtle scrim when quick-action popover is expanded */}
       {fabOpen && (
         <div
-          className="fixed inset-0 bg-slate-950/35 backdrop-blur-[2px] z-40"
+          className="fixed inset-0 bg-[#232529]/20 backdrop-blur-[2px] z-40"
           onClick={() => setFabOpen(false)}
           aria-hidden="true"
         />
@@ -351,7 +350,7 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
         <div
           role="menu"
           aria-label="Acções rápidas"
-          className="fixed bottom-[82px] right-3 z-50 flex flex-col items-end gap-2 animate-in fade-in slide-in-from-bottom-3 duration-150"
+          className="fixed bottom-[84px] right-3 z-50 flex flex-col items-end gap-2 animate-in fade-in slide-in-from-bottom-3 duration-150"
         >
           {quickActions.map((act) => {
             const ActIcon = act.icon;
@@ -360,11 +359,13 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
                 key={act.id}
                 type="button"
                 role="menuitem"
+                onMouseEnter={() => act.viewKey && prefetchRoute(act.viewKey)}
+                onTouchStart={() => act.viewKey && prefetchRoute(act.viewKey)}
                 onClick={act.onClick}
-                className="sigre-icon-btn inline-flex items-center gap-2.5 bg-[#071926]/95 backdrop-blur-xl text-white border border-white/15 pl-4 pr-2.5 py-2 min-h-[44px] rounded-full shadow-[0_10px_28px_rgba(0,0,0,0.3)] text-xs font-semibold cursor-pointer"
+                className="sigre-icon-btn inline-flex items-center gap-2.5 bg-white/95 backdrop-blur-md text-[#232529] hover:bg-[#F2F2F7] border border-[#E8E8ED] pl-4 pr-2.5 py-2 min-h-[44px] rounded-full shadow-[0_8px_24px_rgba(35,37,41,0.12)] text-xs font-medium cursor-pointer"
               >
                 <span>{act.label}</span>
-                <span className="w-7 h-7 rounded-full bg-white/12 text-[#f75142] flex items-center justify-center shrink-0">
+                <span className="w-7 h-7 rounded-full bg-[#f75142]/10 text-[#f75142] flex items-center justify-center shrink-0">
                   <ActIcon className="w-3.5 h-3.5" />
                 </span>
               </button>
@@ -373,13 +374,13 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
         </div>
       )}
 
-      {/* Dual Detached Dark Translucent Glass Capsules */}
+      {/* Dual Detached Light Glass Capsules */}
       <div className="fixed bottom-3 left-3 right-3 z-40 flex items-center justify-between gap-2.5 pointer-events-none">
         {/* Left Navigation Capsule (3 concise tabs) */}
         <nav
           id="mobile-floating-bottom-bar"
           aria-label="Navegação rápida móvel"
-          className="pointer-events-auto flex-1 min-w-0 h-[56px] rounded-full bg-[#071926]/92 backdrop-blur-xl border border-white/14 shadow-[0_14px_34px_rgba(2,12,22,0.34)] px-1.5 flex items-center justify-around gap-1"
+          className="pointer-events-auto flex-1 min-w-0 h-[56px] rounded-full bg-white/95 backdrop-blur-md border border-[#E8E8ED] shadow-[0_8px_24px_rgba(35,37,41,0.10)] px-1.5 flex items-center justify-around gap-1"
         >
           {tabs.map((tab) => {
             const TabIcon = tab.icon;
@@ -388,17 +389,20 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
                 key={tab.id}
                 id={tab.id}
                 type="button"
+                onMouseEnter={() => prefetchRoute(tab.viewKey)}
+                onTouchStart={() => prefetchRoute(tab.viewKey)}
+                onFocus={() => prefetchRoute(tab.viewKey)}
                 onClick={tab.onClick}
                 aria-current={tab.isActive ? 'page' : undefined}
-                className={`sigre-dock-tab sigre-icon-btn flex-1 min-w-0 h-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 px-2 cursor-pointer ${
+                className={`sigre-dock-tab sigre-icon-btn flex-1 min-w-0 h-[44px] rounded-full flex flex-col items-center justify-center gap-0.5 px-2 cursor-pointer transition-colors ${
                   tab.isActive
-                    ? 'bg-white/14 text-white font-semibold'
-                    : 'text-slate-300/90 hover:text-white font-medium'
+                    ? 'bg-[#f75142]/10 text-[#f75142] font-semibold'
+                    : 'text-[#383B42] hover:text-[#232529] hover:bg-[#F2F2F7] font-medium'
                 }`}
               >
                 <TabIcon
                   className={`sigre-dock-icon w-[18px] h-[18px] shrink-0 ${
-                    tab.isActive ? 'text-white' : 'text-slate-300'
+                    tab.isActive ? 'text-[#f75142]' : 'text-[#6E6E73]'
                   }`}
                 />
                 <span className="text-[10.5px] leading-none truncate max-w-full tracking-tight">
@@ -409,8 +413,8 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
           })}
         </nav>
 
-        {/* Right Controls Capsule (2 circular buttons: Quick Action + Menu/Profile) */}
-        <div className="pointer-events-auto shrink-0 h-[56px] rounded-full bg-[#071926]/92 backdrop-blur-xl border border-white/14 shadow-[0_14px_34px_rgba(2,12,22,0.34)] p-1.5 flex items-center gap-1.5">
+        {/* Right Controls Capsule (Quick Action for signed-in users + Menu/Profile) */}
+        <div className="pointer-events-auto shrink-0 h-[56px] rounded-full bg-white/95 backdrop-blur-md border border-[#E8E8ED] shadow-[0_8px_24px_rgba(35,37,41,0.10)] p-1.5 flex items-center gap-1.5">
           {quickActions.length > 0 && (
             <button
               id="mobile-floating-fab"
@@ -426,8 +430,8 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
               }}
               className={`sigre-icon-btn w-[42px] h-[42px] rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 ${
                 fabOpen
-                  ? 'bg-[#f75142] text-white rotate-90 shadow-[0_4px_14px_rgba(247,81,66,0.45)]'
-                  : 'bg-white/14 hover:bg-white/22 text-white'
+                  ? 'bg-[#f75142] text-white rotate-90 shadow-sm'
+                  : 'bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529]'
               }`}
             >
               {fabOpen ? <X className="w-4.5 h-4.5" /> : <Plus className="w-4.5 h-4.5" />}
@@ -439,28 +443,27 @@ export const MobileFloatingNav: React.FC<MobileFloatingNavProps> = ({
             type="button"
             onClick={toggleMobileMenu}
             aria-label="Abrir menu de navegação"
-            className={`sigre-icon-btn relative w-[42px] h-[42px] rounded-full flex items-center justify-center cursor-pointer ${
-              currentUser
-                ? 'bg-gradient-to-br from-[#144768] to-[#002133] text-white ring-1.5 ring-white/30'
-                : 'bg-white text-[#071926]'
-            }`}
+            className="sigre-icon-btn relative w-[42px] h-[42px] rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] text-[#232529] border border-[#E8E8ED] flex items-center justify-center cursor-pointer transition-colors"
           >
             {currentUser ? (
               <>
-                <span className="text-[11px] font-bold tracking-tight">{userInitials}</span>
+                <span className="text-[11px] font-semibold tracking-tight text-[#232529]">
+                  {userInitials}
+                </span>
                 <span
                   aria-hidden="true"
-                  className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#f75142] border-2 border-[#071926] flex items-center justify-center"
+                  className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#f75142] border-2 border-white flex items-center justify-center"
                 >
                   <Menu className="w-2.5 h-2.5 text-white" />
                 </span>
               </>
             ) : (
-              <Menu className="w-4.5 h-4.5" />
+              <Menu className="w-4.5 h-4.5 text-[#232529]" />
             )}
           </button>
         </div>
       </div>
     </div>
   );
-};
+});
+MobileFloatingNav.displayName = 'MobileFloatingNav';

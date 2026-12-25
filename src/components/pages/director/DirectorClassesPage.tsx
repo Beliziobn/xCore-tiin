@@ -224,7 +224,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
           gradeClass: firstAssigned?.gradeClass || 'Sem turma atribuída',
           room: firstAssigned?.room || 'A definir',
           turma: firstAssigned?.turma || '---',
-          directorName: 'Diretor de Escola',
+          directorName: 'Director de Escola',
           location: dt.municipioEscola || 'Quêssua',
           subject: firstAssigned?.subject || dt.disciplinas || 'Ensino Geral',
           presenceRate: 99,
@@ -284,7 +284,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       subject: chosenTeacher?.subject || 'Regente (Todas as Disciplinas)',
       newTeacherId: params.newTeacherId || '',
       allSchoolTeachers: schoolTeachers,
-      authorName: 'Diretor de Escola',
+      authorName: 'Director de Escola',
     });
 
     setRawTeachers((prev) => {
@@ -308,7 +308,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
           onTeacherUpdated({
             id: updatedT.id,
             name: updatedT.name,
-            phone: updatedT.phone || '+244 923 000 000',
+            phone: updatedT.phone || '',
             subject: updatedT.subject,
             gradeClass: updatedT.gradeClass,
             room: updatedT.room,
@@ -448,7 +448,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
   };
 
   return (
-    <div id="director-classes-page" className="w-full min-h-screen bg-[#f7f3f3]">
+    <div id="director-classes-page" className="w-full min-h-screen bg-[#F2F2F7]">
       {/* Hero: "Minhas Classes" matching 20.png */}
       <Hero
         onOpenGetStarted={onOpenGetStarted}
@@ -460,7 +460,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
       {/* Main Content Area */}
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         {redefineToast && (
-          <div className="mb-6 p-3.5 sm:p-4 bg-[#002133] text-white border border-[#002133] rounded-xl flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 animate-in fade-in">
+          <div className="mb-6 p-3.5 sm:p-4 bg-[#f75142] text-white border border-[#232529] rounded-xl flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 animate-in fade-in">
             <div className="flex items-start sm:items-center gap-2.5 min-w-0">
               <CheckCircle2 className="w-4 h-4 text-[#f75142] shrink-0 mt-0.5 sm:mt-0" />
               <span className="text-xs sm:text-sm font-semibold text-white break-words">{redefineToast}</span>
@@ -475,12 +475,12 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
           </div>
         )}
         {/* Filter Bar matching 20.png: Filtro: classes v, Search, Cadastrar button */}
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-2xl border border-slate-200 shadow-2xs">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4 mb-8 bg-white p-3.5 sm:p-4 rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] shadow-2xs">
           {/* Left: Filtro Dropdown */}
           <div className="relative">
             <button
               onClick={() => setFilterDropdownOpen((prev) => !prev)}
-              className="w-full md:w-auto min-h-[42px] inline-flex items-center justify-between md:justify-start gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl text-xs font-black uppercase tracking-wider transition-colors cursor-pointer"
+              className="w-full md:w-auto min-h-[42px] inline-flex items-center justify-between md:justify-start gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 px-4 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 min-w-0 truncate">
                 <Filter className="w-3.5 h-3.5 text-[#f75142] shrink-0" />
@@ -571,7 +571,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                     currentClass?.turmas?.[0] || 'Turma A'
                   )
                 }
-                className="w-full sm:w-auto min-h-[42px] bg-[#002133] hover:bg-[#00314d] text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
+                className="w-full sm:w-auto min-h-[42px] bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs px-4 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
                 title="Abrir aba de Mini-Pautas dos Professores (Iº, IIº, IIIº Trimestre) e Pauta Final por Turma"
               >
                 <Award className="w-4 h-4 shrink-0" />
@@ -596,7 +596,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
             <button
               id="btn-cadastrar-classe"
               onClick={() => setIsModalOpen(true)}
-              className="w-full sm:w-auto min-h-[42px] bg-[#f75142] hover:bg-[#e04436] text-white font-semibold text-xs px-5 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-h-[42px] bg-[#f75142] hover:bg-[#f75142] text-white font-semibold text-xs px-5 py-2.5 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-2"
             >
               <Plus className="w-4 h-4 shrink-0" />
               <span>Cadastrar</span>
@@ -615,7 +615,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
               onClick={() => setSelectedClassId(c.id)}
               className={`text-xs px-3.5 py-1.5 rounded-lg font-semibold transition-colors whitespace-nowrap cursor-pointer border ${
                 currentClass?.id === c.id
-                  ? 'bg-[#002133] text-white border-[#002133]'
+                  ? 'bg-[#f75142] text-white border-[#232529]'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
               }`}
             >
@@ -661,7 +661,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
             size="sm"
             card={{
               id: 'alunos',
-              title: 'Nº Alunos',
+              title: 'N.º Alunos',
               value: String(currentClass?.studentCount || 0),
               isClickable: true,
               actionText: 'Ver',
@@ -683,7 +683,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
         </div>
 
         {/* Detailed Class Syllabus & Assessment Overview */}
-        <div id="class-syllabus-section" className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 overflow-hidden min-w-0">
+        <div id="class-syllabus-section" className="bg-white rounded-[24px] shadow-[var(--shadow-soft-card)] ring-1 ring-[#232529]/[0.04] p-4 sm:p-6 overflow-hidden min-w-0">
           {currentClass ? (
             <>
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
@@ -741,7 +741,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                     return (
                       <div
                         key={turmaItem.name}
-                        className="p-4 rounded-xl border border-slate-200 bg-white space-y-3 overflow-hidden min-w-0"
+                        className="p-4 rounded-[20px] shadow-[0_6px_20px_-14px_rgba(35,37,41,0.14)] ring-1 ring-[#232529]/[0.04] bg-white space-y-3 overflow-hidden min-w-0"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
@@ -770,7 +770,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                           <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                             <div
                               className={`h-full rounded-full transition-all ${
-                                isFull ? 'bg-rose-600' : 'bg-[#002133]'
+                                isFull ? 'bg-rose-600' : 'bg-[#f75142]'
                               }`}
                               style={{ width: `${Math.min(100, ((turmaItem.studentCount ?? 0) / MAX_TURMA_CAPACITY) * 100)}%` }}
                             />
@@ -859,7 +859,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
                                         turmaItem.name
                                       )
                                     }
-                                    className="inline-flex items-center gap-1.5 bg-[#002133] hover:bg-[#00314d] text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                                    className="inline-flex items-center gap-1.5 bg-[#f75142] hover:bg-[#f75142] text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
                                     title="Ver Mini-Pautas dos Professores e Gerar Pauta desta Turma"
                                   >
                                     <Award className="w-3.5 h-3.5" />
@@ -892,7 +892,7 @@ export const DirectorClassesPage: React.FC<DirectorClassesPageProps> = ({
           ) : (
             <div className="text-center py-8 text-slate-500">
               <BookOpen className="w-10 h-10 text-slate-300 mx-auto mb-2" />
-              <p className="font-bold text-slate-700 text-sm">Nenhuma classe cadastrada</p>
+              <p className="font-bold text-slate-700 text-sm">Nenhuma classe registada</p>
               <p className="text-xs text-slate-500 mt-1">
                 Nenhuma classe adicionada.
               </p>

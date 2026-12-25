@@ -73,7 +73,7 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
 
   const priorityLabels = {
     urgente: { label: 'Urgente', color: 'bg-rose-50 text-rose-700 border-rose-200' },
-    alta: { label: 'Alta Prioridade', color: 'bg-slate-900 text-white border-slate-900' },
+    alta: { label: 'Alta Prioridade', color: 'bg-[#F2F2F7] text-[#232529] border-slate-900' },
     normal: { label: 'Informativo', color: 'bg-slate-100 text-slate-700 border-slate-200' },
   };
 
@@ -90,18 +90,18 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
         onClick={(e) => e.stopPropagation()}
       >
         {/* Institutional Header Strip */}
-        <div className="bg-[#002133] text-white px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center text-white border border-white/10">
-              <Building2 className="w-5 h-5 text-white" />
+        <div className="bg-white text-[#232529] px-6 py-4 flex items-center justify-between border-b border-[#E8E8ED]">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-[14px] bg-[#f75142]/10 flex items-center justify-center text-[#f75142] shrink-0">
+              <Building2 className="w-5 h-5" />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-widest text-slate-300">
-                  {announcement.badgeText || 'Circular Oficial • MED'}
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#6E6E73]">
+                  {announcement.badgeText || 'Circular Oficial — MED'}
                 </span>
               </div>
-              <h3 className="text-sm font-bold text-white truncate max-w-md">
+              <h3 className="text-sm sm:text-base font-bold text-[#232529] truncate max-w-md">
                 {announcement.title}
               </h3>
             </div>
@@ -110,7 +110,7 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-white/80 hover:text-white transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-full bg-[#F2F2F7] hover:bg-[#E8E8ED] flex items-center justify-center text-[#383B42] transition-colors cursor-pointer shrink-0"
             aria-label="Fechar edital"
           >
             <X className="w-4 h-4" />
@@ -134,11 +134,11 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
                   {priorityInfo.label}
                 </span>
                 {isExpired ? (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-black uppercase tracking-wider bg-rose-600 text-white shadow-xs">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-rose-600 text-white shadow-xs">
                     <Lock className="w-3 h-3" /> Prazo Encerrado
                   </span>
                 ) : (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-[#002133] text-white shadow-xs">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-[#f75142] text-white shadow-xs">
                     <Clock className="w-3 h-3" /> {timeRemainingText}
                   </span>
                 )}
@@ -158,11 +158,11 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
                 {priorityInfo.label}
               </span>
               {isExpired ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-black uppercase tracking-wider bg-rose-600 text-white shadow-xs">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold uppercase tracking-wider bg-rose-600 text-white shadow-xs">
                   <Lock className="w-3 h-3" /> Prazo Encerrado
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-[#002133] border border-slate-200">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold bg-slate-100 text-[#232529] border border-slate-200">
                   <Clock className="w-3 h-3" /> {timeRemainingText}
                 </span>
               )}
@@ -269,7 +269,7 @@ export const AnnouncementDetailModal: React.FC<AnnouncementDetailModalProps> = (
                 onClose();
                 onNavigateToSection(announcement);
               }}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#002133] hover:bg-[#00314d] text-white text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-[#f75142] hover:bg-[#f75142] text-white text-xs sm:text-sm font-bold shadow-xs transition-all cursor-pointer"
             >
               <span>{announcement.ctaText || 'Aceder ao Módulo Correspondente'}</span>
               <ChevronRight className="w-4 h-4" />
